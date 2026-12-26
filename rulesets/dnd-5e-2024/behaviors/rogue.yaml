@@ -8,7 +8,7 @@ behaviors:
     intents:
       # Aims when nobody beside its target gives it the opening, and it has a shot from where it stands.
       steadyAim: >-
-        cel.bind(me, reports.me[0].fields, me.action > 0 && aimed(me.pos, span()) && beset(me.pos) == 0
+        cel.bind(me, reports.me[0].fields, me.action > 0 && !me.hidden && aimed(me.pos, span()) && beset(me.pos) == 0
           && !seen().exists(f, flanked(f) > 0 && gap(me.pos, f) <= span()) ? 1005 : -1)
       # Trips who is beside a friend, slips off when an enemy is beside it, and else keeps its dice.
       cunningStrike: >-

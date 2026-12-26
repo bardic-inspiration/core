@@ -35,7 +35,11 @@ helpers:
     doc: Whether a creature it knows of is on its own side, itself included.
     params: { target: string }
     type: bool
-    value: "reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side)"
+    value: "target in ours()"
+  ours:
+    doc: All of its side that it knows of now, itself among them.
+    type: list<string>
+    value: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side).map(c, c.key)"
   seen:
     doc: The enemies on their feet that it knows of now.
     type: list<string>
@@ -55,35 +59,68 @@ helpers:
   bloodied:
     params: { target: string }
     type: bool
-    value: "reports.contact.exists(c, c.key == target && c.fields.bloodied)"
+    value: "target in ailing('bloodied')"
   down:
     params: { target: string }
     type: bool
-    value: "reports.contact.exists(c, c.key == target && c.fields.down)"
+    value: "target in ailing('down')"
+  ailing:
+    doc: Whom it knows of that is Bloodied (`bloodied`), or at 0 Hit Points (`down`).
+    params: { how: string }
+    type: list<string>
+    value: "reports.contact.filter(c, how == 'down' ? c.fields.down : c.fields.bloodied).map(c, c.key)"
   hurt:
     doc: Whether it is Bloodied itself.
     type: bool
     value: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
+  fading:
+    doc: Whether it has a quarter of its Hit Points or fewer.
+    type: bool
+    value: "reports.me[0].fields.hp * 4 <= reports.known[0].fields.hpMax"
   casts:
-    doc: How likely an enemy is to spend its next action on a spell, from what it has been seen to do. It weighs the nearest twelve.
+    doc: How likely an enemy is to spend its next action on a spell, from what it has been seen to do. In a crowd of more than twelve it doesn't ask.
     params: { target: string }
     type: number
-    value: "target in sortBy(foes(), foes().map(f, gap(reports.me[0].fields.pos, f))).filter(f, true) && foes().size() <= 12 ? predict(target, 'cast') : 0.0"
+    value: "foes().size() <= 12 && target in foes() ? predict(target, 'cast') : 0.0"
+
+  shoots:
+    doc: >-
+      Whether an enemy fights from where it stands: it was seen with a ranged weapon, has hurt this creature from afar in the
+      last two rounds, or was seen to attack or cast with none of this creature's side near it.
+    params: { target: string }
+    type: bool
+    value: >-
+      reports.used.exists(u, u.fields.who == target && all.weapon.exists(w, w.id == u.fields.id && w.ranged))
+        || reports.struck.exists(s, s.key == target && game.round - s.fields.at <= 2 && gap(reports.me[0].fields.pos, target) > 10)
+        || (gap(reports.me[0].fields.pos, target) > 10 && recall.acted.exists(a, a.fields.who == target && string(a.fields.did) in ['attack', 'cast'] && game.round - a.fields.at <= 1)
+          && !mates().exists(m, between(m, target) <= 10))
+  awaits:
+    doc: >-
+      Whether somebody is likely to come to it: an enemy within 60 feet who doesn't shoot, in the first two rounds, when all are
+      still closing in. After that, only while a friend is Bloodied and the enemy near that friend has struck or run in the last
+      round. One that only stands there isn't coming.
+    type: bool
+    value: >-
+      seen().exists(f, gap(reports.me[0].fields.pos, f) <= 60 && !shoots(f)) && (game.round <= 2 || mates().exists(m, bloodied(m)
+        && seen().exists(f, between(m, f) <= 30 && !shoots(f) && recall.acted.exists(a, a.fields.who == f && string(a.fields.did) in ['attack', 'dash'] && game.round - a.fields.at <= 1))))
 
   # ── How far off they are ──
+  spot:
+    doc: Where a creature it knows of is or was last seen, and then a cell whose x is how many squares on a side it takes up. Empty for one it knows nothing of.
+    params: { who: string }
+    type: list<cell>
+    value: "cel.bind(r, recall.contact.filter(c, c.key == who), r.size() == 0 ? [] : [r[0].fields.pos, cell(r[0].fields.takes, 0, 0)])"
   gap:
     doc: The feet from the space it would take up at a cell to a creature, where it is or was last seen.
     params: { at: cell, who: string }
     type: int
-    value: >-
-      cel.bind(them, recall.contact.filter(c, c.key == who),
-        them.size() == 0 ? 999 : feetBetween(at, reports.me[0].fields.takes, them[0].fields.pos, them[0].fields.takes))
+    value: "cel.bind(s, spot(who), s.size() == 0 ? 999 : feetBetween(at, reports.me[0].fields.takes, s[0], s[1].x))"
   way:
     doc: The feet it has yet to go from a cell to a creature, counting more where something solid is between them.
     params: { at: cell, who: string }
     type: int
     value: >-
-      gap(at, who) + (recall.contact.exists(c, c.key == who && clearLine(at, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)) ? 0 : 20)
+      gap(at, who) + (sights(at, who) ? 0 : 20)
   askew:
     doc: >-
       How far a cell is out of line with a creature, on each axis in turn. Of two steps that leave as many feet to go, the one
@@ -91,8 +128,7 @@ helpers:
     params: { at: cell, who: string }
     type: int
     value: >-
-      cel.bind(side, reports.me[0].fields.takes, recall.contact.filter(c, c.key == who).map(c, abs(at.x * 2 + side - c.fields.pos.x * 2 - c.fields.takes)
-        + abs(at.y * 2 + side - c.fields.pos.y * 2 - c.fields.takes) + abs(at.z * 2 + side - c.fields.pos.z * 2 - c.fields.takes)).sum())
+      cel.bind(s, spot(who), cel.bind(off, reports.me[0].fields.takes - s[1].x, abs((at.x - s[0].x) * 2 + off) + abs((at.y - s[0].y) * 2 + off) + abs((at.z - s[0].z) * 2 + off)))
   near:
     doc: The feet from a cell to the nearest enemy.
     params: { at: cell }
@@ -125,9 +161,7 @@ helpers:
     doc: The feet between two creatures it knows of.
     params: { one: string, other: string }
     type: int
-    value: >-
-      cel.bind(a, recall.contact.filter(c, c.key == one), cel.bind(b, recall.contact.filter(c, c.key == other),
-        a.size() == 0 || b.size() == 0 ? 999 : feetBetween(a[0].fields.pos, a[0].fields.takes, b[0].fields.pos, b[0].fields.takes)))
+    value: "cel.bind(a, spot(one), cel.bind(b, spot(other), a.size() == 0 || b.size() == 0 ? 999 : feetBetween(a[0], a[1].x, b[0], b[1].x)))"
   span:
     doc: How far off it can hurt an enemy without running short, by a weapon with something to fire, an attack of its own or a cantrip.
     type: int
@@ -171,15 +205,78 @@ helpers:
     value: >-
       reports.contact.exists(c, c.key != reports.known[0].fields.self && overlaps(to, reports.me[0].fields.takes, c.fields.pos, c.fields.takes))
 
+  escapes:
+    doc: Whether there is anywhere to go from an enemy beside it, and it isn't in a corner.
+    type: bool
+    value: "neighbors(reports.me[0].fields.pos).exists(n, near(n) > near(reports.me[0].fields.pos) && !taken(n) && rests(n, 1))"
+
   # ── Where to go ──
   onward:
-    doc: "With no enemy in mind, toward the middle of the map."
+    doc: >-
+      With no enemy in mind, toward the middle of the map, and after two rounds toward the middle of a quarter of it that it
+      can't see from where it is, one after another.
     params: { to: cell }
     type: int
     value: >-
-      cel.bind(mid, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0),
-        cel.bind(at, reports.me[0].fields.pos, cel.bind(nearer, distance(cell(at.x, at.y, 0), mid) - distance(cell(to.x, to.y, 0), mid),
-          nearer > 0 ? 6 : nearer == 0 && abs(to.x - mid.x) + abs(to.y - mid.y) < abs(at.x - mid.x) + abs(at.y - mid.y) ? 5 : -1)))
+      cel.bind(at, reports.me[0].fields.pos, cel.bind(part, 1 + floorDiv(game.round, 3),
+        cel.bind(unseen, game.round <= 2 ? [] : range(4).map(i, (i + part) % 4)
+            .map(q, cell(floorDiv(space.width * (1 + 2 * (q % 2)), 4), floorDiv(space.height * (1 + 2 * floorDiv(q, 2)), 4), at.z)).filter(c, !lineOfSight(at, c)),
+          cel.bind(mid, unseen.size() > 0 ? cell(unseen[0].x, unseen[0].y, 0) : cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0),
+            cel.bind(nearer, distance(cell(at.x, at.y, 0), mid) - distance(cell(to.x, to.y, 0), mid),
+              nearer > 0 ? 6 : nearer == 0 && abs(to.x - mid.x) + abs(to.y - mid.y) < abs(at.x - mid.x) + abs(at.y - mid.y) ? 5 : -1)))))
+  sights:
+    doc: Whether there is a line from its space at a cell to where a creature is or was last seen.
+    params: { at: cell, who: string }
+    type: bool
+    value: "cel.bind(s, spot(who), s.size() > 0 && clearLine(at, reports.me[0].fields.takes, s[0], s[1].x))"
+  corner:
+    doc: >-
+      The place to go to first when something solid is between it and a creature: the one with a line to both that makes the
+      shortest way round, within 30 feet, if there is one.
+    params: { who: string }
+    type: list<cell>
+    value: >-
+      cel.bind(at, reports.me[0].fields.pos, cel.bind(them, recall.contact.filter(c, c.key == who).map(c, c.fields.pos),
+        them.size() == 0 || sights(at, who) ? [] : cel.bind(spots, cellsWithin(at, 30).filter(p, p != at && abs(p.z - at.z) <= 1 && inBounds(p) && rests(p, 1)
+            && lineOfSight(p, them[0]) && lineOfSight(at, p)), sortBy(spots, spots.map(p, (distance(at, p) + distance(p, them[0])) * 100 + distance(at, p))))))
+  rounds:
+    doc: Whether a step brings it nearer to that corner, or as near and less out of line with it, as beside a pillar.
+    params: { to: cell, who: string }
+    type: bool
+    value: >-
+      cel.bind(at, reports.me[0].fields.pos, cel.bind(by, corner(who)[0], cel.bind(less, distance(at, by) - distance(to, by),
+        less > 0 || (less == 0 && abs(to.x - by.x) + abs(to.y - by.y) + abs(to.z - by.z) < abs(at.x - by.x) + abs(at.y - by.y) + abs(at.z - by.z)))))
+  remedy:
+    doc: Whether it has the means to raise a friend by touch and none to do so from afar, such as a potion to give, Lay On Hands or Cure Wounds.
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields,
+        (reports.gear.exists(g, g.fields.ready && g.fields.administer && !g.fields.stabilizes && !g.fields.contained
+              && (g.fields.cost == 'bonus' ? me.bonus > 0 : g.fields.cost == 'free' || me.action > 0))
+            || (me.bonus > 0 && reports.featureLeft.exists(f, f.key == 'layOnHands' && f.fields.left > 0))
+            || (me.action > 0 && salves('touch')))
+          && !salves('range'))
+  salves:
+    doc: Whether it has a healing spell of a reach, and a slot for it.
+    params: { reach: string }
+    type: bool
+    value: >-
+      reports.spellbook.size() > 0 && reports.magicState.size() > 0 && all.spell.exists(s, s.form == 'heal' && s.castSeconds == 0 && (string(s.reach) == 'touch') == (reach == 'touch')
+        && s.id in reports.spellbook[0].fields.spells && reports.magicState[0].fields.slotLevels.exists(l, l >= s.level && l > 0))
+  fallen:
+    doc: How far off the nearest friend at 0 Hit Points is that it could reach this turn and raise by touch, or -1 for none.
+    type: int
+    value: >-
+      ailing('down').size() == 0 || !remedy() ? -1
+        : cel.bind(them, ailing('down').filter(k, friend(k) && k != reports.known[0].fields.self).map(k, gap(reports.me[0].fields.pos, k)).filter(d, d - 5 <= reports.me[0].fields.movement),
+            them.size() == 0 ? -1 : them.min())
+  succor:
+    doc: A step toward that friend, which comes before the action. It stays beside one it has reached. 0 where there is nobody to raise, or no way there that lets no enemy strike at it.
+    params: { mode: moveMode, to: cell }
+    type: int
+    value: >-
+      fallen() < 0 ? 0 : fallen() <= 5 ? -1
+        : reports.contact.filter(c, c.fields.down && friend(c.key)).map(c, gap(to, c.key)).min() < fallen() && !provokes(to) ? 1015 - toil(mode) : 0
   toil:
     doc: What a way of moving costs beside the distance, so that nobody climbs or flies where walking gets it as far.
     params: { mode: moveMode }
@@ -188,7 +285,7 @@ helpers:
   charge:
     doc: >-
       A step that brings it within its reach of its prey. It comes before the action when it can get there this turn. With no
-      way straight on, a step aside may find one. It doesn't close in on a place that somebody has, and steps out of one,
+      way straight on, it goes by the corner it can see its prey from, or a step aside may find one. It doesn't close in on a place that somebody has, and steps out of one,
       where it couldn't stop.
     params: { mode: moveMode, to: cell, mark: string }
     type: int
@@ -196,6 +293,7 @@ helpers:
       reports.me[0].fields.crowded ? (mark == '' ? 2 : taken(to) ? 1 : 1000 - way(to, mark)) : mark == '' ? onward(to) : cel.bind(me, reports.me[0].fields, cel.bind(reach, reports.known[0].fields.reach,
         cel.bind(here, way(me.pos, mark), cel.bind(there, way(to, mark),
           here <= reach ? -1
+            : corner(mark).size() > 0 ? (rounds(to, mark) ? 30 - toil(mode) : -1)
             : there < here && (there > reach || !taken(to)) ? (here - reach <= me.movement ? 1000 : 10) + here - there - toil(mode)
             : there == here && mode != 'climb' && askew(to, mark) < askew(me.pos, mark) ? (here - reach <= me.movement ? 1000 : 10) - toil(mode)
             : there == here && mode == 'walk' && me.action > 0 ? 5
@@ -214,35 +312,88 @@ helpers:
           : aimed(me.pos, within) || here <= 5 || (me.action == 0 && here <= within) ? -1
           : aimed(to, within) ? 1000 - toil(mode)
           : seen().size() > 0 && here <= off ? -1
+          : seen().size() == 0 && corner(prey('near')).size() > 0 ? (rounds(to, prey('near')) ? 30 - toil(mode) : -1)
           : there < here ? 10 + here - there - toil(mode)
           : there == here && mode == 'walk' && me.action > 0 ? 5
           : -1)))
 
+  lurks:
+    doc: "Whether it can hide without its action, and hasn't just failed to where it stands."
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields, me.bonus > 0 && !me.hidden && ('hide' in me.may || reports.known[0].fields.nimbleEscape || reports.deeds.exists(d, d.key == 'quick/hide'))
+        && !reports.exposed.exists(e, e.fields.pos == me.pos && game.round - e.fields.at <= 2))
+  nook:
+    doc: The nearest place within 15 feet, and within its movement, where no enemy it knows of has a line to it, if there is one.
+    type: list<cell>
+    value: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(eyes, recall.contact.filter(c, c.key in foes()),
+        cel.bind(spots, cellsWithin(me.pos, min(15, me.movement)).filter(p, p.z == me.pos.z && inBounds(p) && !eyes.exists(c, clearLine(p, me.takes, c.fields.pos, c.fields.takes))
+            && rests(p, 1) && !taken(p)),
+          sortBy(spots, spots.map(p, distance(p, me.pos))))))
+  slip:
+    doc: A step toward a place to hide, for one that has done with its action and can hide without one, or 0 where that isn't what it does.
+    params: { to: cell }
+    type: int
+    value: >-
+      cel.bind(me, reports.me[0].fields,
+        me.action > 0 || me.attacksLeft > 0 || me.movement < 5 || me.bonus == 0 || seen().size() == 0 || !lurks() || beset(me.pos) > 0 || nook().size() == 0 ? 0
+          : distance(to, nook()[0]) < distance(me.pos, nook()[0]) && !provokes(to) ? 70 : -1)
+  stealth:
+    doc: The score of hiding. Before it shoots, that gives it Advantage, and afterward it keeps the enemy from shooting back.
+    type: int
+    value: "!lurks() || foes().size() == 0 ? -1 : reports.me[0].fields.action > 0 ? 1004 : 65"
+
   # ── What a blow is worth, in tenths of a Hit Point ──
+  odds:
+    doc: The chance in a hundred that an attack roll with a bonus hits. A creature isn't told another's Armor Class, so it reckons with 15.
+    params: { bonus: int }
+    type: int
+    value: "max(5, min(95, bonus * 5 + 30))"
+  knack:
+    doc: The ability modifier it uses a weapon with, the better of two where it may choose.
+    params: { weapon: weapon }
+    type: int
+    value: >-
+      cel.bind(kn, reports.known[0].fields,
+        reports.pact.exists(p, p.fields.conjured == weapon.id) ? max(kn.strMod, max(kn.dexMod, casting('attack') - kn.pb))
+          : 'finesse' in weapon.properties || (!weapon.ranged && reports.monkState.size() > 0) ? max(kn.strMod, kn.dexMod)
+          : weapon.ranged ? kn.dexMod : kn.strMod)
   blow:
-    doc: What one hit with a weapon should do. How good its own arm is it isn't told, so that counts as 3 for every one.
+    doc: What one hit with a weapon should do.
     params: { weapon: weapon }
     type: int
     value: >-
       cel.bind(me, reports.me[0].fields,
         weapon.dice * ((weapon.versatileDie > 0 && !me.shield && me.hands < 2 ? weapon.versatileDie : weapon.die) + 1) * 5
-          + (weapon.dice > 0 ? 30 : 0) + weapon.flat * 10 + weapon.bonus * 15 + weapon.extraDice * (weapon.extraDie + 1) * 5
+          + (weapon.dice > 0 ? knack(weapon) * 10 : 0) + weapon.flat * 10 + weapon.bonus * 10 + weapon.extraDice * (weapon.extraDie + 1) * 5
           + (!weapon.ranged && reports.fury.exists(f, f.fields.raging) ? 20 : 0)
           // What a Sneak Attack may be made with.
-          + (reports.rogue.size() > 0 && (weapon.ranged || 'finesse' in weapon.properties) ? 60 : 0))
+          + (reports.rogue.size() > 0 && (weapon.ranged || 'finesse' in weapon.properties) ? 70 * reports.known[0].fields.pb - 105 : 0))
   practised:
     doc: Whether weapons are its trade, so that its action gives it more than one attack, or a better one.
     type: bool
     value: "reports.known[0].fields.mastered.size() > 0 || reports.monkState.size() > 0"
+  sureness:
+    doc: The chance in a hundred that an attack with a weapon hits, with nothing to help or hamper it.
+    params: { weapon: weapon }
+    type: int
+    value: "odds(knack(weapon) + weapon.bonus + (weapon.id in reports.known[0].fields.trained ? reports.known[0].fields.pb : 0))"
   swing:
     doc: >-
-      What an attack with a weapon should come to where the target stands, about two in three hitting, and half as much where
-      the target has been found to resist it, or nothing where it is immune. One that throws its only weapon has none left.
+      What an attack with a weapon should come to where the target stands, with half as much again from one whose trade it is, and
+      half as much where the target has been found to resist it, or nothing where it is immune. One that throws its only weapon has none left.
     params: { weapon: weapon, target: string }
     type: number
     value: >-
       cel.bind(far, gap(reports.me[0].fields.pos, target) > weapon.meleeReach,
-        double(blow(weapon)) * (practised() ? 1.05 : 0.65) * double(share(target, string(weapon.damageType))) * 0.5 * (far && weapon.ranged == false && reports.known[0].fields.weapons.size() == 1 ? 0.5 : 1.0))
+        double(max(0, blow(weapon)) * sureness(weapon)) * (practised() ? 0.008 : 0.005) * double(share(target, string(weapon.damageType))) * (far && weapon.ranged == false && reports.known[0].fields.weapons.size() == 1 ? 0.5 : 1.0))
+  maul:
+    doc: What an attack of its own body should come to, half as much where the target has been found to resist it, or nothing where it is immune.
+    params: { attack: string, target: string }
+    type: number
+    value: >-
+      reports.blow.filter(b, b.key == attack).map(b, double(b.fields.damage * 10 * odds(b.fields.bonus)) * 0.005 * double(share(target, string(b.fields.kind)))).sum()
   edge:
     doc: >-
       What helps an attack on a target and what hampers it, one for each: it can't defend itself, it is Prone and close, the
@@ -255,11 +406,25 @@ helpers:
         reports.contact.filter(c, c.key == target).map(c, c.fields).map(t,
           (t.paralyzed && feet <= 5 ? 2 : 0) + (t.marked ? 1 : 0) + (t.prone ? (feet <= 5 ? 1 : -1) : 0) + (t.invisible ? -1 : 0)).sum()
           + (feet > close && beset(at) > 0 ? -2 : 0) + (feet > far ? -1 : 0)))
+  drop:
+    doc: How many cells somebody shoved straight away from it would fall.
+    params: { target: string }
+    type: int
+    value: >-
+      cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.key == target).map(c, c.fields).map(t,
+        cel.bind(p, t.pos.offset(sign(t.pos.x * 2 + t.takes - me.pos.x * 2 - me.takes), sign(t.pos.y * 2 + t.takes - me.pos.y * 2 - me.takes), 0),
+          rests(p, t.takes) || !fits(p, t.takes, false) || t.hold == 'flying' ? 0 : cel.bind(down, range(12).filter(k, rests(p.offset(0, 0, 0 - k), t.takes)), down.size() == 0 ? 0 : down[0]))).sum())
   flanked:
     doc: How many of its friends are beside an enemy.
     params: { target: string }
     type: int
     value: "mates().filter(m, between(m, target) <= 5).size()"
+
+  quells:
+    doc: Whether damage of a type may keep an enemy's wounds from closing, which it has seen them do. Everyone tries fire and acid.
+    params: { target: string, of: string }
+    type: bool
+    value: "of in ['fire', 'acid'] && reports.mending.exists(m, m.key == target)"
 
   # ── What a spell is worth ──
   misaimed:
@@ -299,7 +464,17 @@ helpers:
     doc: "How much of some damage, or of a condition, it expects a creature to take from what it has seen of it: 2 for all, 1 for half and 0 for none."
     params: { target: string, of: string }
     type: int
-    value: "([2] + reports.resist.filter(r, r.key == target + '/' + of).map(r, r.fields.immune ? 0 : 1)).min()"
+    value: "reports.resist.size() == 0 ? 2 : ([2] + reports.resist.filter(r, r.key == target + '/' + of).map(r, r.fields.immune ? 0 : 1)).min()"
+  takes:
+    doc: How much of a spell's damage it expects a creature to take where the caster chooses the type.
+    params: { spell: spell, target: string }
+    type: int
+    value: "spell.damageTypes.map(t, share(target, string(t))).max()"
+  burns:
+    doc: Whether a spell may keep an enemy's wounds from closing.
+    params: { spell: spell, target: string }
+    type: bool
+    value: "quells(target, string(spell.damageType)) || spell.damageTypes.exists(t, quells(target, string(t)))"
   staggers:
     doc: What a spell does to one enemy beside its damage, which is nothing where that enemy has shrugged such a condition off.
     params: { spell: spell, target: string }
@@ -318,15 +493,28 @@ helpers:
         || (spell.form == 'darts' && reports.warded.exists(w, w.key == target))
         || reports.nothing.exists(n, n.fields.target == target && ((n.fields.spell == spell.id && game.round - n.fields.at < 10)
           || (spell.types.size() > 0 && all.spell.exists(s, s.id == n.fields.spell && s.types.size() > 0))))
+  mettle:
+    doc: The levels of the spells it has that are of use in a fight.
+    type: list<int>
+    value: >-
+      reports.spellbook.size() == 0 ? [] : all.spell.filter(s, s.level > 0 && s.castSeconds == 0 && (s.dice > 0 || toll(string(s.applies)) >= 100 || s.hastens || s.form == 'summon')
+        && s.id in reports.spellbook[0].fields.spells).map(s, s.level)
+  grandest:
+    doc: The highest of those levels, up to a slot's.
+    params: { slot: int }
+    type: int
+    value: "([0] + mettle().filter(l, l <= slot)).max()"
   price:
     doc: >-
       What a slot is worth keeping: a high one far more than a low one, less to a caster of a high level, who has more of them
-      and whose cantrips have grown, and any more when the fight is as good as won.
-    params: { slot: int }
+      and whose cantrips have grown, and any more when the fight is as good as won. A lesser spell pays for each level it leaves
+      unused, where there is a greater one to cast with the slot. A Warlock's slots are all of one level.
+    params: { spell: spell, slot: int }
     type: int
     value: >-
-      cel.bind(grown, reports.magicState.exists(m, m.fields.tier == 4) ? 8 : reports.magicState.exists(m, m.fields.tier == 3) ? 4 : 2,
-        floorDiv(slot * slot * (foes().size() >= 2 || foes().exists(f, !bloodied(f)) ? 10 : 40), grown))
+      cel.bind(tier, reports.magicState.size() == 0 ? 0 : reports.magicState[0].fields.tier,
+        (slot == 0 ? 0 : floorDiv(slot * slot * (foes().size() >= 2 || foes().exists(f, !bloodied(f)) ? 10 : 40), tier == 4 ? 8 : tier == 3 ? 4 : 2))
+          + (slot < spell.level + 2 || reports.magicState.exists(m, m.fields.pactAt == slot) ? 0 : 40 * max(0, grandest(slot) - spell.level - 1)))
   sustains:
     doc: Whether a spell of its own, or one of the ways to cast it, is still in force.
     params: { spell: spell }
@@ -339,19 +527,46 @@ helpers:
     value: >-
       spell.castSeconds > 0 || (spell.lasts > 0 && sustains(spell))
         || (spell.concentration && reports.magicState.exists(m, m.fields.concentrating))
+  casting:
+    doc: "Its best spell attack bonus (`attack`) or save DC (`dc`)."
+    params: { what: string }
+    type: int
+    value: "reports.magicState.map(m, (what == 'dc' ? m.fields.dcs : m.fields.attacks)[m.fields.best]).sum()"
+  numbered:
+    doc: The spell attack bonus (`attack`) or save DC (`dc`) it casts a spell with, from the source it names, or the one it has it from.
+    params: { spell: spell, via: string, what: string }
+    type: int
+    value: >-
+      reports.magicState.size() == 0 ? 0
+        : reports.magicState[0].fields.sources.size() <= 1 ? casting(what)
+        : (via == '' || !(via in reports.magicState[0].fields.sources)) && !reports.spellbook.exists(b, spell.id in b.fields.aside) ? casting(what)
+        : cel.bind(m, reports.magicState[0].fields, cel.bind(b, reports.spellbook.map(r, r.fields),
+        cel.bind(from, via in m.sources ? via : b.size() > 0 && spell.id in b[0].aside ? range(b[0].aside.size()).filter(i, b[0].aside[i] == spell.id).map(i, b[0].asideFrom[i])[0] : '',
+          from == '' ? casting(what) : (what == 'dc' ? m.dcs : m.attacks)[range(m.sources.size()).filter(i, m.sources[i] == from)[0]])))
+  falters:
+    doc: The chance in a hundred that an enemy fails its save against a spell. How good at it the enemy is, the caster isn't told.
+    params: { spell: spell, via: string }
+    type: int
+    value: "max(10, min(90, numbered(spell, via, 'dc') * 5 - 20))"
   harm:
     doc: What a spell cast at one enemy should come to.
-    params: { spell: spell, slot: int, target: string }
+    params: { spell: spell, slot: int, target: string, via: string }
     type: int
     value: >-
       cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields, cel.bind(more, max(0, slot - spell.level),
-        cel.bind(each, floorDiv(pains(spell, slot) * share(target, string(spell.damageType)), 2),
+        cel.bind(each, floorDiv(pains(spell, slot) * (spell.damageTypes.size() == 0 ? share(target, string(spell.damageType)) : takes(spell, target)), 2),
         cel.bind(shots, spell.count + spell.countPerLevel * more + (spell.beams && reports.magicState.size() > 0 ? reports.magicState[0].fields.tier - 1 : 0),
           spell.form == 'darts' ? each * shots
-            : spell.form == 'attack' ? floorDiv(each * shots * (t.paralyzed ? 9 : 6), 10) + floorDiv(staggers(spell, target), 2)
-            : spell.form == 'save' ? floorDiv(each * (spell.half ? 3 : 2), 4) + (t.paralyzed || !t.able ? 0 : floorDiv(staggers(spell, target), 2))
+            : spell.form == 'attack' ? floorDiv((each * shots + staggers(spell, target)) * (t.paralyzed ? 90 : odds(numbered(spell, via, 'attack'))), 100)
+            : spell.form == 'save' ? floorDiv(each * (spell.half ? 100 + falters(spell, via) : 2 * falters(spell, via)), 200)
+                + (t.paralyzed || !t.able ? 0 : floorDiv(staggers(spell, target) * falters(spell, via), 100))
             : spell.dice > 0 ? floorDiv(each * 6, 10)
             : spell.concentration && spell.time == 'bonus' ? 130 : 0))))
+  forward:
+    doc: Whether one of its side is in the thick of it, with an enemy within 15 feet.
+    params: { target: string }
+    type: bool
+    value: "foes().exists(f, between(target, f) <= 15)"
   good:
     doc: What a spell that helps one of its side should come to.
     params: { spell: spell, slot: int, target: string }
@@ -362,17 +577,19 @@ helpers:
           : spell.hpBoost > 0 ? (down(target) ? 850 : bloodied(target) ? 100 : 0)
           : down(target) || near(reports.me[0].fields.pos) > 90 ? 0
           : spell.acBonus * 30 + (spell.bonusDie > 0 && 'attack' in spell.bonusOn.map(b, string(b)) ? spell.bonusDie * 15 * min(3, mates().size() + 1) : 0)
-            + (spell.hastens ? 220 : 0) + (own && spell.attackers == 'disadvantage' && near(reports.me[0].fields.pos) <= 30 ? 90 : 0) + (spell.applies == 'invisible' ? 90 : 0) + spell.enchants * 40 + (spell.fortifies ? 40 : 0)
+            + ((spell.hastens || spell.bonusDie > 0) && forward(target) ? 20 : 0) + (spell.hastens ? 220 : 0) + (own && spell.attackers == 'disadvantage' && near(reports.me[0].fields.pos) <= 30 ? 90 : 0) + (spell.applies == 'invisible' ? 90 : 0) + spell.enchants * 40 + (spell.fortifies ? 40 : 0)
             + (spell.baseAc > 0 && own && reports.me[0].fields.armorClass < spell.baseAc + 2 ? 60 : 0)))
   worth:
-    doc: The score of a spell cast at one creature.
-    params: { spell: spell, slot: int, target: string }
+    doc: The score of a spell cast at one creature. Nobody spends a spell on an enemy that is down, unless that one would get up again.
+    params: { spell: spell, slot: int, target: string, via: string }
     type: int
     value: >-
-      misaimed(spell, target) ? -5 : spoken(spell) || thwarted(spell, slot, target) ? -1
-        : cel.bind(value, helps(spell) ? good(spell, slot, target) : harm(spell, slot, target),
-            value <= 0 ? -1 : 30 + floorDiv(value * 3, 4) - price(slot)
-              + (helps(spell) ? 0 : (bloodied(target) ? 25 : 0) + (spell.form == 'attack' ? 15 * edge(target, spell.reach == 'touch' ? 5 : 0, 999) : 0)))
+      misaimed(spell, target) ? -5 : spoken(spell) || ((spell.form == 'darts' || reports.stopped.size() + reports.nothing.size() > 0) && thwarted(spell, slot, target)) ? -1
+        : helps(spell) ? cel.bind(value, good(spell, slot, target), value <= 0 ? -1 : 30 + floorDiv(value * 3, 4) - price(spell, slot))
+        : cel.bind(value, harm(spell, slot, target, via), value <= 0 ? -1
+          : cel.bind(burning, reports.mending.size() > 0 && burns(spell, target), !spell.anyone && !burning && down(target) ? -1
+            : 30 + floorDiv(value * 3, 4) - price(spell, slot) + (burning ? (down(target) ? 250 : 40) : 0) + (bloodied(target) ? 25 : 0)
+              + (spell.form == 'attack' ? 15 * edge(target, spell.reach == 'touch' ? 5 : 0, 999) : 0)))
   caught:
     doc: The creatures it knows of, or remembers, that an area would take in.
     params: { shape: areaShape, at: cell, size: int, extra: int }
@@ -380,20 +597,35 @@ helpers:
     value: >-
       cel.bind(me, reports.me[0].fields,
         recall.contact.filter(c, catches(shape, beamFrom(shape, me.pos, me.takes, at), at, size, extra, c.fields.pos, c.fields.takes)).map(c, c.key))
+  keepsSafe:
+    doc: How many creatures caught in a spell its caster may keep from harm.
+    params: { spell: spell, slot: int }
+    type: int
+    value: >-
+      spell.chooses ? 99 : reports.sculpting.exists(r, r.fields.school == spell.school) ? 1 + max(slot, spell.level)
+        : reports.sorcery.exists(r, 'careful' in r.fields.picks) ? max(1, casting('attack') - reports.known[0].fields.pb) : 0
+  wrongs:
+    doc: >-
+      What it counts against an area that takes in a friend. Nobody risks one that is Bloodied or down, or, knowing how much one
+      of its party can take, a roll that would nearly fell it. Any other counts three times.
+    params: { target: string, each: int, one: int }
+    type: int
+    value: "one <= 0 ? 0 : bloodied(target) || down(target) || each * 2 >= reports.known[0].fields.hpMax * 10 ? 10000 : 3 * one"
   swept:
-    doc: What an area spell should come to. A friend caught in it counts twice against it, unless the caster may spare whom it likes.
+    doc: What an area spell should come to.
     params: { spell: spell, slot: int, at: cell }
     type: int
     value: >-
       cel.bind(more, max(0, slot - spell.level), cel.bind(each, pains(spell, slot),
-        caught(spell.shape, at, spell.size + spell.sizePerLevel * more,
-            spell.shape == 'cylinder' ? spell.height : spell.shape == 'line' ? spell.width : reports.me[0].fields.takes)
-          .map(who, cel.bind(one, floorDiv(each * (spell.half ? 3 : 2) * (spell.lasts > 0 && spell.concentration ? 2 : 1) * share(who, string(spell.damageType)), 8) + floorDiv(staggers(spell, who), 2)
+        cel.bind(within, caught(spell.shape, at, spell.size + spell.sizePerLevel * more,
+            spell.shape == 'cylinder' ? spell.height : spell.shape == 'line' ? spell.width : reports.me[0].fields.takes),
+          within.map(who, cel.bind(one, floorDiv(each * (spell.half ? 3 : 2) * (spell.lasts > 0 && spell.concentration ? 2 : 1) * (spell.damageTypes.size() == 0 ? share(who, string(spell.damageType)) : takes(spell, who)), 8) + floorDiv(staggers(spell, who), 2)
               + (spell.leaves != 'open' ? 15 : 0),
-            who == reports.known[0].fields.self ? (spell.reach == 'self' || spell.chooses ? 0 : -2 * one)
-              : thwarted(spell, slot, who) ? 0
-              : friend(who) ? (spell.chooses ? 0 : down(who) ? -4 * one : -2 * one)
-              : who in foes() ? one : 0)).sum()))
+            who == reports.known[0].fields.self ? (spell.reach == 'self' || spell.chooses ? 0 : -wrongs(who, each, one))
+              : reports.stopped.size() + reports.nothing.size() > 0 && thwarted(spell, slot, who) ? 0
+              : friend(who) ? (within.filter(w, friend(w)).size() <= keepsSafe(spell, slot) ? 0 : -wrongs(who, each, one))
+              : who in foes() ? one + (reports.mending.size() > 0 && burns(spell, who) ? 40 : 0)
+              : reports.mending.size() > 0 && !friend(who) && burns(spell, who) ? 150 : 0)).sum())))
   sweep:
     doc: The score of an area spell. A weapon that floats strikes from beside an enemy.
     params: { spell: spell, slot: int, at: cell }
@@ -401,22 +633,29 @@ helpers:
     value: >-
       spoken(spell) ? -1
         : spell.floats ? (foes().size() == 0 ? -1 : 130 - near(at))
-        : cel.bind(value, swept(spell, slot, at), value <= 0 ? -1 : 30 + floorDiv(value * 3, 4) - price(slot))
+        : cel.bind(value, swept(spell, slot, at), value <= 0 ? -1 : 30 + floorDiv(value * 3, 4) - price(spell, slot))
   blast:
-    doc: "What an area of its own that costs no slot is worth: so much for each enemy in it, and twice that against it for a friend."
+    doc: "What an area of its own that costs no slot is worth: so much for each enemy in it, and against it what a friend counts."
     params: { shape: areaShape, at: cell, size: int, extra: int, each: int }
     type: int
     value: >-
-      cel.bind(sum, caught(shape, at, size, extra).map(who, who == reports.known[0].fields.self ? 0 : friend(who) ? -2 * each : who in foes() ? each : 0).sum(),
+      cel.bind(sum, caught(shape, at, size, extra).map(who, who == reports.known[0].fields.self ? 0 : friend(who) ? -wrongs(who, 0, each) : who in foes() ? each : 0).sum(),
         sum <= 0 ? -1 : 30 + sum)
+  burst:
+    doc: "What a burst within some feet of where a creature is comes to: so much for each enemy, and nothing at all where it would take in a friend or itself."
+    params: { target: string, feet: int, each: int }
+    type: int
+    value: >-
+      friend(target) ? -5 : cel.bind(near, recall.contact.filter(c, between(c.key, target) <= feet),
+        near.exists(c, friend(c.key)) ? -1 : each + 40 * (near.filter(c, c.key in foes()).size() - 1))
   fan:
-    doc: The most enemies that a Cone or Line from a cell would take in, less two for each friend.
+    doc: The most enemies that a Cone or Line from a cell would take in, less four for each friend.
     params: { shape: areaShape, from: cell, size: int, extra: int }
     type: int
     value: >-
       cel.bind(side, reports.me[0].fields.takes, cel.bind(them, reports.contact.filter(c, c.key != reports.known[0].fields.self),
         ([0] + them.filter(a, a.key in seen()).map(a, cel.bind(o, beamFrom(shape, from, side, a.fields.pos),
-          them.filter(c, catches(shape, o, a.fields.pos, size, extra, c.fields.pos, c.fields.takes)).map(c, friend(c.key) ? -2 : c.key in seen() ? 1 : 0).sum()))).max()))
+          them.filter(c, catches(shape, o, a.fields.pos, size, extra, c.fields.pos, c.fields.takes)).map(c, friend(c.key) ? -4 : c.key in seen() ? 1 : 0).sum()))).max()))
   breadth:
     doc: The most enemies a breath it has ready would take in from a cell.
     params: { from: cell }
@@ -471,9 +710,9 @@ helpers:
     type: int
     value: >-
       spoken(spell) || foes().size() == 0 ? -1
-        : bars(spell) ? (hurt() && beset(reports.me[0].fields.pos) == 0 && near(reports.me[0].fields.pos) >= 15 ? 300 - price(slot) : -1)
+        : bars(spell) ? (hurt() && beset(reports.me[0].fields.pos) == 0 && near(reports.me[0].fields.pos) >= 15 ? 300 - price(spell, slot) : -1)
         : cel.bind(most, recall.contact.filter(c, c.key in foes()).map(c, wallThrough(spell, c.fields.pos)).max(),
-            most <= 0 ? -1 : 30 + floorDiv(floorDiv(pains(spell, slot) * (spell.half ? 3 : 2) * 3, 8) * most * 3, 4) - price(slot))
+            most <= 0 ? -1 : 30 + floorDiv(floorDiv(pains(spell, slot) * (spell.half ? 3 : 2) * 3, 8) * most * 3, 4) - price(spell, slot))
   placedWell:
     doc: >-
       What a place it is asked for is worth. A teleport takes it off from whoever is beside it, or else to its prey. A creature
@@ -515,8 +754,13 @@ considerations:
     params: { weapon: weapon, target: string }
     input: "edge(target, weapon.ranged ? 0 : weapon.meleeReach, weapon.ranged || weapon.thrown ? max(weapon.range, weapon.meleeReach) : 999)"
     curve: { kind: linear, slope: 0.25, offset: 0.5 }
+  telling:
+    doc: How hard a blow of its own body should land, from nothing to 20 Hit Points.
+    params: { attack: string, target: string }
+    input: "maul(attack, target)"
+    curve: { kind: linear, slope: 0.005, offset: 0 }
   handy:
-    doc: The same for an attack of its own body.
+    doc: How well an attack of its own body is placed.
     params: { attack: string, target: string }
     input: "edge(target, reports.blow.filter(b, b.key == attack).map(b, b.fields.maxRange > max(10, b.fields.reach) ? 0 : max(5, b.fields.reach)).sum(), 999)"
     curve: { kind: linear, slope: 0.15, offset: 0.5 }
@@ -556,14 +800,16 @@ behaviors:
           - { use: spellcaster, weight: 40 }
       useAttack:
         terms:
-          - { use: handy, weight: 180 }
+          - { use: handy, weight: 120 }
+          - { use: telling, weight: 150 }
           - { use: wounded, weight: 25 }
           - { use: spellcaster, weight: 40 }
       offHandAttack: "60 + floorDiv(blow(weapon), 10)"
       cleaveAttack: "60 + floorDiv(blow(weapon), 10)"
       holdCleave: 0
       punch: "reports.monkState.size() > 0 ? 70 : 8"
-      attackSpot: 8
+      # Strikes once at where an enemy has just gone from sight, and doesn't keep at it. A caster has better to do.
+      attackSpot: "practised() && !reports.landed.exists(l, l.key == 'unseen' && !l.fields.hit && game.round - l.fields.at <= 3) ? 8 : -1"
       opportunityAttack: "60 + floorDiv(blow(weapon), 10)"
       opportunityStrike: 80
       opportunityPunch: 8
@@ -584,12 +830,12 @@ behaviors:
       holdReaction: 0
 
       # ── Where it stands ──
-      move: "charge(mode, to, prey('near'))"
+      move: "fallen() >= 0 && succor(mode, to) != 0 ? succor(mode, to) : charge(mode, to, prey('near'))"
       standUp: 1900
-      # Runs when it has walked as far as it can and nobody is in reach.
+      # Runs when it has walked about as far as it can and nobody is in reach.
       dash: >-
         cel.bind(me, reports.me[0].fields,
-          me.movement <= 0 && !me.halted && foes().size() > 0 && near(me.pos) > reports.known[0].fields.reach && me.grapplers.size() == 0 ? 40 : -1)
+          me.movement <= 5 && !me.halted && foes().size() > 0 && near(me.pos) > reports.known[0].fields.reach && me.grapplers.size() == 0 ? 40 : -1)
       # Rather than stand about, it waits for whoever comes, or keeps its guard up.
       ready: >-
         response != 'attack' ? -1 : trigger == 'approach' ? (seen().size() > 0 && near(reports.me[0].fields.pos) <= 60 ? 4 : -1)
@@ -605,7 +851,7 @@ behaviors:
       endTurn: 1
 
       # ── Spells ──
-      cast: "worth(spell, slot, target)"
+      cast: "worth(spell, slot, target, via)"
       castAt: "sweep(spell, slot, at)"
       # It is offered where it catches nobody, which only a weapon that floats makes up for.
       castAtPoint: "spell.floats ? sweep(spell, slot, at) : -1"
@@ -620,7 +866,8 @@ behaviors:
       # A further ray, dart or target goes to one that is Bloodied, if there is one, and else to one it has aimed at already.
       aim: >-
         cel.bind(spell, all.spell.filter(s, s.id == reports.aiming[0].fields.spell)[0],
-          misaimed(spell, target) || thwarted(spell, spell.level, target) ? -5 : down(target) ? 300 : bloodied(target) ? 200 : target in reports.aiming[0].fields.chosen ? 150 : 100)
+          spell.form == 'own' && spell.size > 0 && recall.contact.filter(c, c.key == target).map(c, swept(spell, spell.level, c.fields.pos)).sum() <= 0 ? -5
+            : misaimed(spell, target) || thwarted(spell, spell.level, target) ? -5 : down(target) ? 300 : bloodied(target) ? 200 : target in reports.aiming[0].fields.chosen ? 150 : helps(spell) && forward(target) ? 120 : 100)
       stopAiming: -1
       include: >-
         take == reports.contact.filter(c, c.key == reports.aiming[0].fields.chosen[0]).exists(c, c.fields.side != reports.known[0].fields.side) ? 10 : -1
@@ -641,7 +888,7 @@ behaviors:
           bars(spell) ? (run == across() ? 10 : 0) : runsInto(spell, r.at, run)))
       castStorm: >-
         cel.bind(most, recall.contact.filter(c, c.key in foes()).map(c, cubed(c.fields.pos)), most.size() == 0 || most.max() <= 0 ? -1
-          : 30 + floorDiv(pains(spell, slot) * 9 * most.max(), 16) - price(slot))
+          : 30 + floorDiv(pains(spell, slot) * 9 * most.max(), 16) - price(spell, slot))
       # Out of a fight that goes badly, as far as it can see to go.
       castDoor: "hurt() && beset(reports.me[0].fields.pos) > 0 ? 150 : -1"
       castShape: -1
@@ -684,6 +931,32 @@ behaviors:
       pickResistance: 1
       chooseBane: "take ? 1 : 0"
 
+      # Frees a friend, or itself, from what an enemy who casts may have laid on it, and takes down a ward that has stopped a spell.
+      castDispel: >-
+        cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields, cel.bind(own, reports.known[0].fields.self,
+          cel.bind(value, friend(target)
+              ? (!recall.acted.exists(a, string(a.fields.did) == 'cast' && !friend(a.fields.who)) || t.down ? 0
+                  : (target == own ? reports.me[0].fields.conditions.map(c, c in ['restrained', 'blinded', 'frightened', 'charmed'] ? toll(c) : 0).sum()
+                      : t.paralyzed || (!t.able && !t.unconscious) ? 300 : t.restrained ? 130 : t.frightened ? 60 : 0))
+              : reports.stopped.exists(s, s.fields.target == target && s.fields.whole && game.round - s.fields.at < 10) ? 200 : 0,
+            value == 0 || thwarted(spell, slot, target) ? -1 : 30 + floorDiv(value * 3, 4) - price(spell, slot))))
+      # The dead it raised, or whatever else waits for its word. It says no more while they are at it.
+      command: >-
+        seen().size() > 0 && reports.servants.exists(r, r.fields.hears && !r.fields.orders && reports.servants.exists(o, o.key == which && o.fields.spell == r.fields.spell)) ? 140 : -1
+
+      # ── What it does with its hands ──
+      # Off a ledge of 10 feet or more.
+      shove: >-
+        friend(target) || outcome != 'push' || drop(target) < 2 ? -1
+          : 30 + floorDiv((90 + 35 * floorDiv(drop(target), 2)) * max(10, min(90, (reports.known[0].fields.strMod + reports.known[0].fields.pb) * 5 + 20)) * 3, 400)
+      # One with more attacks to come takes hold of an enemy that would rather be elsewhere.
+      grapple: >-
+        !friend(target) && practised() && reports.known[0].fields.pb >= 3 && reports.me[0].fields.action > 0 && reports.me[0].fields.attacksLeft == 0
+          && (shoots(target) || casts(target) > 0.5) && !bloodied(target) && !down(target) && !reports.contact.exists(c, c.key == target && (c.fields.grappled || !c.fields.able)) ? 130 : -1
+      # For one with no blow worth the name.
+      helpAttack: >-
+        !friend(target) && !down(target) && flanked(target) > 0 && !reports.contact.exists(c, c.key == target && (c.fields.marked || !c.fields.able)) ? 48 : -1
+
       # ── The rest of a turn ──
       rollSave: 1
       # A friend's spell that does it no harm is let through.
@@ -706,7 +979,6 @@ behaviors:
       probeThoughts: -1
       breakEnchantment: -1
       dismissOutsider: -1
-      castDispel: -1
       castDispelArea: -1
       castResize: -1
       retreatDash: -1
@@ -728,12 +1000,8 @@ behaviors:
       switchOption: -1
       order: -1
       commandReaction: -1
-      command: -1
       draw: -1
       stow: -1
-      grapple: -1
-      shove: -1
-      helpAttack: -1
       release: -1
       jump: -1
       dropProne: -1
@@ -762,6 +1030,10 @@ behaviors:
       - name: leave the fallen
         when: "reports.contact.exists(c, c.key == target && (c.fields.unconscious || c.fields.down))"
         scale: { attack: 0.05, useAttack: 0.05, offHandAttack: 0.05, punch: 0.05 }
+      # It acts first, where moving would cost it that.
+      - name: do the one thing that counts
+        when: "reports.me[0].fields.either && reports.me[0].fields.action > 0 && seen().size() > 0"
+        scale: { standUp: 0.02, move: 0.02 }
       - name: keep its feet
         when: "mode == 'walk' && !rests(to, max(1, roomAt(to, reports.me[0].fields.takes, false)))"
         scale: { move: 0 }
@@ -783,10 +1055,10 @@ behaviors:
       throw. In a turn it takes more steps and attacks more often than a cautious one, and it never Dodges or Disengages.
     intents:
       # Every step nearer comes before the action, and so does the Dash when those run out.
-      move: "cel.bind(step, charge(mode, to, prey('near')), step >= 10 && step < 1000 ? step + 990 : step)"
+      move: "fallen() >= 0 && succor(mode, to) != 0 ? succor(mode, to) : cel.bind(step, charge(mode, to, prey('near')), step >= 10 && step < 1000 ? step + 990 : step)"
       dash: >-
         cel.bind(me, reports.me[0].fields,
-          me.movement <= 0 && !me.halted && foes().size() > 0 && near(me.pos) > reports.known[0].fields.reach && me.grapplers.size() == 0 ? 1000 : -1)
+          me.movement <= 5 && !me.halted && foes().size() > 0 && near(me.pos) > reports.known[0].fields.reach && me.grapplers.size() == 0 ? 1000 : -1)
       dodge: -1
 
   mindless:
@@ -798,7 +1070,7 @@ behaviors:
       ready: -1
       dodge: -1
       attack: "80 + floorDiv(blow(weapon), 4)"
-      useAttack: 90
+      useAttack: "80 + reports.blow.filter(b, b.key == attack).map(b, min(b.fields.damage, 30)).sum()"
 
   packHunter:
     extends: company
@@ -820,26 +1092,29 @@ behaviors:
     extends: company
     doc: >-
       Holds the line. Fights whoever comes, waits with its weapon ready for one that is coming, and stays within 15 feet of a
-      friend who is Bloodied, or else of the nearest with an enemy near.
+      friend who is Bloodied, or else of the nearest with an enemy near. It goes for one that shoots and won't come.
     intents:
-      ready: "response == 'attack' && trigger == 'approach' && seen().size() > 0 && near(reports.me[0].fields.pos) <= 60 ? 45 : -1"
+      ready: "response == 'attack' && trigger == 'approach' && awaits() ? 45 : response == 'attack' && seen().size() == 0 && trigger == 'appear' ? 4 : -1"
     goals:
       - name: stay by its friends
         when: >-
-          cel.bind(at, reports.me[0].fields.pos, cel.bind(wards, mates().filter(m, bloodied(m) || foes().exists(f, between(m, f) <= 30)),
+          awaits() && cel.bind(at, reports.me[0].fields.pos, cel.bind(wards, mates().filter(m, bloodied(m) || foes().exists(f, between(m, f) <= 30)),
             wards.size() > 0 && cel.bind(ward, sortBy(wards, wards.map(m, gap(at, m) + (bloodied(m) ? 0 : 1000))).first(),
               gap(to, ward) >= 20 && gap(to, ward) > gap(at, ward))))
         scale: { move: 0 }
 
   skirmisher:
     extends: company
-    doc: Keeps its distance and shoots, and fights hand to hand when an enemy has closed in.
+    doc: >-
+      Keeps its distance and shoots, and fights hand to hand when an enemy has closed in. One that can hide without its action
+      slips out of sight once it has shot, and shoots again from hiding.
     intents:
-      move: "keepOff(mode, to, 30, span())"
+      move: "fallen() >= 0 && succor(mode, to) != 0 ? succor(mode, to) : cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 30, span()))"
       dash: -1
+      hide: "stealth()"
       # Slips away once it has struck.
       nimbleEscape: "beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 && reports.me[0].fields.action == 0 && reports.me[0].fields.attacksLeft == 0 ? 60 : -1"
-      nimbleHide: "seen().size() > 0 && reports.me[0].fields.action == 0 ? 20 : -1"
+      nimbleHide: "stealth()"
 
   sniper:
     extends: skirmisher
@@ -851,7 +1126,7 @@ behaviors:
         terms:
           - { use: clean, weight: 100 }
       nimbleEscape: "beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 ? 1100 : -1"
-      move: "keepOff(mode, to, 40, span())"
+      move: "fallen() >= 0 && succor(mode, to) != 0 ? succor(mode, to) : cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 40, span()))"
 
   cautious:
     extends: skirmisher
@@ -860,18 +1135,18 @@ behaviors:
       and Dodges sooner than wait for a chance to strike: in a turn it attacks less often than a reckless one, and Dodges and
       Disengages more, and it never Dashes.
     intents:
-      move: "keepOff(mode, to, 60, span())"
-      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 ? 1020 : -1"
+      move: "fallen() >= 0 && succor(mode, to) != 0 ? succor(mode, to) : keepOff(mode, to, 60, span())"
+      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 && escapes() ? 1020 : -1"
       dodge: "hurt() && near(reports.me[0].fields.pos) <= 30 ? 160 : seen().size() > 0 ? 5 : -1"
 
   medic:
     extends: company
     doc: >-
-      Raises whoever is down, then heals whoever is Bloodied. Otherwise it harries the enemy from behind the line.
+      Raises whoever is down, or steadies one it has nothing to raise with, then heals whoever is Bloodied. Otherwise it harries the enemy from behind the line.
     intents:
       move: >-
-        cel.bind(at, reports.me[0].fields.pos, cel.bind(fallen, reports.contact.filter(c, friend(c.key) && c.fields.down).map(c, c.key),
-          fallen.size() > 0 && fallen.map(f, gap(at, f)).min() > 5 && fallen.map(f, gap(to, f)).min() < fallen.map(f, gap(at, f)).min()
+        cel.bind(at, reports.me[0].fields.pos, cel.bind(them, reports.contact.filter(c, friend(c.key) && c.fields.down && (salves('range') || remedy() || !c.fields.stable)).map(c, c.key),
+          them.size() > 0 && them.map(f, gap(at, f)).min() > (salves('range') ? 60 : 5) && them.map(f, gap(to, f)).min() < them.map(f, gap(at, f)).min()
             ? 1000 - toil(mode)
             // Whoever is Bloodied is seen to before it goes anywhere.
             : min(keepOff(mode, to, 20, min(60, span())), mates().exists(m, bloodied(m)) && reports.me[0].fields.action + reports.me[0].fields.bonus > 0 ? 29 : 2000)))
@@ -880,7 +1155,7 @@ behaviors:
       attack: "60 + floorDiv(blow(weapon), 10)"
       useAttack: 80
       cast: >-
-        cel.bind(value, worth(spell, slot, target), value > 0 && spell.form == 'heal' && bloodied(target) && !down(target) ? 400 + min(value, 299) : value)
+        cel.bind(value, worth(spell, slot, target, via), value > 0 && spell.form == 'heal' && bloodied(target) && !down(target) ? 400 + min(value, 299) : value)
       stow: &freeHand >-
         reports.spellbook.size() > 0 && !practised() && seen().size() > 0 && beset(reports.me[0].fields.pos) == 0
           && !all.spell.exists(s, s.level == 0 && s.dice > 0 && s.id in reports.spellbook[0].fields.spells) ? 1006 : -1
@@ -891,17 +1166,19 @@ behaviors:
       Fights from long range, out of reach of a Counterspell, and picks the spell that should hurt most, on as many as it can
       catch. It keeps its Concentration, and steps out of a fight hand to hand when it can.
     intents:
-      move: "keepOff(mode, to, 65, max(60, span()))"
+      move: "fallen() >= 0 && succor(mode, to) != 0 ? succor(mode, to) : keepOff(mode, to, 65, max(60, span()))"
       dash: -1
       stow: *freeHand
       castStep: "beset(reports.me[0].fields.pos) > 0 && haven(castFeet(spell, via), 30) ? 1050 : -1"
-      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 15 ? 90 : -1"
+      disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 15 && escapes() ? 90 : -1"
 
   controller:
     extends: artillery
     doc: Closes to 60 feet, where its spells reach and it can counter, pins the enemy down, and then burns it.
     intents:
-      move: "keepOff(mode, to, 30, min(60, span()))"
+      move: >-
+        fallen() >= 0 && succor(mode, to) != 0 ? succor(mode, to) : fading() && reports.me[0].fields.shaped ? (near(to) > near(reports.me[0].fields.pos) && !provokes(to) ? 1000 + near(to) - toil(mode) : -1)
+          : keepOff(mode, to, 30, min(60, span()))
     goals:
       - name: pin them down first
         when: "spell.concentration && toll(string(spell.applies)) >= 100 && !spoken(spell)"

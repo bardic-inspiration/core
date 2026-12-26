@@ -576,6 +576,54 @@ procedures:
       - call: chooseSpells
         with: { creature: creature, source: source, from: "from.filter(i, !(i in cantrips))", count: "max(0, creature.prepareMax[k] - known)", how: "'known'" }
 
+  preferSpells:
+    doc: >-
+      Prepares from a source what a preset likes best, with no question asked: cantrips and then spells of level 1 or higher
+      out of `from`, in the order of `liked`, until it has as many as `cantripMax` and `prepareMax` say. With no room left it
+      gives up the one it likes least for one it likes better, up to `swaps` times.
+    params: { creature: creature, source: spellSource, liked: list<string>, from: list<string>, swaps: int }
+    do:
+      - let:
+          k: string(source)
+          left: swaps
+          open: >-
+            liked.filter(i, i in from && !(i in idsOf(creature.alwaysBy, string(source))) && all.spell.exists(s, s.id == i && openSpell(creature, s)))
+      - let: { cantrips: "all.spell.filter(s, s.level == 0 && s.id in open).map(s, s.id)" }
+      - each: id
+        in: "open.filter(i, i in cantrips && !(i in idsOf(creature.preparedBy, k)))"
+        do:
+          - if: "creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, k)).size() < creature.cantripMax[k]"
+            then:
+              - call: learnSpell
+                with: { creature: creature, source: source, id: id, how: "'known'" }
+      - let: { ranked: "open.filter(i, !(i in cantrips))" }
+      - each: n
+        in: "range(ranked.size()).filter(i, !(ranked[i] in idsOf(creature.preparedBy, k)))"
+        do:
+          - let: { held: "creature.knows.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, k)).map(s, s.id)" }
+          - let: { gone: "''" }
+          - if: "held.size() >= creature.prepareMax[k] && left > 0"
+            then:
+              - let: { worse: "held.filter(h, !(h in ranked)) + range(ranked.size() - 1 - n).map(i, ranked[ranked.size() - 1 - i]).filter(i, i in held)" }
+              - if: "worse.size() > 0"
+                then:
+                  - let: { gone: "worse[0]", left: "left - 1" }
+                  # A spellbook, or a class's whole list, still holds it.
+                  - if: "swaps > 1"
+                    then:
+                      - each: old
+                        in: "all.spell.filter(s, s.id == gone)"
+                        do:
+                          - call: unprepare
+                            with: { who: creature, source: k, spell: old }
+                    else:
+                      - call: forgetSpell
+                        with: { creature: creature, source: source, id: gone }
+          - if: "held.size() < creature.prepareMax[k] || gone != ''"
+            then:
+              - call: learnSpell
+                with: { creature: creature, source: source, id: "ranked[n]", how: "'known'" }
+
   swapSpell:
     doc: >-
       Lets a creature replace one of the spells `out` that it has from a source with one of `into`, as a new level may. With

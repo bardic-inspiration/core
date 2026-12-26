@@ -68,15 +68,18 @@ export function skirmish(profile: string, squares: number): Scenario {
 /** How far apart the skirmish of a seed starts: 60 to 75 feet, so that no one distance decides how a profile shows. */
 export const squaresOf = (seed: number): number => 12 + (seed % 4);
 
-/** Two worgs that hunt as a pack and two spiders that waver, six squares apart. Their attacks are their own bodies'. */
+/**
+ * A worg and a ghoul that hunt as a pack, and a spider and a ghast that waver, six squares apart. Their attacks are their
+ * own bodies', and the ghoul and the ghast have two each, one harder than the other, so that there is one to choose.
+ */
 export function den(): Scenario {
   const beast = (id: string, block: string, seat: string, x: number, y: number) => ({ id, from: block, fields: { seat, side: seat, pos: [x, y, 0] } });
   return loadScenario(registry, {
     format: 4, scenario: { id: 'den' }, ruleset, seats: { worgs: { behavior: 'packHunter' }, spiders: { behavior: 'wavering' } },
     space: { width: 12, height: 7, levels: 2 },
     entities: [
-      beast('w1', 'worg', 'worgs', 2, 2), beast('w2', 'worg', 'worgs', 2, 4),
-      beast('s1', 'giant-spider', 'spiders', 8, 2), beast('s2', 'giant-spider', 'spiders', 8, 4),
+      beast('w1', 'worg', 'worgs', 2, 2), beast('w2', 'ghoul', 'worgs', 2, 4),
+      beast('s1', 'giant-spider', 'spiders', 8, 2), beast('s2', 'ghast', 'spiders', 8, 4),
     ],
     end: [{ when: 'all.creature.filter(c, c.fighting).size() < 3 || game.round > 4', outcome: { result: "'over'" } }],
     limits: { maxDecisions: 2000 },

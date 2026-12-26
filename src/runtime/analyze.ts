@@ -210,12 +210,13 @@ function tallyPredictions(tally: Tally, behavior: string, match: Match, decision
   }
 }
 
-/** `analyzeMatch` over a suite of matches, pooled: every decision of every match counts once. */
-export function analyzeMatches(
-  registry: Registry, matches: Iterable<AnalyzedMatch>, behaviors: Behaviors, options: AnalyzeOptions = {},
-): MatchAnalysis {
+/**
+ * `analyzeMatches` taken a match at a time, for a caller that has a suite to tally in parts: `add` each match in the
+ * order of the suite, then ask for the `result`.
+ */
+export function analysisOf(registry: Registry, behaviors: Behaviors, options: AnalyzeOptions = {}) {
   const tally: Tally = { decisions: 0, entropy: 0, terms: new Map(), predictions: new Map() };
-  for (const { scenario, log } of matches) {
+  const add = ({ scenario, log }: AnalyzedMatch): void => {
     const seats = bindSeats(scenario, behaviors, options.bind);
     replayVisiting(registry, scenario, log, {}, (match, decision) => {
       const seat = seats[decision.seat];
@@ -228,7 +229,20 @@ export function analyzeMatches(
       tallyTerms(tally, behavior.name, explained);
       tallyPredictions(tally, behavior.name, match, decision, asked, log);
     });
-  }
+  };
+  return { add, result: (): MatchAnalysis => summarize(tally) };
+}
+
+/** `analyzeMatch` over a suite of matches, pooled: every decision of every match counts once. */
+export function analyzeMatches(
+  registry: Registry, matches: Iterable<AnalyzedMatch>, behaviors: Behaviors, options: AnalyzeOptions = {},
+): MatchAnalysis {
+  const analysis = analysisOf(registry, behaviors, options);
+  for (const match of matches) analysis.add(match);
+  return analysis.result();
+}
+
+function summarize(tally: Tally): MatchAnalysis {
   const moved = [...tally.terms.values()].map((term) => ({ ...term, spread: spreadOf(term.across) + term.within }));
   const totals = new Map<string, number>();
   const intentOf = ({ behavior, intent }: IgnoredTerm) => JSON.stringify([behavior, intent]);

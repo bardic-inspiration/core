@@ -28,11 +28,17 @@ tables:
   druidCircle7: { none: [none], arid: [blight], polar: [ice-storm], temperate: [freedom-of-movement], tropical: [polymorph] }
   druidCircle9: { none: [none], arid: [wall-of-stone], polar: [cone-of-cold], temperate: [tree-stride], tropical: [insect-plague] }
   druidWard: { none: [none], arid: [fire], polar: [cold], temperate: [lightning], tropical: [poison] }
-  # What the preset learns, the first it finds at each step.
+  # What the preset takes, the one it likes best first. Of its spells it has as many as its level lets it prepare, of those open to it.
   druidPreset:
     forms: [wolf-stats, familiar-rat, familiar-spider, riding-horse-stats, black-bear-stats, panther-stats, brown-bear-stats, dire-wolf-stats]
-    cantrips: [druidcraft, produce-flame, elementalism, shillelagh, mending, message]
-    spells: [cure-wounds, healing-word, entangle, faerie-fire, thunderwave, ice-knife, fog-cloud, detect-magic, moonbeam, spike-growth, flaming-sphere, call-lightning, dispel-magic, sleet-storm, wall-of-fire, ice-storm, stoneskin, mass-cure-wounds, greater-restoration, heal, sunbeam, fire-storm, sunburst, foresight]
+    cantrips: [druidcraft, produce-flame, guidance, starry-wisp, shillelagh, elementalism]
+    spells:
+      [healing-word, cure-wounds, faerie-fire, entangle, moonbeam, conjure-animals, call-lightning, spike-growth,
+       dispel-magic, polymorph, wall-of-fire, mass-cure-wounds, heal, sunbeam, fire-storm, sunburst,
+       storm-of-vengeance, reverse-gravity, shapechange, conjure-elemental, thunderwave, flaming-sphere,
+       greater-restoration, insect-plague, hold-person, ice-storm, revivify, aid, giant-insect, goodberry,
+       cone-of-cold, sleet-storm, wall-of-thorns, lesser-restoration, fog-cloud, ice-knife, pass-without-trace,
+       detect-magic, protection-from-energy, stoneskin]
 
 functions:
   druidCircleIds:
@@ -47,6 +53,13 @@ functions:
     params: { level: int }
     type: int
     value: "level >= 8 ? 4 : level >= 4 ? 3 : 2"
+  mauls:
+    doc: The average damage of all the attacks a form makes in one action, each its hardest.
+    params: { form: statBlock }
+    type: int
+    value: >-
+      (form.multiattack.size() == 0 ? 1 : form.multiattack[0].size()) * ([0] + form.strikes.map(a,
+        floorDiv(a.dice * (a.die + 1) + a.moreDice * (a.moreDie + 1), 2) + a.flat + a.moreFlat + (a.dice > 0 ? floorDiv(form.ability[a.ability] - 10, 2) : 0))).max()
   druidFormsMax:
     params: { level: int }
     type: int
@@ -146,10 +159,11 @@ kinds:
         message: a form is a Beast within the Challenge Rating of its level, with no Fly Speed before level 8
 
 reports:
-  # The forms it may take, told while it has Wild Shape.
+  # The forms it may take, told while it has Wild Shape. At the same places are the feet each may go in a turn (`paces`) and the
+  # average damage of all its attacks in one action (`blows`).
   druidForms:
     recall: false
-    fields: { forms: "list<string>", wild: bool }
+    fields: { forms: "list<string>", paces: "list<int>", blows: "list<int>", wild: bool }
   # What a turn of its features has come to.
   druidState:
     recall: false
@@ -243,8 +257,13 @@ reactions:
               sameLevel: false
       - if: creature.druidPreset
         then:
-          - call: druidPrefer
-            with: { creature: creature }
+          - call: preferSpells
+            with:
+              creature: creature
+              source: "'druid'"
+              liked: "tables.druidPreset['cantrips'] + tables.druidPreset['spells']"
+              from: "all.spell.filter(s, 'druid' in s.classes && s.level <= creature.prepareLevel['druid']).map(s, s.id)"
+              swaps: 99
       - call: fillSpells
         with:
           creature: creature
@@ -264,12 +283,15 @@ reactions:
     doc: The forms it may take. One with no room for it where it is isn't among them.
     when: "who.druidLevel >= 2"
     do:
+      - let: { open: "all.statBlock.filter(b, !who.noShift && b.id in who.knownForms && hasRoom(who, b))" }
       - observe:
           to: who
           report: druidForms
           key: "'forms'"
           with:
-            forms: "who.noShift ? [] : all.statBlock.filter(b, b.id in who.knownForms && hasRoom(who, b)).map(b, b.id)"
+            forms: "open.map(b, b.id)"
+            paces: "open.map(b, max(b.speed, b.fly))"
+            blows: "open.map(b, mauls(b))"
             wild: "who.wears.exists(f, f.keeps == 'wildShape')"
       - observe:
           to: who
@@ -592,33 +614,6 @@ procedures:
             do:
               - call: prepare
                 with: { who: creature, source: "'druidLand'", spell: spell }
-
-  druidPrefer:
-    doc: Prepares what the preset prefers, while there is room.
-    params: { creature: creature }
-    do:
-      - each: id
-        in: "tables.druidPreset['cantrips']"
-        do:
-          - each: spell
-            in: "all.spell.filter(s, s.id == id && openSpell(creature, s) && !(s.id in idsOf(creature.preparedBy, 'druid')))"
-            do:
-              - if: "all.spell.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.cantripMax['druid']"
-                then:
-                  - call: learnSpell
-                    with: { creature: creature, source: "'druid'", id: spell.id, how: "'known'" }
-      - each: id
-        in: "tables.druidPreset['spells']"
-        do:
-          - each: spell
-            in: >-
-              all.spell.filter(s, s.id == id && openSpell(creature, s) && s.level <= creature.prepareLevel['druid']
-                && !(s.id in idsOf(creature.preparedBy, 'druid')) && !(s.id in idsOf(creature.alwaysBy, 'druid')))
-            do:
-              - if: "all.spell.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.prepareMax['druid']"
-                then:
-                  - call: learnSpell
-                    with: { creature: creature, source: "'druid'", id: spell.id, how: "'known'" }
 
   druidLearnForms:
     doc: Learns forms until it has as many as its level gives, or there are no more in the match.

@@ -36,10 +36,13 @@ tables:
     "7": [fire-shield, wall-of-fire]
     "9": [geas, insect-plague]
   warlockForms: { all: [pact-imp, pact-pseudodragon, pact-quasit, pact-skeleton, pact-sphinx-of-wonder, pact-sprite, pact-venomous-snake] }
-  # What the preset takes, the first it finds at each step.
+  # What the preset takes, the one it likes best first. Of its spells it has as many as its level lets it prepare, of those open to it.
   warlockPreset:
     cantrips: [eldritch-blast, prestidigitation, minor-illusion, true-strike, mage-hand]
-    spells: [hex, charm-person, armor-of-agathys, hold-person, invisibility, misty-step, counterspell, fly, fear, banishment, hold-monster]
+    spells:
+      [hex, hellish-rebuke, hold-person, misty-step, counterspell, hypnotic-pattern, fly, banishment, hold-monster,
+       dispel-magic, mirror-image, fear, dimension-door, invisibility, blight, vampiric-touch, charm-person,
+       darkness, protection-from-evil-and-good, mislead, bane]
     invocations: ["agonizingBlast:eldritch-blast", pactOfTheTome, devilsSight, armorOfShadows, "repellingBlast:eldritch-blast", eldritchMind, fiendishVigor, maskOfManyFaces, "eldritchSpear:eldritch-blast", mistyVisions, giftOfTheDepths, oneWithShadows, whispersOfTheGrave, visionsOfDistantRealms, giftOfTheProtectors, witchSight]
     arcana: [circle-of-death, eyebite, finger-of-death, forcecage, power-word-stun, dominate-monster, foresight, power-word-kill]
 
@@ -244,8 +247,8 @@ reactions:
             with: { creature: creature, source: "'warlock'", out: "idsOf(creature.preparedBy, 'warlock').filter(i, all.spell.exists(s, s.id == i && s.level > 0))", into: "listed.filter(i, all.spell.exists(s, s.id == i && s.level > 0))", how: "'known'", sameLevel: false }
       - if: creature.warlockPreset
         then:
-          - call: warlockPrefer
-            with: { creature: creature }
+          - call: preferSpells
+            with: { creature: creature, source: "'warlock'", liked: "tables.warlockPreset['cantrips'] + tables.warlockPreset['spells']", from: listed, swaps: 1 }
       - call: fillSpells
         with: { creature: creature, source: "'warlock'", from: listed }
       # Mystic Arcanum.
@@ -697,23 +700,6 @@ procedures:
         else:
           - call: grantGear
             with: { creature: creature, weapons: "[]", armor: "[]", gold: 100 }
-
-  warlockPrefer:
-    doc: Prepares what the preset prefers, while there is room.
-    params: { creature: creature }
-    do:
-      - each: id
-        in: "tables.warlockPreset['cantrips'] + tables.warlockPreset['spells']"
-        do:
-          - each: it
-            in: "all.spell.filter(s, s.id == id && openSpell(creature, s) && 'warlock' in s.classes && s.level <= creature.prepareLevel['warlock'] && !(s.id in idsOf(creature.preparedBy, 'warlock')) && !(s.id in idsOf(creature.alwaysBy, 'warlock')))"
-            do:
-              - if: >-
-                  creature.knows.filter(s, (s.level == 0) == (it.level == 0) && s.id in idsOf(creature.preparedBy, 'warlock')).size()
-                    < (it.level == 0 ? creature.cantripMax['warlock'] : creature.prepareMax['warlock'])
-                then:
-                  - call: learnSpell
-                    with: { creature: creature, source: "'warlock'", id: id, how: "'known'" }
 
   warlockChoose:
     doc: Asks one of `from`, and returns it, or '' for none.

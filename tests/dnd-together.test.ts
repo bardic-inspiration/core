@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { loadScenario, Match } from '../src/index.ts';
-import { built, catalogues, CLASSES, finish, libraryFor, play, PRESETS, reg, scenario } from './dnd-party.ts';
+import { built, catalogues, CLASSES, finish, libraryFor, play, PRESETS, reg, scenario, type Cls } from './dnd-party.ts';
 
 describe('each class, built by its preset', () => {
   // One case a level, so that each is timed by itself.
@@ -15,6 +15,29 @@ describe('each class, built by its preset', () => {
       expect(play(library, heroes, level, 8)).toBe(8);
     }
   }, 60_000);
+});
+
+describe('the spells a preset prepares', () => {
+  const book = (cls: Cls, level: number) => {
+    const { fields } = built(libraryFor([cls], level), cls, level).entities.find(({ id }) => id === 'hero') as { fields: Record<string, any> };
+    return { ids: fields.preparedBy[cls] as string[], fields };
+  };
+
+  it('are what the class is known for at its level, not the first of the alphabet', () => {
+    expect(book('wizard', 5).ids).toEqual(expect.arrayContaining(['shield', 'fireball', 'counterspell', 'misty-step']));
+    const { ids, fields } = book('wizard', 20);
+    expect(ids).toEqual(expect.arrayContaining(['shield', 'meteor-swarm', 'wish', 'time-stop', 'disintegrate']));
+    expect([fields.signatures, ids.filter((id) => ['animate-dead', 'antimagic-field'].includes(id))]).toEqual([['fireball', 'counterspell'], []]);
+    expect(book('cleric', 5).ids).toEqual(expect.arrayContaining(['spirit-guardians', 'spiritual-weapon', 'healing-word']));
+  });
+
+  it('change by one a level, for a class that may change no more, and are as many as the level lets it prepare', () => {
+    const [before, after] = [book('sorcerer', 16), book('sorcerer', 17)];
+    expect(before.ids.filter((id) => !after.ids.includes(id)).length).toBeLessThanOrEqual(1);
+    // Six cantrips, and 19 spells beside those that are always prepared.
+    expect([after.ids.length, after.ids.includes('meteor-swarm')]).toEqual([25, true]);
+    expect(after.fields.sorcererMetamagic.slice(0, 2)).toEqual(['quickened', 'empowered']);
+  });
 });
 
 describe('a Fighting Style from two classes', () => {

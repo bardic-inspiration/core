@@ -1,5 +1,5 @@
-# A Fighter, a Ranger, a Druid and a Sorcerer of level 5 meet an Ettin and a Bugbear holding the far end of a bridge over a ravine,
-# with kobolds on the crags and a Hippogriff above: maps/ravine-bridge.yaml.
+# A Fighter, a Ranger, a Druid and a Sorcerer of level 5 meet raiders holding the far end of a bridge over a ravine: an Ettin and
+# a Bugbear, kobolds on the crags, a Hippogriff above, and the Mage who leads them, behind the rest: maps/ravine-bridge.yaml.
 format: 4
 scenario: { id: ravine-bridge, title: The bridge over the ravine }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -12,6 +12,7 @@ seats:
   brutes: { behavior: reckless }
   beast: { behavior: hunter }
   kobolds: { behavior: sniper }
+  mage: { behavior: artillery }
   referee: { referee: true }
 
 map: ravine-bridge
@@ -27,6 +28,7 @@ entities:
   - { id: kobold-b, from: kobold-warrior, fields: { seat: kobolds, side: raiders, pos: [13, 7, 5] } }
   - { id: kobold-c, from: kobold-warrior, fields: { seat: kobolds, side: raiders, pos: [12, 7, 5] } }
   - { id: bugbear, from: bugbear-warrior, fields: { seat: brutes, side: raiders, pos: [11, 5, 3] } }
+  - { id: mage, from: mage, fields: { seat: mage, side: raiders, pos: [14, 1, 5] } }
 
 end:
   - when: game.truce

@@ -43,3 +43,7 @@ behaviors:
       cloudJaunt: -1
       endure: 1
       dropDown: 0
+  # One that keeps its distance has better things to do with its Bonus Action, and takes the Temporary Hit Points when it hasn't.
+  skirmisher: { intents: { adrenalineRush: &spare "seen().size() > 0 ? 2 : -1" } }
+  artillery: { intents: { adrenalineRush: *spare } }
+  medic: { intents: { adrenalineRush: *spare } }

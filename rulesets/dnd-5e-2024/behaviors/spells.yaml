@@ -17,7 +17,7 @@ behaviors:
             : them[0].fields.down ? 80 : them[0].fields.bloodied ? 60 : 10)
       pickOption: >-
         choice in ['command-grovel', 'bestow-curse-dodge', 'hex-str'] ? 3 : choice in ['command-halt', 'command-flee', 'bestow-curse-attacks'] ? 2 : 1
-      pickType: 1
+      pickType: "['fire', 'acid'].exists(t, t == string(kind)) && reports.mending.size() > 0 ? 3 : reports.resist.exists(r, r.fields.to == string(kind)) ? 1 : 2"
       pickWard: "choice in ['bludgeoning', 'piercing', 'slashing'] ? 2 : 1"
       orbType: 1
       pickElement: 1
@@ -40,7 +40,7 @@ behaviors:
       heave: "friend(who) ? -5 : 10"
       riseFree: 1
       stayDown: 0
-      castRebuke: "price(slot) <= 24 ? 60 + floorDiv(pains(spell, slot), 4) : 20"
+      castRebuke: "price(spell, slot) <= 24 ? 60 + floorDiv(pains(spell, slot), 4) : 20"
       holdPrepared: 1
       prepareSpell: -1
       unprepareSpell: -1
@@ -51,12 +51,12 @@ behaviors:
       castWish: &wish "mates().filter(m, bloodied(m)).size() >= 3 ? 500 : -1"
       wishHealth: *wish
       castSwarm: >-
-        cel.bind(about, recall.contact.filter(c, c.key == target).map(c, c.fields.pos), about.size() == 0 ? -1 : crowd(about[0], 40) > 0 ? 300 + 60 * crowd(about[0], 40) : -1)
-      callBolt: "friend(target) ? -5 : 140"
+        cel.bind(about, recall.contact.filter(c, c.key == target).map(c, c.fields.pos), about.size() == 0 ? -1 : sweep(spell, slot, about[0]))
+      callBolt: "burst(target, 5, 140)"
       hurlFlame: "friend(target) ? -5 : 85"
       swordStrike: "friend(target) ? -5 : 120"
       weaponMove: "friend(target) ? -5 : 85 + (bloodied(target) ? 10 : 0)"
-      sunbeamAgain: "friend(target) ? -5 : 170"
+      sunbeamAgain: "friend(target) ? -5 : recall.contact.filter(c, c.key == target).map(c, blast('line', c.fields.pos, 60, 5, 140)).sum()"
       feySpiritStep: "friend(target) ? -5 : 85"
       handAct: "deed == 'fist' && !friend(target) ? 110 : -1"
       beingsDisengage: -1
