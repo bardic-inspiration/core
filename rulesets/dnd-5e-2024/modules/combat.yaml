@@ -3376,7 +3376,7 @@ procedures:
           woken: "bonded(attacker, weapon)"
       - let:
           modifier: "attacker.mod[ability]"
-          proficiency: "weapon.category != 'improvised' && (attacker.weaponTrained[weapon.category] || (weapon.category == 'martial' && weapon.properties.exists(p, attacker.martialWith[p]))) ? attacker.pb : 0"
+          proficiency: "trainedWith(attacker, weapon) ? attacker.pb : 0"
       - let: { swing: 0, boost: 0, count: weapon.dice, sides: 0, kind: weapon.damageType, mastery: weapon.mastery }
       - if: "attacker.effects.size() > 0 || attacker.adaptsStrikes"
         then:

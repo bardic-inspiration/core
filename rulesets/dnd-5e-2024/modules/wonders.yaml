@@ -3,7 +3,7 @@
 format: 4
 module: { id: wonders, title: Wondrous items }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, characters, gear, item-powers]
+requires: [core, equipment, combat, magic, characters, gear, item-powers, spells-3]
 
 enums:
   wonder:
@@ -36,6 +36,8 @@ kinds:
           swift: "self.holds.size() > 0 && self.activeItems.exists(i, 'swift' in i.wonders && i.active) ? self.curSpeed : 0"
           striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders) ? max(0, 30 - self.curSpeed) + self.armorSlow : 0"
           horseshoes: "self.holds.size() > 0 && self.activeItems.exists(i, 'horseshoes' in i.wonders) ? 30 : 0"
+      unladen: { sources: { striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders)" } }
+      springFeet: { sources: { striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders) ? 30 : 0" } }
       acExtra:
         sources:
           bracers: "self.holds.size() > 0 && self.suit.size() == 0 && !self.shieldHeld && self.activeItems.exists(i, 'bareBracers' in i.wonders) ? 2 : 0"

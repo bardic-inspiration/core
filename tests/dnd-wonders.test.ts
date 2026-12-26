@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, offers, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { BASE, fields, offers, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
 
 const ARROWS = { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } };
 const from = (...ids: string[]) => ids.map((id) => ({ id, from: id }));
@@ -40,8 +40,39 @@ describe('speed', () => {
     expect(speed(bearing(['boots-of-striding-and-springing'], { fields: { speed: 40 } }))).toBe(40);
   });
 
+  it('is not cut by Heavy Armor in Boots of Striding and Springing', () => {
+    const plated = (items: string[]) => speed(bearing(items, { fields: { ability: { ...BASE.ability, str: 10 } } }, {}, { entities: [{ from: 'plate-armor' }], links: [{ rel: 'dons', from: 'a', to: 'plate-armor' }] }));
+    expect([plated([]), plated(['boots-of-striding-and-springing'])]).toEqual([20, 30]);
+  });
+
   it('rises by 30 feet with Horseshoes of Speed', () => {
     expect(speed(bearing(['horseshoes-of-speed']))).toBe(60);
+  });
+});
+
+describe('Boots of Striding and Springing', () => {
+  const BOOTS = ['boots-of-striding-and-springing'];
+
+  it('keep the Speed of one who carries, or drags, more than it can', () => {
+    const laden = (items: string[], load: Record<string, unknown>) => {
+      const match = bearing(items, { fields: load });
+      return [speed(match), value(match, 'a', 'pace')];
+    };
+    // Strength 16 carries 240 pounds.
+    expect([laden([], { load: 241 }), laden(BOOTS, { load: 241 }), laden(BOOTS, { hauling: 300 })]).toEqual([[30, 5], [30, 30], [30, 30]]);
+  });
+
+  it('give a jump of 30 feet for 10 feet of movement, once a turn, while they are worn', () => {
+    const match = bearing(BOOTS, {}, { at: [15, 2] });
+    act(match, 'a', 'leap');
+    act(match, 'a', 'jump', { to: { x: 7, y: 2, z: 0 } });
+    expect([fields(match, 'a').movement, offers(match).includes('leap')]).toEqual([20, false]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(offers(match)).toContain('leap');
+    rule(match, 'a', 'removeItem', { item: BOOTS[0] });
+    act(match, 'a', 'dash');
+    expect(offers(match)).not.toContain('leap');
   });
 });
 
@@ -147,6 +178,27 @@ describe('attacks', () => {
       return (value(match, 'b', 'hpMax') as number) - fields(match, 'b').hp;
     };
     expect(lost(['bracers-of-archery']) - lost([])).toBe(2);
+  });
+
+  it('makes the wearer of Bracers of Archery proficient with both bows, and no other weapon', () => {
+    const toHit = (weapon: string, items: string[]) => {
+      const match = bearing(items, { fields: { ...ARROWS, weaponTraining: [] } }, { at: [2, 2] }, { rolls: [10, 10, 3], links: [{ rel: 'wields', from: 'a', to: weapon }], entities: [{ from: weapon }] });
+      act(match, 'a', 'attack', { target: 'b', weapon });
+      return signals(match, 'd20.rolled').find((s) => s.test === 'attack')!.total - 10;
+    };
+    const more = (weapon: string) => toHit(weapon, ['bracers-of-archery']) - toHit(weapon, []);
+    expect(['longbow', 'shortbow', 'longsword'].map(more)).toEqual([2, 2, 0]);
+  });
+
+  it('is proficient with a Sun Blade whoever is with Longswords or with Shortswords', () => {
+    const toHit = (more: Record<string, unknown>) => {
+      const match = bearing([], { fields: { weaponTraining: ['simple'], ...more } }, {}, { rolls: [10, 3] }, ['sun-blade']);
+      act(match, 'a', 'commandWeapon', { weapon: 'sun-blade' });
+      act(match, 'a', 'attack', { target: 'b', weapon: 'sun-blade' });
+      return signals(match, 'd20.rolled').find((s) => s.test === 'attack')!.total - 10;
+    };
+    // Strength 3, and the blade's 2. A Monk knows the Martial weapons that are Light, the Shortsword among them.
+    expect([toHit({}), toHit({ weaponTraining: ['martial'] }), toHit({ monkLevel: 1, classOrder: ['monk'] })]).toEqual([5, 7, 7]);
   });
 
   it('has Advantage with an Oathbow against the sworn enemy it names', () => {

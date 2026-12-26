@@ -68,7 +68,10 @@ kinds:
     derived:
       springFeet:
         type: int
-        value: "self.effects.size() == 0 ? 0 : ([0] + self.boons.map(b, b.leaps)).max()"
+        combine: max
+        doc: Feet it may jump once a turn for 10 feet of movement. A module that gives such a jump adds a source.
+        sources:
+          boons: "self.effects.size() == 0 ? 0 : ([0] + self.boons.map(b, b.leaps)).max()"
       guarded:
         type: bool
         doc: An aura of its own side guards it.
@@ -529,14 +532,17 @@ reactions:
               - link: { rel: affects, from: web, to: target }
 
   - on: creature.told
-    doc: What a creature under one of these spells, or near their berries, can do with it.
-    when: "game.ongoings > 0 || who.effects.size() > 0"
+    doc: The jump it may make this turn, by a spell or what it wears.
     do:
       - if: "who.springFeet > 0 && !who.leapt"
         then:
           - observe: { to: who, report: leaper, key: "'leaper'", with: { feet: who.springFeet } }
         else:
           - withdraw: { to: who, report: leaper, key: "'leaper'" }
+  - on: creature.told
+    doc: What a creature under one of these spells, or near their berries, can do with it.
+    when: "game.ongoings > 0 || who.effects.size() > 0"
+    do:
       - if: "who.effects.exists(e, e.gives.exists(s, s.dances))"
         then:
           - observe: { to: who, report: dancing, key: "'dancing'", with: { dc: "who.effects.filter(e, e.gives.exists(s, s.dances))[0].dc" } }
@@ -594,8 +600,8 @@ intents:
 
   leap:
     doc: >-
-      The jump of the Jump spell, once a turn: a jump of up to its feet for 10 feet of movement, which `jump` then makes,
-      or `holdJump` lets pass.
+      The jump of the Jump spell, or of Boots of Striding and Springing, once a turn: a jump of up to its feet for 10 feet
+      of movement, which `jump` then makes, or `holdJump` lets pass.
     actor: creature
     gate: >-
       reports.leaper.size() > 0 && reports.me[0].fields.able && !reports.me[0].fields.prone

@@ -421,7 +421,7 @@ reactions:
       - each: blade
         in: "all.weapon.filter(w, w.id == weapon)"
         do:
-          - if: "!attacker.weaponTrained[blade.category]"
+          - if: "!trainedWith(attacker, blade)"
             then:
               - let: { toHit: "toHit + attacker.pb" }
       - if: "attacker.mod['cha'] > attacker.mod[ability]"

@@ -20,7 +20,7 @@ entries:
     fields: { name: Necklace of Adaptation, attunement: true, category: wondrous, rarity: uncommon, waterBreathing: true }
   bracers-of-archery:
     kind: item
-    fields: { name: Bracers of Archery, attunement: true, category: wondrous, rarity: uncommon, slot: bracers, wonders: [archery] }
+    fields: { name: Bracers of Archery, attunement: true, category: wondrous, rarity: uncommon, slot: bracers, grantsKinds: [longbow, shortbow], wonders: [archery] }
   bracers-of-defense:
     kind: item
     fields: { name: Bracers of Defense, attunement: true, category: wondrous, rarity: rare, slot: bracers, wonders: [bareBracers] }

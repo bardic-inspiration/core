@@ -70,6 +70,16 @@ functions:
     params: { who: creature, weapon: weapon }
     type: bool
     value: "!weapon.attunement || weapon.id in who.attuned"
+  trainedWith:
+    doc: >-
+      Whether a creature is proficient with a weapon: with its category, with what has one of its properties or of the ones
+      that serve as well, or with its kind alone, as an item may make it.
+    params: { who: creature, weapon: weapon }
+    type: bool
+    value: >-
+      weapon.category != 'improvised' && (who.weaponTrained[weapon.category]
+        || (weapon.category == 'martial' && (weapon.properties + weapon.trainedBy).exists(p, who.martialWith[p]))
+        || (who.holds.size() > 0 && who.activeItems.exists(i, weapon.sort in i.grantsKinds)))
   masterable:
     doc: >-
       Whether a class's feature may unlock the mastery of a weapon's kind: one its training makes it proficient with, and
@@ -259,7 +269,8 @@ kinds:
         type: int
         doc: "The most it can drag, lift or push: twice its capacity, and a hoist such as a Block and Tackle multiplies it."
         value: "self.carryCapacity * 2 * max(1, ([0] + self.holds.map(i, i.hoists)).max())"
-      overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
+      overCapacity: { type: bool, doc: "It carries or drags so much that it slows it.", value: "self.carried + self.hauling > self.carryCapacity && !self.unladen" }
+      unladen: { type: bool, combine: any, sources: { none: "false" }, doc: "No weight slows it. A module that has it so adds a source." }
       classed:
         type: "map<className,bool>"
         each: c
@@ -318,6 +329,7 @@ kinds:
       name: { type: string, public: true }
       category: { type: weaponCategory, default: simple, public: true }
       properties: { type: list<weaponProperty>, default: [], public: true }
+      trainedBy: { type: list<weaponProperty>, default: [], public: true, doc: "Properties it lacks, whose proficiency makes one proficient with it all the same, as a Shortsword's `light` does with a Sun Blade." }
       mastery: { type: mastery, default: none, public: true }
       base: { type: string, default: "", public: true, doc: "The id of the plain weapon it is one of, as a Longsword +1 is a `longsword`." }
       ammunition: { type: ammunition, default: none, public: true, doc: What an Ammunition weapon fires. }
@@ -456,6 +468,7 @@ kinds:
       grantsSkills: { type: list<skill>, default: [] }
       grantsArmor: { type: list<armorCategory>, default: [] }
       grantsWeapons: { type: list<weaponCategory>, default: [] }
+      grantsKinds: { type: list<string>, default: [], doc: "The kinds of weapon it makes its bearer proficient with, by their `sort`." }
       setsAbility: { type: ability, default: str }
       setsScore: { type: int, default: 0, doc: "The score its ability is while this works, unless already as high. 0 for none." }
       raisesAbility: { type: ability, default: str }
