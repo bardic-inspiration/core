@@ -616,23 +616,20 @@ intents:
   blinkStep:
     doc: "Blink Steps: teleport up to 30 feet to an empty space it can see, right after the Attack or Magic action."
     actor: creature
-    params:
-      to:
-        type: cell
-        in: >-
-          !reports.featState.exists(r, r.fields.blink) || reports.gait.filter(g, g.key == 'self').size() == 0 ? []
-            : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
-            cellsWithin(g.pos, 30).filter(p, p != g.pos && fits(p, g.squares, g.digs)
-              && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
     gate: >-
       reports.featState.exists(r, r.fields.blink) && !reports.me[0].fields.crowded && reports.me[0].fields.able
-        && lineOfSight(reports.me[0].fields.pos, to)
+        && somewhere(reports.me[0].fields.pos, 30, ['sight', 'fits', 'free'])
     effects:
-      - set: { actor.blinkReady: false }
-      - call: arrive
-        with: { who: actor, to: to }
-      - call: refresh
-        with: { who: actor }
+      - call: askPlace
+        with: { who: actor, what: "'blinkStep'", from: actor.pos, feet: 30, needs: "['sight', 'fits', 'free']" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - set: { actor.blinkReady: false }
+          - call: arrive
+            with: { who: actor, to: to }
+          - call: refresh
+            with: { who: actor }
 
   mergeShadows:
     doc: "Merge with Shadows: a Bonus Action in Dim Light or Darkness to be Invisible until it next acts."

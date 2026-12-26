@@ -392,7 +392,9 @@ describe('Divine Intervention', () => {
     expect(casts((() => { const m = rite(19); act(m, 'a', 'clericIntervention'); return m; })())).not.toContain('wish');
     const match = rite(20, { entities: [big, great, swift, wish, spell('rays', { form: 'attack', count: 1, range: 120 })], rolls: [1, 2, 15, 3, 3] });
     act(match, 'a', 'clericIntervention');
-    act(match, 'a', 'wishSpell', { spell: 'rays', target: 'b' });
+    act(match, 'a', 'castWish');
+    act(match, 'a', 'wishSpell', { spell: 'rays' });
+    act(match, 'a', 'wishAt', { target: 'b' });
         expect(fields(match, 'a').interventionRests).toBe(3);
     const sleep = () => {
       rule(match, 'a', 'longRest');

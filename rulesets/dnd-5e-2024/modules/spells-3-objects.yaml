@@ -461,44 +461,46 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.handed.map(r, r.key)" }
-      to:
-        type: cell
-        in: >-
-          reports.handed.filter(r, r.key == which).size() == 0 ? [] : cellsWithin(reports.handed.filter(r, r.key == which)[0].fields.at, 30)
-            .filter(p, inBounds(p) && !solid(p) && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, p, 1) <= 30)
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.action > 0
+        && reports.handed.exists(r, r.key == which && somewhere(r.fields.at, 30, ['open', 'near']))
     effects:
-      - set: { actor.action: "actor.action - 1" }
-      - each: work
-        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
-        do:
-          - set: { work.aim: to }
-          # It carries 10 pounds at most, and neither attacks nor works a magic item.
-          - let:
-              deeds: >-
-                (work.thing != '' ? ['drop'] : all.thing.filter(t, !t.held && !t.magical && t.weight <= 10 && t.lies.exists(p, distance(work.aim, p) <= 5)).map(t, 'take:' + t.id))
-                  + all.thing.filter(t, t.lies.exists(p, distance(work.aim, p) <= 5) && !t.magical && !t.barred && !t.stuck && t.locks == 0 && !t.arcaneLocked)
-                      .map(t, (t.shut ? 'open:' : 'shut:') + t.id) + ['']
-          - call: ask
-            with: { who: actor, about: work.spell.id, options: deeds }
-            as: { deed: picked }
-          - if: "deed == 'drop'"
-            then:
+      - call: askPlace
+        with: { who: actor, what: "'moveHand'", from: "all.ongoing.filter(w, w.id == which)[0].aim", feet: 30, needs: "['open', 'near']" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - set: { actor.action: "actor.action - 1" }
+          - each: work
+            in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+            do:
+              - set: { work.aim: to }
+              # It carries 10 pounds at most, and neither attacks nor works a magic item.
+              - let:
+                  deeds: >-
+                    (work.thing != '' ? ['drop'] : all.thing.filter(t, !t.held && !t.magical && t.weight <= 10 && t.lies.exists(p, distance(work.aim, p) <= 5)).map(t, 'take:' + t.id))
+                      + all.thing.filter(t, t.lies.exists(p, distance(work.aim, p) <= 5) && !t.magical && !t.barred && !t.stuck && t.locks == 0 && !t.arcaneLocked)
+                          .map(t, (t.shut ? 'open:' : 'shut:') + t.id) + ['']
+              - call: ask
+                with: { who: actor, about: work.spell.id, options: deeds }
+                as: { deed: picked }
+              - if: "deed == 'drop'"
+                then:
+                  - each: it
+                    in: "all.thing.filter(t, t.id == work.thing)"
+                    do:
+                      - set: { it.held: false, it.lies: "[work.aim]" }
+                  - set: { work.thing: "''" }
               - each: it
-                in: "all.thing.filter(t, t.id == work.thing)"
+                in: "all.thing.filter(t, deed == 'take:' + t.id)"
                 do:
-                  - set: { it.held: false, it.lies: "[work.aim]" }
-              - set: { work.thing: "''" }
-          - each: it
-            in: "all.thing.filter(t, deed == 'take:' + t.id)"
-            do:
-              - set: { it.held: true, it.lies: "[]", work.thing: it.id }
-          - each: it
-            in: "all.thing.filter(t, deed == 'open:' + t.id || deed == 'shut:' + t.id)"
-            do:
-              - set: { it.shut: "deed == 'shut:' + it.id" }
-      - call: refresh
-        with: { who: actor }
+                  - set: { it.held: true, it.lies: "[]", work.thing: it.id }
+              - each: it
+                in: "all.thing.filter(t, deed == 'open:' + t.id || deed == 'shut:' + t.id)"
+                do:
+                  - set: { it.shut: "deed == 'shut:' + it.id" }
+          - call: refresh
+            with: { who: actor }
 
   crushSapphire:
     doc: >-

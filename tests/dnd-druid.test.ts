@@ -306,6 +306,7 @@ describe('the Wild Companion’s familiar', () => {
     const match = duel(2, [10]);
     const option = pending(match).find((one) => one.intent === 'callFamiliar' && one.params.via === via)!;
     act(match, 'callFamiliar', option.params);
+    act(match, 'placeAt', { up: 0 });
     const familiarId = Object.keys(match.state.entities).find((id) => match.state.entities[id].fields.druidBound)!;
     return { match, familiarId };
   };

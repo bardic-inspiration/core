@@ -11,7 +11,12 @@ const state = (match: Match, path: string): any => read(match.registry, match.sc
 const high = (more: Record<string, unknown> = {}) => ({ at: [1, 2] as [number, number], fields: { castsAs: 17, ...more } });
 const wisher = (spells: string[], rolls: number[] = [], b: Record<string, unknown> = {}, a: Record<string, unknown> = {}, more = {}) =>
   duel(['wish', ...spells], rolls, { side: 'red', at: [3, 2], ...b }, { ...high(a) }, more);
-const act9 = (match: Match, intent: string, params: Record<string, unknown> = {}) => act(match, 'a', intent, { wish: 'wish', slot: 9, pool: 'slot', ...params });
+/** Casts Wish for one of its uses: at `target`, or at the place `at`, where the use asks. */
+const act9 = (match: Match, intent: string, { via, target, ...params }: Record<string, unknown> = {}) => {
+  act(match, 'a', 'castWish', { slot: 9, pool: 'slot', ...(via ? { via } : {}) });
+  act(match, 'a', intent, params);
+  if (target) act(match, 'a', 'wishAt', { target });
+};
 /** 2d4 days of Strength 3, then the chance of losing Wish. */
 const STRESS = [1, 1, 90];
 

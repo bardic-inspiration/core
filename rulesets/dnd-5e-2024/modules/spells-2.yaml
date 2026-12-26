@@ -218,11 +218,13 @@ procedures:
           - call: refresh
             with: { who: caster }
           - observe: { to: caster, report: granted, key: "'lights'", with: { what: "work.lights.map(g, string(g.pos.x) + ',' + string(g.pos.y))" } }
+          - observe: { to: caster, report: placing, key: "'placing'", with: { what: work.spell.id, from: caster.pos, feet: 120, needs: "[]" } }
           - prompt:
               agent: caster
-              offer: [placeLight, stopLights]
-              as: { next: next, go: more }
-              default: { next: "cell(0, 0, 0)", more: false }
+              offer: [placeAt, stopLights]
+              as: { next: where, go: went }
+              default: { where: caster.pos, went: false }
+          - withdraw: { to: caster, report: placing, key: "'placing'" }
           - let: { more: go }
           - if: go
             then:
@@ -378,11 +380,13 @@ reactions:
             else:
               - call: refresh
                 with: { who: creature }
+              - observe: { to: creature, report: placing, key: "'placing'", with: { what: work.spell.id, from: creature.pos, feet: 40, needs: "[]" } }
               - prompt:
                   agent: creature
-                  offer: [throwBead, holdReaction]
-                  as: { toss: toss }
-                  default: { toss: "work.aim" }
+                  offer: [placeAt, holdReaction]
+                  as: { toss: where }
+                  default: { where: "work.aim" }
+              - withdraw: { to: creature, report: placing, key: "'placing'" }
               - if: "toss != work.aim"
                 then:
                   - let: { hits: "all.creature.exists(c, c.id != creature.id && !c.defeated && overlaps(toss, 1, c.pos, c.takes)) || solid(toss)" }
@@ -1184,54 +1188,44 @@ reactions:
 
 intents:
   # ---- Dancing Lights ------------------------------------------------------------------------------------------
-  placeLight:
-    actor: creature
-    returns: { next: cell, more: bool }
-    params:
-      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 120)" }
-    effects:
-      - let: { next: at, more: true }
   stopLights:
+    doc: Make no more lights.
     actor: creature
-    returns: { next: cell, more: bool }
+    returns: { where: cell, went: bool }
     effects:
-      - let: { next: "cell(0, 0, 0)", more: false }
+      - let: { where: actor.pos, went: false }
   moveLights:
     doc: As a Bonus Action, move the lights of Dancing Lights to about a cell within 60 feet, each as far as they keep together.
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, r.fields.spell == 'dancing-lights').map(r, r.key)" }
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
     effects:
-      - call: takeBonus
-        with: { who: actor }
-      - each: work
-        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
-        do:
-          - let: { lead: "work.lights[0].pos" }
-          - each: light
-            in: work.lights
+      - call: askPlace
+        with: { who: actor, what: "'moveLights'", from: actor.pos, feet: 60, needs: "[]" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - call: takeBonus
+            with: { who: actor }
+          - each: work
+            in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
             do:
-              - let: { spot: "to.offset(light.pos.x - lead.x, light.pos.y - lead.y, 0)" }
-              - if: "inBounds(spot) && distance(actor.pos, spot) <= 120"
-                then:
-                  - set: { light.pos: spot }
-                else:
-                  - destroy: light
-      - call: refresh
-        with: { who: actor }
+              - let: { lead: "work.lights[0].pos" }
+              - each: light
+                in: work.lights
+                do:
+                  - let: { spot: "to.offset(light.pos.x - lead.x, light.pos.y - lead.y, 0)" }
+                  - if: "inBounds(spot) && distance(actor.pos, spot) <= 120"
+                    then:
+                      - set: { light.pos: spot }
+                    else:
+                      - destroy: light
+          - call: refresh
+            with: { who: actor }
 
   # ---- Delayed Blast Fireball ---------------------------------------------------------------------------------
-  throwBead:
-    doc: Throw the bead just touched up to 40 feet.
-    actor: creature
-    returns: { toss: cell }
-    params:
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 40)" }
-    effects:
-      - let: { toss: to }
-
   # ---- Detect Magic and Detect Thoughts -------------------------------------------------------------------------
   seeAuras:
     doc: With Detect Magic up, a Magic action shows each magical aura within 30 feet and its school.
@@ -1314,42 +1308,46 @@ intents:
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
     gate: "!reports.me[0].fields.crowded"
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
+      - call: askPlace
+        with: { who: actor, what: spell.id, from: actor.pos, feet: spell.range, needs: "[]" }
+        as: { to: where, went: went }
+      - if: went
         then:
-          - emit: spell.stepping
-            with: { caster: actor, spell: spell, took: "['']" }
-            as: { along: took }
-          - if: "!solid(to) && !walled(to, actor.takes) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
             then:
-              - call: arrive
-                with: { who: actor, to: to }
-              - each: friend
-                in: "all.creature.filter(c, c.id in along && !c.defeated)"
-                do:
+              - emit: spell.stepping
+                with: { caster: actor, spell: spell, took: "['']" }
+                as: { along: took }
+              - if: "!solid(to) && !walled(to, actor.takes) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
+                then:
                   - call: arrive
-                    with: { who: friend, to: actor.pos }
-            else:
-              - each: caught
-                in: "all.creature.filter(c, c.id == actor.id || c.id in along)"
-                do:
-                  - roll: { as: wrench, n: 4, d: 6 }
-                  - call: harm
-                    with: { by: actor, target: caught, amount: wrench, damageType: "'force'" }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+                    with: { who: actor, to: to }
+                  - each: friend
+                    in: "all.creature.filter(c, c.id in along && !c.defeated)"
+                    do:
+                      - call: arrive
+                        with: { who: friend, to: actor.pos }
+                else:
+                  - each: caught
+                    in: "all.creature.filter(c, c.id == actor.id || c.id in along)"
+                    do:
+                      - roll: { as: wrench, n: 4, d: 6 }
+                      - call: harm
+                        with: { by: actor, target: caught, amount: wrench, damageType: "'force'" }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
 
   # ---- Disintegrate ---------------------------------------------------------------------------------------------
   disintegrateThing:
@@ -1503,28 +1501,32 @@ intents:
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      at: { type: cell, in: "cellsWithin(castPos(), castFeet(spell, via)).filter(p, inBounds(p))" }
-    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), at)"
+    gate: "!reports.me[0].fields.crowded"
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
+      - call: askSpellPlace
+        with: { caster: actor, spell: spell, via: via, needs: "['sight']" }
+        as: { at: where, went: went }
+      - if: went
         then:
-          - each: work
-            in: "all.ongoing.filter(w, !w.casting && w.placed && zoneHolds(w, w.origin, w.aim, at, 1))"
-            do:
-              - call: dispelOne
-                with: { caster: actor, work: work, level: slot }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
+            then:
+              - each: work
+                in: "all.ongoing.filter(w, !w.casting && w.placed && zoneHolds(w, w.origin, w.aim, at, 1))"
+                do:
+                  - call: dispelOne
+                    with: { caster: actor, work: work, level: slot }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
 
   # ---- Dragon's Breath --------------------------------------------------------------------------------------
   exhale:
@@ -1904,52 +1906,56 @@ intents:
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      at: { type: cell, in: "cellsWithin(castPos(), castFeet(spell, via)).filter(p, inBounds(p))" }
-    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), at)"
+    gate: "!reports.me[0].fields.crowded"
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
+      - call: askSpellPlace
+        with: { caster: actor, spell: spell, via: via, needs: "['sight']" }
+        as: { at: where, went: went }
+      - if: went
         then:
-          - let: { cubes: "[at]", more: true }
-          - while: "more && cubes.size() < 10"
-            do:
-              - call: refresh
-                with: { who: actor }
-              - observe: { to: actor, report: granted, key: "'storm'", with: { what: "cubes.map(c, string(c.x) + ',' + string(c.y))" } }
-              - prompt:
-                  agent: actor
-                  offer: [addCube, stopStorm]
-                  as: { next: one, go: go }
-                  default: { one: "at", go: false }
-              - withdraw: { to: actor, report: granted, key: "'storm'" }
-              - let: { more: go }
-              - if: "go && !(next in cubes) && cubes.exists(c, abs(c.x - next.x) + abs(c.y - next.y) == 2 && (c.x == next.x || c.y == next.y))"
-                then:
-                  - let: { cubes: "cubes + [next]" }
-          - call: rollDamage
-            with: { caster: actor, spell: spell, level: slot, times: 1 }
-            as: { total: total, spare: more }
-          - each: caught
-            in: "all.creature.filter(c, !c.defeated && c.plane == actor.plane && cubes.exists(x, catches('cube', x, x, 10, 1, c.pos, c.takes)))"
-            do:
-              - call: strikeSave
-                with: { caster: actor, spell: spell, target: caught, from: at, side: 1, total: total, more: 0, damageType: spell.damageType }
-          - each: cube
-            in: cubes
-            do:
-              - emit: spell.swept
-                with: { caster: actor, spell: spell, level: slot, origin: cube, aim: cube, size: 10, extra: 1, total: total, more: 0, damageType: spell.damageType }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
+            then:
+              - let: { cubes: "[at]", more: true }
+              - while: "more && cubes.size() < 10"
+                do:
+                  - call: refresh
+                    with: { who: actor }
+                  - observe: { to: actor, report: granted, key: "'storm'", with: { what: "cubes.map(c, string(c.x) + ',' + string(c.y))" } }
+                  - prompt:
+                      agent: actor
+                      offer: [addCube, stopStorm]
+                      as: { next: one, go: go }
+                      default: { one: "at", go: false }
+                  - withdraw: { to: actor, report: granted, key: "'storm'" }
+                  - let: { more: go }
+                  - if: "go && !(next in cubes) && cubes.exists(c, abs(c.x - next.x) + abs(c.y - next.y) == 2 && (c.x == next.x || c.y == next.y))"
+                    then:
+                      - let: { cubes: "cubes + [next]" }
+              - call: rollDamage
+                with: { caster: actor, spell: spell, level: slot, times: 1 }
+                as: { total: total, spare: more }
+              - each: caught
+                in: "all.creature.filter(c, !c.defeated && c.plane == actor.plane && cubes.exists(x, catches('cube', x, x, 10, 1, c.pos, c.takes)))"
+                do:
+                  - call: strikeSave
+                    with: { caster: actor, spell: spell, target: caught, from: at, side: 1, total: total, more: 0, damageType: spell.damageType }
+              - each: cube
+                in: cubes
+                do:
+                  - emit: spell.swept
+                    with: { caster: actor, spell: spell, level: slot, origin: cube, aim: cube, size: 10, extra: 1, total: total, more: 0, damageType: spell.damageType }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
   addCube:
     actor: creature
     returns: { one: cell, go: bool }
@@ -2160,10 +2166,18 @@ intents:
     effects:
       - let: { kind: choice }
   spiritBreath:
-    doc: A dragon spirit's Multiattack uses its Breath Weapon once, a 30-foot Cone of 2d6, along with its Rends.
+    doc: >-
+      A dragon spirit's Multiattack uses its Breath Weapon once, a 30-foot Cone of 2d6, along with its Rends.
+      It offers one aim for each different set of creatures it recalls that the Cone would catch.
     actor: creature
     params:
-      at: { type: cell, in: "reports.granted.exists(r, 'summon-dragon' in r.fields.what) ? cellsWithin(reports.me[0].fields.pos, 30).filter(p, p != reports.me[0].fields.pos) : []" }
+      mark: { type: string, contact: contact, in: "reports.granted.exists(r, 'summon-dragon' in r.fields.what) ? recall.contact.map(c, c.key) : []" }
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields, cel.bind(seen, recall.contact,
+            areaAims('cone', me.pos, me.takes, 30, 30, me.takes, seen.map(c, c.fields.pos), seen.map(c, c.fields.takes),
+              range(seen.size()).filter(i, seen[i].key == mark)[0])))
     gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || reports.me[0].fields.attacksLeft > 0)"
     effects:
       - each: bond
@@ -2209,38 +2223,37 @@ intents:
       variant: { type: string, in: "reports.beasts.size() > 0 ? reports.beasts[0].fields.forms : []" }
       # A Wild Companion is Fey.
       kindred: { type: creatureType, in: "via.startsWith('wildCompanion') ? ['fey'] : ['celestial', 'fey', 'fiend']" }
-      to:
-        type: cell
-        in: >-
-          cel.bind(me, reports.me[0].fields,
-            cellsWithin(castPos(), castFeet(spell, via)).filter(p, !solid(p) && rests(p, 1)
-              && reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
-              && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes))))
-    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), to)"
+    gate: >-
+      !reports.me[0].fields.crowded && somewhere(castPos(), castFeet(spell, via), ['sight', 'open', 'rests', 'free', 'beside'])
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
+      - call: askSpellPlace
+        with: { caster: actor, spell: spell, via: via, needs: "['sight', 'open', 'rests', 'free', 'beside']" }
+        as: { to: where, went: went }
+      - if: went
         then:
-          - each: work
-            in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id && !w.casting)"
-            do:
-              - set: { work.kindred: kindred }
-          - each: form
-            in: "all.statBlock.filter(b, b.id == variant)"
-            do:
-              - call: bring
-                with: { caster: actor, spell: spell, block: form, to: to }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
+            then:
+              - each: work
+                in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == spell.id && !w.casting)"
+                do:
+                  - set: { work.kindred: kindred }
+              - each: form
+                in: "all.statBlock.filter(b, b.id == variant)"
+                do:
+                  - call: bring
+                    with: { caster: actor, spell: spell, block: form, to: to }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
   # ---- Create Undead ----
   raiseUndead:
     doc: >-
@@ -2414,18 +2427,22 @@ intents:
   recallFamiliar:
     doc: A Magic action brings a dismissed familiar back to a space within 30 feet.
     actor: creature
-    params:
-      to: { type: cell, in: "reports.sustained.exists(r, r.fields.spell == 'find-familiar') ? cellsWithin(reports.me[0].fields.pos, 30).filter(p, inBounds(p)) : []" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.sustained.exists(r, r.fields.spell == 'find-familiar')
     effects:
-      - each: pet
-        in: "all.creature.filter(c, c.plane == 'away' && !c.defeated && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
-        do:
-          - set: { actor.action: "actor.action - 1", pet.plane: "actor.plane" }
-          - call: arrive
-            with: { who: pet, to: to }
-      - call: refresh
-        with: { who: actor }
+      - call: askPlace
+        with: { who: actor, what: "'recallFamiliar'", from: actor.pos, feet: 30, needs: "[]" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - each: pet
+            in: "all.creature.filter(c, c.plane == 'away' && !c.defeated && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
+            do:
+              - set: { actor.action: "actor.action - 1", pet.plane: "actor.plane" }
+              - call: arrive
+                with: { who: pet, to: to }
+          - call: refresh
+            with: { who: actor }
 
   # ---- Freedom of Movement, Freezing Sphere and Gaseous Form ----------------------------------------------------
   slipFree:
@@ -2480,17 +2497,22 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, r.fields.spell == 'freezing-sphere').map(r, r.key)" }
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 40).filter(p, inBounds(p))" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && lineOfSight(reports.me[0].fields.pos, to)"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.action > 0
     effects:
-      - each: work
-        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && w.globe)"
-        do:
-          - set: { actor.action: "actor.action - 1", work.aim: to, work.thrown: true }
-          - call: endSpell
-            with: { work: work }
-      - call: refresh
-        with: { who: actor }
+      - call: askPlace
+        with: { who: actor, what: "'throwGlobe'", from: actor.pos, feet: 40, needs: "['sight']" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.id == which && w.caster == actor && w.globe)"
+            do:
+              - set: { actor.action: "actor.action - 1", work.aim: to, work.thrown: true }
+              - call: endSpell
+                with: { work: work }
+          - call: refresh
+            with: { who: actor }
   endMist:
     doc: A creature in Gaseous Form takes a Magic action to end it on itself.
     actor: creature

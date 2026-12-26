@@ -675,28 +675,29 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.s1Spirit.filter(r, all.spell.exists(s, s.id == r.fields.spell && s.eye)).map(r, r.key)" }
-      to:
-        type: cell
-        in: >-
-          cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
-            s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 30).filter(p, p != s[0].fields.at && inBounds(p)
-              && lineCells(s[0].fields.at, p).all(q, q == s[0].fields.at || !(cellAt(q).terrain in ['rock', 'earth']))))
-    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.s1Spirit.exists(r, r.key == which && somewhere(r.fields.at, 30, ['rock']))
     effects:
-      - call: takeBonus
-        with: { who: actor }
-      - each: work
-        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
-        do:
-          # A barrier it could not know of stops it where it is.
-          - if: "lineCells(work.aim, to).exists(q, q != work.aim && cellAt(q).barrier)"
-            then:
-              - let: { to: work.aim }
-          - set: { actor.sensors: "actor.sensors.filter(p, p != work.aim) + [to]", actor.duskSensors: "actor.duskSensors.filter(p, p != work.aim) + [to]" }
-          - set: { work.aim: to, work.origin: to, work.imaged: "[to]" }
-          - observe: { to: actor, report: s1Spirit, key: work.id, with: { at: to, spell: work.spell.id, reach: 30 } }
-      - call: refresh
-        with: { who: actor }
+      - call: askPlace
+        with: { who: actor, what: "'moveEye'", from: "all.ongoing.filter(w, w.id == which)[0].aim", feet: 30, needs: "['rock']" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - call: takeBonus
+            with: { who: actor }
+          - each: work
+            in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+            do:
+              # A barrier it could not know of stops it where it is.
+              - if: "lineCells(work.aim, to).exists(q, q != work.aim && cellAt(q).barrier)"
+                then:
+                  - let: { to: work.aim }
+              - set: { actor.sensors: "actor.sensors.filter(p, p != work.aim) + [to]", actor.duskSensors: "actor.duskSensors.filter(p, p != work.aim) + [to]" }
+              - set: { work.aim: to, work.origin: to, work.imaged: "[to]" }
+              - observe: { to: actor, report: s1Spirit, key: work.id, with: { at: to, spell: work.spell.id, reach: 30 } }
+          - call: refresh
+            with: { who: actor }
 
   switchSense:
     doc: Take a Bonus Action to have a clairvoyant sensor see or hear.

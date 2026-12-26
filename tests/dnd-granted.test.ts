@@ -70,6 +70,8 @@ describe('what an item calls', () => {
     match.advance();
     choose(match, 'a', 'castSummon', { spell: 'call', via: 'figurine' });
     match.advance();
+    choose(match, 'a', 'placeAt', { up: 0 });
+    match.advance();
     return match;
   }
 
@@ -187,6 +189,8 @@ describe('what an item summons, on its turns', () => {
     const read = (path: string) => readState(match.registry, match.scenario, match.state, path) as unknown[];
     match.advance();
     choose(match, 'a', 'castSummon', { spell: 'call', via: 'figurine' });
+    match.advance();
+    choose(match, 'a', 'placeAt', { up: 0 });
     match.advance();
     expect(read("all.creature.filter(c, c.id != 'a' && c.id != 'b').map(c, c.initiative)")).toEqual([value(match, 'a', 'initiative')]);
     const [work] = read('all.ongoing.map(w, w.id)');
