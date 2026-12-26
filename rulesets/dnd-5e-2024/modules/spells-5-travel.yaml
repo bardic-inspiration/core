@@ -503,7 +503,7 @@ intents:
       - each: held
         in: "actor.effects.filter(e, !e.strode && e.gives.exists(s, s.id == 'tree-stride'))"
         do:
-          - if: "actor.movement >= 10 && distance(actor.pos, to) <= 500 && fits(to, actor.takes, actor.digs)"
+          - if: "!actor.halted && actor.movement >= 10 && distance(actor.pos, to) <= 500 && fits(to, actor.takes, actor.digs)"
             then:
               - set: { actor.movement: "actor.movement - 10", held.strode: true }
               - call: arrive

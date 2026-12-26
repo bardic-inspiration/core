@@ -110,7 +110,7 @@ procedures:
           dx: "way.endsWith('east') ? 1 : (way.endsWith('west') ? -1 : 0)"
           dy: "way.startsWith('south') ? 1 : (way.startsWith('north') ? -1 : 0)"
           going: true
-      - while: "going && who.able && who.movement >= 5"
+      - while: "going && who.able && !who.halted && who.movement >= 5"
         do:
           - let:
               mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')"
