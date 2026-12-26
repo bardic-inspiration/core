@@ -50,6 +50,7 @@ kinds:
       hpBoost:
         sources:
           berserker: "self.attuned.size() > 0 && self.held.exists(w, 'berserker' in w.wonders && w.id in self.attuned) ? max(1, self.characterLevel) : 0"
+      richRecovery: { sources: { periapt: "self.holds.size() > 0 && self.activeItems.exists(i, 'lastBreath' in i.wonders)" } }
       unhealable:
         sources:
           wounding: "self.effects.size() > 0 && self.effects.exists(e, e.wounding) ? self.hpMax - self.hp : 0"

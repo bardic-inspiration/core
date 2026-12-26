@@ -99,6 +99,20 @@ describe('defense', () => {
   });
 });
 
+describe('a Periapt of Wound Closure', () => {
+  it('doubles the Hit Points a Hit Point Die gives back', () => {
+    const healed = (items: string[]) => {
+      const match = bearing(items, { fields: { hp: 1 } }, {}, { rolls: [3] });
+      rule(match, 'a', 'shortRest');
+      choose(match, 'a', 'spendHitDie', { die: 'd8' });
+      match.advance();
+      return fields(match, 'a').hp - 1;
+    };
+    // A 3 on the die, and Constitution's 1.
+    expect([healed([]), healed(['periapt-of-wound-closure'])]).toEqual([4, 8]);
+  });
+});
+
 describe('weapons', () => {
   it('gives Disadvantage with other weapons to the wielder of a Berserker Axe, and a Hit Point a level', () => {
     const plain = value(bearing([]), 'a', 'hpMax') as number;

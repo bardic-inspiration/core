@@ -121,6 +121,11 @@ globals:
   spared: { type: string, default: "", doc: The creature that something kept from dropping to the hit under way. The rest of that hit takes no more from it. }
 
 functions:
+  dieHeals:
+    doc: What a Hit Point Die that shows `face` restores to one who spends it.
+    params: { who: creature, face: int }
+    type: int
+    value: "floorDiv(max(1, face + who.mod['con']) * (who.richRecovery ? 2 : 1), who.poorRecovery ? 2 : 1)"
   allied:
     doc: "Party members, creatures on its side, and those it is said to count as allies."
     params: { one: creature, other: creature }
@@ -526,6 +531,7 @@ kinds:
       unhealable: { type: int, combine: sum, sources: { none: "0" }, doc: Damage that nothing heals for now. }
       lingering: { type: int, combine: sum, sources: { none: "0" }, doc: Exhaustion levels a Long Rest can't remove. }
       poorRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: Hit Point Dice restore half. }
+      richRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: Hit Point Dice restore double. }
       noRestRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: A Long Rest restores no Hit Points or Exhaustion. }
       travelHourCost: { type: int, combine: sum, sources: { hour: "1" }, doc: How many hours each hour of travel counts as. }
       hitDiceLeft: { type: int, value: "self.ownHitDice - self.hitDiceSpent" }
@@ -1844,7 +1850,7 @@ intents:
         then:
           - let: { face: "tables.dieSides[die]" }
       - call: heal
-        with: { target: actor, amount: "actor.poorRecovery ? floorDiv(max(1, face + actor.mod['con']), 2) : max(1, face + actor.mod['con'])" }
+        with: { target: actor, amount: "dieHeals(actor, face)" }
       - let: { more: true }
 
   keepHitDice:
