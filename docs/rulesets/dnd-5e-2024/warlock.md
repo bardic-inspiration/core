@@ -26,9 +26,9 @@ Rest, when the book is conjured anew.
 | Feature | How it is played |
 |---|---|
 | Magical Cunning | `magicalCunning`, with no enemy in sight, while it has the use left and a slot spent (`cunning`). The minute it takes is not counted. |
-| Pact of the Blade | `conjurePact` bonds a Melee weapon; one not already in hand needs a free hand, which a conjured weapon it replaces leaves. `pactDamageType` sets what it deals until changed. The bond ends on another use and on death. |
-| Eldritch Smite, Lifedrinker, Repelling Blast, Hurl Through Hell | Asked on a hit. Each is not asked about a target the hit drops. |
-| Pact of the Chain | `pactStrike` gives up an attack for the familiar's, with its Reaction. `commandFamiliar` is Quick Attack. A special form's attacks are made only this way. |
+| Pact of the Blade | `conjurePact` bonds a Melee weapon, a magic one only where the Warlock holds it; one not already in hand needs a free hand, which a conjured weapon it replaces leaves. `pactDamageType` sets what it deals until changed. The bond ends on another use and on death. |
+| Eldritch Smite, Lifedrinker, Repelling Blast, Hurl Through Hell | Asked on a hit. Each is not asked about a target the hit drops. One hurled is Incapacitated and goes nowhere until it is back. |
+| Pact of the Chain | `pactStrike` gives up an attack for the familiar's, with its Reaction. `commandFamiliar` is Quick Attack. A special form's attacks are made only this way. A Pseudodragon's Sting poisons for an hour, and puts to sleep one who fails by 5 or more. |
 | Gaze of Two Minds | `gazeConnect` connects and holds. `gazeOrigin` casts from the other's space. The special senses borrowed are the other's own, never what it borrows in turn. |
 | Gift of the Protectors | `writeName` takes an action beside the Warlock, who allows it. `eraseName` takes an action. |
 | Dark One's Own Luck | Asked when a check or save against a number has failed. |
