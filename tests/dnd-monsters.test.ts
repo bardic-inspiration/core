@@ -1413,3 +1413,165 @@ describe('what a breath and a day do', () => {
     expect(fields(match, 'a').deedsDone).toEqual([]);
   });
 });
+
+describe('out of a swallower, and what a part takes', () => {
+  const swallowed = () => {
+    const match = battle([{ id: 'a', from: 'behir', at: [3, 4] }, { id: 'b', from: 'troll', at: [6, 4] }], { rolls: Array(30).fill(1), initiative: [20, 1] });
+    act(match, 'a', 'monsterTarget', { deed: 'behir-constrict', target: 'b' });
+    act(match, 'a', 'monsterSwallow', { target: 'b' });
+    return match;
+  };
+
+  it("brings its prey up beside the Behir, and not into its space", () => {
+    const match = swallowed();
+    turn(match, 'a');
+    hurt(match, 'a', 40);
+    turn(match, 'b');
+    const at = (id: string) => fields(match, id).pos as { x: number; y: number };
+    const [a, b] = [at('a'), at('b')];
+    expect([fields(match, 'b').swallowedBy, b.x >= a.x && b.x < a.x + 3 && b.y >= a.y && b.y < a.y + 3]).toEqual(['', false]);
+  });
+
+  it('frees one that teleports out of it', () => {
+    const match = battle([{ id: 'a', from: 'behir', at: [3, 4] }, { id: 'b', from: 'troll', at: [6, 4], fields: { castsAs: 17, noMaterial: true } }],
+      { rolls: Array(30).fill(1), initiative: [20, 1], entities: used(['dimension-door']), links: [{ rel: 'knows', from: 'b', to: 'dimension-door' }] });
+    act(match, 'a', 'monsterTarget', { deed: 'behir-constrict', target: 'b' });
+    act(match, 'a', 'monsterSwallow', { target: 'b' });
+    turn(match, 'a');
+    cast(match, 'b', 'castDoor', { spell: 'dimension-door', via: '', to: { x: 14, y: 4, z: 0 } });
+    if (offered(match, 'stopAiming') > 0) act(match, 'b', 'stopAiming');
+    expect([fields(match, 'b').swallowedBy, fields(match, 'b').pos, has(match, 'b').includes('blinded')]).toEqual(['', { x: 14, y: 4, z: 0 }, false]);
+  });
+
+  const whelmed = (who: One[]) => {
+    const match = battle([{ id: 'a', from: 'water-elemental', at: [3, 4] }, ...who], { rolls: Array(30).fill(1), initiative: [20, ...who.map(() => 1)] });
+    act(match, 'a', 'monsterBurst', { deed: 'water-whelm' });
+    return who.map((one) => has(match, one.id).includes('grappled'));
+  };
+
+  it('Whelms two Medium creatures and not a third, or one Large and no other, and never a Huge one', () => {
+    expect(whelmed([{ id: 'b', from: 'guard', at: [3, 4] }, { id: 'c', from: 'guard', at: [4, 4] }, { id: 'd', from: 'guard', at: [3, 5] }])).toEqual([true, true, false]);
+    expect(whelmed([{ id: 'b', from: 'ettin', at: [3, 4] }, { id: 'c', from: 'guard', at: [4, 5] }])).toEqual([true, false]);
+    expect(whelmed([{ id: 'b', from: 'guard', at: [3, 4] }, { id: 'c', from: 'ettin', at: [3, 4] }])).toEqual([true, false]);
+    expect(whelmed([{ id: 'b', from: 'treant', at: [3, 4] }])).toEqual([false]);
+  });
+
+  it('offers its Vortex on a Large creature in its space, and not on a Huge one', () => {
+    const match = battle([{ id: 'a', from: 'invisible-stalker', at: [3, 4] }, { id: 'b', from: 'ettin', at: [3, 4] }, { id: 'c', from: 'treant', at: [4, 4] }, { id: 'd', from: 'guard', at: [5, 4] }], { initiative: [20, 1, 1, 1] });
+    expect(match.request().options.filter((o) => o.intent === 'monsterTarget').map((o) => o.params.target)).toEqual(['b']);
+  });
+
+  it('attaches a Darkmantle to a Large creature, which it does not cover', () => {
+    const match = battle([{ id: 'a', from: 'darkmantle', at: [3, 4] }, { id: 'b', from: 'ettin', at: [4, 4] }], { rolls: [15, 15, 1], initiative: [20, 1] });
+    rule(match, 'b', 'inflict', { condition: 'prone', by: '', lasts: 0 });
+    act(match, 'a', 'useAttack', { attack: 'darkmantle-crush', target: 'b' });
+    expect([fields(match, 'a').attachedTo, signals(match, 'attack.rolled')[0].edge, has(match, 'b').includes('blinded')]).toEqual(['b', 1, false]);
+  });
+
+  it("casts a Priest Acolyte's Divine Aid as a Bonus Action, and keeps the action", () => {
+    const match = beside('priest-acolyte', 'guard');
+    rule(match, 'a', 'hurt', { amount: 5, damageType: 'force' });
+    act(match, 'a', 'cast', { spell: 'healing-word', target: 'a' });
+    expect([fields(match, 'a').action, fields(match, 'a').bonus]).toEqual([1, 0]);
+  });
+});
+
+describe('what reaches past the usual guards', () => {
+  it('leaves magic armor whole when a Gray Ooze hits it', () => {
+    const match = battle([{ id: 'a', from: 'gray-ooze', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }], {
+      rolls: [19, 1, 1], initiative: [20, 1],
+      entities: [{ id: 'mail', kind: 'armor', fields: { name: 'mail', category: 'heavy', ac: 16, magical: true } }],
+      links: [{ rel: 'dons', from: 'b', to: 'mail' }],
+    });
+    const before = value(match, 'b', 'armorClass');
+    act(match, 'a', 'useAttack', { attack: 'gray-pseudopod', target: 'b' });
+    expect([before, value(match, 'b', 'armorClass'), lost(match, 'b') > 0]).toEqual([before, before, true]);
+  });
+
+  it('gives an amorphous creature the run of a narrow opening', () => {
+    for (const who of ['gray-ooze', 'water-elemental', 'invisible-stalker', 'fire-elemental']) {
+      expect([who, value(beside(who, 'guard', [], 6), 'a', 'squeezesFreely')]).toEqual([who, true]);
+    }
+  });
+});
+
+describe('what stands before a breath', () => {
+  const breathe = (more: One[] = [], fieldsOfB: Record<string, unknown> = {}, extra: Parameters<typeof battle>[1] = {}, rolls = [1, ...Array(12).fill(6)], mark = 'b') => {
+    const match = battle([{ id: 'a', from: 'gold-dragon-wyrmling', at: [3, 4] }, { id: 'b', from: 'satyr', at: [5, 4], fields: fieldsOfB }, ...more], { rolls, initiative: [20, 1, ...more.map(() => 1)], ...extra });
+    act(match, 'a', 'monsterBreathe', { deed: 'gold-fire-breath', mark });
+    return match;
+  };
+
+  it('gives cover to one behind a creature, and takes none who is on another plane', () => {
+    const rows = { legend: { f: {}, t: { cover: 2 } }, rows: [['fffffffff', 'fffffffff', 'fffffffff', 'fffffffff', 'ffftfffff', 'fffffffff', 'fffffffff']], levels: 1 };
+    // A 9 fails the Satyr's Dexterity save of DC 13, and does not with the 2 of Half Cover from a creature between.
+    const saved = (more: One[]) => signals(breathe(more, {}, {}, [9, 9, ...Array(12).fill(6)]), 'save.rolled').find((one) => one.creature === 'b')!.saved;
+    expect([saved([]), saved([{ id: 'c', from: 'guard', at: [4, 4] }])]).toEqual([false, true]);
+    const across = breathe([{ id: 'c', from: 'guard', at: [5, 5] }], { plane: 'ethereal' }, {}, undefined, 'c');
+    expect([lost(across, 'b'), lost(across, 'c') > 0]).toEqual([0, true]);
+  });
+
+  it('spares a creature with Evasion that saves', () => {
+    const rogue = { rogueLevel: 7, rogueSubclass: 'thief' };
+    expect([lost(breathe([], rogue, {}, [20, ...Array(12).fill(1)]), 'b')]).toEqual([0]);
+  });
+
+  it('stops at a Wall of Force', () => {
+    const match = battle([{ id: 'c', from: 'guard', at: [3, 6], side: 'c', fields: { castsAs: 17, noMaterial: true } }, { id: 'a', from: 'gold-dragon-wyrmling', at: [3, 4] }, { id: 'b', from: 'satyr', at: [6, 4] }],
+      { rolls: [1, ...Array(12).fill(6)], initiative: [20, 10, 1], entities: used(['wall-of-force']), links: [{ rel: 'knows', from: 'c', to: 'wall-of-force' }] });
+    act(match, 'c', 'castWall', { spell: 'wall-of-force', at: { x: 5, y: 2, z: 0 }, up: 0 });
+    act(match, 'c', 'runWall', { run: 'south' });
+    act(match, 'c', 'endTurn');
+    act(match, 'a', 'monsterBreathe', { deed: 'gold-fire-breath', mark: 'b' });
+    expect(lost(match, 'b')).toBe(0);
+  });
+});
+
+describe('what curses and wounds, and what guards against death', () => {
+  const cursed = () => {
+    const match = battle([{ id: 'a', from: 'mummy', at: [3, 4] }, { id: 'b', from: 'troll', at: [4, 4] }, { id: 'c', from: 'troll', at: [6, 4], side: 'b', fields: { castsAs: 17, noMaterial: true } }],
+      { rolls: [15, 1, 1, 1, 1], initiative: [20, 1], entities: used(['remove-curse']), links: [{ rel: 'knows', from: 'c', to: 'remove-curse' }] });
+    act(match, 'a', 'useAttack', { attack: 'mummy-fist', target: 'b' });
+    return match;
+  };
+
+  it('withers one under the Mummy’s curse each day, and a Long Rest gives nothing back', () => {
+    const match = cursed();
+    const before = full(match, 'b');
+    expect([value(match, 'b', 'noRestRecovery'), value(match, 'b', 'unhealable') > 0]).toEqual([true, true]);
+    rule(match, 'b', 'advanceTime', { seconds: 172800 });
+    expect(before - full(match, 'b')).toBeGreaterThanOrEqual(6);
+  });
+
+  it('frees it with Remove Curse', () => {
+    const match = cursed();
+    turn(match, 'a', 'b');
+    act(match, 'c', 'cast', { spell: 'remove-curse', target: 'b' });
+    expect(value(match, 'b', 'unhealable')).toBe(0);
+  });
+
+  /** An effect on `b`: Death Ward's, or a fright `a` gave. */
+  const on = (ward: boolean, frightened: boolean) => ({
+    entities: [...(ward ? [...used(['death-ward']), { id: 'ward', kind: 'effect', fields: { source: 'b' } }] : []), ...(frightened ? [{ id: 'scare', kind: 'effect', fields: { condition: 'frightened', source: 'a' } }] : [])],
+    links: [...(ward ? [{ rel: 'gives', from: 'ward', to: 'death-ward' }, { rel: 'affects', from: 'ward', to: 'b' }] : []), ...(frightened ? [{ rel: 'affects', from: 'scare', to: 'b' }] : [])],
+  });
+
+  it.each(['relentless', 'ward'])('leaves 1 Hit Point to one that Death Glare would drop, by %s', (by) => {
+    const match = battle([{ id: 'a', from: 'sea-hag', at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4], fields: { hp: 8, ...(by === 'ward' ? {} : { species: 'orc' }) } }],
+      { rolls: [1, 1], initiative: [20, 1, 1], ...on(by === 'ward', true) });
+    act(match, 'a', 'monsterTarget', { deed: 'hag-death-glare', target: 'b' });
+    if (by !== 'ward') act(match, 'b', 'endure');
+    expect(hp(match, 'b')).toBe(1);
+  });
+
+  it.each(['relentless', 'ward'])('leaves 1 Hit Point to one an infernal wound would drop, by %s', (by) => {
+    const match = battle([{ id: 'a', from: 'bearded-devil', at: [3, 4] }, { id: 'b', from: 'ettin', at: [4, 4], fields: { hp: 30, ...(by === 'ward' ? {} : { species: 'orc' }) } }],
+      { rolls: [15, 1, 1, 5, ...Array(4).fill(1)], initiative: [20, 1], ...on(by === 'ward', false) });
+    act(match, 'a', 'useAttack', { attack: 'infernal-glaive', target: 'b' });
+    rule(match, 'b', 'hurt', { amount: hp(match, 'b') - 1, damageType: 'force' });
+    act(match, 'a', 'endTurn');
+    if (by !== 'ward') act(match, 'b', 'endure');
+    expect(hp(match, 'b')).toBeGreaterThanOrEqual(1);
+    expect(has(match, 'b')).not.toContain('unconscious');
+  });
+});
