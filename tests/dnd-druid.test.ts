@@ -395,6 +395,17 @@ describe('the Sanctuary’s Cube', () => {
     expect(fields(match, 'a').druidGrove[0]).toMatchObject({ x: 2, y: 2 });
   });
 
+  it('is offered no move to where it stands', () => {
+    const match = raised();
+    match.advance();
+    const marks = () => (match.advance(), match.request().options.filter((o) => o.intent === 'moveSanctuary').map((o) => o.params.mark).sort());
+    expect(marks()).toEqual(['a', 'b']);
+    act(match, 'moveSanctuary', { mark: 'a' });
+    match.author('referee', [{ set: { id: 'a', field: 'bonus', value: 1 } }]);
+    act(match, 'dropProne');
+    expect(marks()).toEqual(['b', 'c']);
+  });
+
   it('lasts a minute', () => {
     const match = raised();
     rule(match, 'a', 'advanceTime', { seconds: 60 });
