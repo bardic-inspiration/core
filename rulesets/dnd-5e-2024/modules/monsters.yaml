@@ -1,5 +1,662 @@
-# Empty: #245 fills it.
+# The recurring traits and actions of SRD 5.2's monsters. A stat block names its `traits`, and an attack of one says
+# what a hit does beside its damage. A creature with none of this is told what it always was.
 format: 4
 module: { id: monsters, title: Monsters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat]
+requires: [core, equipment, combat, magic]
+
+enums:
+  monsterTrait:
+    - magicResistance
+    - undeadFortitude
+    - incorporeal
+    - earthGlide
+    - swarm
+    - fireForm
+    - amphibious
+    - bloodiedFury
+    - sunlightSensitivity
+    - diesOnlyUnregenerated
+  auraTime: [turnStart, turnEnd, death]
+
+kinds:
+  # What a monster does to the creatures around it: as one of them starts its turn, as its own turn ends, or as it dies.
+  monsterAura:
+    doc: An effect on the creatures within `radius` feet of a monster.
+    content: shared
+    fields:
+      name: string
+      at: auraTime
+      radius: int
+      save: { type: ability, default: con }
+      dc: { type: int, default: 0, doc: "The save DC, or 0 for no save." }
+      dice: { type: int, default: 0 }
+      die: { type: int, default: 6 }
+      damageType: { type: damageType, default: fire }
+      half: { type: bool, default: false, doc: A success takes half the damage. }
+      inflicts: { type: condition, default: none }
+      ends: { type: expiry, default: targetTurnStart }
+      immunizes: { type: bool, default: false, doc: A success makes the creature immune to this monster's for 24 hours. }
+      ignites: { type: bool, default: false }
+
+  # A Legendary Action: move, then one attack or one casting.
+  legendaryAction:
+    content: shared
+    public: true
+    fields:
+      name: { type: string, public: true }
+      attack: { type: string, default: "", public: true, doc: The id of the attack it makes. }
+      casts: { type: string, default: "", public: true, doc: The id of the spell it casts. }
+      moves: { type: bool, default: false, public: true, doc: It first moves up to half its Speed. }
+      again: { type: bool, default: true, public: true, doc: "False where it can't be taken again until the start of the monster's next turn." }
+
+  statBlock:
+    fields:
+      traits: { type: list<monsterTrait>, default: [] }
+      initiative: { type: int, default: -100, doc: "Its Initiative modifier, where that is not its Dexterity modifier alone." }
+      regenerates: { type: int, default: 0, doc: Hit Points it regains at the start of each of its turns. }
+      regenerationStops: { type: list<damageType>, default: [] }
+      sheds: { type: int, default: 0, doc: Feet of Bright Light it sheds. }
+      shedsDim: { type: int, default: 0, doc: Feet of Dim Light beyond that. }
+      auras: { type: list<monsterAura>, default: [] }
+      grappleLimbs: { type: int, default: 0, doc: "How many creatures its grappling attacks hold at once, or 0 for any number." }
+      legendaryResistance: { type: int, default: 0, doc: Times a day it succeeds on a failed save. }
+      legendaryUses: { type: int, default: 0 }
+      legendary: { type: list<legendaryAction>, default: [] }
+      lends: { type: list<spell>, default: [], doc: "The spells it casts with no slot, such as a breath weapon." }
+      lendsKnown: { type: list<string>, default: [], doc: "Ids of spells it `knows` with no slot of its own to cast them, lent the same way." }
+      lentAt: { type: "map<string,int>", default: {}, doc: "The level each is cast at, where it is not the spell's own." }
+      lentDc: { type: "map<string,int>", default: {}, doc: "The save DC of each, where it is not the monster's spell save DC." }
+      lentAttack: { type: int, default: -100, doc: Its spell attack bonus. }
+      recharge: { type: "map<string,int>", default: {}, doc: "The least d6 that returns each spent one." }
+      daily: { type: "map<string,int>", default: {}, doc: "Uses a day of each of those." }
+      dailyAs: { type: "map<string,string>", default: {}, doc: "The use of `daily` a spell draws on, where not one of its own." }
+      charger: { type: bool, default: false, doc: "It can move up to half its Speed straight toward an enemy as a Bonus Action." }
+      teleports: { type: int, default: 0, doc: "Feet it teleports as a Bonus Action, spent like its recharge `teleport`." }
+      absorbs: { type: list<damageType>, default: [], doc: "Damage of these types heals it instead of harming." }
+      immutable: { type: bool, default: false, doc: It can't be shape-shifted. }
+      swallows: { type: size, default: tiny, doc: The largest creature it swallows as an action. It swallows none where it has no `swallowDice`. }
+      swallowDice: { type: int, default: 0, doc: Dice of damage each swallowed creature takes at the end of its turn. }
+      swallowDie: { type: int, default: 6 }
+      swallowType: { type: damageType, default: acid }
+      disgorges: { type: bool, default: false, doc: "It takes the damage once, at the end of its next turn, and then disgorges what it swallowed." }
+      swallowBars: { type: string, default: "", doc: The attack it can't use while it holds a swallowed creature. }
+
+  attack:
+    fields:
+      inflicts: { type: condition, default: none, doc: A condition a hit gives. }
+      inflictsEnds: { type: expiry, default: never }
+      upTo: { type: size, default: gargantuan, doc: The largest target of its other effects. }
+      spares: { type: list<creatureType>, default: [] }
+      sparesTags: { type: list<string>, default: [] }
+      saveDc: { type: int, default: 0, doc: "A hit forces a save against this DC, and `inflicts` waits on its failure." }
+      save: { type: ability, default: con }
+      grapples: { type: int, default: 0, doc: "A hit Grapples the target, with this escape DC." }
+      pushes: { type: int, default: 0, doc: Feet a hit pushes the target straight away. }
+      drains: { type: bool, default: false, doc: "The target's Hit Point maximum drops by the damage it takes." }
+      ignites: { type: bool, default: false }
+      chargeFeet: { type: int, default: 0, doc: "Feet it must have just walked straight for the charge's effects." }
+      chargeDice: { type: int, default: 0 }
+      chargeDie: { type: int, default: 6 }
+      chargeProne: { type: bool, default: false }
+      saps: { type: bool, default: false, doc: "The target has Disadvantage on its next attack roll before the end of its next turn." }
+      bloodiedDice: { type: int, default: 0, doc: "Dice it rolls in place of `dice` while the monster is Bloodied, or 0." }
+
+  creature:
+    fields:
+      # What play spends.
+      spentParts: { type: "list<string>", default: [], carry: true, doc: The spent uses that a die returns. }
+      legendsUsed: { type: int, default: 0, carry: true }
+      legendsTaken: { type: "list<string>", default: [], carry: true, doc: "Legendary Actions it can't take again yet." }
+      regenStopped: { type: bool, default: false, carry: true }
+      immuneToAuras: { type: "list<string>", default: [], carry: true, doc: "`monster/aura` it has saved against." }
+      runFrom: { type: list<cell>, default: [], carry: true, doc: Where its straight walk began. }
+      runWay: { type: string, default: "", carry: true }
+      swallowedBy: { type: string, default: "", carry: true, doc: The id of the creature that has swallowed it. }
+      swallowFresh: { type: bool, default: false, carry: true, doc: It was swallowed in the turn that is under way. }
+    derived:
+      monster:
+        type: list<statBlock>
+        value: "self.shaped ? [self.wears[0].form] : self.statBlock"
+      traits: { type: "list<monsterTrait>", value: "self.monster.size() > 0 ? self.monster[0].traits : []" }
+      grappleHands: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].grappleLimbs > 0 ? 0 : 1" } }
+      lendsNow: { type: "list<spell>", value: "self.monster.size() > 0 ? self.monster[0].lends : []" }
+      charges: { type: bool, value: "self.monster.size() > 0 && all.attack.exists(a, a.chargeFeet > 0 && a in self.monster[0].strikes)" }
+      magicResistant: { sources: { monsters: "'magicResistance' in self.traits" } }
+      dropWard: { sources: { monsterFortitude: "'undeadFortitude' in self.traits" } }
+      passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
+      passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
+      passesRock: { sources: { monsterGlide: "'earthGlide' in self.traits" } }
+      sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits", monsterSwallowed: "self.swallowedBy != ''" } }
+      unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0" } }
+      waitsAtZero: { sources: { monsterWaits: "'diesOnlyUnregenerated' in self.traits" } }
+      shineBright: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].sheds : 0" } }
+      shineReach: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].sheds > 0 ? self.monster[0].sheds + self.monster[0].shedsDim : 0" } }
+      swaysAttacks: { sources: { monsterFury: "'bloodiedFury' in self.traits" } }
+      swaysSaves: { sources: { monsterResists: "self.monster.size() > 0 && self.monster[0].legendaryResistance > 0" } }
+      addsToHits: { sources: { monsters: "self.charges || (self.monster.size() > 0 && self.bloodied && all.attack.exists(a, a.bloodiedDice > 0 && a in self.monster[0].strikes))" } }
+      isLent: { sources: { monsters: "self.lendsNow.size() > 0 || (self.monster.size() > 0 && self.monster[0].lendsKnown.size() > 0)" } }
+      inSun:
+        type: bool
+        value: "spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)"
+
+globals:
+  monsterCasting: { type: string, default: "", doc: The id of the spell a Legendary Action is casting. }
+  swallowed: { type: int, default: 0, doc: Creatures swallowed now. }
+
+reports:
+  # The Legendary Actions it may take, told as it is asked.
+  legends:
+    recall: false
+    fields: { open: "list<string>" }
+  # What a monster may do with its turn, told as it starts: `charger`, `teleport`, or a creature it may swallow.
+  deeds:
+    fields: { yes: bool, feet: int }
+
+intents:
+  # A Legendary Action, offered as another creature's turn ends.
+  legendaryAct:
+    actor: creature
+    params:
+      action:
+        type: legendaryAction
+        in: "all.legendaryAction.filter(a, reports.legends.size() > 0 && a.id in reports.legends[0].fields.open)"
+    effects:
+      - set: { actor.legendsUsed: "actor.legendsUsed + 1" }
+      - if: "!action.again"
+        then:
+          - set: { actor.legendsTaken: "actor.legendsTaken + [action.id]" }
+      - if: action.moves
+        then:
+          - call: moveUpTo
+            with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: true, toward: "''" }
+      - if: "action.attack != ''"
+        then:
+          - call: grantAttacks
+            with: { who: actor, count: 1, parts: "[action.attack]", by: "'legendary'" }
+          - call: refresh
+            with: { who: actor }
+          - prompt: { agent: actor, offer: [legendaryStrike] }
+          - set: { actor.granted: "[]", actor.grantedBy: "[]" }
+      - if: "action.casts != ''"
+        then:
+          - set: { game.monsterCasting: action.casts }
+          - call: castNow
+            with: { who: actor, via: "'legendary'" }
+            as: { done: cast }
+          - set: { game.monsterCasting: "''" }
+
+  keepSave:
+    doc: Legendary Resistance.
+    actor: creature
+    returns: { use: bool }
+    effects:
+      - let: { use: true }
+
+  monsterCharge:
+    doc: Move up to half its Speed straight toward an enemy it can see, as a Bonus Action.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.fields.seen && c.fields.side != reports.known[0].fields.side).map(c, c.key)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.legends.size() == 0 && reports.deeds.exists(d, d.key == 'charger')"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: moveUpTo
+        with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: true, toward: target }
+
+  monsterTeleport:
+    doc: Teleport to an unoccupied space it can see, as a Bonus Action.
+    actor: creature
+    params:
+      # Its whole space fits where it arrives, and no creature is there.
+      to:
+        type: cell
+        in: >-
+          reports.gait.filter(g, g.key == 'self').size() == 0 || !reports.deeds.exists(d, d.key == 'teleport') ? []
+            : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+              cellsWithin(reports.me[0].fields.pos, reports.deeds.filter(d, d.key == 'teleport')[0].fields.feet)
+                .filter(p, fits(p, g.squares, g.digs) && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.blinded && reports.me[0].fields.bonus > 0 && lineOfSight(reports.me[0].fields.pos, to)"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.spentParts: "actor.spentParts + ['teleport']" }
+      - withdraw: { to: actor, report: deeds, key: "'teleport'" }
+      - call: arrive
+        with: { who: actor, to: to }
+      - call: refresh
+        with: { who: actor }
+
+  monsterSwallow:
+    doc: Swallow a creature it has Grappled, as an action.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, reports.deeds.exists(d, d.key == c.key)).map(c, c.key)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.legends.size() == 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: prey
+        in: "all.creature.filter(c, c.id == target && c.id in actor.grapplees)"
+        do:
+          - each: hold
+            in: "prey.effects.filter(e, e.condition == 'grappled' && e.source == actor)"
+            do:
+              - destroy: hold
+          - set: { prey.swallowedBy: actor.id, prey.swallowFresh: true, prey.pos: actor.pos, game.swallowed: "game.swallowed + 1" }
+          - each: what
+            in: "['blinded', 'restrained']"
+            do:
+              - call: impose
+                with: { target: prey, condition: what, source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+          - withdraw: { to: actor, report: deeds, key: prey.id }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [monsterCharge, monsterTeleport, monsterSwallow]
+  legendary: [legendaryAct, holdReaction]
+  legendaryStrike: [useAttack, holdReaction]
+  resistance: [keepSave, holdReaction]
+
+reactions:
+  # --- Initiative ------------------------------------------------------------------------------------------------
+  - on: d20.prepare
+    when: "game.initiating && roller.monster.size() > 0 && roller.monster[0].initiative > -100"
+    do:
+      - let: { bonus: "bonus + roller.monster[0].initiative - roller.mod['dex']" }
+  - on: initiative.set
+    do:
+      - each: one
+        in: "all.creature.filter(c, c.fixedInitiative && c.monster.size() > 0 && c.monster[0].initiative > -100)"
+        do:
+          - set: { one.initiative: "one.initiative + one.monster[0].initiative - one.mod['dex']" }
+
+
+  # --- Traits on rolls -------------------------------------------------------------------------------------------
+  - on: attack.prepare
+    when: "'bloodiedFury' in attacker.traits && attacker.bloodied"
+    do:
+      - let: { advantage: true }
+  - on: d20.prepare
+    when: "test in ['attack', 'check'] && 'sunlightSensitivity' in roller.traits && roller.inSun"
+    do:
+      - let: { disadvantage: true }
+
+  - on: save.failing
+    when: >-
+      creature.monster.size() > 0 && creature.monster[0].legendaryResistance > 0 && creature.able
+        && (!('legendaryResistance' in creature.usesSpent) || creature.usesSpent['legendaryResistance'] < creature.monster[0].legendaryResistance)
+    do:
+      - call: refresh
+        with: { who: creature }
+      - prompt: { agent: creature, offer: [resistance], as: { chose: use }, default: { use: false } }
+      - if: chose
+        then:
+          - set:
+              "creature.usesSpent['legendaryResistance']": >-
+                ('legendaryResistance' in creature.usesSpent ? creature.usesSpent['legendaryResistance'] : 0) + 1
+          - let: { saved: true }
+
+  # --- Undead Fortitude ------------------------------------------------------------------------------------------
+  - on: hp.dropping
+    when: "keeps == 0 && 'undeadFortitude' in target.traits && damageType != 'radiant' && !critical"
+    do:
+      - call: savingThrow
+        with: { creature: target, ability: "'con'", dc: "5 + taken" }
+        as: { held: saved }
+      - if: held
+        then:
+          - let: { keeps: 1 }
+
+  # --- Regeneration ----------------------------------------------------------------------------------------------
+  - on: wound.taken
+    when: "target.monster.size() > 0 && damageType in target.monster[0].regenerationStops"
+    do:
+      - set: { target.regenStopped: true }
+  - on: turn.start
+    when: "actor.monster.size() > 0 && actor.monster[0].regenerates > 0 && !actor.dead"
+    do:
+      - if: "!actor.regenStopped && (actor.hp > 0 || actor.waitsAtZero)"
+        then:
+          - call: heal
+            with: { target: actor, amount: "actor.monster[0].regenerates" }
+      - set: { actor.regenStopped: false }
+
+  # --- Recharge, uses and Legendary Actions ----------------------------------------------------------------------
+  - on: turn.start
+    when: "actor.monster.size() > 0"
+    do:
+      - set: { actor.legendsUsed: 0, actor.legendsTaken: "[]" }
+      - each: part
+        in: actor.spentParts
+        do:
+          - if: "part in actor.monster[0].recharge"
+            then:
+              - roll: { as: back, d: 6 }
+              - if: "back >= actor.monster[0].recharge[part]"
+                then:
+                  - set: { actor.spentParts: "actor.spentParts.filter(p, p != part)" }
+  # What it may do this turn, once its parts have had their roll to return.
+  - on: turn.start
+    when: "actor.monster.size() > 0 && (actor.monster[0].charger || actor.monster[0].teleports > 0 || actor.monster[0].swallowDice > 0)"
+    do:
+      - withdraw: { to: actor, report: deeds, key: "'charger'" }
+      - withdraw: { to: actor, report: deeds, key: "'teleport'" }
+      - each: other
+        in: all.creature
+        do:
+          - withdraw: { to: actor, report: deeds, key: other.id }
+      - if: actor.monster[0].charger
+        then:
+          - observe: { to: actor, report: deeds, key: "'charger'", with: { yes: true, feet: 0 } }
+      - if: "actor.monster[0].teleports > 0 && !('teleport' in actor.spentParts)"
+        then:
+          - observe: { to: actor, report: deeds, key: "'teleport'", with: { yes: true, feet: "actor.monster[0].teleports" } }
+      - each: prey
+        in: >-
+          all.creature.filter(c, actor.monster[0].swallowDice > 0 && c.id in actor.grapplees
+            && tables.sizeRank[c.curSize] <= tables.sizeRank[actor.monster[0].swallows]
+            && !all.creature.exists(o, o.swallowedBy == actor.id))
+        do:
+          - observe: { to: actor, report: deeds, key: prey.id, with: { yes: true, feet: 0 } }
+
+  # --- Absorption and Immutable Form -----------------------------------------------------------------------------
+  - on: wound.incoming
+    when: "target.monster.size() > 0 && damageType in target.monster[0].absorbs && amount > 0"
+    do:
+      - call: heal
+        with: { target: target, amount: amount }
+      - let: { amount: 0 }
+  - on: form.taking
+    when: "creature.monster.size() > 0 && creature.monster[0].immutable"
+    do:
+      - let: { refused: true }
+
+  # --- Swallowed -------------------------------------------------------------------------------------------------
+  # Total Cover from what is outside.
+  - on: attack.prepare
+    when: "target.swallowedBy != '' && attacker.id != target.swallowedBy"
+    do:
+      - let: { lost: true }
+  - on: wound.incoming
+    when: "target.swallowedBy != '' && by.id != target.swallowedBy"
+    do:
+      - let: { amount: 0 }
+  - on: creature.told
+    when: "who.monster.size() > 0 && who.monster[0].swallowBars != '' && game.swallowed > 0"
+    do:
+      - if: "all.creature.exists(c, c.swallowedBy == who.id)"
+        then:
+          - withdraw: { to: who, report: blow, key: "who.monster[0].swallowBars" }
+  - on: creature.entered
+    when: "game.swallowed > 0"
+    do:
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == creature.id)"
+        do:
+          - set: { inside.pos: creature.pos }
+  - on: turn.end
+    when: "game.swallowed > 0 && actor.monster.size() > 0"
+    do:
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == actor.id && !c.dead)"
+        do:
+          - if: "!(actor.monster[0].disgorges && inside.swallowFresh)"
+            then:
+              - roll: { as: eaten, n: "actor.monster[0].swallowDice", d: "actor.monster[0].swallowDie" }
+              - call: harm
+                with: { by: actor, target: inside, amount: eaten, damageType: "actor.monster[0].swallowType" }
+              - if: "actor.monster[0].disgorges && !inside.dead"
+                then:
+                  - call: spewOut
+                    with: { by: actor, who: inside }
+                  - call: arrive
+                    with: { who: inside, to: actor.pos }
+          - set: { inside.swallowFresh: false }
+  - on: creature.died
+    when: "game.swallowed > 0"
+    do:
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == creature.id)"
+        do:
+          - call: spewOut
+            with: { by: creature, who: inside }
+
+  - on: rest.finished
+    when: "creature.spentParts.size() > 0"
+    do:
+      - set: { creature.spentParts: "[]" }
+  - on: turn.end
+    do:
+      - each: one
+        in: >-
+          all.creature.filter(c, c.id != actor.id && c.monster.size() > 0 && c.monster[0].legendaryUses > c.legendsUsed
+            && c.able && !c.dead)
+        do:
+          - call: refresh
+            with: { who: one }
+          - observe:
+              to: one
+              report: legends
+              key: "'legends'"
+              with: { open: "one.monster[0].legendary.filter(a, !(a.id in one.legendsTaken)).map(a, a.id)" }
+          - prompt: { agent: one, offer: [legendary] }
+          - withdraw: { to: one, report: legends, key: "'legends'" }
+
+  # --- Spells it casts with no slot ------------------------------------------------------------------------------
+  - on: spell.lending
+    when: "who.monster.size() > 0 && (who.lendsNow.size() > 0 || who.monster[0].lendsKnown.size() > 0)"
+    do:
+      - each: spell
+        in: >-
+          all.spell.filter(s, (s in who.lendsNow || s.id in who.monster[0].lendsKnown) && !(s.id in who.spentParts)
+            && cel.bind(use, s.id in who.monster[0].dailyAs ? who.monster[0].dailyAs[s.id] : s.id,
+              !(use in who.monster[0].daily) || !(use in who.usesSpent) || who.usesSpent[use] < who.monster[0].daily[use])
+            && (who.castsOnly == 'legendary' ? s.id == game.monsterCasting : who.castsOnly == ''))
+        do:
+          - call: offerSpell
+            with:
+              who: who
+              via: "who.castsOnly == 'legendary' ? 'legendary' : 'monster'"
+              from: "''"
+              spell: spell
+              levels: "[spell.id in who.monster[0].lentAt ? who.monster[0].lentAt[spell.id] : spell.level]"
+              time: "who.castsOnly == 'legendary' ? 'free' : spell.time"
+              alone: false
+              needs: "'immaterial'"
+              told: told
+            as: { told: keys }
+  - on: spell.sourced
+    when: "via in ['monster', 'legendary'] && caster.monster.size() > 0"
+    do:
+      - if: "spell.id in caster.monster[0].lentDc"
+        then:
+          - set: { caster.castDc: "caster.monster[0].lentDc[spell.id]" }
+      - if: "caster.monster[0].lentAttack > -100"
+        then:
+          - set: { caster.castAttack: "caster.monster[0].lentAttack" }
+  - on: spell.drawn
+    when: "via in ['monster', 'legendary'] && caster.monster.size() > 0"
+    do:
+      - if: "spell.id in caster.monster[0].recharge"
+        then:
+          - set: { caster.spentParts: "caster.spentParts + [spell.id]" }
+      - let: { use: "spell.id in caster.monster[0].dailyAs ? caster.monster[0].dailyAs[spell.id] : spell.id" }
+      - if: "use in caster.monster[0].daily"
+        then:
+          - set: { "caster.usesSpent[use]": "(use in caster.usesSpent ? caster.usesSpent[use] : 0) + 1" }
+
+  # An attack that rolls fewer dice while its monster is Bloodied takes the others' share off.
+  - on: blow.dealing
+    when: "form == 'statBlock' && attacker.bloodied && attacker.monster.size() > 0"
+    do:
+      - each: hit
+        in: "all.attack.filter(a, a.id == using && a.bloodiedDice > 0)"
+        do:
+          - roll: { as: fewer, n: "hit.bloodiedDice * (critical ? 2 : 1)", d: hit.die }
+          - let: { amount: "fewer + hit.flat + attacker.mod[hit.ability]" }
+
+  # --- What a hit does -------------------------------------------------------------------------------------------
+  - on: blow.landed
+    when: "form == 'statBlock' && !target.defeated"
+    do:
+      - each: hit
+        in: "all.attack.filter(a, a.id == using)"
+        do:
+          - if: >-
+              tables.sizeRank[target.curSize] <= tables.sizeRank[hit.upTo] && !(target.ownCreatureType in hit.spares)
+                && !hit.sparesTags.exists(t, t in target.tags)
+            then:
+              - let: { caught: true }
+              - if: "hit.saveDc > 0"
+                then:
+                  - set: { game.saveAgainst: "hit.inflicts", game.saveBy: attacker.id }
+                  - call: savingThrow
+                    with: { creature: target, ability: hit.save, dc: hit.saveDc }
+                    as: { passed: saved }
+                  - let: { caught: "!passed" }
+              - if: "caught && hit.inflicts != 'none'"
+                then:
+                  - call: impose
+                    with: { target: target, condition: hit.inflicts, source: attacker, ends: hit.inflictsEnds, lasts: 0, knockedOut: false, asleep: false }
+              - if: >-
+                  hit.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in attacker.grapplees)
+                    && (attacker.monster.size() == 0 || attacker.monster[0].grappleLimbs == 0
+                      || attacker.grapplees.size() < attacker.monster[0].grappleLimbs)
+                then:
+                  - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: attacker, dc: hit.grapples } }
+                  - link: { rel: affects, from: held, to: target }
+                  - emit: condition.gained
+                    with: { target: target, condition: "'grappled'" }
+              - if: hit.saps
+                then:
+                  - create: { kind: effect, as: sap, fields: { source: attacker, ends: "'targetTurnEnd'", sapped: true } }
+                  - link: { rel: affects, from: sap, to: target }
+              - if: "hit.pushes > 0"
+                then:
+                  - call: thrust
+                    with: { by: attacker, target: target, feet: hit.pushes }
+          - if: "hit.drains && dealtMore + dealt > 0"
+            then:
+              - set: { target.hpDrain: "target.hpDrain + dealt", target.hp: "min(target.hp, target.hpMax)" }
+          - if: hit.ignites
+            then:
+              - if: "!target.burning"
+                then:
+                  - create: { kind: effect, as: flame, fields: { source: attacker, hazard: "'burning'" } }
+                  - link: { rel: affects, from: flame, to: target }
+
+  # --- Charge ----------------------------------------------------------------------------------------------------
+  - on: creature.entered
+    when: "creature.charges && creature.acting"
+    do:
+      - let: { way: "string(creature.pos.x - from.x) + ',' + string(creature.pos.y - from.y) + ',' + string(creature.pos.z - from.z)" }
+      - if: "creature.runFrom.size() == 0 || creature.runWay != way || creature.runUp == 0"
+        then:
+          - set: { creature.runFrom: "[from]", creature.runWay: way }
+  - on: turn.start
+    when: "actor.runFrom.size() > 0"
+    do:
+      - set: { actor.runFrom: "[]" }
+  - on: blow.dealing
+    when: "form == 'statBlock' && attacker.charges && attacker.runFrom.size() > 0"
+    do:
+      - each: hit
+        in: >-
+          all.attack.filter(a, a.id == using && a.chargeFeet > 0 && tables.sizeRank[target.curSize] <= tables.sizeRank[a.upTo]
+            && feetBetween(attacker.runFrom[0], attacker.takes, attacker.pos, attacker.takes) >= a.chargeFeet
+            && feetBetween(attacker.runFrom[0], attacker.takes, target.pos, target.takes)
+              > feetBetween(attacker.pos, attacker.takes, target.pos, target.takes))
+        do:
+          - if: "hit.chargeDice > 0"
+            then:
+              - roll: { as: more, n: "hit.chargeDice * (critical ? 2 : 1)", d: hit.chargeDie }
+              - let: { amount: "amount + more" }
+          - if: hit.chargeProne
+            then:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
+  # --- Auras and bursts ------------------------------------------------------------------------------------------
+  - on: turn.start
+    do:
+      - each: owner
+        in: >-
+          all.creature.filter(c, c.id != actor.id && c.monster.size() > 0 && c.monster[0].auras.size() > 0 && c.able
+            && !c.defeated && !actor.defeated)
+        do:
+          - each: aura
+            in: >-
+              all.monsterAura.filter(a, a in owner.monster[0].auras && a.at == 'turnStart' && atFeet(owner, actor, a.radius)
+                && !(owner.id + '/' + a.id in actor.immuneToAuras))
+            do:
+              - call: auraStrikes
+                with: { owner: owner, target: actor, aura: aura }
+  - on: turn.end
+    when: "actor.monster.size() > 0 && actor.monster[0].auras.size() > 0 && actor.able && !actor.defeated"
+    do:
+      - each: aura
+        in: "all.monsterAura.filter(a, a in actor.monster[0].auras && a.at == 'turnEnd')"
+        do:
+          - each: near
+            in: "all.creature.filter(c, c.id != actor.id && !c.defeated && atFeet(actor, c, aura.radius))"
+            do:
+              - call: auraStrikes
+                with: { owner: actor, target: near, aura: aura }
+  - on: creature.died
+    when: "creature.monster.size() > 0 && creature.monster[0].auras.size() > 0"
+    do:
+      - each: aura
+        in: "all.monsterAura.filter(a, a in creature.monster[0].auras && a.at == 'death')"
+        do:
+          - each: near
+            in: "all.creature.filter(c, c.id != creature.id && !c.defeated && atFeet(creature, c, aura.radius))"
+            do:
+              - call: auraStrikes
+                with: { owner: creature, target: near, aura: aura }
+
+procedures:
+  spewOut:
+    doc: A swallowed creature comes out, Prone.
+    params: { by: creature, who: creature }
+    do:
+      - set: { who.swallowedBy: "''", game.swallowed: "game.swallowed - 1" }
+      - each: hold
+        in: "who.effects.filter(e, e.source == by && (e.condition == 'blinded' || e.condition == 'restrained'))"
+        do:
+          - destroy: hold
+      - call: impose
+        with: { target: who, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
+  auraStrikes:
+    doc: One creature caught by an aura or a burst.
+    params: { owner: creature, target: creature, aura: monsterAura }
+    do:
+      - let: { passed: false }
+      - if: "aura.dc > 0"
+        then:
+          - set: { game.saveAgainst: aura.inflicts, game.saveBy: owner.id }
+          - call: savingThrow
+            with: { creature: target, ability: aura.save, dc: aura.dc }
+            as: { held: saved }
+          - let: { passed: held }
+      - if: "passed && aura.immunizes"
+        then:
+          - set: { target.immuneToAuras: "target.immuneToAuras + [owner.id + '/' + aura.id]" }
+      - if: "aura.dice > 0 && (!passed || aura.half)"
+        then:
+          - roll: { as: rolled, n: aura.dice, d: aura.die }
+          - call: harm
+            with: { by: owner, target: target, amount: "passed ? floorDiv(rolled, 2) : rolled", damageType: aura.damageType }
+      - if: "!passed && aura.inflicts != 'none' && !target.defeated"
+        then:
+          - call: impose
+            with: { target: target, condition: aura.inflicts, source: owner, ends: aura.ends, lasts: 0, knockedOut: false, asleep: false }
+      - if: "aura.ignites && !target.burning && !target.defeated"
+        then:
+          - create: { kind: effect, as: flame, fields: { source: owner, hazard: "'burning'" } }
+          - link: { rel: affects, from: flame, to: target }
