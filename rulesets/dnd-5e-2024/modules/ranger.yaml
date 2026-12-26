@@ -1,5 +1,594 @@
-# Empty: #240 fills it.
+# The Ranger, levels 1 to 20, with the Hunter, its one subclass, which every Ranger of level 3 or more is. Its own spell,
+# Hunter's Mark, is in content/ranger.yaml.
 format: 4
 module: { id: ranger, title: Ranger }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, characters, feats]
+
+enums:
+  className: [ranger]
+  spellSource: [ranger]
+  classFeature: [tireless, naturesVeil]
+  rangerKit: [hunting, coins]
+  rangerPreyKind: [none, colossus, horde]
+  rangerTacticKind: [none, escape, defense]
+
+tables:
+  rangerSkills: { all: [animalHandling, athletics, insight, investigation, nature, perception, stealth, survival] }
+  rangerPrepared:
+    { "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 6, "7": 7, "8": 7, "9": 9, "10": 9, "11": 10, "12": 10, "13": 11,
+      "14": 11, "15": 12, "16": 12, "17": 14, "18": 14, "19": 15, "20": 15 }
+
+globals:
+  hunting: { type: bool, default: false, doc: Something of a Ranger's that lasts a turn is noted. }
+
+functions:
+  rangerLeft:
+    doc: The uses a creature has left of one of the Ranger's features.
+    params: { who: creature, feature: classFeature }
+    type: int
+    value: "who.featureUses[feature] - (string(feature) in who.usesSpent ? who.usesSpent[string(feature)] : 0)"
+  marks:
+    doc: Whether a creature is marked by another's Hunter's Mark.
+    params: { hunter: creature, prey: creature }
+    type: bool
+    value: "prey.effects.exists(e, e.source == hunter && e.gives.exists(s, s.id == 'hunters-mark'))"
+  quarryDie:
+    doc: The die of a creature's Hunter's Mark, which Foe Slayer makes a d10.
+    params: { hunter: creature }
+    type: int
+    value: "hunter.rangerLevel >= 20 ? 10 : 6"
+
+kinds:
+  creature:
+    fields:
+      # Its level in the class, and what it chose. Those a rest changes say `carry`.
+      rangerLevel: { type: int, default: 0 }
+      rangerQuick: { type: bool, default: false, doc: Its level 1 choices were made by the preset. }
+      rangerDruidic: { type: bool, default: false, doc: It took Druidic Warrior in place of a Fighting Style feat. }
+      rangerPrey: { type: rangerPreyKind, default: none, carry: true, doc: Its Hunter's Prey option. }
+      rangerTactic: { type: rangerTacticKind, default: none, carry: true, doc: Its Defensive Tactics option. }
+      # What it has done this turn.
+      preySlain: { type: bool, default: false, carry: true, doc: Colossus Slayer has dealt its die. }
+      hordeBroken: { type: bool, default: false, carry: true, doc: Horde Breaker has been offered and taken. }
+      markSpilled: { type: bool, default: false, carry: true, doc: Superior Hunter's Prey has been used. }
+      attacked: { type: "list<string>", default: [], carry: true, doc: "Those it has attacked, for Horde Breaker." }
+      hitBy: { type: "list<string>", default: [], carry: true, doc: "Those that have hit it, for Multiattack Defense." }
+      rangerWards: { type: "list<damageType>", default: [], carry: true, doc: The damage types Superior Hunter's Defense holds off. }
+    derived:
+      classLevels: { sources: { ranger: "c == 'ranger' ? self.rangerLevel : 0" } }
+      classHitDie: { sources: { ranger: "c == 'ranger' ? 10 : 0" } }
+      classPrimary: { sources: { ranger: "c == 'ranger' && self.ability['dex'] >= 13 && self.ability['wis'] >= 13" } }
+      halfCasterLevel: { sources: { ranger: self.rangerLevel } }
+      prepareLevel: { sources: { ranger: "s == 'ranger' && self.rangerLevel > 0 ? min(5, ceilDiv(self.rangerLevel, 4)) : 0" } }
+      prepareMax: { sources: { ranger: "s == 'ranger' && self.rangerLevel > 0 ? tables.rangerPrepared[string(self.rangerLevel)] : 0" } }
+      longSwaps: { sources: { ranger: "s == 'ranger' && self.rangerLevel > 0 ? 1 : 0" } }
+      masteryMax: { sources: { ranger: "c == 'ranger' && self.rangerLevel > 0 ? 2 : 0" } }
+      masterySwaps: { sources: { ranger: "c == 'ranger' ? 99 : 0" } }
+      featureUses:
+        sources:
+          ranger: >-
+            (f == 'tireless' && self.rangerLevel >= 10) || (f == 'naturesVeil' && self.rangerLevel >= 14)
+              ? max(1, self.mod['wis']) : 0
+      ownAttacksPerAction: { sources: { ranger: "self.rangerLevel >= 5 ? 2 : 0" } }
+      # Roving.
+      speedExtra: { sources: { ranger: "self.rangerLevel >= 6 && !self.suit.exists(a, a.category == 'heavy') ? 10 : 0" } }
+      curClimb: { sources: { ranger: "self.rangerLevel >= 6 ? self.curSpeed : 0" } }
+      curSwim: { sources: { ranger: "self.rangerLevel >= 6 ? self.curSpeed : 0" } }
+      # Feral Senses.
+      curBlindsight: { sources: { ranger: "self.rangerLevel >= 18 ? 30 : 0" } }
+      # Colossus Slayer, Horde Breaker, Defensive Tactics and Superior Hunter's Defense.
+      addsToHits: { sources: { ranger: "self.rangerPrey == 'colossus' && !self.preySlain" } }
+      followsAttacks: { sources: { ranger: "self.rangerPrey == 'horde' && !self.hordeBroken && self.acting" } }
+      swaysAttacks: { sources: { ranger: "self.rangerTactic != 'none'" } }
+      resisting: { sources: { ranger: "self.rangerWards.size() > 0 && t in self.rangerWards" } }
+    checks:
+      - { that: "self.rangerPrey == 'none' || self.rangerLevel >= 3", message: a Hunter's Prey option is a Ranger's from level 3 }
+      - { that: "self.rangerTactic == 'none' || self.rangerLevel >= 7", message: a Defensive Tactics option is a Ranger's from level 7 }
+  ongoing:
+    fields:
+      quarryFell: { type: bool, default: false, carry: true, doc: The creature its Hunter's Mark was on has dropped to 0 Hit Points. }
+    derived:
+      # Relentless Hunter.
+      steady: { sources: { relentlessHunter: "self.spell.id == 'hunters-mark' && self.caster.rangerLevel >= 13" } }
+
+reports:
+  # The quarry of a creature's Hunter's Mark, told to it alone.
+  rangerQuarry:
+    recall: false
+    fields: { who: string, fell: bool }
+  # Hunter's Lore: what its quarry resists and the like, keyed by the quarry's id.
+  rangerLore:
+    recall: false
+    subject: creature
+    fields: { resists: "list<string>", immune: "list<string>", vulnerable: "list<string>", unaffected: "list<string>" }
+  # Whom Horde Breaker may reach, and with which weapon.
+  hordePick:
+    recall: false
+    fields: { who: "list<string>", weapon: string }
+  # Whom Superior Hunter's Prey may reach.
+  spillPick:
+    recall: false
+    fields: { who: "list<string>" }
+  # The damage about to be taken that Superior Hunter's Defense may halve.
+  wardPick:
+    recall: false
+    fields: { damageType: damageType, amount: int }
+  # The Druid cantrips a Druidic Warrior may learn.
+  druidPick:
+    recall: false
+    fields: { open: int }
+
+reactions:
+  - on: class.gained
+    doc: A level of Ranger. The level is set first, then what that level brings.
+    when: "cls == 'ranger'"
+    do:
+      - set: { creature.rangerLevel: level }
+      - let: { quick: "level == 1 && creature.rangerQuick" }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['str', 'dex']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple', 'martial']" }
+          - if: quick
+            then:
+              - let: { open: "['perception', 'stealth', 'survival', 'nature', 'insight', 'athletics'].filter(s, !(s in creature.skills))" }
+              - call: grantSkills
+                with: { creature: creature, skills: "[open[0], open[1], open[2]]" }
+              - call: rangerEquip
+                with: { creature: creature, kit: "'hunting'" }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "tables.rangerSkills['all']", count: 3 }
+              - prompt: { agent: creature, offer: [rangerKit] }
+              - call: shop
+                with: { creature: creature }
+      - if: "level == 1 && !first"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['martial']" }
+          - call: chooseSkills
+            with: { creature: creature, from: "tables.rangerSkills['all']", count: 1 }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'ranger'", ability: "'wis'", cls: "'ranger'" }
+          # Favored Enemy.
+          - call: learnSpell
+            with: { creature: creature, source: "'ranger'", id: "'hunters-mark'", how: "'always'" }
+      - call: grantFreeCast
+        with:
+          creature: creature
+          source: "'ranger'"
+          id: "'hunters-mark'"
+          uses: "level >= 17 ? 6 : level >= 13 ? 5 : level >= 9 ? 4 : level >= 5 ? 3 : 2"
+      - if: quick
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'ranger'", ids: "['cure-wounds', 'ensnaring-strike']", how: "'known'" }
+          - set:
+              "creature.masteredBy['ranger']": >-
+                ('ranger' in creature.masteredBy ? creature.masteredBy['ranger'] : []) + masterKinds(creature, 'ranger')
+                  .filter(k, k in ['longbow', 'shortsword'])
+      - call: fillSpells
+        with:
+          creature: creature
+          source: "'ranger'"
+          from: "all.spell.filter(s, 'ranger' in s.classes && s.level > 0 && s.level <= creature.prepareLevel['ranger']).map(s, s.id)"
+      - call: chooseMasteries
+        with: { creature: creature, cls: "'ranger'" }
+      # Deft Explorer.
+      - if: "level == 2"
+        then:
+          - call: chooseExpertise
+            with: { creature: creature, from: creature.skills, count: 1 }
+          - call: chooseLanguages
+            with: { creature: creature, count: 2, rare: "true" }
+          - call: rangerStyle
+            with: { creature: creature }
+      # Druidic Warrior's cantrips may be changed at each later level.
+      - if: "level > 2 && creature.rangerDruidic"
+        then:
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'ranger'"
+              out: "all.spell.filter(s, s.level == 0 && s.id in idsOf(creature.alwaysBy, 'ranger')).map(s, s.id)"
+              into: "all.spell.filter(s, s.level == 0 && 'druid' in s.classes).map(s, s.id)"
+              how: "'always'"
+              sameLevel: "false"
+      # The Hunter.
+      - if: "level == 3"
+        then:
+          - prompt: { agent: creature, offer: [rangerColossus, rangerHorde] }
+      - if: "level == 7"
+        then:
+          - prompt: { agent: creature, offer: [rangerEscape, rangerDefense] }
+      - if: "level == 9"
+        then:
+          - call: chooseExpertise
+            with: { creature: creature, from: creature.skills, count: 2 }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+      - if: "level >= 10"
+        then:
+          - call: tellUses
+            with: { creature: creature }
+
+  - on: rest.finished
+    doc: Hunter's Prey and Defensive Tactics may each be changed after a Short or a Long Rest.
+    when: "creature.rangerPrey != 'none'"
+    do:
+      - prompt: { agent: creature, offer: [rangerKeepHunt, rangerChangePrey] }
+      - if: "creature.rangerTactic != 'none'"
+        then:
+          - prompt: { agent: creature, offer: [rangerKeepHunt, rangerChangeTactic] }
+  - on: rest.finished
+    doc: Tireless lowers Exhaustion after a Short Rest, but not what going without food or air keeps.
+    when: >-
+      !long && creature.rangerLevel >= 10
+        && creature.exhaustion > creature.thirst + creature.hunger + creature.choked + creature.lingering
+    do:
+      - set: { creature.exhaustion: "creature.exhaustion - 1" }
+
+  - on: turn.end
+    doc: What lasts a turn is over.
+    when: "game.hunting"
+    do:
+      - set: { game.hunting: false }
+      - each: who
+        in: "all.creature.filter(c, c.preySlain || c.hordeBroken || c.markSpilled || c.attacked.size() > 0 || c.hitBy.size() > 0 || c.rangerWards.size() > 0)"
+        do:
+          - set: { who.preySlain: false, who.hordeBroken: false, who.markSpilled: false, who.attacked: "[]", who.hitBy: "[]", who.rangerWards: "[]" }
+
+  - on: creature.told
+    doc: A Ranger is told its quarry, and from level 3 what Hunter's Lore shows of it.
+    when: "who.rangerLevel > 0"
+    do:
+      - let: { prey: "game.ongoings > 0 ? all.creature.filter(c, marks(who, c)) : []" }
+      - let: { works: "game.ongoings > 0 ? all.ongoing.filter(w, !w.casting && w.caster == who && w.spell.id == 'hunters-mark') : []" }
+      - if: "works.size() > 0"
+        then:
+          - observe: { to: who, report: rangerQuarry, key: "'mark'", with: { who: "prey.size() > 0 ? prey[0].id : ''", fell: "works[0].quarryFell" } }
+        else:
+          - withdraw: { to: who, report: rangerQuarry, key: "'mark'" }
+      - each: gone
+        in: "who.rangerLevel >= 3 ? all.creature.filter(c, !prey.exists(p, p.id == c.id)).map(c, c.id) : []"
+        do:
+          - withdraw: { to: who, report: rangerLore, key: gone }
+      - if: "who.rangerLevel >= 3"
+        then:
+          - each: one
+            in: prey
+            do:
+              - observe:
+                  to: who
+                  report: rangerLore
+                  key: one.id
+                  subject: one
+                  with:
+                    resists: "one.resisting.filter(t, one.resisting[t]).map(t, string(t))"
+                    immune: "one.immuneTo.filter(t, one.immuneTo[t]).map(t, string(t))"
+                    vulnerable: "one.curVulnerable.map(t, string(t))"
+                    unaffected: "one.immuneToCondition.filter(t, one.immuneToCondition[t]).map(t, string(t))"
+
+  - on: hp.empty
+    doc: A quarry that drops to 0 Hit Points frees its mark to be moved.
+    when: "target.effects.size() > 0"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.upheldBy.exists(w, w.spell.id == 'hunters-mark'))"
+        do:
+          - each: work
+            in: mark.upheldBy
+            do:
+              - set: { work.quarryFell: true }
+
+  - on: attack.prepare
+    doc: Precise Hunter.
+    when: "attacker.rangerLevel >= 17 && marks(attacker, target)"
+    do:
+      - let: { advantage: true }
+  - on: attack.prepare
+    doc: Escape the Horde and Multiattack Defense.
+    when: >-
+      (target.rangerTactic == 'escape' && opportunity) || (target.rangerTactic == 'defense' && attacker.id in target.hitBy)
+    do:
+      - let: { disadvantage: true }
+  - on: attack.rolled
+    doc: What Multiattack Defense and Horde Breaker remember of an attack.
+    when: "(hit && target.rangerTactic == 'defense') || attacker.rangerPrey == 'horde'"
+    do:
+      - set: { game.hunting: true }
+      - if: "hit && target.rangerTactic == 'defense' && !(attacker.id in target.hitBy)"
+        then:
+          - set: { target.hitBy: "target.hitBy + [attacker.id]" }
+      - if: "attacker.rangerPrey == 'horde' && !(target.id in attacker.attacked)"
+        then:
+          - set: { attacker.attacked: "attacker.attacked + [target.id]" }
+
+  - on: blow.dealing
+    doc: Colossus Slayer.
+    when: "attacker.rangerPrey == 'colossus' && !attacker.preySlain && form == 'weapon' && target.hp < target.hpMax"
+    do:
+      - roll: { as: felled, n: "critical ? 2 : 1", d: 8 }
+      - let: { amount: "amount + felled" }
+      - set: { attacker.preySlain: true, game.hunting: true }
+
+  - on: blow.landed
+    doc: Hunter's Mark's extra Force damage, on any attack roll that hits the quarry.
+    when: "target.effects.size() > 0 && marks(attacker, target)"
+    do:
+      - roll: { as: bitten, n: "critical ? 2 : 1", d: "quarryDie(attacker)" }
+      - set: { game.sameHit: true }
+      - call: harm
+        with: { by: attacker, target: target, amount: bitten, damageType: "'force'" }
+
+  - on: damage.landed
+    doc: Superior Hunter's Prey.
+    when: "by.rangerLevel >= 11 && !by.markSpilled && amount > 0 && by.id != target.id && target.effects.size() > 0 && marks(by, target)"
+    do:
+      - let:
+          near: >-
+            all.creature.filter(c, c.id != target.id && c.id != by.id && c.side != by.side && !c.dead && !c.defeated
+              && atFeet(c, target, 30) && by.sees.exists(s, s.id == c.id)).map(c, c.id)
+      - if: "near.size() > 0 && !by.defeated && by.able"
+        then:
+          - observe: { to: by, report: spillPick, key: "'spill'", with: { who: near } }
+          - prompt: { agent: by, offer: [rangerSpill, holdReaction], as: { chosen: picked }, default: { picked: "''" } }
+          - withdraw: { to: by, report: spillPick, key: "'spill'" }
+          - each: other
+            in: "all.creature.filter(c, c.id == chosen)"
+            do:
+              - set: { by.markSpilled: true, game.hunting: true }
+              - roll: { as: spilled, d: "quarryDie(by)" }
+              - call: harm
+                with: { by: by, target: other, amount: spilled, damageType: "'force'" }
+
+  - on: wound.incoming
+    doc: Superior Hunter's Defense, a Reaction that halves this damage and more of its type until the turn ends.
+    when: >-
+      target.rangerLevel >= 15 && amount > 0 && target.reaction > 0 && target.able
+        && !target.resisting[damageType] && !target.immuneTo[damageType]
+    do:
+      - observe: { to: target, report: wardPick, key: "'ward'", with: { damageType: damageType, amount: amount } }
+      - prompt: { agent: target, offer: [rangerWard, holdReaction], as: { chose: warded }, default: { warded: false } }
+      - withdraw: { to: target, report: wardPick, key: "'ward'" }
+      - if: chose
+        then:
+          - set: { target.reaction: "target.reaction - 1", target.rangerWards: "target.rangerWards + [damageType]", game.hunting: true }
+          - call: refresh
+            with: { who: target }
+
+  - on: attack.over
+    doc: Horde Breaker, another attack with the same weapon against a creature beside the first.
+    when: "attacker.rangerPrey == 'horde' && !attacker.hordeBroken && attacker.acting && form == 'weapon' && !attacker.defeated"
+    do:
+      - each: weapon
+        in: "attacker.wields.filter(w, w.id == using && !('loading' in w.properties) && (w.ammunition == 'none' || attacker.ammo[w.ammunition] > 0))"
+        do:
+          - let:
+              second: >-
+                all.creature.filter(c, c.id != target.id && c.side != attacker.side && !c.defeated && !(c.id in attacker.attacked)
+                  && atFeet(c, target, 5) && atFeet(attacker, c, weapon.ranged || weapon.thrown ? weapon.longRange : weapon.meleeReach)
+                  && attacker.sees.exists(s, s.id == c.id) && clearLine(attacker.pos, attacker.takes, c.pos, c.takes)
+                  && !('charmed' in attacker.conditions && attacker.effects.exists(e, e.condition == 'charmed' && e.source == c))).map(c, c.id)
+          - if: "second.size() > 0"
+            then:
+              - observe: { to: attacker, report: hordePick, key: "'horde'", with: { who: second, weapon: weapon.id } }
+              - prompt: { agent: attacker, offer: [rangerBreak, holdReaction] }
+              - withdraw: { to: attacker, report: hordePick, key: "'horde'" }
+
+procedures:
+  rangerEquip:
+    doc: "A Ranger's starting equipment: the package of gear, or coins."
+    params: { creature: creature, kit: rangerKit }
+    do:
+      - if: "kit == 'hunting'"
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "['scimitar', 'shortsword', 'longbow']", armor: "['studded-leather']", gold: 7 }
+          - call: grantItems
+            with: { creature: creature, items: "['quiver', 'ranger-mistletoe']" }
+          - set: { "creature.ammo['arrow']": "creature.ammo['arrow'] + 20" }
+      - if: "kit == 'coins'"
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "[]", armor: "[]", gold: 150 }
+
+  rangerStyle:
+    doc: A Fighting Style feat, or Druidic Warrior and its two Druid cantrips.
+    params: { creature: creature }
+    do:
+      - let: { druid: "all.spell.filter(s, s.level == 0 && 'druid' in s.classes).map(s, s.id)" }
+      - observe: { to: creature, report: druidPick, key: "'druid'", with: { open: druid.size() } }
+      - prompt: { agent: creature, offer: [rangerFightingStyle, rangerDruidicWarrior], as: { chose: druidic }, default: { druidic: false } }
+      - withdraw: { to: creature, report: druidPick, key: "'druid'" }
+      - set: { creature.styleFeature: true, creature.rangerDruidic: chose }
+      - if: chose
+        then:
+          - call: chooseSpells
+            with: { creature: creature, source: "'ranger'", from: druid, count: 2, how: "'always'" }
+        else:
+          - emit: feat.due
+            with: { creature: creature, category: "'fightingStyle'" }
+
+intents:
+  rangerKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: rangerKit, in: "['hunting', 'coins']" }
+    effects:
+      - call: rangerEquip
+        with: { creature: actor, kit: kit }
+
+  quickRanger:
+    doc: >-
+      Take a level of Ranger, and at its first, studded leather, a longbow and two blades, three skills, the masteries of
+      the longbow and shortsword, and the spells recommended.
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'ranger')"
+    effects:
+      - if: "actor.rangerLevel == 0"
+        then:
+          - set: { actor.rangerQuick: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'ranger'" }
+
+  rangerFightingStyle:
+    doc: Take a Fighting Style feat.
+    actor: creature
+    returns: { druidic: bool }
+    effects:
+      - let: { druidic: false }
+  rangerDruidicWarrior:
+    doc: Learn two Druid cantrips in place of a Fighting Style feat.
+    actor: creature
+    gate: "reports.druidPick.exists(r, r.fields.open >= 2)"
+    returns: { druidic: bool }
+    effects:
+      - let: { druidic: true }
+
+  rangerColossus:
+    doc: "Hunter's Prey: Colossus Slayer."
+    actor: creature
+    effects:
+      - set: { actor.rangerPrey: "'colossus'" }
+  rangerHorde:
+    doc: "Hunter's Prey: Horde Breaker."
+    actor: creature
+    effects:
+      - set: { actor.rangerPrey: "'horde'" }
+  rangerEscape:
+    doc: "Defensive Tactics: Escape the Horde."
+    actor: creature
+    effects:
+      - set: { actor.rangerTactic: "'escape'" }
+  rangerDefense:
+    doc: "Defensive Tactics: Multiattack Defense."
+    actor: creature
+    effects:
+      - set: { actor.rangerTactic: "'defense'" }
+  rangerKeepHunt:
+    doc: Keep the option chosen.
+    actor: creature
+    effects: []
+  rangerChangePrey:
+    doc: Replace the Hunter's Prey option with the other one.
+    actor: creature
+    effects:
+      - set: { actor.rangerPrey: "actor.rangerPrey == 'colossus' ? 'horde' : 'colossus'" }
+  rangerChangeTactic:
+    doc: Replace the Defensive Tactics option with the other one.
+    actor: creature
+    effects:
+      - set: { actor.rangerTactic: "actor.rangerTactic == 'escape' ? 'defense' : 'escape'" }
+
+  rangerMoveMark:
+    doc: As a Bonus Action, move Hunter's Mark from a quarry that has dropped to a creature within 90 feet.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen && c.fields.hp > 0
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 90
+            && clearLine(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)).map(c, c.key)
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.rangerQuarry.exists(r, r.fields.fell)"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.id == 'hunters-mark')"
+        do:
+          - each: old
+            in: work.upholds
+            do:
+              - destroy: old
+          - each: victim
+            in: "targets(target)"
+            do:
+              - create: { kind: effect, as: mark, fields: { source: actor } }
+              - call: uphold
+                with: { caster: actor, spell: work.spell, mark: mark }
+              - link: { rel: affects, from: mark, to: victim }
+          - set: { work.quarryFell: false }
+      - call: refresh
+        with: { who: actor }
+
+  rangerTireless:
+    doc: A Magic action that gives 1d8 plus the Wisdom modifier in Temporary Hit Points, 1 at least.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
+        && reports.featureLeft.exists(r, r.key == 'tireless' && r.fields.left > 0)
+    effects:
+      - if: "mayAct(actor, 'magic')"
+        then:
+          - call: takeAction
+            with: { who: actor, kind: "'magic'" }
+          - call: spendFeature
+            with: { creature: actor, feature: "'tireless'" }
+          - roll: { as: rested, d: 8 }
+          - call: grantTemp
+            with: { creature: actor, amount: "max(1, rested + actor.mod['wis'])" }
+          - call: refresh
+            with: { who: actor }
+
+  rangerVeil:
+    doc: "Nature's Veil, a Bonus Action that makes the Ranger Invisible until the end of its next turn."
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.featureLeft.exists(r, r.key == 'naturesVeil' && r.fields.left > 0)"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'naturesVeil'" }
+      - create: { kind: effect, as: veil, fields: { condition: "'invisible'", source: actor, ends: "'targetTurnEnd'" } }
+      - link: { rel: affects, from: veil, to: actor }
+      - emit: condition.gained
+        with: { target: actor, condition: "'invisible'" }
+      - call: refresh
+        with: { who: actor }
+
+  rangerBreak:
+    doc: Horde Breaker's attack.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, reports.hordePick.exists(r, r.fields.weapon == w.id))" }
+      target: { type: string, contact: contact, in: "reports.hordePick.size() > 0 ? reports.hordePick[0].fields.who : []" }
+    effects:
+      - set: { actor.hordeBroken: true, game.hunting: true }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: victim, bare: "false" }
+
+  rangerSpill:
+    doc: Superior Hunter's Prey, Hunter's Mark's extra damage to a second creature.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.spillPick.size() > 0 ? reports.spillPick[0].fields.who : []" }
+    returns: { picked: string }
+    effects:
+      - let: { picked: target }
+
+  rangerWard:
+    doc: Superior Hunter's Defense.
+    actor: creature
+    returns: { warded: bool }
+    effects:
+      - let: { warded: true }
+
+menus:
+  turn: [rangerMoveMark, rangerTireless, rangerVeil]
+  levelStart: [quickRanger]
