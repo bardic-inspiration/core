@@ -314,7 +314,7 @@ entries:
   forbiddance:
     kind: spell
     fields:
-      { classes: [cleric], name: Forbiddance, level: 6, school: abjuration, form: area, shape: cube, size: 200, range: 5, material: true, component: true, castSeconds: 600, ritual: true, onAppear: false, designates: true, triggers: [enter, endTurn], dice: 0, die: 10, damageTypes: [radiant, necrotic], seals: true, permanentAfter: 30, lasts: 86400 }
+      { classes: [cleric], name: Forbiddance, level: 6, school: abjuration, form: area, shape: cube, size: 200, range: 5, material: true, component: true, castSeconds: 600, ritual: true, onAppear: false, designates: true, triggers: [enter, endTurn], areaLimit: entry, dice: 0, die: 10, damageTypes: [radiant, necrotic], seals: true, permanentAfter: 30, lasts: 86400 }
   forcecage-cage:
     kind: spell
     fields:

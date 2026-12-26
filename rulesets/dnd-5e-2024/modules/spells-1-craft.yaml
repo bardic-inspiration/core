@@ -473,11 +473,13 @@ reactions:
           - call: churn
             with: { work: work, target: actor }
   - on: creature.entered
+    doc: Only the first coming in on a turn counts, apart from the end of a turn.
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !keptOff(w, creature.pos, creature.takes) && submerged(creature.pos, creature.takes) && distance(creature.pos, w.aim) <= 25 && distance(from, w.aim) > 25)"
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !(creature.id in w.hit) && !keptOff(w, creature.pos, creature.takes) && submerged(creature.pos, creature.takes) && distance(creature.pos, w.aim) <= 25 && distance(from, w.aim) > 25)"
         do:
+          - set: { work.hit: "work.hit + [creature.id]" }
           - call: churn
             with: { work: work, target: creature }
   - on: creature.stepping

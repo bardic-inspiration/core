@@ -21,7 +21,7 @@ entries:
     kind: spell
     fields:
       { classes: [sorcerer, wizard], name: Grease, level: 1, school: conjuration, form: area, shape: square, size: 10, range: 60, material: true, leaves: difficult, save: dex, applies: prone,
-        triggers: [enter, endTurn], lasts: 60 }
+        triggers: [enter, endTurn], areaLimit: none, lasts: 60 }
   shield:
     kind: spell
     fields: { classes: [sorcerer, wizard], name: Shield, level: 1, school: abjuration, form: ward, time: reaction, reach: self }

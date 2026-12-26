@@ -10,6 +10,9 @@ enums:
   # When a lasting area affects a creature, besides as it appears: coming into it, starting or ending a turn in it, and
   # the area moving onto it.
   areaWhen: [appear, enter, startTurn, endTurn, moved]
+  # How often an area may affect one creature: once a turn however it comes to; only its coming in held to once a turn, so
+  # that the end of its turn counts apart; or each time.
+  areaLimit: [turn, entry, none]
 
 kinds:
   creature:
@@ -48,6 +51,7 @@ kinds:
       sunlight: { type: bool, default: false, public: true, doc: The light it fills its area with is sunlight. }
       drag: { type: int, default: 0, public: true, doc: "Times 5 feet of movement that each 5 feet in its area costs more." }
       movesFree: { type: bool, default: false, public: true, doc: Its caster may move it at no cost once on each of its turns. }
+      areaLimit: { type: areaLimit, default: turn, public: true, doc: How often its area may affect one creature. }
       springs: { type: bool, default: false, public: true, doc: It ends once it has affected a creature that set it off. }
       spotted: { type: bool, default: false, public: true, doc: Only a creature that can be seen sets it off. }
       whileInside: { type: bool, default: false, public: true, doc: Its lasting effect ends on a creature that leaves the area. }
@@ -61,7 +65,8 @@ kinds:
 
   ongoing:
     fields:
-      hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
+      hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn and may not again. }
+      unbarred: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures its area has affected this turn in a way that bars no other, as its `areaLimit` has it." }
       cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
       laid: { type: list<cell>, default: [], doc: The cells whose ground it adds to. }
       cut: { type: bool, default: false, doc: "It was laid around what screens out spells, so it is laid again when that goes." }
@@ -190,7 +195,7 @@ functions:
     params: { work: ongoing, who: creature }
     type: bool
     value: >-
-      game.ongoings > 1 && all.ongoing.exists(w, w.id != work.id && w.placed && (w.level > work.level || (w.level == work.level && who.id in w.hit))
+      game.ongoings > 1 && all.ongoing.exists(w, w.id != work.id && w.placed && (w.level > work.level || (w.level == work.level && (who.id in w.hit || who.id in w.unbarred)))
         && sameSpell(w.spell, work.spell) && !spares(w, who) && takesIn(w, who))
 
 signals:
@@ -241,7 +246,11 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id && !(target.id in w.hit))"
         do:
-          - set: { work.hit: "work.hit + [target.id]" }
+          - if: "work.spell.areaLimit == 'turn'"
+            then:
+              - set: { work.hit: "work.hit + [target.id]" }
+            else:
+              - set: { work.unbarred: "work.unbarred + [target.id]" }
   - on: spell.ended
     do:
       - withdraw: { to: caster, report: movable, key: work.id }
@@ -312,7 +321,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed)"
         do:
-          - set: { work.hit: "[]" }
+          - set: { work.hit: "[]", work.unbarred: "[]" }
           - if: "work.caster == actor"
             then:
               - set: { work.moved: "false" }
@@ -391,7 +400,7 @@ procedures:
           - call: settle
 
   affectArea:
-    doc: A lasting area affects a creature, once a turn at most.
+    doc: A lasting area affects a creature, as often as its `areaLimit` allows.
     params: { work: ongoing, target: creature, when: areaWhen }
     do:
       - call: affectAll
@@ -399,8 +408,8 @@ procedures:
 
   affectAll:
     doc: >-
-      A lasting area affects several creatures on its plane at once, each once a turn at most, with one roll of its damage. It
-      does so wherever its caster is.
+      A lasting area affects several creatures on its plane at once, each as often as its `areaLimit` allows, with one roll
+      of its damage. It does so wherever its caster is.
     params: { work: ongoing, targets: "list<string>", when: areaWhen }
     do:
       # Its damage may end the spell, as when its caster fails to keep Concentration. Those it caught at once still take
@@ -412,6 +421,7 @@ procedures:
         with: { work: work }
         as: { was: was, had: had }
       - let: { where: areaPlane(work), behind: game.leftBehind }
+      - let: { barred: "spell.areaLimit == 'turn' || (spell.areaLimit == 'entry' && when == 'enter')" }
       - set: { game.leftBehind: true }
       - each: target
         in: "all.creature.filter(c, c.id in targets && c.plane == where)"
@@ -427,10 +437,14 @@ procedures:
                     as: { shut: stopped }
                   - let: { caught: "!shut" }
               - if: >-
-                  caught && !still.quelled && !(target.id in still.hit) && !spares(still, target) && (!spell.bySight || sees(caster, target))
+                  caught && !still.quelled && !(barred && target.id in still.hit) && !spares(still, target) && (!spell.bySight || sees(caster, target))
                     && (spell.springs || (spell.dice == 0 && spell.flat == 0 && spell.applies == 'none') || !areaOutdone(still, target))
                 then:
-                  - set: { still.hit: "still.hit + [target.id]" }
+                  - if: barred
+                    then:
+                      - set: { still.hit: "still.hit + [target.id]" }
+                    else:
+                      - set: { still.unbarred: "still.unbarred + [target.id]" }
                 else:
                   - let: { caught: false }
           - if: caught
