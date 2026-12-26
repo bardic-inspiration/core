@@ -458,8 +458,8 @@ reactions:
       - withdraw: { to: who, report: spoils }
       - let:
           bodies: >-
-            who.defeated ? [] : all.creature.filter(c, lootable(c) && c.id != who.id && c.plane == who.plane && atFeet(c, who, 5) && spots(who, c.pos)
-              && c.wields.size() + c.holds.size() > 0)
+            who.defeated ? [] : all.creature.filter(c, (c.dead || c.unconscious) && c.id != who.id && c.wields.size() + c.holds.size() > 0
+              && c.plane == who.plane && atFeet(c, who, 5) && spots(who, c.pos))
       - each: body
         in: bodies
         do:
