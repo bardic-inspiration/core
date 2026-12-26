@@ -31,8 +31,8 @@ suppressed like any others.
 ## Arcane Lock
 
 It locks an object in reach or a container the caster holds. Nothing goes into or out of a locked container
-(`stash`, `retrieve`) but by one it lets through, or for the minute after its password is spoken. A door or chest on the
-map is opened by the GM's `openLocked`, which refuses the same way. A trap's lid is held with `holdShut`.
+(`stash`, `retrieve`) but by one it lets through, or for the minute after its password is spoken. Whether a door or chest
+on the map opens is the GM's to run, from its `arcaneLocked` and `opensFor`. A trap's lid is held with `holdShut`.
 
 ## What is simpler here
 
@@ -41,5 +41,5 @@ map is opened by the GM's `openLocked`, which refuses the same way. A trap's lid
 
 ## What the GM rules
 
-`stormGathers`, `triggerContingency`, `witherPlant`, `dispatch`, `openLocked`, `capsize`, `clearTheAir`, `goIndoors`,
+`stormGathers`, `triggerContingency`, `witherPlant`, `dispatch`, `capsize`, `clearTheAir`, `goIndoors`,
 `natureSpeaks` and `leaveAstral` say what the map and the rules can't.

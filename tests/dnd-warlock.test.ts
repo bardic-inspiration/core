@@ -357,6 +357,25 @@ describe('Pact of the Blade', () => {
     expect(pending(match).filter((one) => one.intent === 'conjurePact').map((one) => one.params.weapon)).not.toContain('keen');
   });
 
+  it('conjures one only into a free hand, the old one it conjured making room', () => {
+    const offered = (match: Match) => pending(match).filter((one) => one.intent === 'conjurePact').map((one) => one.params.weapon).sort();
+    const dirk = { id: 'dirk', kind: 'weapon', fields: { name: 'dirk', dice: 1, die: 4, damageType: 'piercing' } };
+    const full = duel(3, ['pactOfTheBlade'], [], { a: { wields: ['club', 'dirk'] }, more: { entities: [blade, dirk] } });
+    expect(offered(full)).toEqual(['club', 'dirk']);
+    const one = duel(3, ['pactOfTheBlade'], [], { a: { wields: ['dirk'] }, more: { entities: [blade, dirk] } });
+    act(one, 'a', 'conjurePact', { weapon: 'sword' });
+    act(one, 'a', 'endTurn');
+    act(one, 'b', 'endTurn');
+    expect(offered(one)).toContain('club');
+  });
+
+  it('leaves no trace of a conjured weapon that was stowed when the bond ends', () => {
+    const match = armed(3, []);
+    act(match, 'a', 'stow', { weapon: 'sword' });
+    ruled(match, 'hurt', { amount: 999, damageType: 'fire' });
+    expect([fields(match, 'a').stowed, links_(match, 'a', 'wields')]).toEqual([[], []]);
+  });
+
   it('is proficient with it, and attacks and damages with Charisma', () => {
     // d20 10 + Charisma 3 + Proficiency 6 = 19; d8 4 + 3.
     const match = armed(17, [], [10, 4], {}, { fields: { statedAc: 15 } });
