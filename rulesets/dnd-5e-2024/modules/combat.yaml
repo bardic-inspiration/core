@@ -35,6 +35,9 @@ uses:
         unseen: "seen && c.invisible"
         asleep: "seen && c.unconscious"
         steady: "seen && c.stable"
+        scared: "seen && 'frightened' in c.conditions"
+        gripped: "seen && 'grappled' in c.conditions"
+        bound: "seen && c.restrained"
         rideable: >-
           seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
             && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
@@ -53,9 +56,9 @@ uses:
         marked: marked
         invisible: unseen
         unconscious: asleep
-        frightened: "seen && 'frightened' in c.conditions"
-        grappled: "seen && 'grappled' in c.conditions"
-        restrained: "seen && c.restrained"
+        frightened: scared
+        grappled: gripped
+        restrained: bound
         stable: steady
         takes: c.takes
         hold: c.hold
@@ -66,8 +69,7 @@ uses:
       same: >-
         r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
           && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
-          && r.fields.frightened == (seen && 'frightened' in c.conditions) && r.fields.grappled == (seen && 'grappled' in c.conditions)
-          && r.fields.restrained == (seen && c.restrained)
+          && r.fields.frightened == scared && r.fields.grappled == gripped && r.fields.restrained == bound
           && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
           && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks
       # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
