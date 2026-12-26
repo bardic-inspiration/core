@@ -1133,8 +1133,10 @@ uses:
 ```
 
 The compiler substitutes `${param}` in the pattern's `emits` and merges the
-result into the layer. The output is ordinary declarations, checked like any
-other. Two declarations that disagree are a conflict.
+result into the layer. A placeholder that is the whole of a value takes the
+argument as it is, so an argument may be a map. The output is ordinary
+declarations, checked like any other. Two declarations that disagree are a
+conflict.
 
 | Pattern | What it makes | Shipped rulesets that use it |
 |---|---|---|
@@ -1145,6 +1147,7 @@ other. Two declarations that disagree are a conflict.
 | `slots` | A relation, with a check that its holder has at most `capacity` of them. | none |
 | `stacking` | A derived int: `base`, plus the `sum`, `max` or `min` (`rule`) of a list of modifiers. | D&D 5e, Pathfinder 2e, junkyard |
 | `witness` | A record of the actions an agent was told of. | D&D 5e, hold 'em |
+| `contacts` | What an agent is told of the others it knows of: told when new or changed, taken back when not. | D&D 5e, Pathfinder 2e |
 | `deck` | A deck of numbered cards. | hold 'em, seven-card stud, gin rummy, Spades |
 | `chairs` | Players in chairs round a table. | hold 'em, seven-card stud, gin rummy, Spades |
 | `bettingRound`, `pokerHand`, `pots`, `showdown` | Poker: the betting, the ranking of hands, the payout and the cards shown. | hold 'em, seven-card stud |
@@ -1334,6 +1337,52 @@ uses:
   - { pattern: witness, with: { kind: player, report: acted, intent: action, slots: 64 } }
   - { pattern: bettingRound, with: { kind: player, min: "...", tell: actedToOthers, at: game.hand } }
 ```
+
+`contacts` tells an agent of the others of its `kind` that it knows of now, by
+sight or however the rules say. It emits the procedure `<report>To`, which
+tells one agent, `who`, and which the ruleset calls whenever that agent may
+have something to learn: before it decides, and after what it does. For each
+`c` of the kind, itself included:
+
+- **It knows of `c`:** it is told when `c` is new to it or what it is told has
+  changed, and otherwise not again. The `relation` then links them.
+- **It doesn't:** the report is withdrawn and the link ends. What it recalls of
+  `c` is forgotten where `gone` says so.
+
+The ruleset declares the `report`, with the kind as its `subject`, and the
+`relation`, which is how a rule reads whom an agent knows of now: what an agent
+recalls cannot say so, since one out of sight is recalled too. A rule that
+withdraws a contact itself unlinks it as well, or the agent isn't told when it
+sees that one again. The key of a contact is the id of the one it is about.
+
+| Param | What it is | Default |
+|---|---|---|
+| `facts` | Values over `who` and `c`, worked out once and in order for the params below to name. They are worked out for one that `who` doesn't know of, too. | none |
+| `knows` | Whether `who` knows of `c`. | none: it must be given |
+| `shows` | An expression for each of the report's fields. It must say no more than `who` can know (`INV-6`). | none: it must be given |
+| `same` | Whether `r`, what `who` recalls of `c`, still says what `shows` does. A change in a field it leaves out is not told. | none: it must be given |
+| `gone` | Whether `r` is forgotten once `who` no longer knows of `c`. | `true` |
+
+```yaml
+uses:
+  - pattern: contacts
+    with:
+      kind: scout
+      report: contact
+      relation: knowsOf
+      facts: { seen: "lineOfSight(who.pos, c.pos)" }
+      knows: "seen || distance(who.pos, c.pos) <= 2"         # heard, when it isn't seen
+      shows: { pos: c.pos, armed: "seen && c.armed" }
+      same: "r.fields.pos == c.pos && r.fields.armed == (seen && c.armed)"
+      gone: "distance(who.pos, r.fields.pos) <= 1"           # it isn't where it was
+relations:
+  knowsOf: { from: scout, to: scout, inverse: knownBy }
+reports:
+  contact: { subject: scout, fields: { pos: cell, armed: bool } }
+```
+
+The report has to be one an agent recalls, so not `recall: false`: the rules tell
+what has changed from what was last told.
 
 ## Layers
 

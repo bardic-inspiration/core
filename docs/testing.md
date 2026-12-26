@@ -293,7 +293,7 @@ What the table does and does not say:
   `slots` pattern makes a relation, and an agent cannot read one
   ([`format.md`](format.md) "Patterns").
 - By hand counts only what an existing pattern could have made. The Pathfinder
-  slice and 5e both write lasting effects, sight and damage in a shape that no
+  slice and 5e both write lasting effects and damage in a shape that no
   pattern makes, and those count as declared.
 - One core change is named: public kinds, which Checkers needed (every piece
   is public, and an offer reads the board directly; #137). No other core change
