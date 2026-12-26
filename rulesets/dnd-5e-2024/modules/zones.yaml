@@ -318,10 +318,12 @@ procedures:
     params: { cells: list<cell> }
     do:
       - let: { near: "all.ongoing.filter(w, w.laid.size() > 0)", prisms: "all.ongoing.filter(w, w.lit.size() > 0)" }
+      # An area laid over these very cells is over each of them, which saves looking it up in every one.
+      - let: { whole: "near.filter(w, w.laid == cells).map(w, w.id)" }
       - each: square
         in: cells
         do:
-          - let: { over: "near.filter(w, square in w.laid)" }
+          - let: { over: "near.filter(w, w.id in whole || square in w.laid)" }
           - at: square
             set:
               underTerrain: "cellAt(square).terrain == groundTerrain(over, square) ? cellAt(square).underTerrain : cellAt(square).terrain"
@@ -340,10 +342,12 @@ procedures:
     params: { cells: list<cell> }
     do:
       - let: { near: "all.ongoing.filter(w, w.laid.size() > 0)", prisms: "all.ongoing.filter(w, w.lit.size() > 0)" }
+      # An area laid over these very cells is over each of them, which saves looking it up in every one.
+      - let: { whole: "near.filter(w, w.laid == cells).map(w, w.id)" }
       - each: square
         in: cells
         do:
-          - let: { over: "near.filter(w, square in w.laid)" }
+          - let: { over: "near.filter(w, w.id in whole || square in w.laid)" }
           - at: square
             set:
               terrain: "groundTerrain(over, square)"
