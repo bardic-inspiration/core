@@ -31,6 +31,5 @@ Druid cantrips. Those cantrips count as always prepared Ranger spells, and each 
 
 - Hunter's Mark gives no Advantage on Wisdom (Perception or Survival) checks to find the quarry: a check doesn't say
   what it looks for.
-- Horde Breaker and Superior Hunter's Prey offer only creatures of another side. Horde Breaker isn't offered for a
-  Loading weapon.
+- Horde Breaker isn't offered for a Loading weapon.
 - Superior Hunter's Prey is asked about as the attack's own damage lands, before the mark's die is rolled.

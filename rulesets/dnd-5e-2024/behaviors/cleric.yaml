@@ -8,12 +8,16 @@ behaviors:
   hunter:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      # Shares what is left among the Bloodied of its side it has not given any.
+      restoreLife: &share >-
+        cel.bind(p, reports.preserving[0].fields, cel.bind(me, reports.me[0].fields,
+          target in p.given || !friend(target) ? -1
+            : amount == max(1, floorDiv(p.left, max(1, reports.contact.filter(c, c.fields.bloodied && friend(c.key) && !(c.key in p.given)
+              && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 30).size()))) ? 10 : 1))
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30
@@ -24,12 +28,11 @@ behaviors:
   skirmisher:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      restoreLife: *share
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30
@@ -40,12 +43,11 @@ behaviors:
   packHunter:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      restoreLife: *share
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30
@@ -56,12 +58,11 @@ behaviors:
   sniper:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      restoreLife: *share
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30
@@ -72,12 +73,11 @@ behaviors:
   defender:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      restoreLife: *share
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30
@@ -88,12 +88,11 @@ behaviors:
   medic:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      restoreLife: *share
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30
@@ -104,12 +103,11 @@ behaviors:
   artillery:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      restoreLife: *share
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30
@@ -120,12 +118,11 @@ behaviors:
   controller:
     scores:
       divineSpark: >-
-        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 130 : -1)
           : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
       preserveLife: >-
-        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
-      restoreLife: >-
-        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 140 : -1
+      restoreLife: *share
       stopPreserving: 0
       divineStrike: >-
         damage == 'radiant' ? 31 : 30

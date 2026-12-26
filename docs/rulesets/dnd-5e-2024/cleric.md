@@ -21,8 +21,10 @@ Each of its rule units in the [ledger](../dnd-5e-2024.md#coverage-ledger) names 
 with both conditions, which runs it [from the Cleric](../dnd-5e-2024.md#spells-that-move-creatures) on its turns and
 ends on any damage, or when the Cleric is Incapacitated or dies.
 
-`preserveLife` asks for a creature and an amount (`restoreLife`) until the points are spent or the Cleric stops
-(`stopPreserving`).
+`preserveLife` asks for a Bloodied creature and an amount (`restoreLife`) until the points are spent or the Cleric stops
+(`stopPreserving`). None regains Hit Points past half its maximum, and what the Cleric gives beyond that is lost, since it
+[isn't told](../dnd-5e-2024.md#what-a-creature-is-told) how many it lacks. The report `preserving` says what is left and
+who has been given some.
 
 ## What the Cleric is asked
 

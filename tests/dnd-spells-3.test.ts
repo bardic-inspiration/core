@@ -68,6 +68,8 @@ describe('the spells-3 modules', () => {
     const added = ['spells-3', 'spells-3-wards', 'spells-3-prisons', 'spells-3-objects'].flatMap((id) =>
       (readYaml(`rulesets/dnd-5e-2024/modules/${id}.yaml`) as { menus: { turn: string[] } }).menus.turn);
     for (const [name, behavior] of behaviorsFor(registry).byName) {
+      // What the others share, which nobody plays.
+      if (name === 'company') continue;
       expect([name, [...added, 'choosePart'].filter((intent) => !behavior.scores.has(intent))]).toEqual([name, []]);
     }
   });
@@ -419,8 +421,11 @@ describe('Mass Heal', () => {
     const match = duel(['mass-heal'], { fields: { hp: 2 } }, { side: 'a', fields: { hp: 1 }, has: 'poisoned' });
     act(match, 'a', 'cast', { spell: 'mass-heal', target: 'b' });
     pick(match, 'b');
-    pick(match, '21');
+    // An even share for the two that are Bloodied comes first. What `b` can't regain is spent all the same.
+    expect(match.request().options[0].params.choice).toBe('350');
+    pick(match, '690');
     pick(match, 'a');
+    expect(match.request().options.map((option) => option.params.choice)).toEqual(['10']);
     pick(match, '10');
     expect([hp(match, 'b'), hp(match, 'a'), has(match, 'b', 'poisoned')]).toEqual([22, 12, false]);
   });

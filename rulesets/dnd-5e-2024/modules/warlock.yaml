@@ -1085,7 +1085,7 @@ intents:
     params:
       familiar: { type: string, contact: contact, in: "reports.warlockPet.size() > 0 ? reports.contact.filter(c, reports.warlockPet.exists(p, p.key == c.key)).map(c, c.key) : []" }
       attack: { type: int, in: "[0, 1]" }
-      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
       kind: { type: warlockDamage, in: "['normal', 'necrotic', 'radiant']" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
@@ -1113,7 +1113,7 @@ intents:
     params:
       familiar: { type: string, contact: contact, in: "reports.warlockPet.size() > 0 ? reports.contact.filter(c, reports.warlockPet.exists(p, p.key == c.key)).map(c, c.key) : []" }
       attack: { type: int, in: "[0, 1]" }
-      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
       kind: { type: warlockDamage, in: "['normal', 'necrotic', 'radiant']" }
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.pact.exists(r, 'investmentOfTheChainMaster' in r.fields.has)

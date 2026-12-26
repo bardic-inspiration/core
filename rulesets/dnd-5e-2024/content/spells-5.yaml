@@ -35,7 +35,7 @@ entries:
     fields: { classes: [bard, druid, ranger], name: Speak with Plants, level: 3, school: transmutation, form: special, reach: self, lasts: 600 }
   spider-climb:
     kind: spell
-    fields: { classes: [sorcerer, warlock, wizard], name: Spider Climb, level: 2, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, grantsSpiderClimb: true, concentration: true, lasts: 3600 }
+    fields: { classes: [sorcerer, warlock, wizard], name: Spider Climb, willing: true, level: 2, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, grantsSpiderClimb: true, concentration: true, lasts: 3600 }
   spike-growth:
     kind: spell
     fields: { classes: [druid, ranger], name: Spike Growth, level: 2, school: transmutation, form: area, shape: sphere, size: 20, range: 150, material: true, leaves: difficult, onAppear: false, hidden: true, stepDice: 2, die: 4, damageType: piercing, concentration: true, lasts: 600 }
@@ -72,13 +72,13 @@ entries:
     fields: { classes: [sorcerer, warlock, wizard], name: Vampiric Touch, level: 3, school: necromancy, form: attack, reach: touch, range: 5, dice: 3, die: 6, dicePerLevel: 1, damageType: necrotic, again: action, watched: true, drains: true, concentration: true, lasts: 60 }
   warding-bond:
     kind: spell
-    fields: { classes: [cleric, paladin], name: Warding Bond, level: 2, school: abjuration, form: bestow, reach: touch, material: true, acBonus: 1, saveBonus: 1, resist: [bludgeoning, piercing, slashing, fire, cold, force, radiant, acid, lightning, necrotic, poison, psychic, thunder], bond: true, tether: 60, lasts: 3600 }
+    fields: { classes: [cleric, paladin], name: Warding Bond, willing: true, level: 2, school: abjuration, form: bestow, reach: touch, material: true, acBonus: 1, saveBonus: 1, resist: [bludgeoning, piercing, slashing, fire, cold, force, radiant, acid, lightning, necrotic, poison, psychic, thunder], bond: true, tether: 60, lasts: 3600 }
   water-breathing:
     kind: spell
-    fields: { classes: [druid, ranger, sorcerer, wizard], name: Water Breathing, level: 3, school: transmutation, form: bestow, range: 30, material: true, targets: 10, breathesWater: true, ritual: true, lasts: 86400 }
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Water Breathing, willing: true, level: 3, school: transmutation, form: bestow, range: 30, material: true, targets: 10, breathesWater: true, ritual: true, lasts: 86400 }
   water-walk:
     kind: spell
-    fields: { classes: [cleric, druid, ranger, sorcerer], name: Water Walk, level: 3, school: transmutation, form: bestow, range: 30, material: true, targets: 10, walksWater: true, ritual: true, lasts: 3600 }
+    fields: { classes: [cleric, druid, ranger, sorcerer], name: Water Walk, willing: true, level: 3, school: transmutation, form: bestow, range: 30, material: true, targets: 10, walksWater: true, ritual: true, lasts: 3600 }
   web:
     kind: spell
     fields: { classes: [sorcerer, wizard], name: Web, level: 2, school: conjuration, form: area, shape: cube, size: 20, range: 60, material: true, leaves: difficult, shroud: light, onAppear: false, triggers: [enter, startTurn], save: dex, applies: restrained, escapes: true, escapeSkill: athletics, whileInside: true, burns: true, unanchored: true, concentration: true, lasts: 3600 }
@@ -192,7 +192,7 @@ entries:
     fields: { classes: [druid], name: Tsunami, level: 8, school: conjuration, form: own, range: 5280, castSeconds: 60, concentration: true, lasts: 36 }
   wind-walk:
     kind: spell
-    fields: { classes: [druid], name: Wind Walk, level: 6, school: transmutation, form: bestow, range: 30, material: true, targets: 11, castSeconds: 60, grantsFly: 300, grantsHover: true, proof: [prone], resist: [bludgeoning, piercing, slashing], mutes: true, noBonus: true, gaseous: true, cloud: true, lasts: 28800 }
+    fields: { classes: [druid], name: Wind Walk, willing: true, level: 6, school: transmutation, form: bestow, range: 30, material: true, targets: 11, castSeconds: 60, grantsFly: 300, grantsHover: true, proof: [prone], resist: [bludgeoning, piercing, slashing], mutes: true, noBonus: true, gaseous: true, cloud: true, lasts: 28800 }
   simulacrum:
     kind: spell
     fields: { classes: [wizard], name: Simulacrum, level: 7, school: illusion, form: own, reach: touch, material: true, component: true, consumesComponent: true, longCast: true }

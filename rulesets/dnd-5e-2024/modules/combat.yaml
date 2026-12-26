@@ -1289,10 +1289,11 @@ reports:
   # A creature it can see, itself included: what shows from outside. Its key is the creature's id, so seeing the same one
   # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
   # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
-  # nothing there. `marked` says that the next attack roll against it has Advantage.
+  # nothing there. `marked` says that the next attack roll against it has Advantage. Of its Hit Points it shows whether it is
+  # `bloodied`, and `down` at 0.
   contact:
     subject: creature
-    fields: { seen: bool, side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
+    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false
@@ -2824,8 +2825,8 @@ procedures:
           - if: "!c.defeated && (seen || located(who, c))"
             then:
               - let:
-                  health: "seen ? c.hp : 1"
-                  most: "seen ? c.hpMax : 1"
+                  hurt: "seen && c.bloodied"
+                  fallen: "seen && c.hp == 0"
                   ready: "seen ? c.able : true"
                   down: "seen && c.prone"
                   stiff: "seen && c.paralyzed"
@@ -2840,7 +2841,7 @@ procedures:
               # Told only when it is new to the creature's notice, or says something new.
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
-                    && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.hp == health && r.fields.hpMax == most && r.fields.side == c.side
+                    && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
                     && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
                     && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
                     && r.fields.rideable == rideable && r.fields.trained == trained)
@@ -2854,8 +2855,8 @@ procedures:
                         seen: seen
                         side: c.side
                         pos: c.pos
-                        hp: health
-                        hpMax: most
+                        bloodied: hurt
+                        down: fallen
                         able: ready
                         prone: down
                         paralyzed: stiff
@@ -3353,7 +3354,7 @@ procedures:
             then:
               - let:
                   second: >-
-                    all.creature.filter(c, c.id != victim.id && c.side != attacker.side && !c.defeated
+                    all.creature.filter(c, c.id != victim.id && c.id != attacker.id && !c.defeated
                       && atFeet(c, victim, 5) && atFeet(attacker, c, weapon.meleeReach)
                       && attacker.sees.exists(s, s.id == c.id) && clearLine(attacker.pos, attacker.takes, c.pos, c.takes)
                       && !attacker.effects.exists(e, e.condition == 'charmed' && 'charmed' in attacker.conditions && e.source == c)).map(c, c.id)
@@ -3894,7 +3895,7 @@ intents:
         type: string
         contact: contact
         in: &near >-
-          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5
             && clearLine(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)).map(c, c.key)
     gate: &unarmed "reports.me[0].fields.able && !reports.me[0].fields.crowded && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'unarmed' in reports.me[0].fields.left)"
@@ -4043,7 +4044,7 @@ intents:
 
   helpAttack:
     doc: >-
-      The Help action on an attack: the next attack roll an ally makes against an enemy within 5 feet of the helper has
+      The Help action on an attack: the next attack roll an ally makes against a creature within 5 feet of the helper has
       Advantage, until the helper's next turn.
     actor: creature
     params:
@@ -4068,7 +4069,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
@@ -4109,7 +4110,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
@@ -4147,7 +4148,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
@@ -4662,7 +4663,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.fields.unconscious && !c.fields.stable
+          reports.contact.filter(c, c.fields.unconscious && !c.fields.stable
             && c.key != reports.known[0].fields.self && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
     gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'help' in reports.me[0].fields.may)"
     effects:

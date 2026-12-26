@@ -7,14 +7,14 @@ entries:
   # Cantrips.
   resistance:
     kind: spell
-    fields: { classes: [cleric, druid], name: Resistance, level: 0, school: abjuration, form: special, reach: touch, friendly: true, concentration: true, lasts: 60 }
+    fields: { classes: [cleric, druid], name: Resistance, willing: true, level: 0, school: abjuration, form: special, reach: touch, friendly: true, concentration: true, lasts: 60 }
   shillelagh:
     kind: spell
     fields: { classes: [druid], name: Shillelagh, level: 0, school: transmutation, form: special, time: bonus, reach: self, friendly: true, material: true, lasts: 60, endsOnRecast: true }
   # Level 1.
   protection-from-evil-and-good:
     kind: spell
-    fields: { classes: [cleric, druid, paladin, warlock, wizard], name: Protection from Evil and Good, level: 1, school: abjuration, form: special, reach: touch, friendly: true, material: true,
+    fields: { classes: [cleric, druid, paladin, warlock, wizard], name: Protection from Evil and Good, willing: true, level: 1, school: abjuration, form: special, reach: touch, friendly: true, material: true,
       component: true, consumesComponent: true, concentration: true, lasts: 600 }
   ray-of-sickness:
     kind: spell
@@ -59,7 +59,7 @@ entries:
     fields: { classes: [bard, sorcerer, wizard], name: Prismatic Spray, level: 7, school: evocation, form: area, shape: cone, size: 60, reach: self, save: dex }
   mind-blank:
     kind: spell
-    fields: { classes: [bard, wizard], name: Mind Blank, level: 8, school: abjuration, form: special, reach: touch, friendly: true, immune: [psychic], proof: [charmed], lasts: 86400 }
+    fields: { classes: [bard, wizard], name: Mind Blank, willing: true, level: 8, school: abjuration, form: special, reach: touch, friendly: true, immune: [psychic], proof: [charmed], lasts: 86400 }
   power-word-stun:
     kind: spell
     fields: { classes: [bard, sorcerer, warlock, wizard], name: Power Word Stun, level: 8, school: enchantment, form: special, range: 60, somatic: false, save: con }
@@ -200,7 +200,7 @@ entries:
       longCast: true, deadWithin: 3153600000, restoresParts: true, neutralizesPoison: true, ordeal: 4 }
   sequester:
     kind: spell
-    fields: { classes: [wizard], name: Sequester, level: 7, school: transmutation, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true,
+    fields: { classes: [wizard], name: Sequester, willing: true, level: 7, school: transmutation, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true,
       applies: invisible, endsOn: [anyDamage], lasts: 3153600000 }
   shapechange:
     kind: spell

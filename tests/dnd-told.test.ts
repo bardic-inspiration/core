@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
+import { readContent } from '../src/load.ts';
 import { captureDecision, firstDifference } from './experience.ts';
 import { behaviorsFor, choose, read as readState, rollSaves } from './helpers.ts';
 import { d20s, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
@@ -524,5 +525,79 @@ describe('the public layers', () => {
   it('are those whose every cell anyone who looks may know', () => {
     const layers = Object.entries(registry.space!.layers!).filter(([, layer]) => layer.public).map(([name]) => name).sort();
     expect(layers).toEqual(['cover', 'drag', 'gloom', 'grip', 'hindering', 'ice', 'light', 'low', 'obscure', 'sunlit', 'terrain']);
+  });
+});
+
+describe("another creature's Hit Points", () => {
+  const shipped = readContent(registry, 'dnd-5e-2024');
+  const real = (id: string) => ({ id, kind: shipped.entries.get(id)!.kind, fields: { ...shipped.entries.get(id)!.fields } });
+  const HEALS = ['cure-wounds', 'power-word-kill', 'mass-heal', 'hunters-mark'].map(real);
+  const KIT = Object.keys(Object.fromEntries(shipped.entries)).find((id) => shipped.entries.get(id)!.fields.stabilizes && shipped.entries.get(id)!.kind === 'item')!;
+  /** The features of three classes that count Hit Points, or the spells that do. */
+  const CLASSED = { clericLevel: 6, paladinLevel: 6, rangerLevel: 6, classOrder: ['cleric', 'paladin', 'ranger'], hpBase: 60 };
+  const CASTER = { knows: HEALS.map((one) => one.id), fields: { castsAs: 20 } };
+  /** Beside `b` stand a foe, `a`, and a friend, `c`, each with 22 at most. */
+  const ward = (foe: number, friend: number, { fields = CLASSED, ...more }: Partial<Who> = {}) => table([
+    { id: 'b', side: 'blue', at: [5, 2], wields: ['club'], ...more, fields },
+    { id: 'a', side: 'red', at: [4, 2], fields: { hp: foe } },
+    { id: 'c', side: 'blue', at: [6, 2], fields: { hp: friend }, ...(friend === 0 && { has: 'unconscious' }) },
+  ], { initiative: [20, 1, 1, 1], entities: [...HEALS, real(KIT)], links: [{ rel: 'holds', from: 'b', to: KIT }] });
+  const PROFILES = [...behaviorsFor(registry).byName.values()];
+  const views = (match: Match) => {
+    expect(match.advance()!.agent).toBe('b');
+    return PROFILES.map((profile) => captureDecision(match, profile));
+  };
+
+  it('are told as Bloodied or not, and down at 0, and so score the same either side of a number', () => {
+    for (const [one, other] of [[[22, 21], [12, 12]], [[11, 10], [1, 2]], [[22, 1], [13, 9]]]) {
+      for (const who of [{}, CASTER]) expect(firstDifference(views(ward(one[0], one[1], who)), views(ward(other[0], other[1], who)))).toBeNull();
+    }
+    const match = ward(12, 11);
+    const seen = Object.fromEntries(told(match, 'contact').map((r) => [r.key, r.fields]));
+    expect([seen.a.bloodied, seen.a.down, seen.c.bloodied, seen.c.down]).toEqual([false, false, true, false]);
+    expect(Object.keys(seen.a).filter((key) => /hp/i.test(key))).toEqual([]);
+    // The control: the request differs at half, in what is told of the one that is Bloodied.
+    expect(firstDifference(views(ward(12, 12, CASTER)), views(ward(11, 12, CASTER)))!.path.at(-1)).toBe('bloodied');
+    const down = ward(22, 0);
+    expect(told(down, 'contact').find((r) => r.key === 'c').fields).toMatchObject({ bloodied: true, down: true, unconscious: true });
+  });
+
+  it('are its own to know', () => {
+    const match = ward(22, 22, { fields: { ...CLASSED, hp: 7 } });
+    match.advance();
+    expect([told(match, 'me')[0].fields.hp, told(match, 'known')[0].fields.hpMax]).toEqual([7, value(match, 'b', 'hpMax')]);
+  });
+
+  it('are no part of what a healer is asked, and what it gives beyond the need is lost', () => {
+    for (const [first, params] of [['preserveLife', {}], ['layOnHands', { target: 'c' }], ['cast', { spell: 'mass-heal', target: 'c' }]] as const) {
+      const asked = (hp: number) => {
+        const match = ward(22, hp, first === 'cast' ? CASTER : {});
+        act(match, 'b', first, params);
+        return match;
+      };
+      expect(value(asked(3), 'c', 'hp')).not.toBe(value(asked(9), 'c', 'hp'));
+      expect(firstDifference(views(asked(3)), views(asked(9))), first).toBeNull();
+    }
+    const match = ward(22, 9);
+    act(match, 'b', 'preserveLife');
+    act(match, 'b', 'restoreLife', { target: 'c', amount: 10 });
+    // None goes past half, and the points are spent.
+    expect([value(match, 'c', 'hp'), value(match, 'b', 'preserveLeft')]).toEqual([11, 20]);
+  });
+
+  it('are not asked about by Power Word Kill, which the effects settle', () => {
+    const kill = (hp: number) => table([
+      { id: 'b', side: 'blue', at: [5, 2], knows: ['power-word-kill'], fields: { castsAs: 20 } },
+      { id: 'a', side: 'red', at: [4, 2], fields: { hitDice: 40, hp } },
+    ], { initiative: [20, 1], entities: HEALS, rolls: Array(12).fill(1) });
+    const [weak, strong] = [kill(95), kill(105)].map((match) => { match.advance(); return match; });
+    expect(offered(weak, 'cast').map((o) => o.params.target)).toContain('a');
+    expect(firstDifference(views(weak), views(strong))).toBeNull();
+  });
+
+  it('stay in the sight of the Game Master', () => {
+    const match = ward(17, 3);
+    match.adjudicate('referee', 'c', 'inflict', { condition: 'prone', by: '', lasts: 0 });
+    expect([read(match, "all.creature.filter(c, c.id == 'a')[0].hp"), read(match, "all.creature.filter(c, c.id == 'c')[0].hp")]).toEqual([17, 3]);
   });
 });

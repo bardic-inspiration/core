@@ -549,7 +549,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)
             && clearLine(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
               <= (weapon.ranged ? weapon.longRange : weapon.meleeReach)).map(c, c.key)

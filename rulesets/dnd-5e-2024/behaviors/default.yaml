@@ -33,8 +33,44 @@ helpers:
     value: >-
       reports.contact.exists(c, c.key == target && lineCells(reports.me[0].fields.pos, c.fields.pos).exists(x, x in reports.force[0].fields.cells))
 
+  friend:
+    doc: Whether a creature it knows of is on its own side, itself included.
+    params: { target: string }
+    type: bool
+    value: "reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side)"
+  misaimed:
+    doc: Whether a spell would help a foe, or harm a friend.
+    params: { spell: spell, target: string }
+    type: bool
+    value: "!spell.anyone && friend(target) != (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'])"
+
 behaviors:
+  # What the others share. Anyone in reach is offered as a target, whatever its side, so this says whom each aims at.
+  company:
+    doc: Strikes no friend and helps no foe.
+    scores:
+      # A further ray, dart or target goes to one that is Bloodied, if there is one.
+      aim: >-
+        cel.bind(spell, all.spell.filter(s, s.id == reports.aiming[0].fields.spell)[0],
+          misaimed(spell, target) ? -5 : reports.contact.exists(c, c.key == target && c.fields.bloodied) ? 200 : 100)
+      stopAiming: -1
+      # Where a spell or a feature strikes from, or leaps to.
+      leapTo: &strikes "friend(target) ? -5 : 10"
+      guidedStrike: *strikes
+      weaponStrike: *strikes
+      feyStrike: *strikes
+      handBegin: "friend(target) && deed != 'interposing' ? -5 : 10"
+    goals:
+      - name: spare its friends
+        when: friend(target)
+        scale:
+          { attack: -1, useAttack: -1, offHandAttack: -1, punch: -1, cleaveAttack: -1, spew: -1, slashBlade: -1, rangerBreak: -1, rangerSpill: -1,
+            rangerMoveMark: -1, abjure: -1 }
+      - name: leave its foes to fall
+        when: "!friend(target)"
+        scale: { firstAid: -1 }
   hunter:
+    extends: company
     doc: Closes with the nearest enemy it can see and bites.
     scores:
       attack: 100
@@ -54,6 +90,7 @@ behaviors:
           me.movement <= 0 && !reports.contact.exists(c, c.fields.side != kn.side && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach) ? 30 : -1))
       disengage: -1
       endTurn: 0
+      cast: "misaimed(spell, target) ? -1 : 0"
       raiseUndead: -1
       addCorpse: -1
       stopRaising: 1
@@ -184,6 +221,7 @@ behaviors:
         when: "reports.force.size() > 0 && behindForce(target)"
         scale: { attack: 0, useAttack: 0, cast: 0 }
   skirmisher:
+    extends: company
     doc: Keeps its distance and shoots; fights hand to hand once bloodied.
     scores:
       attack: >-
@@ -344,27 +382,28 @@ behaviors:
         when: "reports.force.size() > 0 && behindForce(target)"
         scale: { attack: 0, useAttack: 0, cast: 0 }
   packHunter:
+    extends: company
     doc: >-
       Hunts as a pack. Goes for whoever is down, marked, or already hurt, and
-      closes on the weakest prey within reach of a run. Breaks off when badly
+      closes on the nearest prey, or one a little farther off that is Bloodied. Breaks off when badly
       hurt and outnumbered, counting those it can see.
     scores:
       attack: >-
         cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
-          100 + (t.prone ? 30 : 0) + (t.marked ? 15 : 0) + 30 - floorDiv(30 * t.hp, t.hpMax))
+          100 + (t.prone ? 30 : 0) + (t.marked ? 15 : 0) + (t.bloodied ? 30 : 0))
       useAttack: >-
         cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
-          100 + (t.prone ? 30 : 0) + (t.marked ? 15 : 0) + 30 - floorDiv(30 * t.hp, t.hpMax))
+          100 + (t.prone ? 30 : 0) + (t.marked ? 15 : 0) + (t.bloodied ? 30 : 0))
       opportunityAttack: 100
       opportunityStrike: 100
       standUp: 150
-      # Towards the prey: the enemy that is close and has few hit points left.
+      # Towards the prey: the enemy that is close, and Bloodied before one that isn't.
       # With no way closer and nobody in reach, it circles to look for an opening.
       move: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && !c.fields.unconscious).size() > 0 ? reports.contact.filter(c, c.fields.side != kn.side && !c.fields.unconscious).map(c, c.fields) : recall.contact.filter(c, c.fields.side != kn.side && !c.fields.unconscious).map(c, c.fields),
             foes.size() == 0 ? distance(me.pos, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0)) - distance(to, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0))
-              : cel.bind(prey, sortBy(foes, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes) + c.hp)).first(),
+              : cel.bind(prey, sortBy(foes, foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes) + (c.bloodied ? 0 : 15))).first(),
                   cel.bind(closer, feetBetween(me.pos, me.takes, prey.pos, prey.takes) - feetBetween(to, me.takes, prey.pos, prey.takes),
                     foes.exists(c, feetBetween(me.pos, me.takes, c.pos, c.takes) <= kn.reach) ? closer * 2 - 3
                       : closer == 0 ? 2
@@ -510,6 +549,7 @@ behaviors:
         when: "reports.force.size() > 0 && behindForce(target)"
         scale: { attack: 0, useAttack: 0, cast: 0 }
   sniper:
+    extends: company
     doc: >-
       Shoots from a distance and favours a target it has an edge on. When an
       enemy closes in, it slips away if it can and fights hand to hand if it
@@ -520,7 +560,7 @@ behaviors:
           (weapon.ranged ? (me.threatened ? 40 : 100) : 70)
             + (t.prone && feetBetween(me.pos, me.takes, t.pos, t.takes) <= 5 ? 20 : 0)
             + (t.marked ? 20 : 0)
-            + 20 - floorDiv(20 * t.hp, t.hpMax)))
+            + (t.bloodied ? 20 : 0)))
       useAttack: 100
       opportunityAttack: 90
       opportunityStrike: 90
@@ -671,11 +711,12 @@ behaviors:
         when: "reports.force.size() > 0 && behindForce(target)"
         scale: { attack: 0, useAttack: 0, cast: 0 }
   defender:
-    doc: Holds the line. Fights whoever is closest, and will not stray far from the weakest ally it can see.
+    extends: company
+    doc: Holds the line. Fights whoever is closest, and will not stray far from its nearest ally on its feet, or the nearest who is Bloodied.
     scores:
       attack: >-
         cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
-          (weapon.ranged ? 60 : 100) + 20 - floorDiv(20 * t.hp, t.hpMax))
+          (weapon.ranged ? 60 : 100) + (t.bloodied ? 20 : 0))
       useAttack: 100
       opportunityAttack: 100
       opportunityStrike: 100
@@ -808,11 +849,11 @@ behaviors:
       - name: leave the fallen
         when: "reports.contact.exists(c, c.key == target && c.fields.unconscious)"
         scale: { attack: 0.05, useAttack: 0.05 }
-      - name: stay by the weakest ally
+      - name: stay by its allies
         when: >-
           cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
-            cel.bind(allies, reports.contact.filter(c, c.fields.side == kn.side && c.key != kn.self).map(c, c.fields),
-              allies.size() > 0 && cel.bind(charge, sortBy(allies, allies.map(c, c.hpMax)).first(),
+            cel.bind(allies, reports.contact.filter(c, c.fields.side == kn.side && c.key != kn.self && !c.fields.down).map(c, c.fields),
+              allies.size() > 0 && cel.bind(charge, sortBy(allies, allies.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes) + (c.bloodied ? 0 : 1000))).first(),
                 feetBetween(to, me.takes, charge.pos, charge.takes) > 15 && feetBetween(to, me.takes, charge.pos, charge.takes) > feetBetween(me.pos, me.takes, charge.pos, charge.takes)))))
         scale: { move: 0 }
       - name: keep its feet
@@ -825,13 +866,14 @@ behaviors:
         when: "reports.force.size() > 0 && behindForce(target)"
         scale: { attack: 0, useAttack: 0, cast: 0 }
   medic:
-    doc: Heals an ally who is bloodied, the worse off the sooner. Otherwise harries the enemy from behind the line.
+    extends: company
+    doc: Heals an ally who is Bloodied, one who is down first. Otherwise harries the enemy from behind the line.
     scores:
       cast: >-
         cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields,
-          spell.form == 'heal'
-            ? (t.hp * 2 <= t.hpMax ? 200 - floorDiv(50 * t.hp, t.hpMax) : -1)
-            : 80 - floorDiv(20 * t.hp, t.hpMax))
+          misaimed(spell, target) ? -5
+            : spell.form == 'heal' ? (t.down ? 200 : t.bloodied ? 175 : -1)
+            : 60 + (t.bloodied ? 20 : 0))
       attack: 40
       useAttack: 40
       opportunityAttack: 60
@@ -986,6 +1028,7 @@ behaviors:
   # type: a target's resistances are not on show. Darts are worth what they
   # roll, for a target that may or may not be able to ward.
   artillery:
+    extends: company
     doc: Fights from long range, out of reach of a counterspell, and picks the spell that should hurt most.
     scores:
       cast: &spellValue >-
@@ -995,7 +1038,8 @@ behaviors:
               * (spell.die + 1) * 5 + spell.flat * 10,
               cel.bind(shots, spell.count + spell.countPerLevel * extra,
                 cel.bind(weak, reports.resist.exists(r, r.key == target + '/' + string(spell.damageType)) ? 2 : 1,
-                  spell.form == 'heal' ? (t.hp * 2 <= t.hpMax ? 600 : -10)
+                  misaimed(spell, target) ? -1000
+                  : spell.form == 'heal' ? (t.bloodied ? 600 : -10)
                   : spell.form == 'darts' ? 200 - slot * 10 + floorDiv(each * shots, weak)
                   : spell.form == 'attack' ? 200 - slot * 10 + floorDiv(each * shots * (t.paralyzed ? 9 : 6), 10 * weak)
                   : 200 - slot * 10 + floorDiv(each, weak)
@@ -1015,10 +1059,6 @@ behaviors:
                     : 200 - slot * 10 + recall.contact.filter(c, catches(spell.shape, beamFrom(spell.shape, me.pos, me.takes, at), at, size, across, c.fields.pos, c.fields.takes))
                       .map(c, (c.fields.side == kn.side ? -2 : 1)
                         * floorDiv(each, reports.resist.exists(r, r.key == c.key + '/' + string(spell.damageType)) ? 2 : 1)).sum()))))))
-      # A further ray, dart or target goes to the enemy, or for healing the ally, with the fewest Hit Points left.
-      aim: &aimValue >-
-        cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields, 200 - floorDiv(100 * t.hp, max(1, t.hpMax)))
-      stopAiming: &noMore -1
       include: &sparing >-
         take == reports.contact.filter(c, c.key == reports.aiming[0].fields.chosen[0]).exists(c, c.fields.side != reports.known[0].fields.side) ? 10 : -1
       # Spares its own side from a spell, and hinders the other.
@@ -1176,6 +1216,7 @@ behaviors:
         when: "reports.force.size() > 0 && behindForce(target)"
         scale: { attack: 0, useAttack: 0, cast: 0 }
   controller:
+    extends: company
     doc: Closes to 60 feet, where its spells reach and it can counter, pins the enemy down, and then burns it.
     scores:
       cast: *spellValue
@@ -1190,8 +1231,6 @@ behaviors:
               : foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min() > 90 && foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min() <= 60 ? 430 : -1)))
       castWard: *wardValue
       counterspell: *counterValue
-      aim: *aimValue
-      stopAiming: *noMore
       include: *sparing
       singleOut: *singling
       singleNoMore: *singled

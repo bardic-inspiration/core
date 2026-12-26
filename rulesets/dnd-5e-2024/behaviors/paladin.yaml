@@ -5,8 +5,10 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
 behaviors:
   hunter:
-    scores: { layOnHands: &lay "reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 <= c.fields.hpMax) ? 120 : -1",
-        liftNext: -1, liftNoMore: 1, pour: &pour "amount <= reports.cleansing[0].fields.need ? amount : -1", divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
+    scores: { layOnHands: &lay "reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.bloodied) ? 120 : -1",
+        liftNext: -1, liftNoMore: 1, 
+        # Itself, what it lacks. Another, half of what is left, since it isn't told how much that one lacks.
+        pour: &pour "cel.bind(c, reports.cleansing[0].fields, amount == (c.who == reports.known[0].fields.self ? min(c.left, reports.known[0].fields.hpMax - reports.me[0].fields.hp) : ceilDiv(c.left, 2)) ? 10 : 0)", divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
         sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
   skirmisher:
     scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,

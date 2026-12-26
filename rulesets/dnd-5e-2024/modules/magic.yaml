@@ -592,8 +592,9 @@ kinds:
       autoSaves: { type: list<creatureType>, default: [], public: true }
       autoFails: { type: list<creatureType>, default: [], public: true }
       disadvantaged: { type: list<creatureType>, default: [], public: true, doc: Creature types that save with Disadvantage. }
-      friendly: { type: bool, default: false, public: true, doc: "It is aimed at the caster's own side, as healing is." }
-      anyone: { type: bool, default: false, public: true, doc: "It reaches a creature of either side, as a whisper does." }
+      friendly: { type: bool, default: false, public: true, doc: "It helps whom it is cast on, as healing does, so one that is charmed may cast it on its charmer." }
+      willing: { type: bool, default: false, public: true, doc: "It is cast only on a willing creature: one of the caster's side, or the caster." }
+      anyone: { type: bool, default: false, public: true, doc: "It does no harm and no good, as a whisper does, so it may be cast on its caster and on one that charms it." }
       unwillingSave: { type: bool, default: false, public: true, doc: "A `special` spell's unwilling target may make its save, and is left unaffected on a success." }
       advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage while the caster's side fights it. }
       count: { type: int, default: 1, public: true, doc: "How many attacks or darts." }
@@ -2374,7 +2375,7 @@ intents:
   cast:
     doc: >-
       Cast a spell at one creature it can see: a spell attack, a spell it must save
-      against, darts that cannot miss, or healing for an ally. A slot above
+      against, darts that cannot miss, or healing. A creature of any side may be its target. A slot above
       the spell's level makes it stronger, and more targets are asked for as they are due.
     actor: creature
     params:
@@ -2397,8 +2398,8 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, onlySelf(spell, via) ? c.key == reports.known[0].fields.self
-            : (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-              && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
+            : (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || c.fields.side == reports.known[0].fields.side
+              : spell.anyone || c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers))
               && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
       cel.bind(me, reports.me[0].fields,
@@ -2675,8 +2676,8 @@ intents:
         in: >-
           cel.bind(a, reports.aiming[0].fields,
             cel.bind(spell, all.spell.filter(s, s.id == a.spell)[0],
-              reports.contact.filter(c, (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-                && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
+              reports.contact.filter(c, (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || c.fields.side == reports.known[0].fields.side
+                  : spell.anyone || c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers))
                 && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)
                 && (!a.distinct || !(c.key in a.chosen))
                 && nearEnough(c.fields.pos, c.fields.takes)

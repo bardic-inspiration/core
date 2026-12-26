@@ -7,13 +7,13 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 behaviors:
   hunter:
     scores: &melee
-      # An ally, the more hurt the better, then the first answer a spell lists, which for an amount is the most.
+      # An ally, one that is Bloodied first, then the first answer a spell lists.
       choosePart: &choice >-
         cel.bind(them, reports.contact.filter(c, c.key == choice),
           choice == '' ? 1
             : them.size() == 0 ? (choice == reports.choosing[0].fields.options[0] ? 10 : 5)
             : them[0].fields.side != reports.known[0].fields.side ? -1
-            : 110 - floorDiv(100 * them[0].fields.hp, max(1, them[0].fields.hpMax)))
+            : them[0].fields.bloodied ? 60 : 10)
       collectSelf: &shake 200
       # Takes Jump's jump to close with an enemy out of reach, and then lands as near it as it can.
       leap: >-

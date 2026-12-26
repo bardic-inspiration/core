@@ -1830,7 +1830,7 @@ intents:
     params:
       which: { type: string, in: "reports.sustained.filter(r, r.fields.spell.startsWith('eyebite-')).map(r, r.key)" }
       effect: { type: string, in: "['eyebite-asleep', 'eyebite-panicked', 'eyebite-sickened']" }
-      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60 && clearLine(me.pos, me.takes, there.pos, there.takes)))
@@ -2027,7 +2027,7 @@ intents:
     doc: With Flame Blade in a free hand, a Magic action makes a melee spell attack with it.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'flame-blade' in r.fields.what) ? reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.granted.exists(r, 'flame-blade' in r.fields.what) ? reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key) : []" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         me.able && me.action > 0 && me.hands + (me.shield ? 1 : 0) < 2 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 5

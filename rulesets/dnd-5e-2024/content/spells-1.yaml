@@ -58,10 +58,10 @@ entries:
     fields: {classes: [wizard], name: Arcane Lock, level: 2, school: abjuration, form: special, reach: self, material: true, component: true, consumesComponent: true}
   arcanists-magic-aura:
     kind: spell
-    fields: {classes: [wizard], name: Arcanist's Magic Aura, level: 2, school: illusion, form: bestow, reach: touch, material: true, posesAs: true, lasts: 86400}
+    fields: {classes: [wizard], name: Arcanist's Magic Aura, willing: true, level: 2, school: illusion, form: bestow, reach: touch, material: true, posesAs: true, lasts: 86400}
   astral-projection:
     kind: spell
-    fields: {classes: [cleric, warlock, wizard], name: Astral Projection, level: 9, school: necromancy, form: special, range: 10, targets: 9, friendly: true, material: true, component: true, consumesComponent: true, castSeconds: 3600, projects: true, lasts: 1000000000}
+    fields: {classes: [cleric, warlock, wizard], name: Astral Projection, willing: true, level: 9, school: necromancy, form: special, range: 10, targets: 9, friendly: true, material: true, component: true, consumesComponent: true, castSeconds: 3600, projects: true, lasts: 1000000000}
   aura-of-life:
     kind: spell
     fields: {classes: [cleric, paladin], name: Aura of Life, level: 4, school: abjuration, form: special, size: 30, somatic: false, lifeAura: true, lasts: 600, shape: emanation, reach: self, follows: true, onAppear: false, concentration: true, selfArea: true}
@@ -73,7 +73,7 @@ entries:
     fields: {classes: [cleric, paladin, sorcerer, warlock, wizard], name: Banishment, level: 4, school: abjuration, form: save, range: 30, material: true, save: cha, targetsPerLevel: 1, toPlane: away, noReturn: [aberration, celestial, elemental, fey, fiend], concentration: true, lasts: 60}
   barkskin:
     kind: spell
-    fields: {classes: [druid, ranger], name: Barkskin, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, acFloor: 17, lasts: 3600}
+    fields: {classes: [druid, ranger], name: Barkskin, willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, acFloor: 17, lasts: 3600}
   beacon-of-hope:
     kind: spell
     fields: {classes: [cleric], name: Beacon of Hope, level: 3, school: abjuration, form: bestow, range: 30, targets: 20, advantageOn: [save], abilities: [wis], deathEdge: true, healsMax: true, concentration: true, lasts: 60}

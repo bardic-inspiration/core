@@ -29,7 +29,7 @@ Geas commands and what a Suggestion asks.
 
 - Mass Cure Wounds asks for no point for its Sphere: its targets need only be within 60 feet of each other, each within
   the spell's range.
-- Spiritual Weapon moves only to where an enemy is within 5 feet of it.
+- Spiritual Weapon moves only to where a creature other than its caster is within 5 feet of it.
 - Produce Flame is hurled at a creature, not at an object.
 - Incendiary Cloud drifts straight away from its caster, who picks no other direction.
 - Nondetection is cast on a creature, not on a place or an object, and does not hide it from a scrying sensor.

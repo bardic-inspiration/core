@@ -96,7 +96,7 @@ entries:
   dragons-breath-acid:
     kind: spell
     fields:
-      { name: "Dragon's Breath (acid)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+      { name: "Dragon's Breath (acid)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
   dragons-breath-acid-cone:
     kind: spell
     fields:
@@ -104,7 +104,7 @@ entries:
   dragons-breath-cold:
     kind: spell
     fields:
-      { name: "Dragon's Breath (cold)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+      { name: "Dragon's Breath (cold)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
   dragons-breath-cold-cone:
     kind: spell
     fields:
@@ -112,7 +112,7 @@ entries:
   dragons-breath-fire:
     kind: spell
     fields:
-      { name: "Dragon's Breath (fire)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+      { name: "Dragon's Breath (fire)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
   dragons-breath-fire-cone:
     kind: spell
     fields:
@@ -120,7 +120,7 @@ entries:
   dragons-breath-lightning:
     kind: spell
     fields:
-      { name: "Dragon's Breath (lightning)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+      { name: "Dragon's Breath (lightning)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
   dragons-breath-lightning-cone:
     kind: spell
     fields:
@@ -128,7 +128,7 @@ entries:
   dragons-breath-poison:
     kind: spell
     fields:
-      { name: "Dragon's Breath (poison)", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+      { name: "Dragon's Breath (poison)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
   dragons-breath-poison-cone:
     kind: spell
     fields:
@@ -136,11 +136,11 @@ entries:
   dragons-breath:
     kind: spell
     fields:
-      { classes: [sorcerer, wizard], name: "Dragon's Breath", level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60, options: [dragons-breath-acid, dragons-breath-cold, dragons-breath-fire, dragons-breath-lightning, dragons-breath-poison] }
+      { classes: [sorcerer, wizard], name: "Dragon's Breath", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60, options: [dragons-breath-acid, dragons-breath-cold, dragons-breath-fire, dragons-breath-lightning, dragons-breath-poison] }
   dream:
     kind: spell
     fields:
-      { classes: [bard, warlock, wizard], name: Dream, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, stops: true, lasts: 28800 }
+      { classes: [bard, warlock, wizard], name: Dream, willing: true, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, stops: true, lasts: 28800 }
   druidcraft:
     kind: spell
     fields:
@@ -176,7 +176,7 @@ entries:
   etherealness:
     kind: spell
     fields:
-      { classes: [bard, cleric, sorcerer, warlock, wizard], name: Etherealness, level: 7, school: conjuration, form: special, range: 10, friendly: true, targetsPerLevel: 3, toPlane: ethereal, grantsFly: 30, grantsHover: true, lasts: 28800 }
+      { classes: [bard, cleric, sorcerer, warlock, wizard], name: Etherealness, willing: true, level: 7, school: conjuration, form: special, range: 10, friendly: true, targetsPerLevel: 3, toPlane: ethereal, grantsFly: 30, grantsHover: true, lasts: 28800 }
   expeditious-retreat:
     kind: spell
     fields:
@@ -302,7 +302,7 @@ entries:
   freedom-of-movement:
     kind: spell
     fields:
-      { classes: [bard, cleric, druid, ranger], name: Freedom of Movement, level: 4, school: abjuration, form: bestow, reach: touch, material: true, targetsPerLevel: 1, ignoresDifficult: true, lasts: 3600 }
+      { classes: [bard, cleric, druid, ranger], name: Freedom of Movement, willing: true, level: 4, school: abjuration, form: bestow, reach: touch, material: true, targetsPerLevel: 1, ignoresDifficult: true, lasts: 3600 }
   freezing-sphere:
     kind: spell
     fields:
@@ -314,7 +314,7 @@ entries:
   gaseous-form:
     kind: spell
     fields:
-      { classes: [sorcerer, warlock, wizard], name: Gaseous Form, level: 3, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, resist: [bludgeoning, piercing, slashing], proof: [prone], advantageOn: [save], abilities: [str, dex, con], mutes: true, grantsFly: 10, grantsHover: true, concentration: true, lasts: 3600 }
+      { classes: [sorcerer, warlock, wizard], name: Gaseous Form, willing: true, level: 3, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, resist: [bludgeoning, piercing, slashing], proof: [prone], advantageOn: [save], abilities: [str, dex, con], mutes: true, grantsFly: 10, grantsHover: true, concentration: true, lasts: 3600 }
   summon-dragon:
     kind: spell
     fields:

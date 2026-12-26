@@ -35,7 +35,7 @@ does not depend on the choice.
 ## Calls the rules make for the player
 
 - Lay On Hands offers each condition it may end, and spends points only for one the creature touched has.
-- Abjure Foes offers only creatures not allied to the Paladin.
+- Lay On Hands spends what the Paladin pours, though the creature touched may lack fewer Hit Points.
 - Divine Sense reports the type and place of each Celestial, Fiend and Undead in range as it is used. While it lasts,
   the Paladin knows where each one in range is, seen or not (`locatesType`). It reads the true creature type, so
   Nystul's Magic Aura doesn't fool it.

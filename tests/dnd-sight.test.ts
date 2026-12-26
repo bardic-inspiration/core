@@ -36,7 +36,7 @@ describe('light and obscurement', () => {
 
   it('make Darkness heavily obscure what is in it, so that a creature there is only heard', () => {
     const match = two('.d....');
-    expect([sees(match, 'a', 'b'), sees(match, 'b', 'a'), told(match)]).toMatchObject([false, true, { seen: false, hp: 1 }]);
+    expect([sees(match, 'a', 'b'), sees(match, 'b', 'a'), told(match)]).toMatchObject([false, true, { seen: false, bloodied: false }]);
   });
 
   it('make Dim Light lightly obscure, which hampers Perception and not attacks', () => {
@@ -149,7 +149,7 @@ describe('unseen attackers and targets', () => {
 describe('a creature that cannot see', () => {
   it('is told where others are by ear, and nothing that takes eyes', () => {
     const match = two('......', { has: 'blinded' });
-    expect(told(match)).toMatchObject({ seen: false, hp: 1, pos: { x: 1, y: 0, z: 0 } });
+    expect(told(match)).toMatchObject({ seen: false, bloodied: false, pos: { x: 1, y: 0, z: 0 } });
   });
 
   it('knows only what it touches when it can’t hear either', () => {

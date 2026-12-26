@@ -360,7 +360,7 @@ intents:
     actor: creature
     params:
       item: { type: string, contact: gear, in: "reports.talismans.map(r, r.fields.item)" }
-      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen).map(c, c.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key)" }
     gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - each: thing

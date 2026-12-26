@@ -12,61 +12,61 @@ entries:
     fields: {classes: [bard, sorcerer, wizard], name: Greater Invisibility, level: 4, school: illusion, form: bestow, reach: touch, applies: invisible, concentration: true, lasts: 60}
   guidance:
     kind: spell
-    fields: {classes: [cleric, druid], name: Guidance, level: 0, school: divination, form: bestow, reach: touch, options: [guidance-acrobatics, guidance-animalHandling, guidance-arcana, guidance-athletics, guidance-deception, guidance-history, guidance-insight, guidance-intimidation, guidance-investigation, guidance-medicine, guidance-nature, guidance-perception, guidance-performance, guidance-persuasion, guidance-religion, guidance-sleightOfHand, guidance-stealth, guidance-survival], concentration: true, lasts: 60}
+    fields: {classes: [cleric, druid], name: Guidance, willing: true, level: 0, school: divination, form: bestow, reach: touch, options: [guidance-acrobatics, guidance-animalHandling, guidance-arcana, guidance-athletics, guidance-deception, guidance-history, guidance-insight, guidance-intimidation, guidance-investigation, guidance-medicine, guidance-nature, guidance-perception, guidance-performance, guidance-persuasion, guidance-religion, guidance-sleightOfHand, guidance-stealth, guidance-survival], concentration: true, lasts: 60}
   guidance-acrobatics:
     kind: spell
-    fields: {name: 'Guidance: Acrobatics', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [acrobatics], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Acrobatics', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [acrobatics], concentration: true, lasts: 60}
   guidance-animalHandling:
     kind: spell
     fields: {name: 'Guidance: Animal Handling', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [animalHandling], concentration: true, lasts: 60}
   guidance-arcana:
     kind: spell
-    fields: {name: 'Guidance: Arcana', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [arcana], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Arcana', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [arcana], concentration: true, lasts: 60}
   guidance-athletics:
     kind: spell
-    fields: {name: 'Guidance: Athletics', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [athletics], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Athletics', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [athletics], concentration: true, lasts: 60}
   guidance-deception:
     kind: spell
-    fields: {name: 'Guidance: Deception', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [deception], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Deception', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [deception], concentration: true, lasts: 60}
   guidance-history:
     kind: spell
-    fields: {name: 'Guidance: History', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [history], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: History', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [history], concentration: true, lasts: 60}
   guidance-insight:
     kind: spell
-    fields: {name: 'Guidance: Insight', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [insight], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Insight', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [insight], concentration: true, lasts: 60}
   guidance-intimidation:
     kind: spell
-    fields: {name: 'Guidance: Intimidation', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [intimidation], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Intimidation', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [intimidation], concentration: true, lasts: 60}
   guidance-investigation:
     kind: spell
-    fields: {name: 'Guidance: Investigation', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [investigation], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Investigation', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [investigation], concentration: true, lasts: 60}
   guidance-medicine:
     kind: spell
-    fields: {name: 'Guidance: Medicine', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [medicine], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Medicine', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [medicine], concentration: true, lasts: 60}
   guidance-nature:
     kind: spell
-    fields: {name: 'Guidance: Nature', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [nature], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Nature', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [nature], concentration: true, lasts: 60}
   guidance-perception:
     kind: spell
-    fields: {name: 'Guidance: Perception', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [perception], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Perception', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [perception], concentration: true, lasts: 60}
   guidance-performance:
     kind: spell
-    fields: {name: 'Guidance: Performance', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [performance], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Performance', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [performance], concentration: true, lasts: 60}
   guidance-persuasion:
     kind: spell
-    fields: {name: 'Guidance: Persuasion', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [persuasion], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Persuasion', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [persuasion], concentration: true, lasts: 60}
   guidance-religion:
     kind: spell
-    fields: {name: 'Guidance: Religion', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [religion], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Religion', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [religion], concentration: true, lasts: 60}
   guidance-sleightOfHand:
     kind: spell
     fields: {name: 'Guidance: Sleight of Hand', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [sleightOfHand], concentration: true, lasts: 60}
   guidance-stealth:
     kind: spell
-    fields: {name: 'Guidance: Stealth', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [stealth], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Stealth', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [stealth], concentration: true, lasts: 60}
   guidance-survival:
     kind: spell
-    fields: {name: 'Guidance: Survival', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [survival], concentration: true, lasts: 60}
+    fields: {name: 'Guidance: Survival', willing: true, level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [survival], concentration: true, lasts: 60}
   guiding-bolt:
     kind: spell
     fields: {classes: [cleric], name: Guiding Bolt, level: 1, school: evocation, form: attack, range: 120, dice: 4, die: 6, dicePerLevel: 1, damageType: radiant, attackers: advantage, once: true, ends: sourceTurnEnd, lasts: 12}
@@ -150,7 +150,7 @@ entries:
     fields: {classes: [bard, sorcerer, wizard], name: Mass Suggestion, level: 6, school: enchantment, form: save, range: 60, somatic: false, material: true, save: wis, targets: 12, applies: charmed, endsOn: [allyDamage], mustHear: true, lasts: 86400, lastsBySlot: {'7': 864000, '8': 2592000, '9': 31622400}}
   nondetection:
     kind: spell
-    fields: {classes: [bard, ranger, wizard], name: Nondetection, level: 3, school: abjuration, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, lasts: 28800}
+    fields: {classes: [bard, ranger, wizard], name: Nondetection, willing: true, level: 3, school: abjuration, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, lasts: 28800}
   poison-spray:
     kind: spell
     fields: {classes: [druid, sorcerer, warlock, wizard], name: Poison Spray, level: 0, school: necromancy, form: attack, range: 30, dice: 1, die: 12, damageType: poison}
@@ -162,22 +162,22 @@ entries:
     fields: {name: 'Produce Flame: hurl', level: 0, school: conjuration, form: attack, range: 60, dice: 1, die: 8, damageType: fire}
   protection-from-energy:
     kind: spell
-    fields: {classes: [cleric, druid, ranger, sorcerer, wizard], name: Protection from Energy, level: 3, school: abjuration, form: bestow, reach: touch, options: [protection-from-energy-acid, protection-from-energy-cold, protection-from-energy-fire, protection-from-energy-lightning, protection-from-energy-thunder], concentration: true, lasts: 3600}
+    fields: {classes: [cleric, druid, ranger, sorcerer, wizard], name: Protection from Energy, willing: true, level: 3, school: abjuration, form: bestow, reach: touch, options: [protection-from-energy-acid, protection-from-energy-cold, protection-from-energy-fire, protection-from-energy-lightning, protection-from-energy-thunder], concentration: true, lasts: 3600}
   protection-from-energy-acid:
     kind: spell
-    fields: {name: 'Protection from Energy: Acid', level: 3, school: abjuration, form: bestow, reach: touch, resist: [acid], concentration: true, lasts: 3600}
+    fields: {name: 'Protection from Energy: Acid', willing: true, level: 3, school: abjuration, form: bestow, reach: touch, resist: [acid], concentration: true, lasts: 3600}
   protection-from-energy-cold:
     kind: spell
-    fields: {name: 'Protection from Energy: Cold', level: 3, school: abjuration, form: bestow, reach: touch, resist: [cold], concentration: true, lasts: 3600}
+    fields: {name: 'Protection from Energy: Cold', willing: true, level: 3, school: abjuration, form: bestow, reach: touch, resist: [cold], concentration: true, lasts: 3600}
   protection-from-energy-fire:
     kind: spell
-    fields: {name: 'Protection from Energy: Fire', level: 3, school: abjuration, form: bestow, reach: touch, resist: [fire], concentration: true, lasts: 3600}
+    fields: {name: 'Protection from Energy: Fire', willing: true, level: 3, school: abjuration, form: bestow, reach: touch, resist: [fire], concentration: true, lasts: 3600}
   protection-from-energy-lightning:
     kind: spell
-    fields: {name: 'Protection from Energy: Lightning', level: 3, school: abjuration, form: bestow, reach: touch, resist: [lightning], concentration: true, lasts: 3600}
+    fields: {name: 'Protection from Energy: Lightning', willing: true, level: 3, school: abjuration, form: bestow, reach: touch, resist: [lightning], concentration: true, lasts: 3600}
   protection-from-energy-thunder:
     kind: spell
-    fields: {name: 'Protection from Energy: Thunder', level: 3, school: abjuration, form: bestow, reach: touch, resist: [thunder], concentration: true, lasts: 3600}
+    fields: {name: 'Protection from Energy: Thunder', willing: true, level: 3, school: abjuration, form: bestow, reach: touch, resist: [thunder], concentration: true, lasts: 3600}
   protection-from-poison:
     kind: spell
     fields: {classes: [cleric, druid, paladin, ranger], name: Protection from Poison, level: 2, school: abjuration, form: bestow, reach: touch, removes: [poisoned], resist: [poison], lasts: 3600}
@@ -204,7 +204,7 @@ entries:
     fields: {classes: [bard, druid], name: Starry Wisp, level: 0, school: evocation, form: attack, range: 60, dice: 1, die: 8, damageType: radiant, atObjects: true, shedsDim: 10, unveils: true, ends: sourceTurnEnd, lasts: 12}
   stoneskin:
     kind: spell
-    fields: {classes: [druid, ranger, sorcerer, wizard], name: Stoneskin, level: 4, school: transmutation, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, resist: [bludgeoning, piercing, slashing], concentration: true, lasts: 3600}
+    fields: {classes: [druid, ranger, sorcerer, wizard], name: Stoneskin, willing: true, level: 4, school: transmutation, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, resist: [bludgeoning, piercing, slashing], concentration: true, lasts: 3600}
   suggestion:
     kind: spell
     fields: {classes: [bard, sorcerer, warlock, wizard], name: Suggestion, level: 2, school: enchantment, form: save, range: 30, somatic: false, material: true, save: wis, applies: charmed, endsOn: [allyDamage], mustHear: true, concentration: true, lasts: 28800}
@@ -216,13 +216,13 @@ entries:
     fields: {name: 'Sunbeam: mote', level: 6, school: evocation, form: bestow, reach: self, sheds: 30, shedsDim: 30}
   telepathic-bond:
     kind: spell
-    fields: {classes: [bard, wizard], name: Telepathic Bond, level: 5, school: divination, form: bestow, range: 30, material: true, ritual: true, targets: 8, needsSpeech: true, lasts: 3600}
+    fields: {classes: [bard, wizard], name: Telepathic Bond, willing: true, level: 5, school: divination, form: bestow, range: 30, material: true, ritual: true, targets: 8, needsSpeech: true, lasts: 3600}
   tongues:
     kind: spell
     fields: {classes: [bard, cleric, sorcerer, warlock, wizard], name: Tongues, level: 3, school: divination, form: bestow, reach: touch, somatic: false, material: true, lasts: 3600}
   true-seeing:
     kind: spell
-    fields: {classes: [bard, cleric, sorcerer, warlock, wizard], name: True Seeing, level: 6, school: divination, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, grantsTruesight: 120, lasts: 3600}
+    fields: {classes: [bard, cleric, sorcerer, warlock, wizard], name: True Seeing, willing: true, level: 6, school: divination, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, grantsTruesight: 120, lasts: 3600}
   vicious-mockery:
     kind: spell
     fields: {classes: [bard], name: Vicious Mockery, level: 0, school: enchantment, form: save, range: 60, somatic: false, save: wis, dice: 1, die: 6, damageType: psychic, disadvantageOn: [attack], once: true, ends: targetTurnEnd, lasts: 12}
