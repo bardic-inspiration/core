@@ -6,7 +6,7 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 behaviors:
   hunter:
     scores: &monk
-      flurry: >-
+      flurryOfBlows: >-
         reports.contact.exists(c, c.fields.side != reports.known[0].fields.side
           && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5) ? 4 : -1
       bonusStrike: >-

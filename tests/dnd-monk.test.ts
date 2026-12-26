@@ -95,7 +95,7 @@ describe('Monk’s Focus', () => {
 
   it('Flurry of Blows makes two Unarmed Strikes for a point, unarmed only', () => {
     const match = pair(2, {}, [15, 4, 15, 2], {}, { wields: ['club'] });
-    act(match, 'a', 'flurry');
+    act(match, 'a', 'flurryOfBlows');
     punch(match);
     punch(match);
     expect([lost(match), focus(match), fields(match, 'a').bonus, fields(match, 'a').action]).toEqual([12, 1, 0, 1]);
@@ -103,7 +103,7 @@ describe('Monk’s Focus', () => {
 
   it('Heightened Flurry of Blows makes three', () => {
     const match = pair(10, {}, [15, 1, 15, 1, 15, 1]);
-    act(match, 'a', 'flurry');
+    act(match, 'a', 'flurryOfBlows');
     for (let strike = 0; strike < 3; strike++) {
       punch(match);
       act(match, 'a', 'holdReaction');
@@ -115,7 +115,7 @@ describe('Monk’s Focus', () => {
 
   it('Flurry of Blows may Grapple and Shove', () => {
     const match = pair(2, {}, [1, 1]);
-    act(match, 'a', 'flurry');
+    act(match, 'a', 'flurryOfBlows');
     act(match, 'a', 'grapple', { target: 'b' });
     act(match, 'b', 'braceStr');
     act(match, 'a', 'shove', { target: 'b', outcome: 'prone' });
@@ -333,7 +333,7 @@ describe('Body and Mind', () => {
 describe('Open Hand Technique', () => {
   const flurry = (rolls: number[]) => {
     const match = pair(3, {}, rolls);
-    act(match, 'a', 'flurry');
+    act(match, 'a', 'flurryOfBlows');
     punch(match);
     return match;
   };

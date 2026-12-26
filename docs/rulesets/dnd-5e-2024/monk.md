@@ -12,7 +12,7 @@ A creature with `monkLevel` has its features. `monkState` tells it what they all
 | Feature | As played |
 |---|---|
 | Martial Arts | Applies unarmed or with Monk weapons only, without armor or Shield. `bonusStrike` spends the Bonus Action on one attack for `punch`, `grapple` or `shove`. The Martial Arts die replaces a weapon's die only where it is larger. |
-| Monk's Focus | `flurry`, `patientDefense` and `stepOfTheWind` spend a point. With none, Patient Defense is `disengage` paid with the Bonus Action, and Step of the Wind is `windDash`. |
+| Monk's Focus | `flurryOfBlows`, `patientDefense` and `stepOfTheWind` spend a point. With none, Patient Defense is `disengage` paid with the Bonus Action, and Step of the Wind is `windDash`. |
 | Deflect Attacks | Asked when a hit lands. Brought to nothing, `monkRedirect` picks whom the force turns on. |
 | Slow Fall | Asked as a fall of 10 feet or more begins. |
 | Uncanny Metabolism, Perfect Focus | When Initiative is rolled. |

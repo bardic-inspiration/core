@@ -11,9 +11,6 @@ enums:
   monkKit: [arms, coins]
   openHandEffect: [addle, push, topple]
 
-globals:
-  stunsSpent: { type: int, default: 0, doc: How many Monks have used Stunning Strike in the turn under way. }
-
 tables:
   # The Monk Features table.
   martialDie:
@@ -44,7 +41,8 @@ kinds:
       monkLevel: { type: int, default: 0 }
       monkPath: { type: monkPath, default: none }
       monkPreset: { type: bool, default: false, doc: Its choices are made for it. }
-      stunSpent: { type: bool, default: false, carry: true }
+      stunRound: { type: int, default: 0, carry: true, doc: The round it last used Stunning Strike in. }
+      stunTurn: { type: "list<string>", default: [], carry: true, doc: Whose turn that was. }
       deflecting: { type: damageType, default: bludgeoning, carry: true, doc: The damage type of the attack it is deflecting. }
       deflects: { type: bool, default: false, carry: true }
       deflectsFar: { type: bool, default: false, carry: true }
@@ -171,14 +169,6 @@ reactions:
             ailments: "who.monkLevel >= 10 ? who.conditions.filter(c, c in ['charmed', 'frightened', 'poisoned']) : []"
 
   # ---- Each turn ----
-  - on: turn.start
-    when: "game.stunsSpent > 0"
-    do:
-      - set: { game.stunsSpent: 0 }
-      - each: one
-        in: "all.creature.filter(c, c.stunSpent)"
-        do:
-          - set: { one.stunSpent: false }
   - on: turn.start
     when: "actor.monkLevel >= 10"
     do:
@@ -332,7 +322,8 @@ reactions:
   - on: blow.landed
     doc: Stunning Strike, once a turn.
     when: >-
-      attacker.monkLevel >= 5 && !attacker.stunSpent && !target.defeated && focusLeft(attacker) > 0
+      attacker.monkLevel >= 5 && !target.defeated && focusLeft(attacker) > 0
+        && (attacker.stunRound != game.round || attacker.stunTurn != all.creature.filter(c, c.acting).map(c, c.id))
         && (form == 'unarmed' || (form == 'weapon' && all.weapon.exists(w, w.id == using && monkWeapon(w))))
     do:
       - call: refresh
@@ -340,7 +331,7 @@ reactions:
       - prompt: { agent: attacker, offer: [monkStun, holdReaction], as: { chose: yes }, default: { yes: false } }
       - if: chose
         then:
-          - set: { attacker.stunSpent: true, game.stunsSpent: "game.stunsSpent + 1" }
+          - set: { attacker.stunRound: game.round, attacker.stunTurn: "all.creature.filter(c, c.acting).map(c, c.id)" }
           - call: spendFocus
             with: { who: attacker, points: 1 }
           - set: { game.saveBy: attacker.id, game.saveAgainst: "'stunned'" }
@@ -612,7 +603,7 @@ intents:
         with: { who: actor, count: 1, parts: "['unarmed']", by: "'martialArts'" }
       - call: refresh
         with: { who: actor }
-  flurry:
+  flurryOfBlows:
     doc: "Flurry of Blows: two Unarmed Strikes, or three from level 10, for a Focus Point."
     actor: creature
     gate: >-
@@ -752,5 +743,5 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [bonusStrike, flurry, patientDefense, windDash, stepOfTheWind, wholenessOfBody, quiveringPalm, quiveringStill]
+  turn: [bonusStrike, flurryOfBlows, patientDefense, windDash, stepOfTheWind, wholenessOfBody, quiveringPalm, quiveringStill]
   levelStart: [quickMonk]
