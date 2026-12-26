@@ -120,7 +120,8 @@ A gate that reads a derived value is shown the calls behind that value. Every
 gate is evaluated, also past the first that fails; one that cannot be
 evaluated then (it relied on an earlier gate holding) is an `error` with its
 message. The legal candidates are exactly the decision's options, in order.
-Explaining changes nothing in the match.
+A binding that names a [catalogue](format.md#catalogues) entry the agent has not
+been told of is left out, and out of the domain's size. Explaining changes nothing in the match.
 
 ### Explaining a choice
 
@@ -303,7 +304,7 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 |---|---|
 | `options` | The decision's options. The deciding seat and agent are on the `Decision` (`seat`, `agent`), not in the request. |
 | `reports`, `recall` | The deciding agent's [reports](format.md#reports) now held, and what it recalls, by report type and key. |
-| `entities`, `actor`, `game`, `map` | The live entities of each public kind with their public fields, the deciding agent's id when its kind is public, the public globals when the ruleset declares any, and the public map. |
+| `entities`, `actor`, `game`, `map` | The live entities of each public kind with their public fields (of a [catalogue](format.md#catalogues), those the agent has been told of or is offered), the deciding agent's id when its kind is public, the public globals when the ruleset declares any, and the public map. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
 A request carries evidence alone: nothing hidden reaches a driver

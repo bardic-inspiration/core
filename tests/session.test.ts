@@ -262,7 +262,7 @@ describe('the public entities of two rulesets', () => {
       return compile({ base: doc });
     };
     const state = apply(emptyState(), { t: 'create', id: 'a', kind: 'token', fields: { owner: 'p', color: 'red', value: 3 } });
-    expect(publicEntities(shows('value'), state)).toEqual({ token: [{ id: 'a', fields: { value: 3 } }] });
-    expect(publicEntities(shows('color', 'value'), state)).toEqual({ token: [{ id: 'a', fields: { color: 'red', value: 3 } }] });
+    expect(publicEntities(shows('value'), state, new Set())).toEqual({ token: [{ id: 'a', fields: { value: 3 } }] });
+    expect(publicEntities(shows('color', 'value'), state, new Set())).toEqual({ token: [{ id: 'a', fields: { color: 'red', value: 3 } }] });
   });
 });

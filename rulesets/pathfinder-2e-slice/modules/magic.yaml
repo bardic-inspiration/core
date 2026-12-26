@@ -12,6 +12,7 @@ enums:
 kinds:
   spell:
     public: true
+    content: shared
     fields:
       name: { type: string, public: true }
       form: { type: spellForm, public: true }

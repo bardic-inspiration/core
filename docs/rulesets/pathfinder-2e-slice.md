@@ -52,8 +52,9 @@ repository's MIT license. The notice and the attribution are in
 
 ## Who knows what
 
-`weapon` and `spell` are [public kinds](../format.md#public-kinds); a creature
-and its effects are private.
+`weapon` and `spell` are [catalogues](../format.md#catalogues), so a creature
+knows what each one it has been told of does, and not which others are in the match.
+A creature and its effects are private.
 
 A creature is told its own sheet (`known`), its position, Hit Points, actions,
 reaction and conditions (`me`), and its spells and slots left (`book`). Of each

@@ -245,7 +245,8 @@ A kind's `content` says what a match makes of a
 
 - `template`: each placement is an entity of its own.
 - `shared`: an entry is one entity of a match, which every placement refers to,
-  such as a spell's definition. So that no user of it can change it for
+  such as a spell's definition. A [public kind](#public-kinds) that says it is a
+  [catalogue](#catalogues). So that no user of it can change it for
   another, `compile` refuses a `create` or `destroy` of a `shared` kind, a
   `set` on a field of one, and a `link` or `unlink` from one, and a referee's
   like change throws `RuleError` (`INV-2`). A link *to* one is made and broken
@@ -1965,7 +1966,7 @@ sees:
 | Name | What it is |
 |---|---|
 | `reports.<name>` | The agent's current reports of that type: a list of `{ key, fields }`. |
-| `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. |
+| `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. In a behavior set, `all.<catalogue>` holds only [the entries the agent has been told of](#catalogues). |
 | `game.<name>` | Only a [public global](#public-globals). |
 | `actor` | The acting agent, when its kind is public. |
 | `recall.<name>` | What the agent recalls of that type, the same shape. A type declared `recall: false` has no member, and naming it fails compilation. |
@@ -2117,7 +2118,8 @@ is logged and its costs run once, and a later failure cannot undo them. What
 
 ### Public kinds
 
-A kind that says `public: true` has no hidden members. Every agent knows, at
+A kind that says `public: true` has no hidden members, unless it is a
+[catalogue](#catalogues). Every agent knows, at
 every moment, which of its entities are live and the id of each. A field of
 such a kind may say `public: true` too, and every agent then knows its value.
 A kind or field that says `public: false`, or nothing, is private. The compiled
@@ -2194,6 +2196,56 @@ stays reserved, and is not in scope in `prompt.with`.
 A creature that can hide, or pass for another, belongs to a private kind. One
 kind cannot be public for some of its entities.
 Why: an entity missing from a public list would be news in itself.
+
+#### Catalogues
+
+A public kind that also says `content: shared` is a **catalogue**, such as the
+spells or weapons of a role-playing game. Everyone who hears of an entry knows
+what it is. A match holds only the entries that somebody in it uses, so which
+ones it holds is news, and no agent is given an entry it has not been told of.
+
+```yaml
+kinds:
+  spell:
+    public: true
+    content: shared           # an enemy's Fireball is in the match, and nobody is told so
+    fields:
+      name: { type: string, public: true }
+```
+
+An agent has been **told of** an entry when its id is:
+
+- in a `string` field of a report it holds, or of one it recalls, or is that report's key;
+- the value of a parameter of an option it is offered, as an entity or a `string`;
+- in a public global, or in a public field of an entity of a public kind that is
+  no catalogue, since everyone knows those;
+- in a public field of an entity type of an entry it has been told of, or
+  linked to that entry by a relation between catalogues, and so on from there.
+
+What is not told of is left out of the [request](#driver-requests), of what a
+behavior set's expressions read (`all.<kind>`, a helper or a derived value that
+walks it), of `match.view`, `match.agentView` and `match.explain()`, and of the scores
+and values that `match.scores`, `match.chooseParams` and `match.explainChoice`
+give. The rules, a referee's view and the log have every entry.
+
+- **To tell everyone of an entry from the start,** name it in a public global.
+  A kind whose entities everyone sees, as chess pieces and the machines of a
+  yard, doesn't say `content: shared`.
+- **The text of an entry tells nothing.** A Longsword +1 whose `base` is the
+  text `longsword` doesn't say that anyone here has a plain one. A field of an
+  entity type or a link does no harm, since what it leads to is in every match
+  that holds the entry.
+- **A report tells of an entry only when the match holds it.** So a report that
+  lists the ids of entries whoever has them, such as every weapon a creature is
+  trained in, tells which of them somebody carries. Report what the agent
+  itself has. An enum's value never names an entry, so a list of words is an
+  enum where a word could be an id: a way to move named `fly`, beside a spell
+  of that id.
+- **An offer is a rule, and reads the whole catalogue:** a parameter's `in`, a
+  range, a gate and `prompt.with`. One over all of it, as when a character
+  picks any spell the match holds, tells the agent what the match holds. One
+  over what the agent carries starts from a report:
+  `all.spell.filter(s, s.id in reports.book[0].fields.spells)`.
 
 ### Public globals
 
@@ -2320,7 +2372,8 @@ type SeatRequest = {
   know. On a plane with no grid it is `{ grid: 'none', unit, width, height }`
   and nothing else.
 - **`entities`** has one list for each [public kind](#public-kinds), empty when
-  none is live, in the order `all.<kind>` gives. Each entry has the public
+  none is live, in the order `all.<kind>` gives. A [catalogue](#catalogues)'s
+  holds only the entries the agent has been told of. Each entry has the public
   fields alone. A private kind or field is not mentioned.
 - **`actor`** is the deciding agent's id when its kind is public, so it always
   names an entry of `entities`, and is absent when the kind is private. A score
