@@ -1,2 +1,2 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-warlock: [core, combat, characters]
+warlock: [core, equipment, combat, magic, characters, spell-move, senses, item-powers, summons, spells-2, feats]
