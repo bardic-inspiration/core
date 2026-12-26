@@ -817,4 +817,66 @@ describe('what a creature is told of itself', () => {
     expect(told(failed, 'exposed').map((r) => r.fields)).toEqual([{ pos: cell(1, 1), at: 1 }]);
     expect(firstDifference([driver(ended(failed))], [driver(ended(hiding(false)))])).toBeNull();
   });
+
+  it('is told to nobody else: which of its spells it has from a source that isn’t its best', () => {
+    const tome = (via: string) => ({ ability: { str: 16, dex: 14, con: 12, int: 10, wis: 18, cha: 8 }, castingAs: { wizard: 'int', cleric: 'wis' }, castsAs: 9, preparedBy: { [via]: ['dart'] } });
+    const of = (via: string) => table([{ id: 'a', side: 'red', at: [3, 2], knows: ['dart'], fields: tome(via) }, { id: 'b', side: 'blue', at: [9, 2] }], { initiative: [20, 1], entities: SPELLS });
+    const book = (match: Match) => told(match, 'spellbook').map((r) => [r.fields.aside, r.fields.asideFrom]);
+    expect([book(of('wizard')), book(of('cleric'))]).toEqual([[[['dart'], ['wizard']]], [[[], []]]]);
+    expect(firstDifference([driver(ended(of('wizard')))], [driver(ended(of('cleric')))])).toBeNull();
+  });
+
+  it('is told to nobody else: that it can do only one thing in its turn', () => {
+    const dazed = (oneDeed: boolean) => table([{ id: 'a', side: 'red', at: [3, 2] }, { id: 'b', side: 'blue', at: [9, 2] }], {
+      initiative: [20, 1], entities: [{ id: 'daze', kind: 'effect', fields: { source: 'a', oneDeed } }], links: [{ rel: 'affects', from: 'daze', to: 'a' }],
+    });
+    const either = (match: Match) => told(match, 'me')[0].fields.either;
+    expect([either(dazed(true)), either(dazed(false))]).toEqual([true, false]);
+    expect(firstDifference([driver(ended(dazed(true)))], [driver(ended(dazed(false)))])).toBeNull();
+  });
+
+  it('is told to nobody else: whether what it raised has its orders, or what shapes it can take', () => {
+    const wood = [{ id: 'hound', kind: 'statBlock', fields: { name: 'Hound', size: 'medium', creatureType: 'beast', cr: '1/4', hitDice: 2, ac: 12, speed: 40, ability: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } } }];
+    const lord = (ordered: boolean) => table([
+      { id: 'a', side: 'red', at: [3, 2], knows: ['raise'], fields: { castsAs: 9 } }, { id: 'b', side: 'blue', at: [9, 2] },
+      { id: 'pet', side: 'red', at: [2, 2], fields: { statBlock: ['hound'], ordered } },
+    ], {
+      initiative: [20, 10, 1], blocks: wood,
+      entities: [
+        { id: 'raise', kind: 'spell', fields: { name: 'raise', level: 2, form: 'summon', range: 60, lasts: 600, variants: ['hound'], commandCosts: true, orderHolds: true } },
+        { id: 'work', kind: 'ongoing', fields: { spell: 'raise', caster: 'a', level: 2, left: 600 } },
+      ],
+      links: [{ rel: 'calls', from: 'raise', to: 'hound' }, { rel: 'raises', from: 'work', to: 'pet' }],
+    });
+    const orders = (match: Match) => told(match, 'servants').map((r) => r.fields.orders);
+    expect([orders(lord(true)), orders(lord(false))]).toEqual([[true], [false]]);
+    expect(firstDifference([driver(ended(lord(true)))], [driver(ended(lord(false)))])).toBeNull();
+
+    const druid = (knownForms: string[]) => table([
+      { id: 'a', side: 'red', at: [3, 2], fields: { ownDruidLevel: 2, classOrder: ['druid'], hpBase: 14, knownForms } }, { id: 'b', side: 'blue', at: [9, 2] },
+    ], { initiative: [20, 1], blocks: wood });
+    expect(told(druid(['hound']), 'druidForms').map((r) => r.fields)).toMatchObject([{ forms: ['hound'], paces: [40] }]);
+    expect(told(druid([]), 'druidForms').map((r) => r.fields)).toMatchObject([{ forms: [], paces: [], blows: [] }]);
+    expect(firstDifference([driver(ended(druid(['hound'])))], [driver(ended(druid([])))])).toBeNull();
+  });
+});
+
+describe('one that aims a second ray', () => {
+  const rays = { id: 'rays', kind: 'spell', fields: { name: 'rays', level: 0, form: 'attack', range: 120, count: 3, dice: 0, die: 6, flat: 1 } };
+  const aiming = (statedAc: number) => {
+    const match = table([
+      { id: 'b', side: 'blue', at: [3, 2], knows: ['rays'], fields: { castsAs: 9 } }, { id: 'a', side: 'red', at: [9, 2], fields: { statedAc } }, { id: 'c', side: 'red', at: [9, 4] },
+    ], { initiative: [20, 10, 1], entities: [rays], rolls: [12] });
+    act(match, 'b', 'cast', { spell: 'rays', slot: 0, target: 'a' });
+    return match;
+  };
+
+  it('is told whom it aimed the last at, and no more of that one than the ray showed', () => {
+    const [low, high] = [aiming(10), aiming(13)];
+    expect([value(low, 'a', 'armorClass'), value(high, 'a', 'armorClass')]).toEqual([10, 13]);
+    expect(told(low, 'aiming').map((r) => r.fields.chosen)).toEqual([['a']]);
+    expect(firstDifference([driver(low)], [driver(high)])).toBeNull();
+    // The control: a ray that misses shows that it did.
+    expect(firstDifference([driver(low)], [driver(aiming(30))])).not.toBeNull();
+  });
 });
