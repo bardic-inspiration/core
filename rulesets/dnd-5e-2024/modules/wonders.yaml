@@ -525,6 +525,10 @@ reactions:
       - if: "who.activeItems.exists(i, 'elementalBane' in i.wonders)"
         then:
           - observe: { to: who, report: compels, key: who.id, with: { feet: 60 } }
+  - on: item.parted
+    when: "'elementalBane' in item.wonders"
+    do:
+      - withdraw: { to: who, report: compels }
 
   - on: creature.told
     doc: Which pearls can give back a spell slot.

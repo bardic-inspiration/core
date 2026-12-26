@@ -472,6 +472,13 @@ describe('a Ring of Elemental Command', () => {
     expect([near([13, 2], 'elemental'), near([14, 2], 'elemental'), near([3, 2], 'fiend')]).toEqual([true, false, false]);
   });
 
+  it('compels for nobody once it is dropped', () => {
+    const match = bearing([ring('air')], {}, { at: [3, 2], fields: { creatureType: 'elemental' } });
+    expect(offers(match)).toContain('compelElemental');
+    act(match, 'a', 'dropItem', { item: ring('air') });
+    expect(offers(match)).not.toContain('compelElemental');
+  });
+
   it('gives what the plane it is linked to does', () => {
     const with_ = (plane: string) => bearing([ring(plane)]);
     expect(['air', 'earth', 'fire', 'water'].map((plane) => [value(with_(plane), 'a', 'languagesFromItems')[0], ...stats(with_(plane))])).toEqual([
