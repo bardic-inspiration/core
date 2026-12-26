@@ -1,7 +1,8 @@
 # Initiative, turns, movement, the action economy, attacks and opportunity
 # attacks, and what a creature is told of itself and of others. The terrain is
 # a public layer, so every offer and score asks the map about steps, cover and
-# sight. What can't be seen of the ground is private, and settled in the effects. A module above this one that has more to tell declares a report of its
+# sight. What can't be seen of the ground is private, and settled in the
+# effects. A module above this one that has more to tell declares a report of its
 # own, and tells it in a reaction to `creature.told`.
 format: 4
 module: { id: combat, title: Combat }
@@ -775,8 +776,8 @@ kinds:
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
-      seesThrough: { type: list<cell>, default: [], doc: The cells of illusions it has seen for what they are. }
-      feels: { type: list<cell>, default: [], doc: The cells where it knows of a barrier of force. }
+      seesThrough: { type: list<cell>, default: [], carry: true, doc: The cells of illusions it has seen for what they are. }
+      feels: { type: list<cell>, default: [], carry: true, doc: The cells where it knows of a barrier of force. }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
       runUp: { type: int, default: 0, carry: true, doc: Feet it has just walked. }
       runStamp: { type: string, default: "", carry: true, doc: "The action, Bonus Action and attacks it had when it walked them." }
@@ -1746,8 +1747,8 @@ procedures:
 
   step:
     doc: >-
-      One step of a creature's movement: what stops it, the Opportunity Attacks it gives, a check to hold a slippery surface, the step
-      and its cost, whom it drags or carries, and what falls.
+      One step of a creature's movement: what stops it, the Opportunity Attacks it gives, a check to hold a slippery
+      surface, the step and its cost, whom it drags or carries, and what falls.
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
@@ -2048,7 +2049,7 @@ procedures:
               - withdraw: { to: who, report: contact, key: c.id }
               - unlink: { rel: sees, from: who, to: c }
               # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
-              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && !who.blinded && clearLine(who.pos, who.takes, c.pos, c.takes)) || distance(who.pos, r.fields.pos) <= 5))"
+              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && sees(who, c)) || distance(who.pos, r.fields.pos) <= 5))"
                 then:
                   - forget: { to: who, report: contact, key: c.id }
       - each: lost
@@ -2915,15 +2916,22 @@ intents:
             && !overlaps(to, side, me.pos, me.takes) && feetBetween(me.pos, me.takes, to, side) <= 5
             && !reports.contact.exists(c, c.key != kn.self && c.key != me.riding && overlaps(to, side, c.fields.pos, c.fields.takes)))))
     effects:
-      - each: beast
-        in: actor.rides
-        do:
-          - unlink: { rel: rides, from: actor, to: beast }
-      - let: { from: actor.pos }
-      - set: { actor.pos: to, actor.mounted: false, actor.steering: false, actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
-      - emit: creature.entered
-        with: { creature: actor, from: from }
-      - call: settle
+      - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
+      - if: "walled(to, actor.squares)"
+        then:
+          # Force it could not see is in the way, and it stays on.
+          - call: feel
+            with: { who: actor, cells: "spaceAt(to, actor.squares).filter(c, onMap(c) && cellAt(c).barrier)" }
+        else:
+          - each: beast
+            in: actor.rides
+            do:
+              - unlink: { rel: rides, from: actor, to: beast }
+          - let: { from: actor.pos }
+          - set: { actor.pos: to, actor.mounted: false, actor.steering: false }
+          - emit: creature.entered
+            with: { creature: actor, from: from }
+          - call: settle
       - call: refresh
         with: { who: actor }
 

@@ -24,7 +24,7 @@ kinds:
 
   creature:
     fields:
-      toldForce: { type: bool, default: false, doc: It holds a `force` report. }
+      toldForce: { type: bool, default: false, carry: true, doc: It holds a `force` report. }
 
   ongoing:
     fields:
@@ -74,6 +74,13 @@ reports:
     fields: { cells: list<cell> }
 
 reactions:
+  - on: initiative.set
+    doc: What it knew of another map says nothing of this one.
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.feels.size() > 0 && !all.ongoing.exists(w, w.spell.barrier))"
+        do:
+          - set: { who.feels: "[]" }
   - on: spell.placed
     doc: Its caster knows where it is.
     when: "spell.barrier"
@@ -83,7 +90,8 @@ reactions:
   - on: spell.ended
     when: "spell.barrier"
     do:
-      - set: { caster.feels: "caster.feels.filter(c, !(c in zoneCells(work)))" }
+      - let: { cells: zoneCells(work) }
+      - set: { caster.feels: "caster.feels.filter(c, !(c in cells))" }
   - on: spell.reaching
     doc: Force stops a spell aimed at one behind it, and shows its caster where.
     when: "game.ongoings > 0 && !stopped && caster.id != target.id && cutOff(caster.pos, caster.takes, target.pos, target.takes)"

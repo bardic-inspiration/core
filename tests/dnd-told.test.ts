@@ -242,6 +242,16 @@ describe('what a creature is told of others', () => {
   });
 });
 
+describe('what a creature has found out', () => {
+  it('may be exported with it, and is forgotten on another map', () => {
+    for (const field of ['feels', 'toldForce', 'seesThrough', 'imagines', 'beholds']) expect([field, registry.kinds.get('creature')!.fields.get(field)!.carry]).toEqual([field, true]);
+    const match = pair({ fields: { feels: [[8, 2, 0]], seesThrough: [[8, 2, 0]] } });
+    act(match, 'a', 'endTurn');
+    driver(match);
+    expect([told(match, 'force'), value(match, 'b', 'seesThrough')]).toEqual([[], []]);
+  });
+});
+
 describe('a search', () => {
   it('for a hidden glyph takes the same roll where there is none, and finds one alone', () => {
     const glyph = spell('glyph', { size: 10, hidden: true, springs: true, triggers: ['enter'] });
@@ -312,7 +322,7 @@ describe('the shipped behaviors', () => {
 
 describe('the public layers', () => {
   it('are those whose every cell anyone who looks may know', () => {
-    const layers = Object.entries(registry.space!.layers).filter(([, layer]) => layer.public).map(([name]) => name).sort();
+    const layers = Object.entries(registry.space!.layers!).filter(([, layer]) => layer.public).map(([name]) => name).sort();
     expect(layers).toEqual(['cover', 'drag', 'gloom', 'grip', 'hindering', 'ice', 'light', 'low', 'obscure', 'sunlit', 'terrain']);
   });
 });
