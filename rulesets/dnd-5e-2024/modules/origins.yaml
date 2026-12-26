@@ -150,7 +150,7 @@ reports:
     fields: { from: "list<background>" }
   kitBudget:
     recall: false
-    fields: { cp: int, gear: "list<string>" }
+    fields: { cp: int, gear: "list<string>", arms: "list<string>" }
   # The uses of its species' traits a creature has left, and what its surroundings allow.
   traits:
     recall: false
@@ -477,7 +477,7 @@ procedures:
                 with:
                   creature: creature
                   source: "'highElfCantrip'"
-                  ids: "['prestidigitation'] + all.spell.filter(s, s.level == 0 && 'wizard' in s.classes && s.id != 'prestidigitation').map(s, s.id)"
+                  ids: "['prestidigitation'] + all.spell.filter(s, s.level == 0 && 'wizard' in s.classes && s.id != 'prestidigitation' && openSpell(creature, s)).map(s, s.id)"
                   how: "'spellbook'"
               - each: first
                 in: "all.spell.filter(s, s.id == 'prestidigitation')"
@@ -664,7 +664,8 @@ procedures:
               key: "'kit'"
               with:
                 cp: left
-                gear: "all.item.filter(i, i.price > 0 && i.rarity == 'mundane' && i.price <= left && i.holders.size() == 0).map(i, i.id)"
+                arms: "all.weapon.filter(w, w.weaponOfferedBy.size() > 0).map(w, w.id)"
+                gear: "all.item.filter(i, i.price > 0 && i.rarity == 'mundane' && i.price <= left && i.holders.size() == 0 && i.itemOfferedBy.size() > 0).map(i, i.id)"
           - prompt:
               agent: creature
               offer: [outfitting]
@@ -772,7 +773,7 @@ intents:
     params:
       weapon:
         type: weapon
-        in: "all.weapon.filter(w, w.price > 0 && !w.magical && w.category == 'simple' && w.price <= reports.kitBudget[0].fields.cp)"
+        in: "all.weapon.filter(w, w.id in reports.kitBudget[0].fields.arms && w.price > 0 && !w.magical && w.category == 'simple' && w.price <= reports.kitBudget[0].fields.cp)"
     effects:
       - call: takeWeapon
         with: { creature: actor, weapon: weapon }

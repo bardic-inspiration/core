@@ -107,6 +107,16 @@ signals:
     params: { work: ongoing, caster: creature }
 
 functions:
+  familiarForms:
+    doc: >-
+      The forms Find Familiar may give a creature: those the spell calls, and the Beasts of Challenge Rating 0 that a
+      catalogue offers. None where the spell isn't open to it.
+    params: { who: creature }
+    type: list<string>
+    value: >-
+      !all.spell.exists(s, s.id == 'find-familiar' && openSpell(who, s)) ? []
+        : all.statBlock.filter(b, (b.creatureType == 'beast' && b.cr == '0' && b.offeredBy.size() > 0)
+          || all.spell.exists(s, s.id == 'find-familiar' && s.calls.exists(c, c.id == b.id))).map(b, b.id)
   corpseFor:
     doc: Whether a creature is a corpse Create Undead can raise where the caster stands.
     params: { caster: creature, c: creature }
@@ -1174,7 +1184,7 @@ reactions:
   - on: creature.told
     when: "who.knows.exists(s, s.id == 'find-familiar')"
     do:
-      - observe: { to: who, report: beasts, key: "'beasts'", with: { forms: "all.statBlock.filter(b, b.creatureType == 'beast' && b.cr == '0').map(b, b.id)" } }
+      - observe: { to: who, report: beasts, key: "'beasts'", with: { forms: "familiarForms(who)" } }
   - on: creature.told
     when: "who.knows.exists(s, s.id == 'create-undead')"
     do:

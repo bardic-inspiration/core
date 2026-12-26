@@ -31,6 +31,10 @@ reports:
   wishing:
     recall: false
     fields: { spell: string }
+  # What a Wish may copy or be against, told while its caster is asked: the spells a catalogue offers and those it has.
+  wishable:
+    recall: false
+    fields: { spells: "list<string>" }
 
 procedures:
   enduresWish:
@@ -326,11 +330,13 @@ intents:
         type: slotPool
         in: "castPools(spell, via, slot)"
     effects:
+      - observe: { to: actor, report: wishable, key: "'wishable'", with: { spells: "all.spell.filter(s, openSpell(actor, s)).map(s, s.id)" } }
       - prompt:
           agent: actor
           offer: [wishes, takeBack]
           as: { use: use, copied: copied, form: form, kind: kind }
           default: { use: "'none'", copied: "spell", form: "''", kind: "'force'" }
+      - withdraw: { to: actor, report: wishable, key: "'wishable'" }
       - let: { went: "use != 'none'", target: "''", at: actor.pos }
       - if: "use == 'spell'"
         then:
@@ -408,7 +414,7 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.level <= 8 && s.id != 'wish'
+          all.spell.filter(s, s.level <= 8 && s.id != 'wish' && s.id in reports.wishable[0].fields.spells
             && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape'])
       variant: { type: string, in: "spell.form == 'shape' ? spell.variants : ['']" }
     effects:
@@ -438,7 +444,7 @@ intents:
     params:
       spell:
         type: spell
-        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'step'])"
+        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'step'] && s.id in reports.wishable[0].fields.spells)"
       variant: { type: string, in: "spell.form == 'summon' ? spell.variants : ['']" }
     effects:
       - let: { use: "'place'", copied: spell, form: variant }
@@ -453,7 +459,7 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.level <= 8 && s.id != 'wish'
+          all.spell.filter(s, s.level <= 8 && s.id != 'wish' && s.id in reports.wishable[0].fields.spells
             && !(s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape', 'summon', 'wall', 'step', 'counter', 'rider']))
     effects:
       - let: { use: "'casting'", copied: spell }
@@ -488,7 +494,7 @@ intents:
     actor: creature
     returns: { copied: spell, went: bool }
     params:
-      against: { type: spell, in: "all.spell.filter(s, s.id != 'wish')" }
+      against: { type: spell, in: "all.spell.filter(s, s.id != 'wish' && s.id in reports.wishable[0].fields.spells)" }
     effects:
       - let: { copied: against, went: true }
 

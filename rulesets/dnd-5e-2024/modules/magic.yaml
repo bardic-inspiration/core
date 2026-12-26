@@ -58,6 +58,13 @@ tables:
     "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
 
 functions:
+  openSpell:
+    doc: >-
+      Whether a creature may be offered a spell to choose: one a catalogue offers, or one it has already. Never one that
+      is only in the match, which may be there for somebody it knows nothing of.
+    params: { who: creature, spell: spell }
+    type: bool
+    value: "spell.spellOfferedBy.size() > 0 || who.knows.exists(s, s.id == spell.id) || who.learned.exists(s, s.id == spell.id)"
   screenOf:
     doc: The highest level of spell a lasting spell's area screens out, or -1.
     params: { work: ongoing }
@@ -769,6 +776,7 @@ relations:
   # alone, so an import proves the other two.
   knows: { from: creature, to: spell, inverse: casters, carry: true }
   learned: { from: creature, to: spell, inverse: learners }
+  offersSpells: { from: catalogue, to: spell, inverse: spellOfferedBy }
   always: { from: creature, to: spell, inverse: keepers }
 
 reports:
@@ -2418,7 +2426,7 @@ procedures:
           own: "source == ''"
           open: >-
             source == '' ? who.learned.filter(s, !who.always.exists(a, a.id == s.id)).map(s, s.id)
-              : all.spell.filter(s, preparable(who, source, s) && !(s.id in idsOf(who.alwaysBy, source))).map(s, s.id)
+              : all.spell.filter(s, preparable(who, source, s) && openSpell(who, s) && !(s.id in idsOf(who.alwaysBy, source))).map(s, s.id)
       - while: more
         do:
           - let: { held: "own ? who.knows.map(s, s.id) : idsOf(who.preparedBy, source)" }

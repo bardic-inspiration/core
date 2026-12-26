@@ -81,3 +81,10 @@ entries:
       - { rel: offersItems, to: warlock-orb }
       - { rel: offersItems, to: warlock-lore }
       - { rel: offersItems, to: warlock-shadow-book }
+      - { rel: offers, to: pact-imp }
+      - { rel: offers, to: pact-pseudodragon }
+      - { rel: offers, to: pact-quasit }
+      - { rel: offers, to: pact-skeleton }
+      - { rel: offers, to: pact-sphinx-of-wonder }
+      - { rel: offers, to: pact-sprite }
+      - { rel: offers, to: pact-venomous-snake }

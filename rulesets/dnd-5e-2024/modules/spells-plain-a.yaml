@@ -171,7 +171,7 @@ procedures:
     do:
       - let:
           forms: >-
-            all.statBlock.filter(b, b.creatureType == 'beast' && b.size in ['tiny', 'small', 'medium', 'large']
+            all.statBlock.filter(b, b.offeredBy.size() > 0 && b.creatureType == 'beast' && b.size in ['tiny', 'small', 'medium', 'large']
               && tables.crEighths[b.cr] <= 32).map(b, b.id)
       - if: "forms.size() > 0"
         then:
