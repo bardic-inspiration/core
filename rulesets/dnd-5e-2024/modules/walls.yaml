@@ -263,9 +263,13 @@ procedures:
             do:
               - call: pushAside
                 with: { who: whom, cells: cells, at: at, run: run, width: spell.ring, side: side }
-      - emit: spell.placed
-        with: { work: work, caster: work.caster, spell: spell, level: work.level }
-      - if: "spell.wallHp > 0"
+      - each: still
+        in: "[work]"
+        do:
+          - emit: spell.placed
+            with: { work: still, caster: still.caster, spell: spell, level: still.level }
+      # Whoever it moved may have ended it, as its caster does by a fall.
+      - if: "all.ongoing.exists(w, w.id == work.id) && spell.wallHp > 0"
         then:
           - each: i
             in: "range(floorDiv(line.size() + 1, 2))"
@@ -286,7 +290,7 @@ procedures:
                     wallOf: work.id
                     span: part
                     lies: "[part[0]]"
-      - if: spell.onAppear
+      - if: "all.ongoing.exists(w, w.id == work.id) && spell.onAppear"
         then:
           - let:
               caught: >-

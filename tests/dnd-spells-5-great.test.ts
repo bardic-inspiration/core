@@ -40,6 +40,15 @@ describe('Storm of Vengeance', () => {
     expect(types(match)).toContain('acid');
   });
 
+  it('rains on all under it when the acid breaks its caster’s Concentration', () => {
+    const match = duel(['storm-of-vengeance'], ones(100), { at: [8, 4], fields: { hp: 22 } }, high({ immune: ['thunder'] }), {
+      space: wide, entities: [{ id: 'crate', kind: 'thing', fields: { name: 'crate', material: 'wood', size: 'small', lies: [[8, 5, 0]] } }],
+    });
+    act(match, 'a', 'castAt', { spell: 'storm-of-vengeance', mark: 'a' });
+    until(match, 2);
+    expect([types(match).filter((type) => type === 'acid').length, state(match, 'all.ongoing.size()'), match.state.game.storms]).toEqual([2, 0, 0]);
+  });
+
   it('strikes six different targets with lightning on the third', () => {
     const match = storm();
     until(match, 3);

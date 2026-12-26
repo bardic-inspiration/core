@@ -170,7 +170,10 @@ intents:
             then:
               - call: liftArea
                 with: { work: work }
-              - set: { work.placed: "false" }
+              - each: still
+                in: "[work]"
+                do:
+                  - set: { still.placed: "false" }
             else:
               - set: { work.placed: "true" }
               - call: layArea

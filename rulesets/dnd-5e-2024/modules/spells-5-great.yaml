@@ -70,16 +70,16 @@ procedures:
     doc: A triggered glyph affects a creature.
     params: { work: ongoing, target: creature }
     do:
-      - let: { spell: work.spell, caster: work.caster }
+      - let: { spell: work.spell, caster: work.caster, level: work.level }
       - set: { work.hit: "work.hit + [target.id]" }
       - call: rollDamage
-        with: { caster: caster, spell: spell, level: work.level, times: 1 }
+        with: { caster: caster, spell: spell, level: level, times: 1 }
         as: { total: total, more: more }
       - call: strikeSave
         with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
         as: { saved: saved }
       - emit: spell.aimed
-        with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
+        with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
 
   flee:
     doc: Moves a creature a step at a time away from a point, up to `feet` from it.
@@ -115,6 +115,7 @@ procedures:
       - let: { below: "all.creature.filter(c, !c.defeated && under(work, c.pos))" }
       - if: "turn == 2"
         then:
+          - let: { things: "all.thing.filter(t, !t.held && t.lies.exists(p, under(work, p))).map(t, t.id)" }
           - each: who
             in: below
             do:
@@ -122,7 +123,7 @@ procedures:
               - call: harm
                 with: { by: caster, target: who, amount: acid, damageType: "'acid'" }
           - each: thing
-            in: "all.thing.filter(t, !t.held && t.lies.exists(p, under(work, p)))"
+            in: "all.thing.filter(t, t.id in things)"
             do:
               - roll: { as: melt, n: 4, d: 6 }
               - call: harmThing
@@ -140,16 +141,19 @@ procedures:
                   - let: { bolts: 6 }
                 else:
                   - let: { struck: "struck + [next]", bolts: "bolts + 1" }
-          - each: hurt
-            in: "all.creature.filter(c, c.id in struck && !c.defeated && under(work, c.pos))"
+          - each: still
+            in: "[work]"
             do:
-              - set: { game.saveMagic: true, game.saveBy: caster.id }
-              - call: savingThrow
-                with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
-                as: { saved: saved }
-              - roll: { as: bolt, n: 10, d: 6 }
-              - call: harm
-                with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
+              - each: hurt
+                in: "all.creature.filter(c, c.id in struck && !c.defeated && under(still, c.pos))"
+                do:
+                  - set: { game.saveMagic: true, game.saveBy: caster.id }
+                  - call: savingThrow
+                    with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
+                    as: { saved: saved }
+                  - roll: { as: bolt, n: 10, d: 6 }
+                  - call: harm
+                    with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
       - if: "turn == 4"
         then:
           - each: who
@@ -158,7 +162,7 @@ procedures:
               - roll: { as: hail, n: 2, d: 6 }
               - call: harm
                 with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
-      - if: "turn == 5"
+      - if: "all.ongoing.exists(w, w.id == work.id) && turn == 5"
         then:
           - call: freeze
             with: { work: work }
@@ -246,7 +250,7 @@ reactions:
   # ---- Symbol ----
   - on: spell.area
     doc: The first to set a glyph off lights it and fills its sphere with the effect.
-    when: "work.spell.symbol && work.spell.size < 60"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.symbol && work.spell.size < 60"
     do:
       - each: open
         in: "all.spell.filter(s, s.id == work.spell.id + '-open')"
@@ -259,8 +263,11 @@ reactions:
       - each: caught
         in: "all.creature.filter(c, !c.defeated && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
         do:
-          - call: strikeSymbol
-            with: { work: work, target: caught }
+          - each: still
+            in: "[work]"
+            do:
+              - call: strikeSymbol
+                with: { work: still, target: caught }
   - on: spell.ended
     when: "spell.symbol"
     do:

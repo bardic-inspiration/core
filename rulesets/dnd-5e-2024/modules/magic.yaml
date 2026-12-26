@@ -1583,35 +1583,42 @@ procedures:
             with: { work: lost }
 
   endSpell:
-    doc: The one way a lasting spell ends. What it keeps up goes with it.
+    doc: The one way a lasting spell ends. What it keeps up goes with it. One that is over already stays so.
     params: { work: ongoing }
     do:
-      - emit: spell.ended
-        with: { work: work, caster: work.caster, spell: work.spell }
-      - withdraw: { to: work.caster, report: sustained, key: work.id }
-      - let: { touched: "work.upholds.map(e, e.affects)" }
-      # One the spell held smaller grows back, and moves to where it has room.
-      - let:
-          sizes: >-
-            all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))).map(c, c.id + '/' + string(c.squares))
-      - each: held
-        in: work.upholds
+      - each: ending
+        in: "[work]"
         do:
-          - destroy: held
-      - set: { game.ongoings: "max(0, game.ongoings - 1)" }
-      - destroy: work
-      # A raised Hit Point maximum falls back, and Hit Points with it.
-      - each: who
-        in: "all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id)) && c.hp > c.hpMax)"
+          - emit: spell.ended
+            with: { work: work, caster: work.caster, spell: work.spell }
+      # A rule that heard of it may have ended it too.
+      - each: ending
+        in: "[work]"
         do:
-          - set: { who.hp: who.hpMax }
-      - each: grown
-        in: >-
-          all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))
-            && !((c.id + '/' + string(c.squares)) in sizes))
-        do:
-          - emit: creature.growing
-            with: { creature: grown, size: grown.curSize, refused: false }
+          - withdraw: { to: work.caster, report: sustained, key: work.id }
+          - let: { touched: "work.upholds.map(e, e.affects)" }
+          # One the spell held smaller grows back, and moves to where it has room.
+          - let:
+              sizes: >-
+                all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))).map(c, c.id + '/' + string(c.squares))
+          - each: held
+            in: work.upholds
+            do:
+              - destroy: held
+          - set: { game.ongoings: "max(0, game.ongoings - 1)" }
+          - destroy: work
+          # A raised Hit Point maximum falls back, and Hit Points with it.
+          - each: who
+            in: "all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id)) && c.hp > c.hpMax)"
+            do:
+              - set: { who.hp: who.hpMax }
+          - each: grown
+            in: >-
+              all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))
+                && !((c.id + '/' + string(c.squares)) in sizes))
+            do:
+              - emit: creature.growing
+                with: { creature: grown, size: grown.curSize, refused: false }
 
   lapse:
     doc: A spell that was there to leave an effect, and has none left, is over.

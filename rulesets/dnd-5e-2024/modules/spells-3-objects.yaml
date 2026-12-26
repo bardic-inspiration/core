@@ -358,14 +358,14 @@ reactions:
         do:
           - set: { work.door: true, work.aim: "inBounds(at) && !solid(at) ? at : caster.pos" }
           # It names any number of those it knows of, one at a time, until it takes no more.
-          - let: { more: true }
+          - let: { more: true, guests: work.guests }
           - while: more
             do:
               - call: refresh
                 with: { who: caster }
               - let:
                   left: >-
-                    all.creature.filter(c, c.id != caster.id && !c.dead && !(c.id in work.guests)
+                    all.creature.filter(c, c.id != caster.id && !c.dead && !(c.id in guests)
                       && (c.side == caster.side || caster.sees.exists(s, s.id == c.id))).map(c, c.id)
               - if: "left.size() == 0"
                 then:
@@ -378,7 +378,11 @@ reactions:
                     then:
                       - let: { more: false }
                     else:
-                      - set: { work.guests: "work.guests + [guest]" }
+                      - let: { guests: "guests + [guest]" }
+                      - each: still
+                        in: "[work]"
+                        do:
+                          - set: { still.guests: guests }
   - on: spell.ended
     doc: When the mansion ends, what is inside is expelled by the entrance.
     when: "spell.does == 'mansion'"
@@ -482,7 +486,7 @@ intents:
           - call: ask
             with: { who: actor, about: work.spell.id, options: deeds }
             as: { deed: picked }
-          - if: "deed == 'drop'"
+          - if: "all.ongoing.exists(w, w.id == work.id) && deed == 'drop'"
             then:
               - each: it
                 in: "all.thing.filter(t, t.id == work.thing)"
@@ -492,7 +496,9 @@ intents:
           - each: it
             in: "all.thing.filter(t, deed == 'take:' + t.id)"
             do:
-              - set: { it.held: true, it.lies: "[]", work.thing: it.id }
+              - if: "all.ongoing.exists(w, w.id == work.id)"
+                then:
+                  - set: { it.held: true, it.lies: "[]", work.thing: it.id }
           - each: it
             in: "all.thing.filter(t, deed == 'open:' + t.id || deed == 'shut:' + t.id)"
             do:

@@ -224,7 +224,7 @@ reactions:
 
   # ---- Teleportation Circle, Transport via Plants ----
   - on: spell.area
-    when: "work.spell.portal"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.portal"
     do:
       - if: "work.leadsTo.size() > 0"
         then:

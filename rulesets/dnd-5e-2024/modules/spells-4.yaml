@@ -136,13 +136,14 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.spell.id == 'phantasmal-force' && w.caster == actor)"
         do:
+          - let: { at: work.aim }
           - each: mark
             in: work.upholds
             do:
               - each: prey
                 in: mark.affects
                 do:
-                  - if: "!prey.defeated && prey.plane == actor.plane && distance(prey.pos, work.aim) <= 10"
+                  - if: "!prey.defeated && prey.plane == actor.plane && distance(prey.pos, at) <= 10"
                     then:
                       - roll: { as: hurtBy, n: 2, d: 8 }
                       - call: harm

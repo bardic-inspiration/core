@@ -134,7 +134,7 @@ procedures:
     doc: Ends a spell that is dispelled, unless it can't be.
     params: { work: ongoing }
     do:
-      - if: "!work.spell.undispellable || work.sundered"
+      - if: "all.ongoing.exists(w, w.id == work.id && (!w.spell.undispellable || w.sundered))"
         then:
           - call: endSpell
             with: { work: work }

@@ -280,19 +280,20 @@ reactions:
       - call: drawGround
         with: { cells: near }
   - on: spell.area
-    when: "work.spell.id == 'prismatic-wall'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'prismatic-wall'"
     do:
+      - let: { caster: work.caster, spell: work.spell, dc: work.spellDc }
       - each: layer
         in: work.layers
         do:
-          - if: "!target.defeated && target.plane == work.caster.plane"
+          - if: "!target.defeated && target.plane == caster.plane"
             then:
-              - set: { game.saveMagic: true, game.saveBy: work.caster.id }
+              - set: { game.saveMagic: true, game.saveBy: caster.id }
               - call: savingThrow
-                with: { creature: target, ability: "'dex'", dc: work.spellDc }
+                with: { creature: target, ability: "'dex'", dc: dc }
                 as: { saved: saved }
               - call: strikeRay
-                with: { caster: work.caster, spell: work.spell, target: target, face: "{'red': 1, 'orange': 2, 'yellow': 3, 'green': 4, 'blue': 5, 'indigo': 6, 'violet': 7}[layer]", failed: "!saved" }
+                with: { caster: caster, spell: spell, target: target, face: "{'red': 1, 'orange': 2, 'yellow': 3, 'green': 4, 'blue': 5, 'indigo': 6, 'violet': 7}[layer]", failed: "!saved" }
   - on: turn.start
     when: "game.prisms > 0"
     do:
@@ -375,6 +376,7 @@ procedures:
       - each: work
         in: "all.ongoing.filter(w, w.spell.id == 'prismatic-wall' && !spares(w, who))"
         do:
+          - let: { by: work.caster }
           - if: "!who.defeated && !who.blinded && work.cells.exists(c, distance(c, who.pos) <= 20 && clearLine(who.pos, who.takes, c, 1))"
             then:
               - set: { game.saveMagic: true, game.saveBy: work.caster.id }
@@ -384,7 +386,7 @@ procedures:
               - if: "!saved"
                 then:
                   - call: impose
-                    with: { target: who, condition: "'blinded'", source: work.caster, ends: "'never'", lasts: 60, knockedOut: false, asleep: false }
+                    with: { target: who, condition: "'blinded'", source: by, ends: "'never'", lasts: 60, knockedOut: false, asleep: false }
 
   climbOut:
     params: { who: creature, work: ongoing }

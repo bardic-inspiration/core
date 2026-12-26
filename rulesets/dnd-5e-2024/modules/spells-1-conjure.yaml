@@ -65,7 +65,7 @@ reactions:
           - call: elementalSeize
             with: { work: work, target: target }
   - on: spell.area
-    when: "work.spell.holds"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.holds"
     do:
       - call: elementalSeize
         with: { work: work, target: target }
@@ -303,7 +303,7 @@ procedures:
     doc: Asks the caster which light shines on a creature in a Conjure Celestial pillar, and shines it.
     params: { work: ongoing, target: creature }
     do:
-      - let: { caster: work.caster }
+      - let: { caster: work.caster, level: work.level, origin: work.origin }
       - if: "!target.dead"
         then:
           - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: work.spell.id, target: target.id, ids: "['healing', 'searing', 'none']" } }
@@ -328,17 +328,17 @@ procedures:
                 in: "all.spell.filter(s, s.id == 'conjure-celestial-light')"
                 do:
                   - call: rollDamage
-                    with: { caster: caster, spell: light, level: work.level, times: 1 }
+                    with: { caster: caster, spell: light, level: level, times: 1 }
                     as: { total: total, more: more }
                   - call: strikeSave
-                    with: { caster: caster, spell: light, target: target, from: work.origin, side: 1, total: total, more: more, damageType: "'radiant'" }
+                    with: { caster: caster, spell: light, target: target, from: origin, side: 1, total: total, more: more, damageType: "'radiant'" }
                     as: { saved: saved }
 
   elementalSeize:
     doc: A spirit that holds no one may be made to Restrain a creature.
     params: { work: ongoing, target: creature }
     do:
-      - let: { caster: work.caster }
+      - let: { caster: work.caster, dice: "8 + max(0, work.level - 5)", damageType: work.damageType }
       - if: "!all.effect.exists(e, e.s1Tag == 'elemental' && e.upheldBy.exists(u, u.id == work.id))"
         then:
           - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: work.spell.id, chosen: "[target.id]", distinct: "true" } }
@@ -355,10 +355,10 @@ procedures:
                 as: { saved: saved }
               - if: "!saved"
                 then:
-                  - roll: { as: hurtBy, n: "8 + max(0, work.level - 5)", d: 8 }
+                  - roll: { as: hurtBy, n: dice, d: 8 }
                   - call: harm
-                    with: { by: caster, target: target, amount: hurtBy, damageType: work.damageType }
-                  - if: "!target.defeated"
+                    with: { by: caster, target: target, amount: hurtBy, damageType: damageType }
+                  - if: "all.ongoing.exists(w, w.id == work.id) && !target.defeated"
                     then:
                       - create: { kind: effect, as: held, fields: { condition: "'restrained'", source: caster, s1Tag: "'elemental'", dc: caster.spellDc } }
                       - link: { rel: affects, from: held, to: target }
@@ -372,7 +372,7 @@ procedures:
     do:
       - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, work.aim, 1)))"
         then:
-          - let: { caster: work.caster }
+          - let: { caster: work.caster, dice: "3 + max(0, work.level - work.spell.level)" }
           - call: takeNumbers
             with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
             as: { was: was, had: had }
@@ -383,7 +383,7 @@ procedures:
           - set: { game.spellRoll: "false" }
           - if: landed
             then:
-              - roll: { as: hurtBy, n: "(3 + max(0, work.level - work.spell.level)) * (crit ? 2 : 1)", d: 12 }
+              - roll: { as: hurtBy, n: "dice * (crit ? 2 : 1)", d: 12 }
               - set: { game.critical: crit }
               - call: harm
                 with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
@@ -438,7 +438,7 @@ procedures:
                   - call: savingThrow
                     with: { creature: target, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
-                  - if: "!saved && !target.immuneToCondition['grappled']"
+                  - if: "all.ongoing.exists(w, w.id == work.id) && !saved && !target.immuneToCondition['grappled']"
                     then:
                       - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: target, s1Tag: "'grasped'" } }
                       - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.bond: "true" }

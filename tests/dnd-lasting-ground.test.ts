@@ -181,6 +181,16 @@ describe('an area that ends its own casting', () => {
     expect(works(match)).toEqual([]);
   });
 
+  it('once, when its caster stood on it and falls', () => {
+    const match = duel([wall('one', { concentration: true, leaves: 'rock' })], { rolls: Array(20).fill(1) });
+    raise(match, 'one', 6);
+    rule(match, 'a', 'perch', { at: cell(6, 2, 2) });
+    dismiss(match, 'one');
+    rollSaves(match);
+    const ended = match.log.filter((event) => event.t === 'signal' && event.name === 'spell.ended');
+    expect([works(match), ended.length, match.state.game.ongoings, value(match, 'a', 'pos.z'), fields(match, 'a').hp]).toEqual([[], 1, 0, 0, 21]);
+  });
+
   it('as its caster starts a turn in its own burning web', () => {
     const web = spell('one', { concentration: true, burns: true, leaves: 'difficult', shape: 'cube', size: 10 });
     const match = duel([web], { rolls: [20, 20, 4, 4, 1] });
