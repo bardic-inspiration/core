@@ -237,28 +237,12 @@ reactions:
             with: { by: held.source, target: actor, amount: burn, damageType: "'acid'" }
           - destroy: held
 
-  - on: turn.start
-    doc: And a chill waits for its caster's next turn.
-    when: "all.effect.exists(e, e.s1Tag == 'chill' && e.source == actor)"
-    do:
-      - each: held
-        in: "all.effect.filter(e, e.s1Tag == 'chill' && e.source == actor)"
-        do:
-          - set: { held.s1Due: "true" }
-
-  # Chill Touch: no healing until the end of the caster's next turn.
+  # Chill Touch: no healing until the end of the caster's next turn, which a caster that dies has none of.
   - on: spell.aimed
     when: "spell.id == 'chill-touch' && hit && !target.defeated"
     do:
-      - call: s1Mark
-        with: { caster: caster, target: target, tag: "'chill'", text: "''", num: "0" }
-  - on: turn.end
-    when: "all.effect.exists(e, e.s1Tag == 'chill' && e.source == actor && e.s1Due)"
-    do:
-      - each: held
-        in: "all.effect.filter(e, e.s1Tag == 'chill' && e.source == actor && e.s1Due)"
-        do:
-          - destroy: held
+      - create: { kind: effect, as: chill, fields: { source: caster, s1Tag: "'chill'", ends: "'sourceTurnEnd'" } }
+      - link: { rel: affects, from: chill, to: target }
 
   # Beacon of Hope.
   - on: d20.prepare

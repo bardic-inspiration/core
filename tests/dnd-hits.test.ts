@@ -219,6 +219,16 @@ describe('Sleep', () => {
   });
 });
 
+describe('Chill Touch', () => {
+  it('stops healing no longer once its caster is dead', () => {
+    const match = duel(['chill-touch'], [15, 4, 4], { at: [2, 2] });
+    cast(match, 'chill-touch');
+    expect(value(match, 'b', 'unhealable')).toBeGreaterThan(0);
+    rule(match, 'a', 'hurt', { amount: 500, damageType: 'force' });
+    expect([fields(match, 'a').dead, value(match, 'b', 'unhealable')]).toEqual([true, 0]);
+  });
+});
+
 describe('a melee spell attack of a spell’s own', () => {
   it('sets off a Fire Shield, by a Flame Blade', () => {
     const match = duel(['flame-blade'], [15, 1, 1, 1, 6, 5], { at: [2, 2], knows: ['fire-shield'], fields: { ...TOUGH, ...CASTER } }, { fields: { ...TOUGH, castsAs: 9 } },
