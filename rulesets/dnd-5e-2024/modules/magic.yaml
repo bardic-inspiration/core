@@ -583,6 +583,7 @@ kinds:
       autoFails: { type: list<creatureType>, default: [], public: true }
       disadvantaged: { type: list<creatureType>, default: [], public: true, doc: Creature types that save with Disadvantage. }
       friendly: { type: bool, default: false, public: true, doc: "It is aimed at the caster's own side, as healing is." }
+      anyone: { type: bool, default: false, public: true, doc: "It reaches a creature of either side, as a whisper does." }
       unwillingSave: { type: bool, default: false, public: true, doc: "A `special` spell's unwilling target may make its save, and is left unaffected on a success." }
       advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage while the caster's side fights it. }
       count: { type: int, default: 1, public: true, doc: "How many attacks or darts." }
@@ -2364,8 +2365,8 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, onlySelf(spell, via) ? c.key == reports.known[0].fields.self
-            : (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-              && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers))
+            : (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
+              && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
               && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
       cel.bind(me, reports.me[0].fields,
@@ -2642,8 +2643,8 @@ intents:
         in: >-
           cel.bind(a, reports.aiming[0].fields,
             cel.bind(spell, all.spell.filter(s, s.id == a.spell)[0],
-              reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-                && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers))
+              reports.contact.filter(c, (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
+                && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
                 && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)
                 && (!a.distinct || !(c.key in a.chosen))
                 && nearEnough(c.fields.pos, c.fields.takes)

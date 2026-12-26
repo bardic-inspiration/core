@@ -327,6 +327,19 @@ describe('Purify Food and Drink', () => {
   });
 });
 
+describe('a spell that reaches either side', () => {
+  const ally: Who = { id: 'c', side: 'red', at: [2, 2] };
+  const reached = (spell: string) => {
+    const match = party([spell], [ally, foe({ at: [3, 2] })]);
+    match.advance();
+    return match.request().options.filter((o) => o.intent === 'cast' && o.params.spell === spell).map((o) => o.params.target);
+  };
+
+  it.each(['message', 'seeming'])('offers %s to allies and enemies', (spell) => {
+    expect(reached(spell)).toEqual(expect.arrayContaining(['b', 'c']));
+  });
+});
+
 describe('Sending', () => {
   const send = (rolls: number[] = [], plane = 'material') => {
     const match = party(['sending'], [foe({ fields: { plane } })], { rolls });
