@@ -323,7 +323,7 @@ describe('Purify Food and Drink', () => {
       links: [{ rel: 'holds', from: 'a', to: 'stew' }],
     });
     referee(match, 'a', 'purify', { via: '', dose: 'stew' });
-    expect(fields(match, 'stew').toxin).toEqual([]);
+    expect([fields(match, 'stew').toxin, value(match, 'a', 'action')]).toEqual([[], 0]);
   });
 });
 
@@ -347,6 +347,10 @@ describe('Sending', () => {
     return match;
   };
   const told = (match: Match, report: string) => match.log.some((e: any) => e.t === 'observe' && e.report === report);
+
+  it('takes an action', () => {
+    expect(value(send(), 'a', 'action')).toBe(0);
+  });
 
   it('fails 5 times in 100 across planes, which the caster learns', () => {
     expect(told(send([5], 'ethereal'), 'undelivered')).toBe(true);

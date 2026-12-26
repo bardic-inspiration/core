@@ -384,6 +384,7 @@ intents:
     params:
       via: { type: string, in: "['']" }
       dose: { type: string, in: "['']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - each: spell
         in: "all.spell.filter(s, s.id == 'purify-food-and-drink')"
@@ -394,6 +395,8 @@ intents:
               - call: source
                 with: { caster: actor, via: via, spell: spell }
                 as: { time: time, heard: heard, shown: shown, was: was, had: had }
+              - call: payCasting
+                with: { caster: actor, spell: spell, via: via, time: time }
               - call: declare
                 with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
                 as: { works: works }
@@ -413,6 +416,7 @@ intents:
     params:
       via: { type: string, in: "['']" }
       target: { type: string, in: "['']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
     effects:
       - each: spell
         in: "all.spell.filter(s, s.id == 'sending')"
@@ -423,6 +427,8 @@ intents:
               - call: source
                 with: { caster: actor, via: via, spell: spell }
                 as: { time: time, heard: heard, shown: shown, was: was, had: had }
+              - call: payCasting
+                with: { caster: actor, spell: spell, via: via, time: time }
               - call: declare
                 with: { caster: actor, spell: spell, level: spell.level, pool: "'slot'", via: via, heard: heard, shown: shown }
                 as: { works: works }
