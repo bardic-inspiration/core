@@ -281,7 +281,7 @@ describe('auras and bursts', () => {
     expect(has(failed, 'b')).toContain('poisoned');
     const saved = pair('ghast', 'guard', [18]);
     act(saved, 'a', 'endTurn');
-    expect([has(saved, 'b').includes('poisoned'), fields(saved, 'b').immuneToAuras]).toEqual([false, ['a/ghast-stench']]);
+    expect([has(saved, 'b').includes('poisoned'), value(saved, 'b', 'effects.map(e, e.provenTo)')]).toEqual([false, ['a/ghast-stench']]);
   });
 
   it("burns those around a Fire Elemental as its turn ends", () => {
@@ -439,7 +439,7 @@ describe('Legendary Actions', () => {
     const match = gold();
     act(match, 'a', 'endTurn');
     act(match, 'b', 'legendaryAct', { action: 'gold-guiding-light' });
-    act(match, 'b', 'cast', { spell: 'gold-guiding-bolt', target: 'a' });
+    act(match, 'b', 'cast', { spell: 'guiding-bolt', target: 'a' });
     expect([fields(match, 'b').legendsUsed, signals(match, 'attack.rolled').length]).toEqual([1, 1]);
   });
 
@@ -452,7 +452,7 @@ describe('Legendary Actions', () => {
     expect([full(match, 'a') - hp(match, 'a'), fields(match, 'b').legendsTaken, value(match, 'a', 'effects.exists(e, e.shaky)')]).toEqual([16, ['black-cloud'], true]);
     act(match, 'c', 'endTurn');
     match.advance();
-    expect(match.request().options.filter((o) => o.intent === 'legendaryAct').map((o) => o.params.action)).toEqual(['black-pounce']);
+    expect(match.request().options.filter((o) => o.intent === 'legendaryAct').map((o) => o.params.action)).toEqual(['black-presence', 'black-pounce']);
   });
 });
 
@@ -1110,7 +1110,7 @@ describe('a grapple that does more', () => {
 
   it("lets an Invisible Stalker's Vortex take a creature's voice and hurt it as the stalker's turns start", () => {
     const match = battle([{ id: 'a', from: 'invisible-stalker', at: [3, 4] }, { id: 'b', from: 'guard', at: [3, 4] }], { initiative: [20, 20, 1], rolls: [1, 1, 3, 3] });
-    act(match, 'a', 'monsterBurst', { deed: 'stalker-vortex' });
+    act(match, 'a', 'monsterTarget', { deed: 'stalker-vortex', target: 'b' });
     expect(has(match, 'b')).toContain('silenced');
     const before = hp(match, 'b');
     turn(match, 'a', 'b');
@@ -1355,5 +1355,61 @@ describe('the stat blocks of the catalogue', () => {
     for (const [id, one] of readContent(registry, 'dnd-5e-2024').entries as unknown as Map<string, { kind: string; fields: Record<string, any> }>) if (one.kind === 'statBlock') for (const part of [...(one.fields.auras ?? []), ...(one.fields.legendary ?? [])]) holders.set(part, [...(holders.get(part) ?? []), id]);
     expect(holders.size).toBeGreaterThan(20);
     expect([...holders].filter(([, of]) => of.length > 1)).toEqual([]);
+  });
+});
+
+describe('a Multiattack that names an action, and what an action may be aimed at', () => {
+  it('lets a Vampire Spawn make two Claws and then Bite who it has caught, and offers no Bite before', () => {
+    const match = battle([{ id: 'a', from: 'vampire-spawn', at: [3, 4] }, { id: 'b', from: 'troll', at: [4, 4] }, { id: 'c', from: 'guard', at: [3, 5] }], { rolls: [19, 1, 1, 19, 1, 1, 1, 1, 1, 1, 1], initiative: [20, 1, 1] });
+    expect(offered(match, 'monsterTarget')).toBe(0);
+    act(match, 'a', 'useAttack', { attack: 'spawn-claw', target: 'c' });
+    expect(match.request().options.filter((o) => o.intent === 'monsterTarget').map((o) => o.params.target)).toEqual(['c']);
+  });
+
+  it('lets a Behir constrict and swallow in one turn, but not a Huge creature', () => {
+    const match = battle([{ id: 'a', from: 'behir', at: [3, 4] }, { id: 'b', from: 'troll', at: [6, 4] }, { id: 'c', from: 'treant', at: [3, 1] }], { rolls: [1, 1, 1, 1, 1, 1, 1], initiative: [20, 1, 1] });
+    expect(match.request().options.filter((o) => o.intent === 'monsterTarget').map((o) => o.params.target)).toEqual(['b']);
+    act(match, 'a', 'monsterTarget', { deed: 'behir-constrict', target: 'b' });
+    act(match, 'a', 'monsterSwallow', { target: 'b' });
+    expect(fields(match, 'b').swallowedBy).toBe('a');
+  });
+
+  it('gives a Lion one Rend and its Roar, and not two Rends beside it', () => {
+    const match = battle([{ id: 'a', from: 'lion', at: [3, 4] }, { id: 'b', from: 'troll', at: [5, 4] }], { rolls: [15, 1, 1], initiative: [20, 1] });
+    act(match, 'a', 'useAttack', { attack: 'lion-rend', target: 'b' });
+    act(match, 'a', 'monsterTarget', { deed: 'lion-roar', target: 'b' });
+    expect(offered(match, 'useAttack')).toBe(0);
+  });
+
+  it('petrifies with a Medusa’s Gaze as a Bonus Action, on a second failure', () => {
+    const match = battle([{ id: 'a', from: 'medusa', at: [3, 4] }, { id: 'b', from: 'guard', at: [6, 4] }], { rolls: [1, 1], initiative: [20, 1] });
+    act(match, 'a', 'monsterBreathe', { deed: 'medusa-gaze', mark: 'b' });
+    expect([has(match, 'b').includes('restrained'), fields(match, 'a').action, fields(match, 'a').bonus]).toEqual([true, 1, 0]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(has(match, 'b')).toContain('petrified');
+  });
+});
+
+describe('what a breath and a day do', () => {
+  it('rolls a breath’s damage once for all it takes in', () => {
+    const match = battle([{ id: 'a', from: 'gold-dragon-wyrmling', at: [3, 4] }, { id: 'b', from: 'troll', at: [5, 4] }, { id: 'c', from: 'troll', at: [5, 6] }], { rolls: [1, 5, 5, 5, 5, 1], initiative: [20, 1, 1] });
+    act(match, 'a', 'monsterBreathe', { deed: 'gold-fire-breath', mark: 'b' });
+    expect(full(match, 'b') - hp(match, 'b')).toBe(20);
+  });
+
+  it('forgets a success against a Ghast’s Stench after 24 hours', () => {
+    const match = pair('ghast', 'guard', [18]);
+    act(match, 'a', 'endTurn');
+    expect(value(match, 'b', "effects.exists(e, e.provenTo == 'a/ghast-stench' && e.timeLeft > 86000)")).toBe(true);
+  });
+
+  it('burns a creature again on a later turn whose space a Fire Elemental enters', () => {
+    const match = battle([{ id: 'a', from: 'fire-elemental', at: [1, 4] }, { id: 'b', from: 'troll', at: [4, 4] }], { rolls: Array(20).fill(1), initiative: [20, 1] });
+    act(match, 'a', 'move', { to: { x: 2, y: 4, z: 0 } });
+    act(match, 'a', 'move', { to: { x: 3, y: 4, z: 0 } });
+    expect(fields(match, 'a').deedsDone).toEqual(['b/fire-form']);
+    act(match, 'a', 'endTurn');
+    expect(fields(match, 'a').deedsDone).toEqual([]);
   });
 });

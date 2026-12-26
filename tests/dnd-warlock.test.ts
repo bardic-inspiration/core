@@ -9,10 +9,14 @@ import { build, classRegistry, hero, links, random, type Pick } from './dnd-buil
 import { choose, read, rollSaves } from './helpers.ts';
 import { signals, fields, NAME, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
-const entries = (readYaml(`rulesets/${NAME}/content/warlock.yaml`) as { entries: Record<string, { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] }> }).entries;
+type Entries = Record<string, { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] }>;
+const contentOf = (file: string) => (readYaml(`rulesets/${NAME}/content/${file}.yaml`) as { entries: Entries }).entries;
+const entries: Entries = { ...contentOf('monsters'), ...contentOf('warlock') };
 /** Entries of the content as entities of a table, with their links. */
 const stock = (...ids: string[]) => {
-  const all = ids.flatMap((id) => [...(entries[id].links ?? []).map((link) => link.to), id]);
+  // What a stat block names in its fields, which it needs in the match too: its forms, its actions and what those leave.
+  const named = (id: string): string[] => [...['lends', 'forms', 'auras', 'leaves'].flatMap((field) => (entries[id].fields[field] as string[] | undefined) ?? []).flatMap(named), id];
+  const all = ids.flatMap((id) => [...(entries[id].links ?? []).map((link) => link.to), ...named(id)]);
   return {
     blocks: all.map((id) => ({ id, kind: entries[id].kind, fields: entries[id].fields })),
     links: ids.flatMap((id) => (entries[id].links ?? []).map((link) => ({ rel: link.rel, from: id, to: link.to }))),
@@ -598,7 +602,7 @@ describe('Pact of the Chain', () => {
   });
 
   it('has the special forms’ stat blocks', () => {
-    expect(Object.keys(entries).filter((id) => entries[id].kind === 'statBlock')).toEqual(
+    expect(Object.keys(contentOf('warlock')).filter((id) => entries[id].kind === 'statBlock')).toEqual(
       ['pact-imp', 'pact-pseudodragon', 'pact-quasit', 'pact-skeleton', 'pact-sphinx-of-wonder', 'pact-sprite', 'pact-venomous-snake']);
   });
 

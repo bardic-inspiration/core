@@ -38,6 +38,7 @@ kinds:
       bringsPerLevel: { type: int, default: 0, public: true, doc: "Creatures more it brings or reasserts for each slot level above its own." }
       reasserts: { type: int, default: 0, public: true, doc: "The creatures it brought whose time a casting of it at its own level starts again, or 0 for none." }
       hostile: { type: bool, default: false, public: true, doc: "The creature it brings is on no side but its own, and may turn on its summoner." }
+      bareForm: { type: bool, default: false, public: true, doc: "A new shape gives no Temporary Hit Points, and lasts without any." }
       crLimit: { type: bool, default: false, public: true, doc: "A new shape's Challenge Rating is at most the target's, or its level." }
 
 relations:
@@ -382,7 +383,13 @@ procedures:
             <= (struck.characterLevel > 0 ? 8 * struck.characterLevel : tables.crEighths[struck.ownCr])))
         do:
           - call: takeShape
-            with: { creature: struck, form: block, keeps: spell.shapeKeeps, temporary: blockHp(block), lasts: 0 }
+            with: { creature: struck, form: block, keeps: spell.shapeKeeps, temporary: "spell.bareForm ? 0 : blockHp(block)", lasts: 0 }
+          - if: "spell.bareForm && struck.shaped"
+            then:
+              - each: worn
+                in: struck.wears
+                do:
+                  - set: { worn.holds: true }
           - if: "mine.size() > 0 && struck.shaped"
             then:
               - link: { rel: changes, from: "mine[mine.size() - 1]", to: "struck.wears[0]" }
