@@ -1,5 +1,5 @@
-# A Paladin, a Monk, a Bard and a Warlock of level 5 storm a gatehouse held by two Bearded Devils, their Imp, a werewolf
-# and a Giant Spider: maps/gatehouse.yaml.
+# A Paladin, a Monk, a Bard and a Warlock of level 5 storm a gatehouse where a Medusa holds court, with a Bearded Devil and a
+# werewolf at her side: maps/gatehouse.yaml.
 format: 4
 scenario: { id: devils-court, title: The devil's court }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -10,7 +10,7 @@ seats:
   lirio: { behavior: controller }
   morrow: { behavior: artillery }
   court: { behavior: hunter }
-  lurkers: { behavior: hunter }
+  medusa: { behavior: artillery }
   referee: { referee: true }
 
 map: gatehouse
@@ -22,9 +22,7 @@ entities:
   - { id: morrow, from: hero-warlock, fields: { seat: morrow, side: adventurers, pos: [1, 6, 2] } }
   - { id: devil, from: bearded-devil, fields: { seat: court, side: fiends, pos: [13, 7, 2] } }
   - { id: werewolf, from: werewolf, fields: { seat: court, side: fiends, pos: [13, 9, 2] } }
-  - { id: imp, from: imp, fields: { seat: lurkers, side: fiends, pos: [13, 2, 3] } }
-  - { id: spider, from: giant-spider, fields: { seat: lurkers, side: fiends, pos: [13, 5, 3] } }
-  - { id: devil-b, from: bearded-devil, fields: { seat: court, side: fiends, pos: [13, 8, 2] } }
+  - { id: medusa, from: medusa, fields: { seat: medusa, side: fiends, pos: [15, 4, 3] } }
 
 end:
   - when: game.truce

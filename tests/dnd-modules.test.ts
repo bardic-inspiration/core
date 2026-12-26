@@ -51,25 +51,27 @@ describe('the modules of dnd-5e-2024', () => {
     expect(upTo(['core']).addresses.has('creature.pos')).toBe(false);
   });
 
-  it.each(Object.keys(docs.scenarios))('carry every field and relation that play writes: %s', (scenario) => {
-    const registry = loadRuleset(NAME, ['rally']);
-    const written = new Set<string>();
-    const linked = new Set<string>();
-    const loaded = loadScenarioFile(registry, NAME, scenario);
-    for (let seed = 1; seed <= 5; seed++) {
-      const { log, state } = play(registry, loaded, seed);
-      const setup = new Set(loaded.doc.entities!.map((entity) => entity.id));
-      const start = log.findIndex((event) => event.t === 'roll');
-      for (const event of log.slice(start)) {
-        if (event.t === 'set' && setup.has(event.id)) written.add(`${state.entities[event.id].kind}.${event.field}`);
-        if (event.t === 'link' || event.t === 'unlink') linked.add(event.rel);
+  // The seeds of a scenario are split, so that no case is long.
+  it.each(Object.keys(docs.scenarios).flatMap((scenario) => [[1, 2, 3], [4, 5]].map((seeds) => ({ scenario, seeds, from: seeds[0], to: seeds.at(-1) }))))(
+    'carry every field and relation that play writes: $scenario, seeds $from to $to', ({ scenario, seeds }) => {
+      const registry = loadRuleset(NAME, ['rally']);
+      const written = new Set<string>();
+      const linked = new Set<string>();
+      const loaded = loadScenarioFile(registry, NAME, scenario);
+      for (const seed of seeds) {
+        const { log, state } = play(registry, loaded, seed);
+        const setup = new Set(loaded.doc.entities!.map((entity) => entity.id));
+        const start = log.findIndex((event) => event.t === 'roll');
+        for (const event of log.slice(start)) {
+          if (event.t === 'set' && setup.has(event.id)) written.add(`${state.entities[event.id].kind}.${event.field}`);
+          if (event.t === 'link' || event.t === 'unlink') linked.add(event.rel);
+        }
       }
-    }
-    expect(written.size).toBeGreaterThan(5);
-    expect([...written].filter((path) => {
-      const [kind, field] = path.split('.');
-      return !registry.kinds.get(kind)!.fields.get(field)!.carry;
-    })).toEqual([]);
-    expect([...linked].filter((rel) => !registry.relations.get(rel)!.carry)).toEqual([]);
-  });
+      expect(written.size).toBeGreaterThan(5);
+      expect([...written].filter((path) => {
+        const [kind, field] = path.split('.');
+        return !registry.kinds.get(kind)!.fields.get(field)!.carry;
+      })).toEqual([]);
+      expect([...linked].filter((rel) => !registry.relations.get(rel)!.carry)).toEqual([]);
+    });
 });
