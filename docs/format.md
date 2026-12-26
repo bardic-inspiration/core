@@ -88,6 +88,13 @@ other key is checked when it is used: a computed one, one of a map held in a
 local, and a seat where the scenario names the seats. Writing one the map cannot
 hold, or reading one it does not hold, stops the match with an error.
 
+A literal that is no value of what it is given to is refused in the same way, as
+`'trun'` in `set: { game.street: "'trun'" }`: one that an enum, or the seats the
+ruleset fixes, doesn't have. It is looked for in every value an effect writes, makes, tells or passes, a
+param's `in`, an `init` and a derived value, through both branches of `? :`,
+lists, maps, `map` and `cel.bind`. A string worked out in any other way is
+checked when it is written.
+
 ## Expressions
 
 Expressions are [CEL](https://github.com/google/cel-spec). They are typed and
