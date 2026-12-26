@@ -764,6 +764,16 @@ space:
     sunlit: { type: bool, default: false, mutable: true, public: true }
     drag: { type: int, default: 0, mutable: true, public: true }
     image: { type: int, default: 0, mutable: true }
+    # What the map and play have put in a cell, apart from what lasting areas add to it (the `zones` module).
+    underTerrain: { type: terrain, default: open, mutable: true }
+    underObscure: { type: obscure, default: none, mutable: true }
+    underLight: { type: light, default: bright, mutable: true }
+    underBarrier: { type: bool, default: false, mutable: true }
+    underSnag: { type: bool, default: false, mutable: true }
+    underSealed: { type: bool, default: false, mutable: true }
+    underGloom: { type: bool, default: false, mutable: true }
+    underSunlit: { type: bool, default: false, mutable: true }
+    underDrag: { type: int, default: 0, mutable: true }
   blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars'"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:
@@ -2187,7 +2197,7 @@ procedures:
       - let: { from: mover.pos, was: mover.takes }
       - let:
           stop: "walledStep(from, to, max(1, roomAt(to, mover.squares, mover.digs)))"
-          snagged: "game.ongoings > 0 && snagsOn(from, to, mover.squares, mover.digs)"
+          snagged: "snagsOn(from, to, mover.squares, mover.digs)"
       - let:
           price: >-
             stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,

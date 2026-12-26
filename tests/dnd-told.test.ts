@@ -320,6 +320,25 @@ describe('camouflaged ground', () => {
     expect([to.includes(6), to.includes(8)]).toEqual([false, true]);
   });
 
+  it('is under what else lies on it, whichever ends first', () => {
+    for (const first of ['thorns', 'mud']) {
+      const match = pair({ at: [14, 2] }, { knows: ['thorns', 'mud'] }, { initiative: [20, 1], entities: [...SPELLS, ...AREAS, area('mud', { leaves: 'difficult', hidden: false })] });
+      const ground = () => ['terrain', 'snag'].map((layer) => read(match, `cellAt(cell(4, 2, 0)).${layer}`));
+      const end = (id: string) => rule(match, 'a', 'dismiss', { which: read(match, `all.ongoing.filter(w, w.spell.id == '${id}')[0].id`) });
+      const lay = (id: string) => rule(match, 'a', 'castAt', { spell: id, via: '', slot: 1, pool: 'slot', mark: 'a', at: cell(4) });
+      lay('thorns');
+      expect(ground()).toEqual(['open', true]);
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'endTurn');
+      lay('mud');
+      expect(ground()).toEqual(['difficult', false]);
+      end(first);
+      expect(ground()).toEqual(first === 'mud' ? ['open', true] : ['difficult', false]);
+      end(first === 'mud' ? 'thorns' : 'mud');
+      expect(ground()).toEqual(['open', false]);
+    }
+  });
+
   it('may be jumped over by one that knows of it, and by no other', () => {
     const over = (seen: boolean) => offered(thorns(7, { seen, b: { fields: { ability: { str: 20, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } } } }), 'jump').some((o) => (o.params.to as any).y === 2 && (o.params.to as any).x === 5);
     expect([over(true), over(false)]).toEqual([true, false]);

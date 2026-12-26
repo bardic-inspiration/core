@@ -64,7 +64,6 @@ reactions:
             with: { who: who, work: work }
   - on: creature.entered
     doc: Setting foot on camouflaged ground shows it for what it is.
-    when: "game.ongoings > 0"
     do:
       - if: "spaceAt(creature.pos, creature.takes).exists(c, onMap(c) && cellAt(c).snag)"
         then:
@@ -72,6 +71,10 @@ reactions:
             with: { who: creature, cells: "spaceAt(creature.pos, creature.takes)" }
   - on: ground.found
     do:
+      - each: one
+        in: "[who] + who.riders + who.rides"
+        do:
+          - set: { one.snags: "one.snags + cells.filter(c, onMap(c) && cellAt(c).snag && !(c in one.snags))" }
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.hidden && w.spell.leaves != 'open' && w.laid.exists(p, p in cells))"
         do:

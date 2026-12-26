@@ -17,8 +17,6 @@ kinds:
   ongoing:
     fields:
       layers: { type: list<string>, default: [], carry: true, doc: "The layers of a Prismatic Wall left, outermost first." }
-      lit: { type: list<cell>, default: [], carry: true, doc: The cells a wall's light has written. }
-      wasLit: { type: list<light>, default: [], carry: true }
       inside: { type: list<string>, default: [], carry: true, doc: Ids of those in the space a rope leads to. }
       shaped: { type: list<cell>, default: [], carry: true, doc: Cells Move Earth has chosen and not yet changed. }
       shapedTo: { type: string, default: "", carry: true }
@@ -81,11 +79,12 @@ reactions:
           - each: near
             in: "all.creature.filter(c, c.id == at)"
             do:
-              - each: square
-                in: "cellsWithin(near.pos, 10).filter(p, p.z == near.pos.z && p in work.laid)"
-                do:
-                  - at: square
-                    set: { drag: "0" }
+              - let: { patch: "cellsWithin(near.pos, 10).filter(p, p.z == near.pos.z && p in work.laid)" }
+              - call: noteGround
+                with: { cells: patch }
+              - set: { work.laid: "work.laid.filter(p, !(p in patch))" }
+              - call: drawGround
+                with: { cells: patch }
           - let: { more: go }
 
   # Private Sanctum: dark fog on its boundary, and no sensor inside.
@@ -94,11 +93,11 @@ reactions:
     do:
       - let: { cells: "zoneCells(work)" }
       - let: { shell: "cells.filter(p, cellsWithin(p, 5).exists(q, onMap(q) && !(q in cells)))" }
-      - each: square
-        in: shell
-        do:
-          - at: square
-            set: { obscure: "'heavy'" }
+      - call: noteGround
+        with: { cells: shell }
+      - set: { work.shell: shell, work.laid: "work.laid + shell.filter(p, !(p in work.laid))" }
+      - call: drawGround
+        with: { cells: shell }
   - on: spell.placed
     when: "game.ongoings > 1 && spell.sensor"
     do:
@@ -265,23 +264,21 @@ reactions:
         else:
           - set: { work.layers: "['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet']", game.prisms: "game.prisms + 1" }
           - let: { near: "cellsWithin(work.aim, 40 * 5).filter(p, inBounds(p))" }
-          - set:
-              work.lit: near
-              work.wasLit: "near.map(p, cellAt(p).light)"
-          - each: square
-            in: near
-            do:
-              - at: square
-                set: { light: "work.cells.exists(c, distance(c, square) <= 100) ? 'bright' : (cellAt(square).light == 'dark' && work.cells.exists(c, distance(c, square) <= 200) ? 'dim' : cellAt(square).light)" }
+          - call: noteGround
+            with: { cells: near }
+          - set: { work.lit: near }
+          - call: drawGround
+            with: { cells: near }
   - on: spell.ended
     when: "spell.id == 'prismatic-wall' && work.layers.size() > 0"
     do:
       - set: { game.prisms: "max(0, game.prisms - 1)" }
-      - each: i
-        in: "range(work.lit.size())"
-        do:
-          - at: work.lit[i]
-            set: { light: "work.wasLit[i]" }
+      - let: { near: work.lit }
+      - call: noteGround
+        with: { cells: near }
+      - set: { work.lit: "near.filter(p, false)" }
+      - call: drawGround
+        with: { cells: near }
   - on: spell.area
     when: "work.spell.id == 'prismatic-wall'"
     do:
