@@ -36,6 +36,12 @@ describe('what an item grants', () => {
     expect(['curDarkvision', 'curTruesight', 'surefooted'].map((path) => value(match, 'a', path))).toEqual([60, 30, true]);
   });
 
+  it.each([[0, 60], [60, 120], [120, 180]])('lengthens Darkvision of %i feet to %i', (own, seen) => {
+    const match = bearer([item('goggles-item', { grants: ['goggles'] })], [power('goggles', { grantsDarkvision: 60, addsDarkvision: 60 })], { fields: { darkvision: own } });
+    match.advance();
+    expect(value(match, 'a', 'curDarkvision')).toBe(seen);
+  });
+
   it('halves the flight of one carrying more than the item bears', () => {
     const flight = [power('broom', { grantsFly: 50 })];
     const broom = item('broom-item', { grants: ['broom'], liftSlows: 200 });

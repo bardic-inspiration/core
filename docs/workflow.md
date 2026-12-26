@@ -150,14 +150,8 @@ picking the branch up mid-flight, can follow along.
 
 ### Versioned surfaces
 
-Core's versioned surfaces:
-
-| Surface | Version | Defined in |
-|---|---|---|
-| The format: rulesets, behaviors, maps, scenarios | `format:` in each document | [`format.md`](format.md) |
-| Each ruleset | `version:` in its `ruleset.yaml` | The ruleset |
-| The host contract and the exported API | `version` in `package.json` | [`host.md`](host.md), [`api.md`](api.md) |
-| The log | Every recorded match's `logHash` | [`format.md`](format.md), [`data/README.md`](../data/README.md) |
+[`architecture.md`](architecture.md) "Interfaces" lists core's versioned
+surfaces, where each is described and where its version is written.
 
 A breaking change to any of them is marked `!` in the PR title, and the PR
 says under `BREAKING CHANGE:` what an author, an engine, or a host must
@@ -221,15 +215,15 @@ the record matches what landed.
 - **Open it when the work is ready.** A routine's run isn't done until it has
   produced a PR. (Exception: you're told not to.)
 - **Run the pre-flight checklist** (below) first.
-- **Fill in the [template](../.github/pull_request_template.md)**, then delete
-  the sections that don't apply and every guidance comment.
+- **Fill in the [template](../.github/pull_request_template.md)** and delete
+  every guidance comment. A docs-only PR may leave out Testing.
 - **Link its task:** `Closes #N` for an issue. A chat task with no issue
   states the task and its acceptance criteria in the Summary instead.
 - **Say where it comes from** — the spec section it builds, or the docs
   section it changes — so a reader can trace commit → PR → issue → spec.
-- **End with a `## TL;DR`:** plain-English bullets — why, and what changes.
+- **Start with a `## TL;DR`:** plain-English bullets — why, and what changes.
   It's the reviewer's fast path, and it lands in history as the plain-English
-  line of the project.
+  line of the project. "For the owner" follows it.
 
 ### Pre-flight checklist
 

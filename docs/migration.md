@@ -152,7 +152,7 @@ choice is informed.
 - A behavior set is format 4. It reads reports, public entities and the public
   map in place of the view. `seat` is not in scope: a score reads the acting
   agent as `actor` when its kind is public. The shipped behavior sets show how.
-- The shipped rulesets are new versions: `checkers` 0.4.0, `holdem` 0.5.1,
+- v2.0.0 ships these versions of the rulesets: `checkers` 0.4.0, `holdem` 0.5.1,
   `junkyard` 0.5.1, `dnd-5e-2024-slice` 0.7.0 and `second-wind` 0.2.0.
   `battleship` 0.2.1 is new in format 4. A ruleset or extension of your own
   carries its own `version`.
@@ -163,7 +163,7 @@ Everything below is in [`api.md`](api.md).
 
 - **Drivers.** A driver is a `Seat`, `{ name?, choose(request) }`, and its
   `SeatRequest` is evidence alone: `reports`, `recall`, `entities`, `actor`,
-  `map`, `options` and `pick(count)`. It no longer holds `seat`, `state` or
+  `game`, `map`, `options` and `pick(count)`. It no longer holds `seat`, `state` or
   `scores`; the deciding seat and agent are on the `Decision` that `match.advance()` returns. `choose` returns a `SeatChoice`:
   an option's index, or `{ index, values }` for an option with `ranges`.
   `UtilitySeat` scores from that request, and measures with the host the
@@ -228,8 +228,8 @@ Everything below is in [`host.md`](host.md).
 
 The host is geometry alone: four pure functions of one map, in place of
 v1.1.1's six. `loadScenario` calls the factory once per map, and the bundled
-strategy calls it again while a match is played, at least once for each decision
-it takes, with the public map: no `id`, no `places`, public layers alone
+strategy calls it again while a match is played, once for each state of the map
+it decides on, with the public map: no `id`, no `places`, public layers alone
 ([When a strategy measures](host.md#when-a-strategy-measures)).
 
 | v1.1.1 | Now |

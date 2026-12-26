@@ -721,6 +721,50 @@ describe('detecting', () => {
   });
 });
 
+/** What a Mask puts on a creature: magic takes it for a creature of the type. */
+const mask = (who: string, type: string) => ({
+  entities: [{ id: 'mask', kind: 'effect', fields: { source: who, poses: [type] } }], links: [{ rel: 'affects', from: 'mask', to: who }],
+});
+
+describe('a creature a Mask has magic take for another type', () => {
+  it('takes the extra damage of a Divine Smite, or is spared it', () => {
+    const smite = (own: string, seems: string) => {
+      const match = duel(['divine-smite'], { wields: ['club'] }, { fields: { creatureType: own } }, { rolls: [15, 1, 1, 1, 1], ...mask('b', seems) });
+      act(match, 'a', 'attack', { target: 'b' });
+      act(match, 'a', 'castRider', { spell: 'divine-smite' });
+      return lost(match, 'b');
+    };
+    expect(smite('humanoid', 'fiend') - smite('fiend', 'humanoid')).toBe(1);
+  });
+  it('is sent home by a Divine Word, or stays', () => {
+    const word = (own: string, seems: string) => {
+      const match = duel(['divine-word'], {}, { fields: { hp: 22, creatureType: own } }, { rolls: [1], ...mask('b', seems) });
+      act(match, 'a', 'cast', { spell: 'divine-word', target: 'b' });
+      if (offers(match).includes('stopAiming')) act(match, 'a', 'stopAiming');
+      return fields(match, 'b').plane;
+    };
+    expect([word('humanoid', 'fey'), word('fey', 'humanoid')]).toEqual(['away', 'material']);
+  });
+  it('rises from a Finger of Death only when it seems Humanoid', () => {
+    const risen = (seems: string) => {
+      const match = duel(['finger-of-death'], {}, { fields: { hp: 10 } }, { rolls: [1, 1, 1, 1, 1, 1, 1, 1], ...mask('b', seems) });
+      act(match, 'a', 'cast', { spell: 'finger-of-death', target: 'b' });
+      return kind(match, 'effect').filter(([, e]: any) => e.fields.source === 'a').length;
+    };
+    expect([risen('humanoid'), risen('undead')]).toEqual([1, 0]);
+  });
+  it('is sensed as what it seems, and turned aside by a ward against that', () => {
+    const match = duel(['detect-evil-and-good'], {}, {}, mask('b', 'undead'));
+    act(match, 'a', 'cast', { spell: 'detect-evil-and-good', target: 'a' });
+    expect((match.experience('a').reports.sensed ?? []).map((r: any) => r.fields.what)).toEqual(['undead']);
+    const warded = duel(['dispel-evil-and-good'], {}, { wields: ['club'] }, { rolls: [15, 2, 3], ...mask('b', 'fiend') });
+    act(warded, 'a', 'cast', { spell: 'dispel-evil-and-good', target: 'a' });
+    end(warded, 'a');
+    act(warded, 'b', 'attack', { target: 'a' });
+    expect(lost(warded, 'a')).toBe(0);
+  });
+});
+
 describe('Dimension Door', () => {
   const door = (to: [number, number], rolls: number[] = []) => {
     const match = duel(['dimension-door'], {}, { at: [2, 2] }, { rolls });

@@ -1685,8 +1685,10 @@ export class Match {
         break;
       }
       case 'done': {
-        const prompt = this.stack.findLast((candidate) => candidate.f === 'prompt') as Extract<Frame, { f: 'prompt' }> | undefined;
-        if (!prompt) throw new RuleError('not-allowed', `${frame.block}: done outside any prompt`);
+        // A prompt that does not repeat may still be open here, and has nothing to end.
+        const prompt = this.stack.findLast((candidate) => candidate.f === 'prompt'
+          && (this.effect(candidate.at) as Extract<Fx, { op: 'prompt' }>).repeat) as Extract<Frame, { f: 'prompt' }> | undefined;
+        if (!prompt) throw new RuleError('not-allowed', `${at[0]}.${at[1]}: "done" has no repeat: true prompt above it to end`);
         prompt.finished = true;
         break;
       }
