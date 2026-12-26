@@ -541,3 +541,39 @@ entries:
   ice-devil:
     kind: creature
     fields: { name: Ice Devil, statBlock: [ice-devil-stats] }
+  hippogriff-rend:
+    kind: attack
+    fields: { name: Rend, die: 8, damageType: slashing }
+  hippogriff-stats:
+    kind: statBlock
+    fields:
+      { name: Hippogriff, creatureType: monstrosity, size: large, cr: "1", hitDice: 4, ac: 11, speed: 40, fly: 60, ability: { str: 17, dex: 13, con: 13, int: 2, wis: 12, cha: 8 },
+        skills: [perception], expertise: [perception], multiattack: [[[hippogriff-rend], [hippogriff-rend]]], traits: [flyby] }
+    links:
+      - { rel: strikes, to: hippogriff-rend }
+  hippogriff:
+    kind: creature
+    fields: { name: Hippogriff, statBlock: [hippogriff-stats] }
+  deer-ram:
+    kind: attack
+    fields: { name: Ram, die: 4, flat: 0, damageType: bludgeoning }
+  deer-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Deer, creatureType: beast, size: medium, cr: "0", hitDice: 1, ac: 13, speed: 50, ability: { str: 11, dex: 16, con: 11, int: 2, wis: 14, cha: 5 },
+        skills: [perception], traits: [agile] }
+    links:
+      - { rel: strikes, to: deer-ram }
+  deer:
+    kind: creature
+    fields: { name: Deer, statBlock: [deer-stats] }
+  noble-stats:
+    kind: statBlock
+    fields:
+      { name: Noble, size: medium, cr: "1/8", hitDice: 2, ac: 15, speed: 30, ability: { str: 11, dex: 12, con: 11, int: 12, wis: 14, cha: 16 },
+        skills: [deception, insight, persuasion], parry: 2 }
+  noble:
+    kind: creature
+    fields: { name: Noble, statBlock: [noble-stats] }
+    links:
+      - { rel: wields, to: rapier }

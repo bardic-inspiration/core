@@ -17,6 +17,8 @@ enums:
     - bloodiedFury
     - sunlightSensitivity
     - diesOnlyUnregenerated
+    - flyby
+    - agile
   auraTime: [turnStart, turnEnd, death]
 
 kinds:
@@ -96,6 +98,7 @@ kinds:
       recharge: { type: "map<string,int>", default: {}, doc: "The least d6 that returns each spent one." }
       daily: { type: "map<string,int>", default: {}, doc: "Uses a day of each of those." }
       dailyAs: { type: "map<string,string>", default: {}, doc: "The use of `daily` a spell draws on, where not one of its own." }
+      parry: { type: int, default: 0, doc: "Its Reaction adds this to its AC against a melee hit while it holds a melee weapon." }
       charger: { type: bool, default: false, doc: "It can move up to half its Speed straight toward an enemy as a Bonus Action." }
       teleports: { type: int, default: 0, doc: "Feet it teleports as a Bonus Action, spent like its recharge `teleport`." }
       absorbs: { type: list<damageType>, default: [], doc: "Damage of these types heals it instead of harming." }
@@ -153,6 +156,8 @@ kinds:
       dropWard: { sources: { monsterFortitude: "'undeadFortitude' in self.traits" } }
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
+      quietBy: { sources: { monsterFlyby: "m == 'fly' && 'flyby' in self.traits", monsterAgile: "'agile' in self.traits" } }
+      barsTempHp: { sources: { monsterSwarm: "'swarm' in self.traits" } }
       passesRock: { sources: { monsterGlide: "'earthGlide' in self.traits" } }
       sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits", monsterSwallowed: "self.swallowedBy != ''" } }
       unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0", monsterAfflicted: "self.effects.exists(e, e.noHealing) ? 100000 : 0" } }
@@ -254,6 +259,13 @@ intents:
     effects:
       - let: { use: true }
 
+  parry:
+    doc: Parry, a Reaction to a melee hit.
+    actor: creature
+    returns: { use: bool }
+    effects:
+      - let: { use: true }
+
   monsterCharge:
     doc: Move up to half its Speed straight toward an enemy it can see, as a Bonus Action.
     actor: creature
@@ -322,6 +334,7 @@ menus:
   legendary: [legendaryAct, holdReaction]
   legendaryStrike: [useAttack, holdReaction]
   resistance: [keepSave, holdReaction]
+  parrying: [parry, holdReaction]
 
 reactions:
   # --- Initiative ------------------------------------------------------------------------------------------------
@@ -436,6 +449,20 @@ reactions:
     when: "creature.monster.size() > 0 && creature.monster[0].immutable"
     do:
       - let: { refused: true }
+
+  # --- Parry -----------------------------------------------------------------------------------------------------
+  - on: attack.landing
+    when: >-
+      hit && !ranged && target.monster.size() > 0 && target.monster[0].parry > 0 && target.reaction > 0 && target.able
+        && target.held.exists(w, !('ammunition' in w.properties))
+    do:
+      - call: refresh
+        with: { who: target }
+      - prompt: { agent: target, offer: [parrying], as: { chose: use }, default: { use: false } }
+      - if: chose
+        then:
+          - set: { target.reaction: "target.reaction - 1" }
+          - let: { hit: "total >= target.armorClass + target.monster[0].parry" }
 
   # --- Swallowed -------------------------------------------------------------------------------------------------
   # Total Cover from what is outside.

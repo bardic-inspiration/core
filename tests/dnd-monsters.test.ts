@@ -616,3 +616,35 @@ describe('the limits of the parts', () => {
     expect(fields(match, 'b').initiative).toBe(10 + 12);
   });
 });
+
+describe('moving without provoking', () => {
+  /** Whether a Guard beside `from` is asked anything as it leaves by `mode`. */
+  const leaves = (from: string, mode: string) => {
+    const match = battle([{ id: 'a', from, at: [5, 4] }, { id: 'b', from: 'guard', at: [4, 4] }]);
+    act(match, 'a', 'move', { mode, to: { x: 6, y: 4, z: 0 } });
+    return match.advance()!.seat === 'b';
+  };
+
+  it('gives no Opportunity Attack on a Hippogriff that flies out of reach, and one on it walking', () => {
+    expect([leaves('hippogriff', 'fly'), leaves('hippogriff', 'walk')]).toEqual([false, true]);
+  });
+
+  it('gives no Opportunity Attack on a Deer that walks out of reach', () => {
+    expect(leaves('deer', 'walk')).toBe(false);
+  });
+
+  it('gives a Swarm no Temporary Hit Points', () => {
+    const match = pair('swarm-of-rats', 'guard');
+    rule(match, 'a', 'grantTempHp', { amount: 5 });
+    expect(fields(match, 'a').tempHp).toBe(0);
+  });
+});
+
+describe('Parry', () => {
+  it('adds 2 to a Noble\'s AC against a melee hit, and misses with it', () => {
+    const match = pair('guard', 'noble', [13, 3]);
+    act(match, 'a', 'attack', { weapon: 'spear', target: 'b' });
+    act(match, 'b', 'parry');
+    expect([full(match, 'b') - hp(match, 'b'), fields(match, 'b').reaction]).toEqual([0, 0]);
+  });
+});

@@ -30,3 +30,6 @@ giant-toad: { hp: 39, ac: 11, pb: 2, saves: [2, 1, 1, -4, 0, -4], passive: 10, i
 iron-golem: { hp: 252, ac: 20, pb: 5, saves: [7, -1, 5, -4, 0, -5], passive: 10, initiative: 9, hits: { iron-golem-blade: 12, iron-golem-bolt: 10 }, dcs: { iron-golem-poison-breath: 18 } }
 bearded-devil: { hp: 58, ac: 13, pb: 2, saves: [5, 2, 4, -1, 0, 4], passive: 10, initiative: 2, hits: { devil-beard: 5, infernal-glaive: 5 }, dcs: { infernal-glaive: 12 } }
 ice-devil: { hp: 228, ac: 18, pb: 5, saves: [5, 7, 9, 4, 7, 9], passive: 17, initiative: 7, hits: { ice-spear: 10, ice-tail: 10 } }
+hippogriff: { hp: 26, ac: 11, pb: 2, saves: [3, 1, 1, -4, 1, -1], passive: 15, initiative: 1, hits: { hippogriff-rend: 5 } }
+deer: { hp: 4, ac: 13, pb: 2, saves: [0, 3, 0, -4, 2, -3], passive: 14, initiative: 3, hits: { deer-ram: 2 } }
+noble: { hp: 9, ac: 15, pb: 2, saves: [0, 1, 0, 1, 2, 3], passive: 12, initiative: 1, hits: { rapier: 3 } }
