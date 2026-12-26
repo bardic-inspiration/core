@@ -630,6 +630,9 @@ functions:
         : shape == 'cube'
           ? cel.bind(n, floorDiv(size, 5), cel.bind(low, aim.offset(0 - floorDiv(n - 1, 2), 0 - floorDiv(n - 1, 2), 0),
               within(c, low, n) && lineOfSight(aim, c)))
+        : shape == 'square'
+          ? cel.bind(n, floorDiv(size, 5), c.z == aim.z && rests(c, 1)
+              && within(c, aim.offset(0 - floorDiv(n - 1, 2), 0 - floorDiv(n - 1, 2), 0), n) && lineOfSight(aim, c))
         : shape == 'block'
           ? within(c, aim, floorDiv(size, 5))
             && lineOfSight(cell(clamp(aim.x, o.x, o.x + extra - 1), clamp(aim.y, o.y, o.y + extra - 1), clamp(aim.z, o.z, o.z + extra - 1)), c)
@@ -726,7 +729,7 @@ enums:
   # and `other` one that the rules give no name.
   actionKind:
     [attack, dash, disengage, dodge, help, hide, influence, magic, magicItem, ready, search, study, utilize, other]
-  areaShape: [none, sphere, emanation, cylinder, cube, block, cone, line]
+  areaShape: [none, sphere, emanation, cylinder, cube, block, cone, line, square]
   # What a 5-foot cube holds. Rock stands for anything that fills its cell: a wall, a floor, a large tree.
   terrain: [open, difficult, stairs, ladder, water, bars, earth, rock]
   grip: [none, poor, good]
