@@ -2685,7 +2685,9 @@ intents:
     returns: { where: cell, went: bool }
     effects:
       - let: { where: actor.pos, went: false }
-      - set: { actor.tookBack: true }
+      - if: "actor.castsOnly != ''"
+        then:
+          - set: { actor.tookBack: true }
 
   castWard:
     doc: >-
