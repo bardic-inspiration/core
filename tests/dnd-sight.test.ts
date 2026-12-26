@@ -65,7 +65,7 @@ describe('light and obscurement', () => {
 
   it('shed Bright Light from a lamp and Dim Light beyond it', () => {
     const match = two('d'.repeat(16), { at: [0, 0, 0] }, { at: [15, 0, 0] }, {
-      entities: [{ id: 't', from: 'torch-light', fields: { lit: true } }], links: [...holds('a', 't'), { rel: 'wields', from: 'a', to: 'torch' }],
+      entities: [{ id: 't', from: 'torch-light', fields: { lit: true } }], links: [...holds('a', 't'), { rel: 'wields', from: 'a', to: 'torch-as-weapon' }],
     });
     expect([level(match, 4), level(match, 5), level(match, 8), level(match, 9)]).toEqual([2, 1, 1, 0]);
   });

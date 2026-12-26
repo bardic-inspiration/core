@@ -837,7 +837,7 @@ describe('water and weather', () => {
   it('puts out open flames in heavy rain or strong wind, not a lantern’s', () => {
     for (const form of ['rain', 'wind']) {
       const lights = [{ id: 'brand', from: 'torch-light', fields: { lit: true } }, { id: 'lamp', from: 'hooded-lantern', fields: { lit: true } }];
-      const match = weather([form], [], { entities: lights, links: [...holds('a', 'brand', 'lamp'), { rel: 'wields', from: 'a', to: 'torch' }] });
+      const match = weather([form], [], { entities: lights, links: [...holds('a', 'brand', 'lamp'), { rel: 'wields', from: 'a', to: 'torch-as-weapon' }] });
       act(match, 'a', 'endTurn');
       expect([match.state.entities.brand.fields.lit, match.state.entities.lamp.fields.lit]).toEqual([false, true]);
     }

@@ -630,7 +630,7 @@ describe('what ends', () => {
 
   it('offers a burnt-out torch no longer', () => {
     const torch = { id: 't', from: 'torch-light', fields: { lit: true, burnSeconds: 10 } };
-    const match = kit([], {}, {}, { entities: [torch], links: [...holds('a', 't'), { rel: 'wields', from: 'a', to: 'torch' }] });
+    const match = kit([], {}, {}, { entities: [torch], links: [...holds('a', 't'), { rel: 'wields', from: 'a', to: 'torch-as-weapon' }] });
     rule(match, 'a', 'advanceTime', { seconds: 60 });
     expect([item(match, 't'), match.request().reports.gear?.some((r) => r.key === 't') ?? false]).toEqual([undefined, false]);
   });
