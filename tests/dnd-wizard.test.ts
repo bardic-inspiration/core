@@ -432,7 +432,9 @@ describe('a built Wizard', () => {
   it('casts with Intelligence from a spellbook, with the table’s cantrips, prepared spells and slots', () => {
     expect([sheet(low, "castingAs['wizard']"), sheet(low, "cantripMax['wizard']"), sheet(low, "prepareMax['wizard']"), sheet(low, "prepareLevel['wizard']")]).toEqual(['int', 4, 9, 3]);
     expect(sheet(low, 'slotsTotal').slice(1, 4)).toEqual([4, 3, 2]);
-    const prepared = sheet(low, 'knows.map(s, s.level)') as number[];
+    // The wizard's own: the species may give a cantrip beside them.
+    const prepared = (sheet(low, 'knows.map(s, [s.id, s.level])') as [string, number][])
+      .filter(([id]) => hero(low).preparedBy.wizard.includes(id)).map(([, level]) => level);
     expect([prepared.filter((l) => l === 0).length, prepared.filter((l) => l > 0).length]).toEqual([4, 9]);
   });
 
@@ -447,7 +449,8 @@ describe('a built Wizard', () => {
   });
 
   it('is offered its subclass and features by hand too', () => {
-    const match = made(3, [['takeClass', { cls: 'wizard' }]], (count) => 0);
+    // A level of Wizard three times, as other classes are offered beside it.
+    const match = made(3, Array.from({ length: 3 }, (): Pick => ['takeClass', { cls: 'wizard' }]), (count) => 0);
     expect(hero(match).wizardLevel).toBe(3);
     expect(hero(match).wizardPath).toBe('evoker');
   });

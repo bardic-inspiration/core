@@ -268,16 +268,8 @@ reactions:
           - set: { work.thing: chosen }
           - call: relight
             with: { work: work }
-  # The light goes where its object goes, and is put back if anything else has put it out.
+  # The light goes where its object goes.
   - on: creature.told
-    when: "game.ongoings > 0"
-    do:
-      - each: work
-        in: "all.ongoing.filter(w, w.spell.does == 'lamp' && w.thing != '')"
-        do:
-          - call: relight
-            with: { work: work }
-  - on: time.passed
     when: "game.ongoings > 0"
     do:
       - each: work
