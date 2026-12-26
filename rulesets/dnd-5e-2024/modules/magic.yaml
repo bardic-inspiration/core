@@ -367,6 +367,7 @@ kinds:
       castTurns: { type: list<damageType>, default: [], carry: true, doc: "A damage type of it and the one it deals in its place, or none." }
       castPicked: { type: list<damageType>, default: [], carry: true, doc: "The damage type chosen for it, where the spell leaves one to choose." }
     derived:
+      breathesWater: { type: bool, combine: any, sources: { none: "false" }, doc: "It breathes under water. A module adds a source." }
       shapesSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change what its spells do, so `spell.shaping`, `spell.rolled`, `spell.healing` and `spell.finished` are emitted for it." }
       # What a feature makes of a casting before it is offered. `fitsSpells` is what makes the first five be read.
       fitsSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change the range, casting time, level or origin of its spells now, so it is told what they are (`fitted`)." }
@@ -594,6 +595,7 @@ kinds:
       disadvantaged: { type: list<creatureType>, default: [], public: true, doc: Creature types that save with Disadvantage. }
       friendly: { type: bool, default: false, public: true, doc: "It is aimed at the caster's own side, as healing is." }
       anyone: { type: bool, default: false, public: true, doc: "It reaches a creature of either side, as a whisper does." }
+      slumber: { type: bool, default: false, public: true, doc: "It puts a creature to sleep by magic, so it passes over one that is `sleepless`." }
       unwillingSave: { type: bool, default: false, public: true, doc: "A `special` spell's unwilling target may make its save, and is left unaffected on a success." }
       advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage while the caster's side fights it. }
       count: { type: int, default: 1, public: true, doc: "How many attacks or darts." }
@@ -1626,7 +1628,7 @@ procedures:
     doc: Leaves a spell's lasting effect on a creature, replacing the same effect from the same caster.
     params: { caster: creature, spell: spell, target: creature }
     do:
-      - if: "(spell.applies != 'none' || spell.lasts > 0) && !target.defeated && caster.plane == target.plane"
+      - if: "(spell.applies != 'none' || spell.lasts > 0) && !(spell.slumber && target.sleepless) && !target.defeated && caster.plane == target.plane"
         then:
           - each: old
             in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"

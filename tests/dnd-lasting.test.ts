@@ -660,7 +660,9 @@ describe('the spells in content', () => {
   const linked = (...ids: string[]) => ids.flatMap((id) => (content.entries.get(id)!.links ?? []).map((link) => ({ rel: link.rel, from: id, to: link.to })));
   /** A caster of level 9 who knows one spell from content, with what its stat blocks link to. */
   const knowing = (id: string, more: string[] = [], who: Parameters<typeof party>[1] = {}, rolls: number[] = []) => {
-    const ids = [id, ...more];
+    // With the other effects a spell links to, which placing it would bring.
+    const forms = (content.entries.get(id)!.links ?? []).filter((link) => link.rel === 'forms').map((link) => link.to as string);
+    const ids = [id, ...more, ...forms];
     const symbol = { id: 'symbol', kind: 'item', fields: { name: 'symbol', holySymbol: true, price: 500 } };
     return party([], { ...who, a: { knows: [id], fields: { castsAs: 9, noMaterial: true } } },
       { rolls, entities: [...from(...ids), symbol], links: [...linked(...ids), { rel: 'holds', from: 'a', to: 'symbol' }] });

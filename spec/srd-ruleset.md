@@ -21,7 +21,7 @@ a gate-checked measure of how much of the SRD it covers.
 
 - **Combat is modelled in full.** Every combat rule unit is modelled, stubbed,
   left to the referee, or excluded with a reason in the ledger
-  ([Coverage](#coverage)). Combat spans every rule that can occur during or
+  ([Coverage](../docs/rulesets/dnd-5e-2024.md#coverage-ledger)). Combat spans every rule that can occur during or
   directly bound an encounter: d20 tests, advantage and disadvantage,
   proficiency, damage and healing, all fifteen conditions, exhaustion, light,
   vision, obscurement, hiding, invisibility, movement, multi-square position,
@@ -98,54 +98,6 @@ its own and is checked against them ([Content documents](../docs/format.md#conte
 **Not changing.** What a map or a behavior set is, and what each is checked against.
 
 **Makes false.** Nothing found.
-
-## Modules
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** The ruleset is divided into modules under `rulesets/dnd-5e-2024/modules/` and
-listed in `ruleset.yaml`, subject to core's direct-dependency rules
-([Modules](../docs/format.md#modules)).
-Why: twelve classes to level 20 in one file cannot be read, tested, or changed
-a part at a time; direct `requires` and signal-based hooks keep classes
-isolated from each other and from lower-layer procedure bodies.
-
-**Shape.** One heading per module, below.
-
-**Not changing.** What the built rules do, except where a module's rules replace them.
-
-**Makes false.** Nothing beyond what the [Goal](#goal) lists.
-
-### The `equipment` module
-
-It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment).
-
-### The `combat` module
-
-Requires `[core, equipment]`. It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
-
-### The `magic` module
-
-Requires `[core, equipment, combat]`. Owns:
-
-It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#spellcasting).
-
-### The `characters` module
-
-Requires `[core, equipment, combat, magic]`. Creation and levels are [built](../docs/rulesets/dnd-5e-2024.md#characters).
-Left are spell-preparation and class-configuration presets, which each class module adds.
-
-### Class modules
-
-Twelve modules, one per class: `barbarian`, `bard`, `cleric`, `druid`, `fighter`, `monk`, `paladin`, `ranger`, `rogue`, `sorcerer`, `warlock`, `wizard`. Each requires `[core, combat, characters]` (+ `magic` / `equipment` as needed).
-
-Each class's level, an `int` field it adds to `creature`, and its features and SRD 5.2 subclass (levels 1–20). **No class module requires another class module.** Class features hook into lower layers solely via reactions to lower-layer signals, new intents, menu entries, kind fields, and sources added to composed derived values ([`docs/format.md`](../docs/format.md#composed-derived-values)).
-
-### The `monsters` module
-
-Requires `[core, equipment, combat, magic]`. Owns:
-
-Reusable monster trait and action parts.
 
 ## Stat blocks and forms
 
@@ -260,22 +212,6 @@ Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
   alternating path rule via `space.paths`).
 
 **Not changing.** What a flow, a prompt, or a referee seat is.
-
-**Makes false.** Nothing found.
-
-## Coverage
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
-
-**What.** Every unit of the ledger is built, or the ledger says why not.
-
-**Shape.** The ledger and what `check` holds it to are [on the ruleset's
-page](../docs/rulesets/dnd-5e-2024.md#coverage-ledger). What is left:
-
-- #246 lists the classes and monsters in `ruleset.yaml`, takes them out of the
-  ledger's `planned`, and makes `check` fail while any unit is `unbuilt`.
-
-**Not changing.** Core's quality bars.
 
 **Makes false.** Nothing found.
 

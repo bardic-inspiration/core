@@ -1,0 +1,614 @@
+# Twelve characters of level 5, one of each class, for the scenarios: each is what the class's preset makes of a
+# Human Soldier, with ability scores that suit the class and only the spells it would cast in a fight. See docs/rulesets/dnd-5e-2024.md.
+#
+# This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC,
+# available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under CC-BY-4.0.
+format: 4
+content: { id: heroes, version: 0.22.0, title: Pregenerated characters }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+extensions: []
+entries:
+  hero-barbarian:
+    kind: creature
+    fields:
+      name: Brakka
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 17, dex: 14, con: 14, int: 8, wis: 12, cha: 10 }
+      saves: [ str, con ]
+      skills: [ athletics, perception, acrobatics, intimidation, animalHandling ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ handaxe, handaxe, handaxe ]
+      stowed: [ handaxe, handaxe, handaxe, handaxe, spear, shortbow ]
+      armorTraining: [ light, medium, shield ]
+      masteredBy: { barbarian: [ greataxe, handaxe, quarterstaff ] }
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { magicInitiateCleric: int }
+      sourceClass: { magicInitiateCleric: "" }
+      alwaysBy: { magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ barbarian ]
+      hpBase: 40
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      barbarianLevel: 5
+      hp: 50
+    links:
+      - { rel: wields, to: greataxe }
+      - { rel: wields, to: handaxe }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+  hero-bard:
+    kind: creature
+    fields:
+      name: Lirio
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 8, dex: 14, con: 14, int: 10, wis: 12, cha: 17 }
+      saves: [ dex, cha ]
+      skills: [ performance, persuasion, perception, acrobatics, athletics, intimidation, arcana, stealth, investigation ]
+      expertise: [ performance, persuasion ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ dagger ]
+      stowed: [ dagger, spear, shortbow ]
+      weaponTraining: [ simple ]
+      armorTraining: [ light ]
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { bard: cha, magicInitiateCleric: int }
+      sourceClass: { bard: bard, magicInitiateCleric: "" }
+      preparedBy: { bard: [ vicious-mockery, healing-word, dissonant-whispers, faerie-fire, thunderwave, sleep, hold-person ] }
+      learnedBy: { bard: [ vicious-mockery, healing-word, dissonant-whispers, faerie-fire, thunderwave, sleep, hold-person ] }
+      alwaysBy: { magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ bard ]
+      hpBase: 28
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      bardLevel: 5
+      bardPath: lore
+      hp: 38
+    links:
+      - { rel: wields, to: dagger }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: dons, to: leather }
+      - { rel: learned, to: vicious-mockery }
+      - { rel: learned, to: healing-word }
+      - { rel: learned, to: dissonant-whispers }
+      - { rel: learned, to: faerie-fire }
+      - { rel: learned, to: thunderwave }
+      - { rel: learned, to: sleep }
+      - { rel: learned, to: hold-person }
+      - { rel: knows, to: vicious-mockery }
+      - { rel: knows, to: healing-word }
+      - { rel: knows, to: dissonant-whispers }
+      - { rel: knows, to: faerie-fire }
+      - { rel: knows, to: thunderwave }
+      - { rel: knows, to: sleep }
+      - { rel: knows, to: hold-person }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+  hero-cleric:
+    kind: creature
+    fields:
+      name: Sister Oda
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 14, dex: 10, con: 14, int: 8, wis: 17, cha: 12 }
+      saves: [ wis, cha ]
+      skills: [ insight, medicine, acrobatics, athletics, intimidation ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      stowed: [ spear, shortbow ]
+      armorTraining: [ light, medium, shield, heavy ]
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { cleric: wis, magicInitiateCleric: int }
+      sourceClass: { cleric: cleric, magicInitiateCleric: "" }
+      preparedBy: { cleric: [ guidance, sacred-flame, guiding-bolt, shield-of-faith, command, calm-emotions, beacon-of-hope, bestow-curse ] }
+      learnedBy: { cleric: [ guidance, sacred-flame ] }
+      alwaysBy: { cleric: [ aid, bless, cure-wounds, lesser-restoration, mass-healing-word, revivify ], magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ cleric ]
+      hpBase: 28
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      clericLevel: 5
+      divineOrder: protector
+      hp: 38
+    links:
+      - { rel: wields, to: mace }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: dons, to: chain-shirt }
+      - { rel: dons, to: shield-armor }
+      - { rel: learned, to: guidance }
+      - { rel: learned, to: sacred-flame }
+      - { rel: knows, to: guidance }
+      - { rel: knows, to: sacred-flame }
+      - { rel: knows, to: guiding-bolt }
+      - { rel: knows, to: shield-of-faith }
+      - { rel: knows, to: command }
+      - { rel: knows, to: calm-emotions }
+      - { rel: knows, to: beacon-of-hope }
+      - { rel: knows, to: bestow-curse }
+      - { rel: always, to: aid }
+      - { rel: always, to: bless }
+      - { rel: always, to: cure-wounds }
+      - { rel: always, to: lesser-restoration }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+      - { rel: always, to: mass-healing-word }
+      - { rel: always, to: revivify }
+  hero-druid:
+    kind: creature
+    fields:
+      name: Fenn
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 8, dex: 14, con: 14, int: 12, wis: 17, cha: 10 }
+      saves: [ int, wis ]
+      skills: [ perception, nature, acrobatics, athletics, intimidation ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      stowed: [ quarterstaff, staff-as-weapon, spear, shortbow ]
+      weaponTraining: [ martial, simple ]
+      armorTraining: [ medium, light, shield ]
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { druid: wis, druidLand: wis, magicInitiateCleric: int }
+      sourceClass: { druid: druid, druidLand: druid, magicInitiateCleric: "" }
+      preparedBy: { druid: [ produce-flame, cure-wounds, healing-word, entangle, faerie-fire, thunderwave, ice-knife, fog-cloud, moonbeam ], druidLand: [ shocking-grasp, sleep, misty-step, lightning-bolt ] }
+      learnedBy: { druid: [ produce-flame ], druidLand: [ blur, burning-hands, fire-bolt, fireball, blight, wall-of-stone, fog-cloud, hold-person, ray-of-frost, sleet-storm, ice-storm, cone-of-cold, misty-step, shocking-grasp, sleep, lightning-bolt, freedom-of-movement, tree-stride, acid-splash, ray-of-sickness, web, stinking-cloud, polymorph, insect-plague ] }
+      alwaysBy: { druid: [], magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ druid ]
+      hpBase: 28
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      druidLevel: 5
+      druidOrder: warden
+      druidPath: land
+      druidLand: temperate
+      knownForms: [ wolf-stats, familiar-rat, familiar-spider, familiar-cat, familiar-frog, familiar-lizard ]
+      hp: 38
+    links:
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+      - { rel: wields, to: sickle }
+      - { rel: wields, to: quarterstaff }
+      - { rel: wields, to: staff-as-weapon }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: dons, to: leather }
+      - { rel: dons, to: shield-armor }
+      - { rel: learned, to: produce-flame }
+      - { rel: learned, to: blur }
+      - { rel: learned, to: burning-hands }
+      - { rel: learned, to: fire-bolt }
+      - { rel: learned, to: fireball }
+      - { rel: learned, to: blight }
+      - { rel: learned, to: wall-of-stone }
+      - { rel: learned, to: fog-cloud }
+      - { rel: learned, to: hold-person }
+      - { rel: learned, to: ray-of-frost }
+      - { rel: learned, to: sleet-storm }
+      - { rel: learned, to: ice-storm }
+      - { rel: learned, to: cone-of-cold }
+      - { rel: learned, to: misty-step }
+      - { rel: learned, to: shocking-grasp }
+      - { rel: learned, to: sleep }
+      - { rel: learned, to: lightning-bolt }
+      - { rel: learned, to: freedom-of-movement }
+      - { rel: learned, to: tree-stride }
+      - { rel: learned, to: acid-splash }
+      - { rel: learned, to: ray-of-sickness }
+      - { rel: learned, to: web }
+      - { rel: learned, to: stinking-cloud }
+      - { rel: learned, to: polymorph }
+      - { rel: learned, to: insect-plague }
+      - { rel: knows, to: produce-flame }
+      - { rel: knows, to: cure-wounds }
+      - { rel: knows, to: healing-word }
+      - { rel: knows, to: entangle }
+      - { rel: knows, to: faerie-fire }
+      - { rel: knows, to: thunderwave }
+      - { rel: knows, to: shocking-grasp }
+      - { rel: knows, to: sleep }
+      - { rel: knows, to: misty-step }
+      - { rel: knows, to: ice-knife }
+      - { rel: knows, to: fog-cloud }
+      - { rel: knows, to: moonbeam }
+      - { rel: knows, to: lightning-bolt }
+  hero-fighter:
+    kind: creature
+    fields:
+      name: Ser Haldo
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 17, dex: 14, con: 14, int: 10, wis: 12, cha: 8 }
+      saves: [ str, con ]
+      skills: [ athletics, perception, acrobatics, intimidation ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ javelin, javelin, javelin, javelin, javelin, javelin, javelin ]
+      stowed: [ flail, javelin, javelin, javelin, javelin, javelin, javelin, javelin, javelin, spear, shortbow ]
+      armorTraining: [ light, medium, heavy, shield ]
+      masteredBy: { fighter: [ javelin, flail, greatsword, quarterstaff ] }
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { magicInitiateCleric: int }
+      sourceClass: { magicInitiateCleric: "" }
+      alwaysBy: { magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ fighter ]
+      hpBase: 34
+      feats: [ defense, alert, savageAttacker, magicInitiateCleric ]
+      styleFeature: true
+      species: human
+      background: soldier
+      fighterLevel: 5
+      fighterStyle: defense
+      hp: 44
+    links:
+      - { rel: wields, to: greatsword }
+      - { rel: wields, to: flail }
+      - { rel: wields, to: javelin }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: dons, to: chain-mail }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+  hero-monk:
+    kind: creature
+    fields:
+      name: Kesh
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 10, dex: 17, con: 14, int: 8, wis: 15, cha: 12 }
+      saves: [ str, dex ]
+      skills: [ acrobatics, stealth, animalHandling, athletics, intimidation ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ dagger, dagger, dagger, dagger, spear ]
+      stowed: [ dagger, dagger, dagger, dagger, dagger, spear, shortbow ]
+      weaponTraining: [ simple ]
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { magicInitiateCleric: int }
+      sourceClass: { magicInitiateCleric: "" }
+      alwaysBy: { magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ monk ]
+      hpBase: 28
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      monkLevel: 5
+      monkPath: openHand
+      hp: 38
+    links:
+      - { rel: wields, to: spear }
+      - { rel: wields, to: dagger }
+      - { rel: wields, to: shortbow }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+  hero-paladin:
+    kind: creature
+    fields:
+      name: Dame Ysolde
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 17, dex: 10, con: 14, int: 8, wis: 12, cha: 15 }
+      saves: [ wis, cha ]
+      skills: [ athletics, persuasion, acrobatics, intimidation ]
+      inspiration: true
+      perDay: { paladin/divine-smite: 1, magicInitiateCleric/command: 1, paladin/find-steed: 1 }
+      extra: [ javelin, javelin, javelin, javelin, javelin ]
+      stowed: [ javelin, javelin, javelin, javelin, javelin, javelin, spear, shortbow ]
+      armorTraining: [ light, medium, heavy, shield ]
+      masteredBy: { paladin: [ longsword, javelin ] }
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { paladin: cha, magicInitiateCleric: int }
+      sourceClass: { paladin: paladin, magicInitiateCleric: "" }
+      preparedBy: { paladin: [ command, heroism, searing-smite, magic-weapon ] }
+      alwaysBy: { paladin: [ divine-smite, protection-from-evil-and-good, shield-of-faith, aid ], magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ paladin ]
+      hpBase: 34
+      feats: [ alert, savageAttacker, defense, magicInitiateCleric ]
+      styleFeature: true
+      species: human
+      background: soldier
+      paladinLevel: 5
+      paladinStyle: feat
+      hp: 44
+    links:
+      - { rel: wields, to: longsword }
+      - { rel: wields, to: javelin }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: dons, to: chain-mail }
+      - { rel: dons, to: shield-armor }
+      - { rel: knows, to: command }
+      - { rel: knows, to: heroism }
+      - { rel: knows, to: searing-smite }
+      - { rel: knows, to: magic-weapon }
+      - { rel: always, to: divine-smite }
+      - { rel: always, to: protection-from-evil-and-good }
+      - { rel: always, to: shield-of-faith }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+      - { rel: always, to: aid }
+  hero-ranger:
+    kind: creature
+    fields:
+      name: Tamsin
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 10, dex: 17, con: 14, int: 8, wis: 15, cha: 12 }
+      saves: [ str, dex ]
+      skills: [ perception, stealth, survival, acrobatics, athletics, intimidation ]
+      expertise: [ perception ]
+      inspiration: true
+      perDay: { ranger/hunters-mark: 3, magicInitiateCleric/command: 1 }
+      stowed: [ shortsword, longbow, spear, shortbow ]
+      armorTraining: [ light, medium, shield ]
+      masteredBy: { ranger: [ shortsword, longbow ] }
+      ammo: { none: 0, arrow: 40, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { ranger: wis, magicInitiateCleric: int }
+      sourceClass: { ranger: ranger, magicInitiateCleric: "" }
+      preparedBy: { ranger: [ cure-wounds, ensnaring-strike ] }
+      alwaysBy: { ranger: [ hunters-mark ], magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ ranger ]
+      hpBase: 34
+      feats: [ alert, savageAttacker, archery, magicInitiateCleric ]
+      styleFeature: true
+      species: human
+      background: soldier
+      rangerLevel: 5
+      rangerPrey: colossus
+      hp: 44
+    links:
+      - { rel: wields, to: scimitar }
+      - { rel: wields, to: shortsword }
+      - { rel: wields, to: longbow }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: dons, to: studded-leather }
+      - { rel: always, to: hunters-mark }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+      - { rel: knows, to: cure-wounds }
+      - { rel: knows, to: ensnaring-strike }
+  hero-rogue:
+    kind: creature
+    fields:
+      name: Pim
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 8, dex: 17, con: 14, int: 12, wis: 13, cha: 10 }
+      saves: [ dex, int ]
+      skills: [ stealth, sleightOfHand, perception, acrobatics, animalHandling, athletics, intimidation ]
+      expertise: [ stealth, sleightOfHand ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ dagger, shortbow ]
+      stowed: [ dagger, shortsword, shortbow, spear, shortbow ]
+      weaponTraining: [ simple ]
+      armorTraining: [ light ]
+      masteredBy: { rogue: [ quarterstaff, club ] }
+      ammo: { none: 0, arrow: 40, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { magicInitiateCleric: int }
+      sourceClass: { magicInitiateCleric: "" }
+      alwaysBy: { magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ rogue ]
+      hpBase: 28
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      rogueLevel: 5
+      rogueSubclass: thief
+      hp: 38
+    links:
+      - { rel: wields, to: dagger }
+      - { rel: wields, to: shortsword }
+      - { rel: wields, to: shortbow }
+      - { rel: wields, to: spear }
+      - { rel: dons, to: leather }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }
+  hero-sorcerer:
+    kind: creature
+    fields:
+      name: Vex
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 8, dex: 14, con: 14, int: 10, wis: 12, cha: 17 }
+      saves: [ con, cha ]
+      skills: [ arcana, persuasion, acrobatics, athletics, intimidation ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ dagger, spear ]
+      stowed: [ dagger, dagger, spear, shortbow ]
+      weaponTraining: [ simple ]
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { sorcerer: cha, magicInitiateCleric: int }
+      sourceClass: { sorcerer: sorcerer, magicInitiateCleric: "" }
+      preparedBy: { sorcerer: [ shocking-grasp, sorcerous-burst, burning-hands, blur, darkness, chill-touch, blink ] }
+      learnedBy: { sorcerer: [ shocking-grasp, sorcerous-burst, burning-hands, chromatic-orb, blur, darkness, chill-touch, blink ] }
+      alwaysBy: { sorcerer: [ chromatic-orb, command, dragons-breath, fear, fly ], magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ sorcerer ]
+      hpBase: 22
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      sorcererLevel: 5
+      sorcererMetamagic: [ careful, distant ]
+      hp: 37
+    links:
+      - { rel: wields, to: spear }
+      - { rel: wields, to: dagger }
+      - { rel: wields, to: shortbow }
+      - { rel: learned, to: shocking-grasp }
+      - { rel: learned, to: sorcerous-burst }
+      - { rel: learned, to: burning-hands }
+      - { rel: learned, to: chromatic-orb }
+      - { rel: learned, to: blur }
+      - { rel: learned, to: darkness }
+      - { rel: learned, to: chill-touch }
+      - { rel: learned, to: blink }
+      - { rel: knows, to: shocking-grasp }
+      - { rel: knows, to: sorcerous-burst }
+      - { rel: knows, to: burning-hands }
+      - { rel: knows, to: blur }
+      - { rel: knows, to: darkness }
+      - { rel: knows, to: chill-touch }
+      - { rel: knows, to: blink }
+      - { rel: always, to: chromatic-orb }
+      - { rel: always, to: command }
+      - { rel: always, to: dragons-breath }
+      - { rel: always, to: resistance }
+      - { rel: always, to: fear }
+      - { rel: always, to: fly }
+  hero-warlock:
+    kind: creature
+    fields:
+      name: Morrow
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 8, dex: 14, con: 14, int: 12, wis: 10, cha: 17 }
+      saves: [ wis, cha ]
+      skills: [ arcana, deception, acrobatics, athletics, intimidation ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ dagger ]
+      stowed: [ dagger, dagger, spear, shortbow ]
+      weaponTraining: [ simple ]
+      armorTraining: [ light ]
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { warlock: cha, warlockTome: cha, magicInitiateCleric: int }
+      sourceClass: { warlock: warlock, warlockTome: warlock, magicInitiateCleric: "" }
+      preparedBy: { warlock: [ eldritch-blast, hex, hold-person, misty-step ], warlockTome: [ chill-touch ] }
+      learnedBy: { warlock: [ eldritch-blast, hex, hold-person, misty-step ], warlockTome: [ find-familiar, floating-disk, identify, illusory-script, resistance, shillelagh, mending, message, purify-food-and-drink, shocking-grasp, sorcerous-burst, spare-the-dying, unseen-servant, acid-splash, guidance, produce-flame, starry-wisp, vicious-mockery, fire-bolt, ray-of-frost, sacred-flame, alarm ] }
+      alwaysBy: { warlock: [ burning-hands, command, scorching-ray, suggestion, fireball, stinking-cloud ], magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ warlock ]
+      hpBase: 28
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      warlockLevel: 5
+      warlockPath: fiend
+      invocations: [ pactOfTheTome, agonizingBlast:eldritch-blast, devilsSight, armorOfShadows, repellingBlast:eldritch-blast ]
+      hp: 38
+    links:
+      - { rel: wields, to: sickle }
+      - { rel: wields, to: dagger }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: dons, to: leather }
+      - { rel: learned, to: eldritch-blast }
+      - { rel: learned, to: hex }
+      - { rel: learned, to: find-familiar }
+      - { rel: learned, to: floating-disk }
+      - { rel: learned, to: identify }
+      - { rel: learned, to: illusory-script }
+      - { rel: learned, to: resistance }
+      - { rel: learned, to: shillelagh }
+      - { rel: learned, to: mending }
+      - { rel: learned, to: message }
+      - { rel: learned, to: purify-food-and-drink }
+      - { rel: learned, to: shocking-grasp }
+      - { rel: learned, to: sorcerous-burst }
+      - { rel: learned, to: spare-the-dying }
+      - { rel: learned, to: unseen-servant }
+      - { rel: learned, to: acid-splash }
+      - { rel: learned, to: guidance }
+      - { rel: learned, to: produce-flame }
+      - { rel: learned, to: starry-wisp }
+      - { rel: learned, to: vicious-mockery }
+      - { rel: learned, to: fire-bolt }
+      - { rel: learned, to: ray-of-frost }
+      - { rel: learned, to: sacred-flame }
+      - { rel: learned, to: alarm }
+      - { rel: learned, to: hold-person }
+      - { rel: learned, to: misty-step }
+      - { rel: knows, to: eldritch-blast }
+      - { rel: knows, to: hex }
+      - { rel: knows, to: chill-touch }
+      - { rel: knows, to: hold-person }
+      - { rel: knows, to: misty-step }
+      - { rel: always, to: burning-hands }
+      - { rel: always, to: command }
+      - { rel: always, to: scorching-ray }
+      - { rel: always, to: suggestion }
+      - { rel: always, to: resistance }
+      - { rel: always, to: fireball }
+      - { rel: always, to: stinking-cloud }
+  hero-wizard:
+    kind: creature
+    fields:
+      name: Ilvane
+      speed: 30
+      cr: "0"
+      hitDice: 5
+      ability: { str: 8, dex: 14, con: 14, int: 17, wis: 12, cha: 10 }
+      saves: [ int, wis ]
+      skills: [ arcana, investigation, acrobatics, athletics, intimidation ]
+      expertise: [ arcana ]
+      inspiration: true
+      perDay: { magicInitiateCleric/command: 1 }
+      extra: [ dagger ]
+      stowed: [ dagger, quarterstaff, spear, shortbow ]
+      weaponTraining: [ simple ]
+      ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
+      castingAs: { wizard: int, magicInitiateCleric: int }
+      sourceClass: { wizard: wizard, magicInitiateCleric: "" }
+      preparedBy: { wizard: [ ray-of-frost, mage-armor, magic-missile, sleep, thunderwave, fire-bolt, shield, scorching-ray, misty-step ] }
+      learnedBy: { wizard: [ mage-armor, magic-missile, sleep, thunderwave, shield, chromatic-orb, scorching-ray, misty-step, acid-arrow, arcane-lock, fireball, counterspell, darkness ] }
+      alwaysBy: { magicInitiateCleric: [ resistance, command ] }
+      classOrder: [ wizard ]
+      hpBase: 22
+      feats: [ alert, savageAttacker, magicInitiateCleric ]
+      species: human
+      background: soldier
+      wizardLevel: 5
+      wizardPath: evoker
+      hp: 32
+    links:
+      - { rel: wields, to: dagger }
+      - { rel: wields, to: quarterstaff }
+      - { rel: wields, to: spear }
+      - { rel: wields, to: shortbow }
+      - { rel: learned, to: mage-armor }
+      - { rel: learned, to: magic-missile }
+      - { rel: learned, to: sleep }
+      - { rel: learned, to: thunderwave }
+      - { rel: learned, to: shield }
+      - { rel: learned, to: chromatic-orb }
+      - { rel: learned, to: scorching-ray }
+      - { rel: learned, to: misty-step }
+      - { rel: learned, to: acid-arrow }
+      - { rel: learned, to: arcane-lock }
+      - { rel: learned, to: fireball }
+      - { rel: learned, to: counterspell }
+      - { rel: learned, to: darkness }
+      - { rel: knows, to: ray-of-frost }
+      - { rel: knows, to: mage-armor }
+      - { rel: knows, to: magic-missile }
+      - { rel: knows, to: sleep }
+      - { rel: knows, to: thunderwave }
+      - { rel: knows, to: fire-bolt }
+      - { rel: knows, to: shield }
+      - { rel: knows, to: scorching-ray }
+      - { rel: knows, to: misty-step }
+      - { rel: always, to: resistance }
+      - { rel: always, to: command }

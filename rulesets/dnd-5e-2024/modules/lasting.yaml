@@ -78,10 +78,10 @@ kinds:
       seesInvisible: { sources: { spells: "self.boons.exists(b, b.grantsSeeInvisible)" } }
       barsActions: { sources: { spells: "self.boons.exists(b, b.noActions)" } }
       barsBonus: { sources: { spells: "self.boons.exists(b, b.noBonus)" } }
-      curDarkvision: { sources: { spells: "([0] + self.boons.map(b, b.grantsDarkvision)).max()" } }
+      ownDarkvision: { sources: { spells: "([0] + self.boons.map(b, b.grantsDarkvision)).max()" } }
       surefooted: { sources: { spells: "self.boons.exists(b, b.ignoresDifficult)" } }
-      curBlindsight: { sources: { spells: "([0] + self.boons.map(b, b.grantsBlindsight)).max()" } }
-      curTruesight: { sources: { spells: "([0] + self.boons.map(b, b.grantsTruesight)).max()" } }
+      ownBlindsight: { sources: { spells: "([0] + self.boons.map(b, b.grantsBlindsight)).max()" } }
+      ownTruesight: { sources: { spells: "([0] + self.boons.map(b, b.grantsTruesight)).max()" } }
       shineBright: { sources: { spells: "([0] + self.boons.map(b, b.sheds)).max()" } }
       shineReach: { sources: { spells: "([0] + self.boons.map(b, b.sheds > 0 || b.shedsDim > 0 ? b.sheds + b.shedsDim : 0)).max()" } }
       spider: { sources: { spells: "self.boons.exists(b, b.grantsSpiderClimb)" } }

@@ -2202,12 +2202,13 @@ intents:
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "castLevels(spell, via)"
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
       variant: { type: string, in: "reports.beasts.size() > 0 ? reports.beasts[0].fields.forms : []" }
-      kindred: { type: creatureType, in: "['celestial', 'fey', 'fiend']" }
+      # A Wild Companion is Fey.
+      kindred: { type: creatureType, in: "via.startsWith('wildCompanion') ? ['fey'] : ['celestial', 'fey', 'fiend']" }
       to:
         type: cell
         in: >-

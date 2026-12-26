@@ -76,7 +76,7 @@ kinds:
       curClimb: { sources: { ranger: "self.rangerLevel >= 6 ? self.curSpeed : 0" } }
       curSwim: { sources: { ranger: "self.rangerLevel >= 6 ? self.curSpeed : 0" } }
       # Feral Senses.
-      curBlindsight: { sources: { ranger: "self.rangerLevel >= 18 ? 30 : 0" } }
+      ownBlindsight: { sources: { ranger: "self.rangerLevel >= 18 ? 30 : 0" } }
       # Colossus Slayer, Horde Breaker, Defensive Tactics and Superior Hunter's Defense.
       addsToHits: { sources: { ranger: "self.rangerPrey == 'colossus' && !self.preySlain" } }
       followsAttacks: { sources: { ranger: "self.rangerPrey == 'horde' && !self.hordeBroken && self.acting" } }

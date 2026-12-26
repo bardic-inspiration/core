@@ -36,6 +36,8 @@ kinds:
       blessedStrikes: { type: blessedStrikes, default: none }
       # What play has done with its features.
       struckDivinely: { type: bool, default: false, carry: true, doc: Divine Strike has dealt its dice this turn. }
+      discipleSpell: { type: string, default: "", carry: true, doc: The spell a slot was spent on this turn. }
+      discipleSlot: { type: int, default: 0, carry: true, doc: The level of that slot. }
       healedAnother: { type: bool, default: false, carry: true, doc: "The casting under way has restored Hit Points to another." }
       cantripCast: { type: bool, default: false, carry: true, doc: "A Cleric cantrip is dealing its damage." }
       cantripHurt: { type: bool, default: false, carry: true, doc: "The casting under way has damaged a creature with a Cleric cantrip." }
@@ -194,7 +196,7 @@ reactions:
       - let: { bonus: "bonus + caster.mod['wis']" }
       - set: { caster.cantripCast: true }
   - on: spell.rolled
-    when: "heals && spell.form == 'heal' && caster.clericLevel >= 17"
+    when: "heals && caster.clericLevel >= 17"
     do:
       - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
   - on: damage.landed
@@ -202,12 +204,23 @@ reactions:
     do:
       - set: { by.cantripHurt: true }
 
-  # Disciple of Life: a slot spell restores 2 more, and the slot's level.
-  - on: spell.healing
+  # Disciple of Life: a slot spell restores 2 more, and the slot's level, for all of the turn it is cast on.
+  - on: spell.shaping
     when: "caster.clericLevel >= 3 && caster.castSlot > 0"
     do:
-      - let: { amount: "amount + 2 + caster.castSlot" }
-      - if: "caster.clericLevel >= 6 && target.id != caster.id && !target.dead && target.hp < target.hpMax"
+      - set: { caster.discipleSpell: spell.id, caster.discipleSlot: caster.castSlot }
+  - on: turn.end
+    when: "all.creature.exists(c, c.discipleSpell != '')"
+    do:
+      - each: cleric
+        in: "all.creature.filter(c, c.discipleSpell != '')"
+        do:
+          - set: { cleric.discipleSpell: "''", cleric.discipleSlot: 0 }
+  - on: spell.healing
+    when: "caster.clericLevel >= 3 && (caster.castSlot > 0 || spell.id == caster.discipleSpell)"
+    do:
+      - let: { amount: "amount + 2 + (caster.castSlot > 0 ? caster.castSlot : caster.discipleSlot)" }
+      - if: "caster.castSlot > 0 && caster.clericLevel >= 6 && target.id != caster.id && !target.dead && target.hp < target.hpMax"
         then:
           - set: { caster.healedAnother: true }
 

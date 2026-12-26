@@ -908,6 +908,18 @@ describe('Levitate', () => {
     endTurn(match, 'a');
     expect(offers(match)).not.toContain('haulAlong');
   });
+  it('offers no push off a surface to one that only flies, or that the spell has let go', () => {
+    const rows = Array(5).fill(['.....W......', '............', '.....W......', '............', '............']);
+    const walled = { space: { legend: { '.': { terrain: 'open' }, W: { terrain: 'rock' } }, rows }, rolls: [1] };
+    const flier = duel(['levitate'], {}, { at: [4, 2, 1], fields: { flySpeed: 30 } }, walled);
+    endTurn(flier, 'a');
+    expect(offers(flier)).not.toContain('haulAlong');
+    const freed = duel(['levitate'], {}, { at: [4, 2], fields: { flySpeed: 30 } }, walled);
+    act(freed, 'a', 'cast', { spell: 'levitate', target: 'b' });
+    act(freed, 'a', 'dismiss');
+    endTurn(freed, 'a');
+    expect(offers(freed)).not.toContain('haulAlong');
+  });
   it('lets it pull itself along a wall within reach, as when climbing', () => {
     const rows = Array(5).fill(['.....W......', '............', '.....W......', '............', '............']);
     const match = duel(['levitate'], {}, { at: [4, 2] }, { space: { legend: { '.': { terrain: 'open' }, W: { terrain: 'rock' } }, rows }, rolls: [1] });

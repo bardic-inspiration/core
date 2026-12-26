@@ -503,10 +503,14 @@ kinds:
       beastSpeech: { type: bool, combine: any, sources: { none: "false" }, doc: "It can speak with Beasts. A module that lets it adds a source." }
       canSpeak: { type: bool, value: "!self.incapacitated && !self.polymorphed" }
       able: { type: bool, value: "!self.defeated && !self.incapacitated" }
-      curDarkvision: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.darkvision : (self.statBlock.size() > 0 ? self.statBlock[0].darkvision : self.darkvision)" } }
-      curBlindsight: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.blindsight : (self.statBlock.size() > 0 ? self.statBlock[0].blindsight : self.blindsight)" } }
-      curTremorsense: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.tremorsense : (self.statBlock.size() > 0 ? self.statBlock[0].tremorsense : self.tremorsense)" } }
-      curTruesight: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.truesight : (self.statBlock.size() > 0 ? self.statBlock[0].truesight : self.truesight)" } }
+      ownDarkvision: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.darkvision : (self.statBlock.size() > 0 ? self.statBlock[0].darkvision : self.darkvision)" }, doc: "What it has of itself, which is what one gazing through it gets. A module that gives it more adds a source here." }
+      curDarkvision: { type: int, combine: max, sources: { own: "self.ownDarkvision" } }
+      ownBlindsight: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.blindsight : (self.statBlock.size() > 0 ? self.statBlock[0].blindsight : self.blindsight)" } }
+      curBlindsight: { type: int, combine: max, sources: { own: "self.ownBlindsight" } }
+      ownTremorsense: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.tremorsense : (self.statBlock.size() > 0 ? self.statBlock[0].tremorsense : self.tremorsense)" } }
+      curTremorsense: { type: int, combine: max, sources: { own: "self.ownTremorsense" } }
+      ownTruesight: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.truesight : (self.statBlock.size() > 0 ? self.statBlock[0].truesight : self.truesight)" } }
+      curTruesight: { type: int, combine: max, sources: { own: "self.ownTruesight" } }
       character:
         type: bool
         doc: A creature with no stat block is a character, and so is one the GM treats as one.

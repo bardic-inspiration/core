@@ -21,7 +21,7 @@ writeFileSync(join(root, 'tests', 'a.test.ts'), [
 writeFileSync(join(root, 'b.test.ts'), "it('holds', () => {});\n");
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const unit = { id: 'core.a', chapter: 'Playing the Game', mode: 'combat', module: 'core', status: 'unbuilt' };
+const unit = { id: 'core.a', chapter: 'Playing the Game', mode: 'combat', module: 'core', status: 'referee' };
 const faultsOf = (...units: Record<string, unknown>[]) =>
   checkLedger({ format: 4, ruleset: { id: 'dnd-5e-2024' }, planned: ['bard'], units } as unknown as Ledger, { modules: ['core'], root });
 const modelled = (tests: unknown) => ({ ...unit, status: 'modelled', tests });
@@ -32,13 +32,13 @@ describe('the ledger check', () => {
       unit,
       { ...modelled(['tests/a.test.ts::holds', 'tests/a.test.ts::holds for %s', "tests/a.test.ts::holds the worg's turn"]), id: 'core.b' },
       { ...unit, id: 'core.c', status: 'stubbed' },
-      { ...unit, id: 'core.d', status: 'referee' },
       { ...unit, id: 'core.e', status: 'excluded', reason: 'open-ended' },
       { ...unit, id: 'bard.a', module: 'bard' },
     )).toEqual([]);
   });
 
   it.each([
+    ['a unit still unbuilt', { ...unit, status: 'unbuilt' }, /unbuilt/],
     ['no status', { ...unit, status: undefined }, /status/],
     ['a status that is not one', { ...unit, status: 'done' }, /status/],
     ['a modelled unit with no test', modelled(undefined), /lists no test/],
@@ -63,7 +63,7 @@ describe('the ledger check', () => {
   });
 
   it('reports the share modelled, per chapter and per mode', () => {
-    const lines = coverageLines({ units: [unit, { ...unit, id: 'core.b', status: 'modelled' }] } as Ledger).join('\n');
+    const lines = coverageLines({ units: [{ ...unit, status: 'unbuilt' }, { ...unit, id: 'core.b', status: 'modelled' }] } as Ledger).join('\n');
     expect(lines).toContain('Playing the Game: 1 of 2 modelled (50%)');
     expect(lines).toContain('combat: 1 of 2 modelled (50%)');
     expect(lines).toContain('unbuilt 1');

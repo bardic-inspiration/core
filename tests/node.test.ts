@@ -70,15 +70,15 @@ describe('readYaml, readProject, and loadProject', () => {
     expect(Object.keys(checkers.scenarios)).toEqual(['standard']);
     expect(checkers.behaviors.byName.has('simple')).toBe(true);
 
-    // dnd-5e-2024 has behaviors/second-wind.yaml requiring extension `second-wind`.
+    // dnd-5e-2024 has behaviors/rally.yaml requiring extension `rally`.
     const baseDnd = loadProject(rulesetDir('dnd-5e-2024'));
     expect(baseDnd.registry.id).toBe('dnd-5e-2024');
     expect(unplaced(baseDnd.behaviors.sets)).toEqual(['default']);
-    expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['gatehouse', 'mage-duel', 'pack-ambush', 'worg-vs-scout']);
+    expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['devils-court', 'gatehouse', 'mage-duel', 'pack-ambush', 'ravine-bridge', 'sunken-crypt', 'worg-vs-scout']);
 
-    const withExt = loadProject(rulesetDir('dnd-5e-2024'), { extensions: ['second-wind'] });
-    expect(withExt.registry.intents.has('secondWind')).toBe(true);
-    expect(unplaced(withExt.behaviors.sets)).toEqual(['default', 'second-wind']);
+    const withExt = loadProject(rulesetDir('dnd-5e-2024'), { extensions: ['rally'] });
+    expect(withExt.registry.intents.has('rally')).toBe(true);
+    expect(unplaced(withExt.behaviors.sets)).toEqual(['default', 'rally']);
   });
 
   it('loadProject merges behaviorSets with default first, supports explicit options, and passes host', () => {

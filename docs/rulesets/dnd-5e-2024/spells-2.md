@@ -45,7 +45,8 @@ does later: its saves, its attacks and its damage.
 ## Familiars and what lies where it fell
 
 A familiar takes the form of any Beast of Challenge Rating 0 whose stat block is
-in the match, as a Celestial, Fey or Fiend. What it wields and carries stays in
+in the match, as a Celestial, Fey or Fiend; a Druid's Wild Companion is Fey alone. A casting that spends a slot is
+offered with the lowest one that can pay, since a higher one does nothing more. What it wields and carries stays in
 its space when it goes. So does a magic item of a creature Disintegrate turns to
 dust. An item lies as a `parcel`, which a creature within 5 feet takes up with
 `gatherItem`.

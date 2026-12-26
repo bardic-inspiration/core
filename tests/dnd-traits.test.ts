@@ -9,9 +9,13 @@ import { fields, inflict, offers, rule, table, value, withModule, type Table, ty
 const at = (x: number, y = 2, z = 0) => ({ x, y, z });
 /** A creature of a level without a class, and one that can be asked for a saving throw against a condition. */
 const reg = withModule({
-  requires: ['core', 'combat', 'characters', 'feats', 'origins'],
+  requires: ['core', 'combat', 'magic', 'characters', 'feats', 'origins'],
   kinds: { creature: { fields: { testLevel: { type: 'int', default: 0 } }, derived: { characterLevel: { sources: { test: 'self.testLevel' } } } } },
   intents: {
+    doze: {
+      actor: 'creature',
+      effects: [{ each: 'one', in: "all.spell.filter(s, s.id == 'drowse')", do: [{ each: 'other', in: 'all.creature.filter(c, c.id != actor.id)', do: [{ call: 'afflict', with: { caster: 'actor', spell: 'one', target: 'other' } }] }] }],
+    },
     against: {
       actor: 'creature', params: { of: { type: 'condition', in: "['poisoned', 'charmed', 'frightened', 'grappled', 'none']" }, ability: { type: 'ability', in: "['str', 'con', 'int', 'wis', 'cha']" } },
       effects: [{ set: { 'game.saveAgainst': 'of' } }, { call: 'savingThrow', with: { creature: 'actor', ability: 'ability', dc: 30 } }, { set: { 'game.saveAgainst': "'none'" } }],
@@ -133,6 +137,17 @@ describe('an Elf’s Trance', () => {
     const other = pair({ species: 'orc' });
     rule(other, 'a', 'startRest', { kind: 'long' });
     expect([after(other, 'a').restLeft, read(other, 'a', 'unconscious')]).toEqual([28800, true]);
+  });
+});
+
+describe('an Elf and magical sleep', () => {
+  const drowse = { id: 'drowse', kind: 'spell', fields: { name: 'drowse', level: 1, form: 'save', range: 60, save: 'wis', applies: 'unconscious', slumber: true, lasts: 60 } };
+  it.each([['orc', true], ['elf', false]])('leaves an %s unconscious: %s', (species, out) => {
+    const match = pair({ species }, [], {}, { entities: [drowse] });
+    // `b` casts it on `a`.
+    match.advance();
+    rule(match, 'b', 'doze');
+    expect(read(match, 'a', 'unconscious')).toBe(out);
   });
 });
 

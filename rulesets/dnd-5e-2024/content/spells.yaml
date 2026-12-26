@@ -20,7 +20,7 @@ entries:
   grease:
     kind: spell
     fields:
-      { classes: [sorcerer, wizard], name: Grease, level: 1, school: conjuration, form: area, shape: cube, size: 10, range: 60, material: true, leaves: difficult, save: dex, applies: prone,
+      { classes: [sorcerer, wizard], name: Grease, level: 1, school: conjuration, form: area, shape: square, size: 10, range: 60, material: true, leaves: difficult, save: dex, applies: prone,
         triggers: [enter, endTurn], lasts: 60 }
   shield:
     kind: spell
@@ -29,6 +29,8 @@ entries:
   ice-knife:
     kind: spell
     fields: { classes: [druid, sorcerer, wizard], name: Ice Knife, level: 1, school: conjuration, form: attack, range: 60, verbal: false, material: true, dice: 1, die: 10, damageType: piercing }
+    links:
+      - { rel: forms, to: ice-knife-burst }
   ice-knife-burst:
     kind: spell
     fields: { name: Ice Knife burst, level: 1, school: conjuration, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
@@ -94,6 +96,12 @@ entries:
     fields:
       { classes: [cleric], name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true,
         triggers: [enter, endTurn, moved], halves: true, save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: radiant, half: true, concentration: true, lasts: 600 }
+    links:
+      - { rel: forms, to: spirit-guardians-fiend }
+  # An evil caster's guardians, which `modules/spells-5.yaml` takes in place of `spirit-guardians`.
+  spirit-guardians-fiend:
+    kind: spell
+    fields: { name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true, triggers: [enter, endTurn, moved], halves: true, save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: necrotic, half: true, concentration: true, lasts: 600 }
   polymorph:
     kind: spell
     fields:
@@ -125,6 +133,9 @@ entries:
     fields:
       { classes: [ranger, wizard], name: Alarm, level: 1, school: abjuration, form: area, shape: cube, size: 20, range: 30, material: true, ritual: true, castSeconds: 60, designates: true,
         options: [alarm-audible, alarm-mental], triggers: [enter], onAppear: false, lasts: 28800 }
+    links:
+      - { rel: forms, to: alarm-audible }
+      - { rel: forms, to: alarm-mental }
   alarm-audible:
     kind: spell
     fields:

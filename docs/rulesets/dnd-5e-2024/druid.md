@@ -21,7 +21,7 @@ brings some into a match, with the Wolf of `monsters` and the familiars of `spel
 The Druid prepares from the whole list. Its circle spells are a [source](../dnd-5e-2024.md#how-a-class-gives-spells) of their
 own, `druidLand`, which learns every land's and prepares those of the land chosen after each Long Rest. A spell the content
 doesn't have isn't offered. Wild Companion lends Find Familiar for a use or a slot, as a Magic action, and the familiar is
-Fey and goes at a Long Rest. Natural Recovery lends each prepared circle spell of level 1 or higher once, and after a Short
+Fey, no other kind being offered, and goes at a Long Rest. Natural Recovery lends each prepared circle spell of level 1 or higher once, and after a Short
 Rest takes back slots.
 
 ## Land's Aid and Nature's Sanctuary

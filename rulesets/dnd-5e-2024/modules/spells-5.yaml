@@ -161,7 +161,7 @@ reactions:
       - each: dose
         in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
         do:
-          - if: "target.immuneToCondition['exhaustion'] || 'elf' in target.ownTags"
+          - if: "target.immuneToCondition['exhaustion'] || 'elf' in target.ownTags || target.sleepless"
             then:
               - destroy: dose
             else:

@@ -320,8 +320,8 @@ procedures:
               - if: "target.healsMax"
                 then:
                   - let: { mended: "12 * (4 + up)" }
-              - call: heal
-                with: { target: target, amount: "mended + max(0, caster.castingModifier)" }
+              - call: healBySpell
+                with: { caster: caster, spell: work.spell, level: work.level, target: target, amount: "mended + max(0, caster.castingModifier)" }
           - if: "one == 'searing'"
             then:
               - each: light

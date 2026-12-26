@@ -31,9 +31,9 @@ it('shares each ruleset, and its content, with everyone who names the same exten
   const plain = loadRuleset('dnd-5e-2024');
   expect(loadRuleset('dnd-5e-2024')).toBe(plain);
   expect(readContent(plain, 'dnd-5e-2024')).toBe(readContent(plain, 'dnd-5e-2024'));
-  const extended = loadRuleset('dnd-5e-2024', ['second-wind']);
+  const extended = loadRuleset('dnd-5e-2024', ['rally']);
   expect(extended).not.toBe(plain);
-  expect(plain.intents.has('secondWind')).toBe(false);
+  expect(plain.intents.has('rally')).toBe(false);
   expect(readContent(extended, 'dnd-5e-2024').registry).toBe(extended);
   // A test that changed it would change it for every test after.
   expect(() => { (plain.doc.kinds as Record<string, unknown>).extra = {}; }).toThrow(TypeError);

@@ -20,6 +20,7 @@ enums:
     - flyby
     - agile
     - waterBreathing
+    - devilsSight
     - siege
     - abductor
     - corrodesWeapons
@@ -277,6 +278,8 @@ kinds:
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       quietBy: { sources: { monsterFlyby: "m == 'fly' && 'flyby' in self.traits", monsterAgile: "'agile' in self.traits" } }
+      breathesWater: { sources: { monsterBreath: "'amphibious' in self.traits || 'waterBreathing' in self.traits" } }
+      gloomSight: { sources: { monsterDevil: "'devilsSight' in self.traits ? self.curDarkvision : 0" } }
       barsTempHp: { sources: { monsterSwarm: "'swarm' in self.traits" } }
       # A Swarm moves through any opening big enough for one of its Tiny creatures.
       squeezesFreely: { sources: { monsterSwarm: "'swarm' in self.traits" } }

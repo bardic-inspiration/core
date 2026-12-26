@@ -29,7 +29,7 @@ Rest, when the book is conjured anew.
 | Pact of the Blade | `conjurePact` bonds a Melee weapon. `pactDamageType` sets what it deals until changed. The bond ends on another use and on death. |
 | Eldritch Smite, Lifedrinker, Repelling Blast, Hurl Through Hell | Asked on a hit. Each is not asked about a target the hit drops. |
 | Pact of the Chain | `pactStrike` gives up an attack for the familiar's, with its Reaction. `commandFamiliar` is Quick Attack. A special form's attacks are made only this way. |
-| Gaze of Two Minds | `gazeConnect` connects and holds. `gazeOrigin` casts from the other's space. |
+| Gaze of Two Minds | `gazeConnect` connects and holds. `gazeOrigin` casts from the other's space. The special senses borrowed are the other's own, never what it borrows in turn. |
 | Gift of the Protectors | `writeName` takes an action beside the Warlock, who allows it. `eraseName` takes an action. |
 | Dark One's Own Luck | Asked when a check or save against a number has failed. |
 | Fiendish Resilience | Asked after a rest. |

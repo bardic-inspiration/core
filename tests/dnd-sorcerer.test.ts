@@ -368,6 +368,12 @@ describe('Draconic Sorcery', () => {
     expect(offers(match)).not.toContain('cast');
   });
 
+  it('needs no Material component with a slot either', () => {
+    const match = duel(18, [DRAGON], [], { noMaterial: false, immaterial: ['summon-dragon'] });
+    a(match, 'cast', { spell: 'summon-dragon', slot: 5 });
+    expect([works(match).length, left(match, 5)]).toEqual([1, 2]);
+  });
+
   it('can cast it without Concentration, for a minute', () => {
     const match = duel(18, [DRAGON]);
     a(match, 'unbindDragon');
@@ -398,6 +404,10 @@ describe('making a Sorcerer', () => {
   const imports = (made: Match) =>
     issues(() => loadScenario(reg, stocked(playing(reg)), { content: library, entrants: { hero: exported(made) } }));
   const preset = (level: number) => match(level, Array.from({ length: level }, () => ['quickSorcerer'] as Pick), 1);
+
+  it('waives the Material component of Summon Dragon from level 18', () => {
+    expect([17, 18].map((level) => hero(preset(level)).immaterial)).toEqual([[], ['summon-dragon']]);
+  });
 
   it('has its traits and level 1 features from the preset', () => {
     const made = preset(1);
