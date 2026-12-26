@@ -645,6 +645,13 @@ functions:
     params: { w: weapon, mounted: bool }
     type: bool
     value: "('twoHanded' in w.properties && !(mounted && w.oneHandedMounted)) || 'ammunition' in w.properties"
+  roomFor:
+    doc: The places where a creature could stand `side` squares across and cover all it covers.
+    params: { who: creature, side: int, burrows: bool }
+    type: list<cell>
+    value: >-
+      cellsWithin(who.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
+        && spaceAt(who.pos, who.takes).all(c, within(c, p, side)))
   handCost:
     doc: >-
       How many weapons a creature has to draw or stow before its hands can attack with one, or 9 when they can't. A Shield
@@ -1116,7 +1123,7 @@ kinds:
       nimble: { type: bool, combine: any, sources: { none: "false" }, doc: It can move through the space of a creature a size larger. }
       lurks: { type: bool, combine: any, sources: { none: "false" }, doc: It can hide behind a creature a size larger. }
       critFrom: { type: int, combine: min, sources: { none: "20" }, doc: "The least roll of the d20 that is a Critical Hit, when it hits, with a weapon or an Unarmed Strike." }
-      unarmedDc: { type: int, combine: max, sources: { own: "8 + self.mod['str'] + self.pb" }, doc: "The DC of its Unarmed Strike's Grapple and Shove options. A module that lets another ability set it adds a source." }
+      unarmedDc: { type: int, combine: max, sources: { own: "8 + self.mod['str'] + self.bodyPb" }, doc: "The DC of its Unarmed Strike's Grapple and Shove options. A module that lets another ability set it adds a source." }
       foilsAdvantage: { type: bool, combine: any, sources: { none: "false" }, doc: No attack roll against it can have Advantage. }
       # Each of these turns on one signal of an attack, so that a match where nothing reacts to it doesn't pay for it.
       swaysAttacks: { type: bool, combine: any, sources: { none: "false" }, doc: "Attack rolls it makes, and those against it, emit `attack.prepare`." }
@@ -1185,7 +1192,7 @@ kinds:
       ownPackTactics: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].packTactics : self.packTactics" }
       ownNimbleEscape: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].nimbleEscape : self.nimbleEscape" }
       curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : (self.guise.size() > 0 && self.guise[0].speed >= 0 ? self.guise[0].speed : self.ownSpeed)" }
-      curAttacksPerAction: { type: int, value: "self.shaped ? 1 : self.ownAttacksPerAction" }
+      curAttacksPerAction: { type: int, value: "self.featureless ? 1 : self.ownAttacksPerAction" }
       curMultiattack: { type: "list<list<list<string>>>", value: "self.shaped ? self.wears[0].form.multiattack : self.statBlock.size() > 0 ? self.statBlock[0].multiattack : []" }
       curPackTactics: { type: bool, value: "self.shaped ? self.wears[0].form.packTactics : self.ownPackTactics" }
       curNimbleEscape: { type: bool, value: "self.shaped ? self.wears[0].form.nimbleEscape : self.ownNimbleEscape" }
@@ -1547,6 +1554,12 @@ reactions:
         with: { who: creature, side: "tables.squaresBySize[form.size]", burrows: "form.burrow > 0" }
         as: { fit: fit }
       - let: { refused: "refused || !fit" }
+  - on: form.taken
+    doc: One changed on its own turn is told at once what it can do now.
+    when: creature.acting
+    do:
+      - call: refresh
+        with: { who: creature }
   - on: guise.taking
     doc: So does one that takes a form of its own.
     when: "guise.size.size() > 0 && tables.squaresBySize[guise.size[0]] > creature.squares"
@@ -1847,6 +1860,20 @@ procedures:
                 strMod: who.mod['str']
                 rank: rank
 
+  dropWeapons:
+    doc: "Every weapon a creature carries, sheathed ones too, lands where it is."
+    params: { creature: creature }
+    do:
+      - set: { creature.stowed: "creature.stowed.filter(i, false)" }
+      - each: weapon
+        in: creature.wields
+        do:
+          - each: copy
+            in: "range(1 + creature.extra.filter(i, i == weapon.id).size())"
+            do:
+              - call: letGo
+                with: { from: creature, weapon: weapon, at: creature.pos }
+
   makeRoom:
     doc: >-
       Moves the anchor of a creature that is to be `side` squares across, where that doesn't fit where it is, to the first place
@@ -1857,10 +1884,7 @@ procedures:
       - let: { fit: true }
       - if: "!fits(who.pos, side, burrows) || walled(who.pos, side)"
         then:
-          - let:
-              spots: >-
-                cellsWithin(who.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
-                  && spaceAt(who.pos, who.takes).all(c, within(c, p, side)))
+          - let: { spots: "roomFor(who, side, burrows)" }
           - if: "spots.size() > 0"
             then:
               - set: { who.pos: "spots[0]" }
@@ -2447,7 +2471,7 @@ procedures:
           form: "'unarmed'"
           using: "''"
           ability: ability
-          bonus: "attacker.pb + attacker.mod[ability] + swing"
+          bonus: "attacker.bodyPb + attacker.mod[ability] + swing"
           ranged: false
           normalRange: 5
           unwieldy: "attacker.underwater && attacker.curSwim == 0"
@@ -2875,7 +2899,7 @@ procedures:
             formMute: who.formMute
             burning: who.burning
             shield: who.shieldHeld
-            spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
+            spareShield: "!who.shaped && !who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
             held: who.held.map(w, w.id)
             hands: who.handsBusy
             stowed: who.stowed
@@ -3455,7 +3479,7 @@ procedures:
               form: "'statBlock'"
               using: attack.id
               ability: attack.ability
-              bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.pb + modifier"
+              bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.bodyPb + modifier"
               ranged: ranged
               normalRange: "ranged ? attack.range : attack.reach"
               unwieldy: "wet && (ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"

@@ -34,6 +34,7 @@ for what destroys the outermost layer of a Prismatic Wall.
 - Sanctuary's failed attacker loses the attack or spell, and is not offered another target.
 - Project Image appears at a point `castAt` offers, which is one near a creature the caster knows of.
 - Shillelagh's damage is always Force.
+- Shapechange takes every kind of creature in the match as one its caster has seen.
 - Rope Trick's space is on the Ethereal Plane, so Truesight sees into it.
 - A wall of Prismatic Wall sheds its light on the ground within 40 squares of its middle.
 - Phantom Steed's saddle and bridle are not items.

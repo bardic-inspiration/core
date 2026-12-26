@@ -38,7 +38,7 @@ functions:
 kinds:
   creature:
     fields:
-      monkLevel: { type: int, default: 0 }
+      ownMonkLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       monkPath: { type: monkPath, default: none }
       monkPreset: { type: bool, default: false, doc: Its choices are made for it. }
       stunRound: { type: int, default: 0, carry: true, doc: The round it last used Stunning Strike in. }
@@ -53,7 +53,8 @@ kinds:
       followsBonus: { sources: { fleetStep: "self.monkLevel >= 11 && self.monkPath == 'openHand'" } }
       # Self-Restoration
       fasts: { sources: { selfRestoration: "self.monkLevel >= 10" } }
-      classLevels: { sources: { monk: "c == 'monk' ? self.monkLevel : 0" } }
+      monkLevel: { type: int, value: "self.featureless ? 0 : self.ownMonkLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { monk: "c == 'monk' ? self.ownMonkLevel : 0" } }
       classHitDie: { sources: { monk: "c == 'monk' ? 8 : 0" } }
       classPrimary: { sources: { monk: "c == 'monk' && self.ability['dex'] >= 13 && self.ability['wis'] >= 13" } }
       martialWith: { sources: { monk: "self.monkLevel > 0 && p == 'light' && self.classOrder.size() > 0 && self.classOrder[0] == 'monk'" } }
@@ -83,7 +84,7 @@ kinds:
       surfaceWalker: { sources: { monk: "self.acrobatic && !terrainIs(self.pos.offset(0, 0, 1), 'water')" } }
       curSwim: { sources: { monk: "self.acrobatic && self.surfaceWalker ? self.curSpeed : 0" } }
       swaysSaves: { sources: { monk: "self.monkLevel >= 14" } }
-      abilityCap: { sources: { monk: "self.monkLevel >= 20 && a in ['dex', 'wis'] ? 25 : 20" } }
+      abilityCap: { sources: { monk: "self.ownMonkLevel >= 20 && a in ['dex', 'wis'] ? 25 : 20" } }
       jumpFactor: { sources: { monkWind: "self.effects.size() > 0 && self.effects.exists(e, e.windJump) ? 2 : 1" } }
       swaysAttacks: { sources: { monkStun: "self.effects.size() > 0 && self.effects.exists(e, e.reeling)" } }
       noOpportunity: { sources: { monkAddle: "self.effects.size() > 0 && self.effects.exists(e, e.addled)" } }
@@ -110,7 +111,7 @@ reactions:
   - on: class.gained
     when: "cls == 'monk'"
     do:
-      - set: { creature.monkLevel: level }
+      - set: { creature.ownMonkLevel: level }
       - if: "level == 1 && first"
         then:
           - call: grantSaves

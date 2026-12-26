@@ -31,21 +31,22 @@ globals:
 kinds:
   creature:
     fields:
-      paladinLevel: { type: int, default: 0 }
+      ownPaladinLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       paladinStyle: { type: paladinStyle, default: undecided }
       paladinQuick: { type: bool, default: false, doc: "Its level 1 and 2 choices were made by the preset." }
       auraChoice: { type: string, default: "", carry: true, doc: "The Paladin whose Aura of Protection it has chosen, where it is in several." }
     derived:
-      classLevels: { sources: { paladin: "c == 'paladin' ? self.paladinLevel : 0" } }
+      paladinLevel: { type: int, value: "self.featureless ? 0 : self.ownPaladinLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { paladin: "c == 'paladin' ? self.ownPaladinLevel : 0" } }
       classHitDie: { sources: { paladin: "c == 'paladin' ? 10 : 0" } }
       classPrimary: { sources: { paladin: "c == 'paladin' && self.ability['str'] >= 13 && self.ability['cha'] >= 13" } }
-      halfCasterLevel: { sources: { paladin: self.paladinLevel } }
-      prepareLevel: { sources: { paladin: "s == 'paladin' && self.paladinLevel > 0 ? min(5, ceilDiv(self.paladinLevel, 4)) : 0" } }
-      prepareMax: { sources: { paladin: "s == 'paladin' && self.paladinLevel > 0 ? tables.paladinPrepared[string(self.paladinLevel)] : 0" } }
+      halfCasterLevel: { sources: { paladin: self.ownPaladinLevel } }
+      prepareLevel: { sources: { paladin: "s == 'paladin' && self.ownPaladinLevel > 0 ? min(5, ceilDiv(self.ownPaladinLevel, 4)) : 0" } }
+      prepareMax: { sources: { paladin: "s == 'paladin' && self.ownPaladinLevel > 0 ? tables.paladinPrepared[string(self.ownPaladinLevel)] : 0" } }
       cantripMax: { sources: { paladin: "s == 'paladin' && self.paladinStyle == 'blessedWarrior' ? 2 : 0" } }
       longSwaps: { sources: { paladin: "s == 'paladin' ? 1 : 0" } }
       ownAttacksPerAction: { sources: { paladin: "self.paladinLevel >= 5 ? 2 : 0" } }
-      masteryMax: { sources: { paladin: "c == 'paladin' && self.paladinLevel > 0 ? 2 : 0" } }
+      masteryMax: { sources: { paladin: "c == 'paladin' && self.ownPaladinLevel > 0 ? 2 : 0" } }
       masterySwaps: { sources: { paladin: "c == 'paladin' ? 99 : 0" } }
       featureUses:
         sources:
@@ -261,7 +262,7 @@ reactions:
     doc: A level of Paladin. The level is set first, then what that level brings.
     when: "cls == 'paladin'"
     do:
-      - set: { creature.paladinLevel: level }
+      - set: { creature.ownPaladinLevel: level }
       - if: "level == 1 && first"
         then:
           - call: grantSaves

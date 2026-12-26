@@ -20,7 +20,7 @@ kinds:
   creature:
     fields:
       # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
-      rogueLevel: { type: int, default: 0 }
+      ownRogueLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       rogueSubclass: { type: rogueSubclass, default: none }
       rogueQuick: { type: bool, default: false }
       # Play writes these.
@@ -28,11 +28,12 @@ kinds:
       rogueStrikes: { type: "list<cunning>", default: [], carry: true, doc: The effects its Sneak Attack has paid for and not yet done. }
       rogueCloak: { type: int, default: 0, carry: true, doc: "The DC to find it, where it attacked while hidden." }
     derived:
-      classLevels: { sources: { rogue: "c == 'rogue' ? self.rogueLevel : 0" } }
+      rogueLevel: { type: int, value: "self.featureless ? 0 : self.ownRogueLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { rogue: "c == 'rogue' ? self.ownRogueLevel : 0" } }
       classHitDie: { sources: { rogue: "c == 'rogue' ? 8 : 0" } }
       classPrimary: { sources: { rogue: "c == 'rogue' && self.ability['dex'] >= 13" } }
       martialWith: { sources: { rogue: "self.rogueLevel > 0 && p in ['finesse', 'light']" } }
-      masteryMax: { sources: { rogue: "c == 'rogue' && self.rogueLevel > 0 ? 2 : 0" } }
+      masteryMax: { sources: { rogue: "c == 'rogue' && self.ownRogueLevel > 0 ? 2 : 0" } }
       masterySwaps: { sources: { rogue: "c == 'rogue' ? 99 : 0" } }
       # Sneak Attack, and what comes after an attack: Cunning Strike.
       addsToHits: { sources: { rogue: "self.rogueLevel > 0" } }
@@ -56,7 +57,7 @@ kinds:
       highJump: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 ? 3 + self.mod['dex'] : 0" } }
       highStanding: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 3 ? floorDiv(3 + self.mod['dex'], 2) : 0" } }
       # Use Magic Device, and Thief's Reflexes.
-      attuneMax: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 13 ? 4 : 0" } }
+      attuneMax: { sources: { rogue: "self.rogueSubclass == 'thief' && self.ownRogueLevel >= 13 ? 4 : 0" } }
       savesCharges: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 13" } }
       readsScrolls: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 13" } }
       secondTurn: { sources: { rogue: "self.rogueSubclass == 'thief' && self.rogueLevel >= 17 && game.round == 1 ? 10 : -1" } }
@@ -86,7 +87,7 @@ reactions:
     doc: A level of Rogue. The level is set first, then what that level brings.
     when: "cls == 'rogue'"
     do:
-      - set: { creature.rogueLevel: level }
+      - set: { creature.ownRogueLevel: level }
       - if: "level == 1 && first"
         then:
           - call: grantSaves

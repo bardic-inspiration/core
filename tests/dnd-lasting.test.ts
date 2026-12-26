@@ -571,8 +571,9 @@ describe('summoning', () => {
 
 describe('changing shape', () => {
   const shift = (more: Record<string, unknown>, target: string, rolls: number[] = [], who: Parameters<typeof party>[1] = {}) => {
-    const match = party([spell('s', { form: 'shape', variants: ['hound-stats'], concentration: true, save: 'wis', ...more })], who, { rolls, ...called('s') });
-    act(match, 'a', 'castShape', { spell: 's', variant: 'hound-stats', target });
+    const match = party([spell('s', { form: 'shape', concentration: true, save: 'wis', ...more })], who, { rolls, ...called('s') });
+    act(match, 'a', 'castShape', { spell: 's', target });
+    act(match, 'a', 'pickShape', { form: 'hound-stats' });
     return match;
   };
 
@@ -749,7 +750,8 @@ describe('the spells in content', () => {
     act(aura, 'a', 'include', { take: true });
     expect(fields(aura, 'b').hp).toBe((value(aura, 'b', 'hpMax') as number) - 6);
     const wolf = knowing('polymorph', ['wolf-stats', 'wolf-bite'], { c: { at: [2, 2], fields: { cr: '1' } } });
-    act(wolf, 'a', 'castShape', { spell: 'polymorph', slot: 4, variant: 'wolf-stats', target: 'c' });
+    act(wolf, 'a', 'castShape', { spell: 'polymorph', slot: 4, target: 'c' });
+    act(wolf, 'a', 'pickShape', { form: 'wolf-stats' });
     expect([value(wolf, 'c', 'curSpeed'), fields(wolf, 'c').tempHp]).toEqual([40, 11]);
   });
 });

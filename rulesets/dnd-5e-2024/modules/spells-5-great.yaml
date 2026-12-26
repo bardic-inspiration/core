@@ -523,45 +523,6 @@ intents:
       - call: refresh
         with: { who: actor }
 
-  polymorphInto:
-    doc: >-
-      Ruled by the GM. Cast True Polymorph on a creature the GM names by its id, which takes the form of the stat block
-      the GM names, of any kind the match has. One of another side saves against it.
-    actor: creature
-    params:
-      spell: { type: spell, in: "!hasSpell('true-polymorph') ? [] : all.spell.filter(s, s.id == 'true-polymorph' && mayCast(s))" }
-      via: { type: string, in: "castWays(spell)" }
-      slot:
-        type: int
-        in: "castLevels(spell, via)"
-      pool:
-        type: slotPool
-        in: "castPools(spell, via, slot)"
-      target: { type: string, in: "['']" }
-      variant: { type: string, in: "['']" }
-    effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - each: victim
-        in: >-
-          all.creature.filter(c, c.id == target && !c.defeated && feetBetween(spotOf(actor), spotTakes(actor), c.pos, c.takes) <= castReach(actor, spell)
-            && clearLine(spotOf(actor), spotTakes(actor), c.pos, c.takes))
-        do:
-          - call: payCasting
-            with: { caster: actor, spell: spell, via: via, time: time }
-          - call: declare
-            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-            as: { works: works }
-          - if: works
-            then:
-              - call: reshape
-                with: { caster: actor, spell: spell, variant: variant, target: victim }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
-
   animateObject:
     doc: >-
       Ruled by the GM. True Polymorph turns an unattended object the GM names by its id into a creature no larger than
@@ -585,7 +546,7 @@ intents:
       - each: it
         in: >-
           all.thing.filter(t, t.id == thing && !t.held && t.lies.size() > 0
-            && all.statBlock.exists(b, b.id == variant && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
+            && all.statBlock.exists(b, b.id == variant && !b.noForm && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
               && tables.crEighths[b.cr] <= tables.crEighths['9']))
         do:
           - let: { at: "it.lies[0]" }

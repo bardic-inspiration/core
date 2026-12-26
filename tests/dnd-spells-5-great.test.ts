@@ -178,7 +178,8 @@ describe('Time Stop', () => {
 describe('True Polymorph', () => {
   const changed = (more: Record<string, unknown> = {}) => {
     const match = duel(['true-polymorph'], [1], { at: [4, 2], fields: more }, { fields: { castsAs: 17 } }, { entities: spellEntities(['wolf-stats']) });
-    act(match, 'a', 'castShape', { spell: 'true-polymorph', variant: 'wolf-stats', target: 'b' });
+    act(match, 'a', 'castShape', { spell: 'true-polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     return match;
   };
   it('gives a creature a new form that keeps its Hit Points under Temporary ones', () => {
@@ -186,10 +187,10 @@ describe('True Polymorph', () => {
     expect([value(match, 'b', 'shaped'), fields(match, 'b').hp, fields(match, 'b').tempHp > 0]).toEqual([true, 22, true]);
   });
 
-  it('takes the form of any stat block the match has, as the GM names it', () => {
+  it('takes the form of any stat block the match has', () => {
     const match = duel(['true-polymorph'], [1], { at: [4, 2] }, { fields: { castsAs: 17 } }, { entities: spellEntities(['wolf-stats', 'guard-stats']) });
-    rule(match, 'a', 'polymorphInto', { via: '', spell: 'true-polymorph', slot: 9, pool: 'slot', variant: 'guard-stats', target: 'b' });
-    rollSaves(match);
+    act(match, 'a', 'castShape', { spell: 'true-polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'guard-stats' });
     expect(value(match, 'b', 'shaped')).toBe(true);
   });
 
@@ -225,7 +226,8 @@ describe('True Polymorph', () => {
 
   it('turns a creature into an object until the spell ends', () => {
     const match = ready([1], { at: [4, 2] });
-    act(match, 'a', 'castShape', { spell: 'true-polymorph', variant: 'true-polymorph-statue', target: 'b' });
+    act(match, 'a', 'castShape', { spell: 'true-polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'true-polymorph-statue' });
     expect(fields(match, 'b').plane).toBe('away');
     act(match, 'a', 'dismiss');
     expect(fields(match, 'b').plane).toBe('material');

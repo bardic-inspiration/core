@@ -67,7 +67,7 @@ export function buildAtRandom(library: Library, classes: Cls[], level: number, s
 
 /** What a level of each class the hero has adds up to, to check a build took the classes asked. */
 export const classLevels = (match: Match): [string, number][] =>
-  (match.state.entities.hero.fields.classOrder as string[]).map((cls) => [cls, match.state.entities.hero.fields[`${cls}Level`] as number]);
+  (match.state.entities.hero.fields.classOrder as string[]).map((cls) => [cls, match.state.entities.hero.fields[`own${cls[0].toUpperCase()}${cls.slice(1)}Level`] as number]);
 
 /** Why a fight refuses an export whose Hit Points were raised by hand, or nothing when it takes it. */
 export function refusal(library: Library, exported: ExportDoc): string {

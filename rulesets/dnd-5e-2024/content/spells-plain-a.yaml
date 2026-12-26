@@ -15,7 +15,7 @@ entries:
     fields: { classes: [bard, druid, ranger], name: Animal Friendship, level: 1, school: enchantment, form: save, range: 30, material: true, types: [beast], save: wis, applies: charmed, endsOn: [allyDamage], targetsPerLevel: 1, lasts: 86400 }
   animal-shapes:
     kind: spell
-    fields: { classes: [druid], name: Animal Shapes, willing: true, level: 8, school: transmutation, form: special, range: 30, friendly: true, targets: 99, lasts: 86400 }
+    fields: { classes: [druid], name: Animal Shapes, willing: true, level: 8, school: transmutation, form: special, range: 30, friendly: true, targets: 99, lasts: 86400, shapeKeeps: animalShapes, shapeTypes: [beast], shapeSizes: [tiny, small, medium, large], shapeCr: "4" }
   arcane-sword:
     kind: spell
     fields: { classes: [bard, wizard], name: Arcane Sword, level: 7, school: evocation, form: special, range: 90, material: true, component: true, dice: 4, die: 12, damageType: force, concentration: true, lasts: 60 }

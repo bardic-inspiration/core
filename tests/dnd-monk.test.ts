@@ -10,7 +10,7 @@ import { fields, offers, registry, rule, signals, table, targets, value, type Ta
 /** Strength +0, Dexterity +3, Wisdom +2. */
 const ABILITY = { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 8 };
 const monk = (level: number, more: Record<string, unknown> = {}) => ({
-  classOrder: ['monk'], monkLevel: level, monkPath: level >= 3 ? 'openHand' : 'none', hitDice: level, hpBase: 100, statedAc: 0,
+  classOrder: ['monk'], ownMonkLevel: level, monkPath: level >= 3 ? 'openHand' : 'none', hitDice: level, hpBase: 100, statedAc: 0,
   ability: ABILITY, ...more,
 });
 const tough = { hitDice: 30 };
@@ -468,7 +468,7 @@ describe('building a Monk', () => {
 
   it('has a preset that makes every choice, the subclass at 3 among them', () => {
     const match = made(Array(3).fill(['quickMonk']), 3);
-    expect([hero(match).monkLevel, hero(match).monkPath, hero(match).skills.includes('acrobatics')]).toEqual([3, 'openHand', true]);
+    expect([hero(match).ownMonkLevel, hero(match).monkPath, hero(match).skills.includes('acrobatics')]).toEqual([3, 'openHand', true]);
   });
 
   it('is proficient in every save from level 14, and raises Dexterity and Wisdom at 20', () => {

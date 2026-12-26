@@ -27,7 +27,7 @@ tables:
 kinds:
   creature:
     fields:
-      sorcererLevel: { type: int, default: 0 }
+      ownSorcererLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       sorcererQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
       sorcererMetamagic: { type: list<metamagic>, default: [], doc: The options it knows. }
       sorcererElement: { type: sorcererElement, default: none, doc: The type of its Elemental Affinity. }
@@ -44,13 +44,14 @@ kinds:
       affinityOn: { type: list<string>, default: [], carry: true, doc: Spells whose casting has had its Elemental Affinity. }
       dragonUnbound: { type: bool, default: false, carry: true, doc: Its next Summon Dragon takes no Concentration. }
     derived:
-      classLevels: { sources: { sorcerer: "c == 'sorcerer' ? self.sorcererLevel : 0" } }
+      sorcererLevel: { type: int, value: "self.featureless ? 0 : self.ownSorcererLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { sorcerer: "c == 'sorcerer' ? self.ownSorcererLevel : 0" } }
       classHitDie: { sources: { sorcerer: "c == 'sorcerer' ? 6 : 0" } }
       classPrimary: { sources: { sorcerer: "c == 'sorcerer' && self.ability['cha'] >= 13" } }
-      casterLevel: { sources: { sorcerer: self.sorcererLevel } }
-      prepareLevel: { sources: { sorcerer: "s == 'sorcerer' && self.sorcererLevel > 0 ? tables.sorcererSpellLevel[string(self.sorcererLevel)] : 0" } }
-      prepareMax: { sources: { sorcerer: "s == 'sorcerer' && self.sorcererLevel > 0 ? tables.sorcererPrepared[string(self.sorcererLevel)] : 0" } }
-      cantripMax: { sources: { sorcerer: "s != 'sorcerer' || self.sorcererLevel == 0 ? 0 : tables.sorcererCantrips[self.sorcererLevel >= 10 ? '10' : self.sorcererLevel >= 4 ? '4' : '1']" } }
+      casterLevel: { sources: { sorcerer: self.ownSorcererLevel } }
+      prepareLevel: { sources: { sorcerer: "s == 'sorcerer' && self.ownSorcererLevel > 0 ? tables.sorcererSpellLevel[string(self.ownSorcererLevel)] : 0" } }
+      prepareMax: { sources: { sorcerer: "s == 'sorcerer' && self.ownSorcererLevel > 0 ? tables.sorcererPrepared[string(self.ownSorcererLevel)] : 0" } }
+      cantripMax: { sources: { sorcerer: "s != 'sorcerer' || self.ownSorcererLevel == 0 ? 0 : tables.sorcererCantrips[self.ownSorcererLevel >= 10 ? '10' : self.ownSorcererLevel >= 4 ? '4' : '1']" } }
       featureUses:
         sources:
           sorcerer: >-
@@ -72,7 +73,7 @@ kinds:
       spellsApart: { sources: { sorcerer: "s == 'sorcerer' && self.sorcererInnate" } }
       # Draconic Resilience.
       ac: { sources: { sorcerer: "self.sorcererLevel >= 3 && self.bare ? 10 + self.mod['dex'] + self.mod['cha'] : 0" } }
-      hpFromDice: { sources: { sorcerer: "self.sorcererLevel >= 3 ? self.sorcererLevel : 0" } }
+      hpFromDice: { sources: { sorcerer: "self.ownSorcererLevel >= 3 ? self.ownSorcererLevel : 0" } }
       resisting: { sources: { sorcerer: "self.sorcererLevel >= 6 && t == string(self.sorcererElement)" } }
       swaysAttacks: { sources: { sorcerer: "self.sorcererLevel > 0 && (self.sorcererInnate || 'seeking' in self.sorcererMetamagic)" } }
       shapesSpells: { sources: { sorcerer: "self.sorcererLevel >= 2" } }
@@ -257,7 +258,7 @@ reactions:
     doc: A level of Sorcerer. The level is set first, then what that level brings.
     when: "cls == 'sorcerer'"
     do:
-      - set: { creature.sorcererLevel: level }
+      - set: { creature.ownSorcererLevel: level }
       - if: "level == 1"
         then:
           - call: grantCasting

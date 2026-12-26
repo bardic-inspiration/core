@@ -156,28 +156,25 @@ reactions:
       - call: endShape
         with: { creature: target }
 
-  # Shapechange takes no Construct or Undead.
-  - on: form.taking
-    when: "creature.concentrating && all.ongoing.exists(w, w.caster == creature && w.spell.id == 'shapechange') && form.creatureType in ['construct', 'undead']"
+  # Shapechange: each time, what it has on falls or changes to fit the form, and then it all works in the form.
+  - on: form.taken
+    when: "worn.keeps == 'shapechange'"
     do:
-      - let: { refused: true }
-  - on: spell.lasting
-    when: "spell.id == 'shapechange'"
-    do:
-      - if: "caster.wields.size() > 0"
+      - let: { on: "creature.dons.filter(a, !(a.id in creature.doffed)).map(a, a.id) + creature.holds.filter(i, !(i.id in creature.doffed)).map(i, i.id)" }
+      - if: "creature.wields.size() + on.size() > 0"
         then:
           - prompt:
-              agent: caster
+              agent: creature
               offer: [dropGear, reshapeGear]
               as: { chose: drop }
               default: { drop: false }
           - if: chose
             then:
-              - set: { caster.stowed: "caster.stowed.filter(i, false)", caster.extra: "caster.extra.filter(i, false)" }
-              - each: held
-                in: caster.wields
-                do:
-                  - unlink: { rel: wields, from: caster, to: held }
+              - call: dropWeapons
+                with: { creature: creature }
+              - set: { creature.doffed: "creature.doffed + on" }
+            else:
+              - set: { worn.worn: on }
 
   # Prayer of Healing.
   - on: spell.aimed
@@ -206,13 +203,13 @@ reactions:
       - let:
           born: "['dragonborn', 'dwarf', 'elf', 'gnome', 'goliath', 'halfling', 'human', 'orc', 'tiefling'][face - 2]"
       # The spells its old species gave go with it. The rest it can do, it keeps.
-      - if: "target.species != 'none' && string(target.species) in target.alwaysBy"
+      - if: "target.ownSpecies != 'none' && string(target.ownSpecies) in target.alwaysBy"
         then:
           - each: had
-            in: "target.alwaysBy[string(target.species)]"
+            in: "target.alwaysBy[string(target.ownSpecies)]"
             do:
               - call: forgetSpell
-                with: { creature: target, source: "target.species", id: had }
+                with: { creature: target, source: "target.ownSpecies", id: had }
       - call: takeSpecies
         with: { creature: target, species: born, size: "[]", lineage: "[]", casting: "[]", skills: "[]", feats: "[]" }
       - if: "target.hp > target.hpMax"
@@ -293,7 +290,7 @@ reactions:
 
 intents:
   dropGear:
-    doc: Let what it holds drop as it changes shape.
+    doc: "Let its equipment drop as it changes shape: its weapons land where it is, and its armor and items are off."
     actor: creature
     returns: { drop: bool }
     effects:

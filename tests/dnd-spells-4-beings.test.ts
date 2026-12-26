@@ -145,13 +145,15 @@ describe('Polymorph', () => {
     act(match, 'a', 'endTurn');
     act(match, 'b', 'castAt', { spell: 'web', mark: 'b' });
     act(match, 'b', 'endTurn');
-    act(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });
+    act(match, 'a', 'castShape', { spell: 'polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     expect(value(match, 'b', 'shaped')).toBe(true);
   });
 
   const cast = () => {
     const match = party(['polymorph'], [foe({ fields: { cr: '1' } })], { rolls: [1] });
-    act(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });
+    act(match, 'a', 'castShape', { spell: 'polymorph', target: 'b' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     return match;
   };
 
@@ -173,7 +175,9 @@ describe('Shapechange', () => {
   const circlet: Required<Pick<Table, 'entities' | 'links'>> = { entities: [{ id: 'circlet', kind: 'item', fields: { name: 'circlet', componentFor: 'shapechange' } }], links: [{ rel: 'holds', from: 'a', to: 'circlet' }] };
   const shaped = () => {
     const match = party(['shapechange', 'fire-bolt'], [foe()], circlet, { fields: { cr: '10', ability: { str: 10, dex: 10, con: 10, int: 18, wis: 16, cha: 14 } } });
-    act(match, 'a', 'castShape', { spell: 'shapechange', variant: 'wolf-stats', target: 'a' });
+    act(match, 'a', 'castShape', { spell: 'shapechange', target: 'a' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
+    act(match, 'a', 'reshapeGear');
     return match;
   };
 
@@ -190,14 +194,14 @@ describe('Shapechange', () => {
   it('takes no Construct or Undead form', () => {
     const golem = { id: 'golem', kind: 'statBlock', fields: { name: 'golem', creatureType: 'construct', size: 'huge', cr: '1', hitDice: 3, ac: 10, speed: 30, ability: { str: 10, dex: 10, con: 10, int: 3, wis: 10, cha: 1 } } };
     const match = party(['shapechange'], [foe()], { entities: [...circlet.entities!, golem], links: circlet.links }, { fields: { cr: '10' } });
-    act(match, 'a', 'castShape', { spell: 'shapechange', variant: 'wolf-stats', target: 'a' });
-    referee(match, 'a', 'assumeShape', { form: 'golem', keeps: 'shapechange', temporary: 1, lasts: 0 });
-    expect(value(match, 'a', 'curSize')).toBe('medium');
+    act(match, 'a', 'castShape', { spell: 'shapechange', target: 'a' });
+    expect(match.request().options.map((option) => option.params.form)).toEqual(['wolf-stats']);
   });
 
   it('lets the caster choose whether what it holds drops or reshapes', () => {
     const match = party(['shapechange'], [foe()], circlet, { wields: ['club'], fields: { cr: '10' } });
-    act(match, 'a', 'castShape', { spell: 'shapechange', variant: 'wolf-stats', target: 'a' });
+    act(match, 'a', 'castShape', { spell: 'shapechange', target: 'a' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     act(match, 'a', 'dropGear');
     expect(value(match, 'a', 'wields')).toEqual([]);
   });
@@ -266,12 +270,12 @@ describe('bringing back the dead', () => {
   it('makes a new body of a rolled species for Reincarnate, rerolling a 1', () => {
     const match = body('reincarnate', [1, 7], 0);
     expect(value(match, 'c', 'dead')).toBe(false);
-    expect(fields(match, 'c').species).toBe('halfling');
+    expect(value(match, 'c', 'species')).toBe('halfling');
   });
 
   it('swaps the traits of its old species for those of the new', () => {
     // A 3 is a Dwarf, whose Speed is 30 feet and whose Darkvision is 120.
-    const match = body('reincarnate', [3], 0, { species: 'halfling', size: 'small' });
+    const match = body('reincarnate', [3], 0, { ownSpecies: 'halfling', size: 'small' });
     expect([value(match, 'c', 'curSize'), value(match, 'c', 'curDarkvision')]).toEqual(['medium', 120]);
     expect(value(match, 'c', 'resisting.poison')).toBe(true);
   });

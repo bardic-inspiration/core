@@ -298,15 +298,15 @@ describe('spells with a rule of their own', () => {
     at(match, 'animal-shapes', 8, 'a');
     act(match, 'a', 'aim', { target: 'b' });
     done(match);
-    act(match, 'a', 'pickBeast', { form: 'wolf-stats' });
-    act(match, 'a', 'pickBeast', { form: 'wolf-stats' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     expect([value(match, 'a', 'shaped'), value(match, 'b', 'shaped'), fields(match, 'b').tempHp]).toEqual([true, true, 11]);
     end(match, 'a');
     act(match, 'b', 'shedBeast', { which: match.request().options.find((o) => o.intent === 'shedBeast')!.params.which });
     expect([value(match, 'b', 'shaped'), fields(match, 'b').tempHp, value(match, 'a', 'shaped')]).toEqual([false, 0, true]);
     end(match, 'b');
     act(match, 'a', 'reshapeBeasts', { which: offered(match, 'reshapeBeasts')[0]!.which });
-    act(match, 'a', 'pickBeast', { form: 'wolf-stats' });
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
     act(match, 'a', 'dismiss', { which: offered(match, 'dismiss')[0]!.which });
     expect([value(match, 'a', 'shaped'), fields(match, 'a').tempHp]).toEqual([false, 0]);
   });
