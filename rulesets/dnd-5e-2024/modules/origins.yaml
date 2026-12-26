@@ -851,7 +851,7 @@ intents:
       - each: caught
         in: "all.creature.filter(c, c.id != actor.id && !c.defeated && catches(shape, origin, at, size, extra, c.pos, c.takes))"
         do:
-          - set: { game.saveMagic: true, game.saveBy: actor.id }
+          - set: { game.saveMagic: true, game.saveTrait: true, game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: caught, ability: "'dex'", dc: "8 + actor.mod['con'] + actor.pb" }
             as: { saved: saved }

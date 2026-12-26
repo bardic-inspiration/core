@@ -265,6 +265,22 @@ describe('attacks', () => {
 });
 
 describe('spells and bonds', () => {
+  it('gives the wearer of a Ring of Spell Turning Advantage against spells, and no other magic', () => {
+    const mode = (what: 'spell' | 'trait') => {
+      const match = table([{ id: 'a', ...(what === 'trait' ? { fields: { paladinLevel: 9, classOrder: ['paladin'], castingAs: { paladin: 'cha' }, sourceClass: { paladin: 'paladin' } } } : { knows: ['s'], fields: { castsAs: 5 } }) }, { id: 'b', at: [5, 2], fields: { attuned: ['ring-of-spell-turning'] } }], {
+        entities: [{ id: 's', kind: 'spell', fields: { name: 's', level: 1, form: 'save', range: 60, save: 'wis', dice: 2, die: 6, damageType: 'fire', classes: ['wizard'] } }, ...from('ring-of-spell-turning')],
+        links: [{ rel: 'holds', from: 'b', to: 'ring-of-spell-turning' }],
+      });
+      if (what === 'spell') act(match, 'a', 'cast', { spell: 's' });
+      else act(match, 'a', 'abjureFoes', {});
+      if (what === 'trait') act(match, 'a', 'abjure');
+      match.advance();
+      rollSaves(match);
+      return signals(match, 'd20.rolled').filter((s) => s.test === 'save').map((s) => s.mode)[0];
+    };
+    expect([mode('spell'), mode('trait')]).toEqual([1, 0]);
+  });
+
   it('leaves the wearer of a Ring of Spell Turning unharmed on a save it makes', () => {
     const match = table([{ id: 'a', knows: ['s'], fields: { castsAs: 5 } }, { id: 'b', at: [5, 2], fields: { attuned: ['ring-of-spell-turning'] } }], {
       entities: [{ id: 's', kind: 'spell', fields: { name: 's', level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', classes: ['wizard'] } }, ...from('ring-of-spell-turning')],

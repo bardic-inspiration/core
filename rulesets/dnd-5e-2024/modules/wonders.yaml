@@ -160,7 +160,7 @@ reactions:
                 with: { creature: target }
       - if: "!target.defeated && ('wounding' in weapon.wonders || 'withering' in weapon.wonders)"
         then:
-          - set: { game.saveMagic: true, game.saveBy: attacker.id }
+          - set: { game.saveMagic: true, game.saveTrait: true, game.saveBy: attacker.id }
           - call: savingThrow
             with: { creature: target, ability: "'con'", dc: "15" }
             as: { held: saved }
@@ -305,7 +305,7 @@ intents:
       - each: victim
         in: "targets(target).filter(c, c.magicType == 'elemental')"
         do:
-          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveBy: actor.id }
+          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveTrait: true, game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: victim, ability: "'wis'", dc: 18 }
             as: { held: saved }

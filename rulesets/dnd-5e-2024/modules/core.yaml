@@ -101,6 +101,7 @@ globals:
   saveAgainst: { type: condition, default: none }
   saveAlso: { type: condition, default: none, doc: A second condition the saving throw being made is to avoid or end. }
   saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
+  saveTrait: { type: bool, default: false, doc: "The magic it is against is a feature's, a creature's or an item's own, and no spell." }
   saveBy: { type: string, default: "", doc: "The id of the creature that forces the saving throw being made, or '' for none." }
   saveEdge: { type: int, default: 0, doc: Advantage (above 0) or Disadvantage on the saving throw being rolled. }
   saveHindered: { type: bool, default: false, doc: "Disadvantage on it besides, which cancels an Advantage in `saveEdge`." }
@@ -1695,7 +1696,7 @@ procedures:
               - if: turned
                 then:
                   - let: { margin: 0 }
-      - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveBy: "''", game.saveEdge: 0, game.saveHindered: false }
+      - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveTrait: false, game.saveBy: "''", game.saveEdge: 0, game.saveHindered: false }
       - if: "!creature.dead"
         then:
           - emit: save.rolled
