@@ -393,7 +393,7 @@ describe('Legendary Actions', () => {
   });
 
   it('uses an action of its stat block on one creature with one, at no other cost', () => {
-    const match = battle([{ id: 'a', from: 'guard', at: [3, 4], side: 'x' }, { id: 'c', from: 'guard', at: [3, 6], side: 'x' }, { id: 'b', from: 'adult-black-dragon', at: [6, 4] }].map((one) => (one.id === 'a' ? { ...one, from: 'troll' } : one)),
+    const match = battle([{ id: 'a', from: 'troll', at: [3, 4], side: 'x' }, { id: 'c', from: 'guard', at: [3, 6], side: 'x' }, { id: 'b', from: 'adult-black-dragon', at: [6, 4] }],
       { rolls: [2, 4, 4, 4, 4], initiative: [20, 15, 1] });
     act(match, 'a', 'endTurn');
     act(match, 'b', 'legendaryAct', { action: 'black-cloud' });

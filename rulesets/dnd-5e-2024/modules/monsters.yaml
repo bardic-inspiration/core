@@ -271,7 +271,7 @@ kinds:
       itemWard: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].lendsKnown.exists(id, all.spell.exists(s, s.id == id && s.form == 'ward'))" } }
       itemCounter: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].lendsKnown.exists(id, all.spell.exists(s, s.id == id && s.form == 'counter'))" } }
       lendsNow: { type: "list<spell>", value: "self.monster.size() > 0 ? self.monster[0].lends : []" }
-      charges: { type: bool, value: "self.monster.size() > 0 && all.attack.exists(a, a.chargeFeet > 0 && a in self.monster[0].strikes)" }
+      charges: { type: bool, value: "self.monster.size() > 0 && self.monster[0].strikes.exists(a, a.chargeFeet > 0)" }
       magicResistant: { sources: { monsters: "'magicResistance' in self.traits" } }
       dropWard: { sources: { monsterFortitude: "'undeadFortitude' in self.traits" } }
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
@@ -286,7 +286,7 @@ kinds:
       waitsAtZero: { sources: { monsterWaits: "'diesOnlyUnregenerated' in self.traits" } }
       shineBright: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].sheds : 0" } }
       shineReach: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].sheds > 0 ? self.monster[0].sheds + self.monster[0].shedsDim : 0" } }
-      swaysAttacks: { sources: { monsterFury: "'bloodiedFury' in self.traits", monsterEdge: "self.attachedTo != '' || (self.monster.size() > 0 && all.attack.exists(a, (a.edgeIf.size() > 0 || a.holds.size() > 0) && a in self.monster[0].strikes))", monsterCorroded: "self.corroded.size() > 0" } }
+      swaysAttacks: { sources: { monsterFury: "'bloodiedFury' in self.traits", monsterEdge: "self.attachedTo != '' || (self.monster.size() > 0 && self.monster[0].strikes.exists(a, a.edgeIf.size() > 0 || a.holds.size() > 0))", monsterCorroded: "self.corroded.size() > 0" } }
       haulsFreely: { sources: { monsterAbductor: "'abductor' in self.traits" } }
       longJump: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].longLeap : 0" } }
       longStanding: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].standingLeap ? self.monster[0].longLeap : 0" } }
@@ -295,7 +295,7 @@ kinds:
       breathSeconds: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].holdsBreath : 0" } }
       noRestRecovery: { sources: { monsterCursed: "self.effects.exists(e, e.unrested)" } }
       swaysSaves: { sources: { monsterResists: "self.monster.size() > 0 && self.monster[0].legendaryResistance > 0" } }
-      addsToHits: { sources: { monsterSapped: "self.effects.exists(e, e.damageLess > 0)", monsters: "self.charges || (self.monster.size() > 0 && (self.monster[0].rampage != '' || (self.bloodied && all.attack.exists(a, a.bloodiedDice > 0 && a in self.monster[0].strikes))))" } }
+      addsToHits: { sources: { monsterSapped: "self.effects.exists(e, e.damageLess > 0)", monsters: "self.charges || (self.monster.size() > 0 && (self.monster[0].rampage != '' || (self.bloodied && self.monster[0].strikes.exists(a, a.bloodiedDice > 0))))" } }
       isLent: { sources: { monsters: "self.lendsNow.size() > 0 || (self.monster.size() > 0 && self.monster[0].lendsKnown.size() > 0)" } }
       inSun:
         type: bool
@@ -305,6 +305,8 @@ globals:
   monsterCasting: { type: string, default: "", doc: The id of the spell a Legendary Action is casting. }
   swallowed: { type: int, default: 0, doc: Creatures swallowed now. }
   wounds: { type: int, default: 0, doc: Wounds ever dealt in the match. }
+  banishing: { type: int, default: 0, doc: Creatures ever banished by a monster. }
+  gripping: { type: int, default: 0, doc: "Grapples that did more, and attachments, ever made in the match." }
 
 reports:
   pryable:
@@ -1065,7 +1067,7 @@ reactions:
                     with: { by: attacker, target: target, grip: held, holds: hit.holds }
               - if: "caught && hit.attaches > 0 && attacker.attachedTo == ''"
                 then:
-                  - set: { attacker.attachedTo: target.id, attacker.attachedBy: hit.id, attacker.pos: target.pos }
+                  - set: { attacker.attachedTo: target.id, attacker.attachedBy: hit.id, attacker.pos: target.pos, game.gripping: "game.gripping + 1" }
                   - create: { kind: effect, as: stick, fields: { source: attacker, attachment: true, stops: true } }
                   - link: { rel: affects, from: stick, to: attacker }
                   - if: "hit.covers && edge > 0"
@@ -1115,7 +1117,7 @@ reactions:
 
   # --- Advantage, and what a held creature can't be hit by -------------------------------------------------------
   - on: attack.prepare
-    when: "form == 'statBlock'"
+    when: "form == 'statBlock' && (game.gripping > 0 || attacker.grapplees.size() > 0 || target.hp < target.hpMax)"
     do:
       - if: >-
           all.attack.exists(a, a.id == using && (('held' in a.edgeIf && target.id in attacker.grapplees)
@@ -1128,7 +1130,7 @@ reactions:
 
   # --- Attached --------------------------------------------------------------------------------------------------
   - on: creature.entered
-    when: "all.creature.exists(c, c.attachedTo == creature.id)"
+    when: "game.gripping > 0 && all.creature.exists(c, c.attachedTo == creature.id)"
     do:
       - each: rider
         in: "all.creature.filter(c, c.attachedTo == creature.id)"
@@ -1173,6 +1175,7 @@ reactions:
 
   # --- What a grapple does ----------------------------------------------------------------------------------------
   - on: turn.start
+    when: "game.gripping > 0"
     do:
       - call: loosen
       - if: "actor.grapplees.size() > 0"
@@ -1192,9 +1195,11 @@ reactions:
                           - call: harm
                             with: { by: actor, target: prey, amount: "crushed + hold.flat", damageType: hold.damageType }
   - on: turn.end
+    when: "game.gripping > 0"
     do:
       - call: loosen
   - on: turn.start
+    when: "game.gripping > 0"
     do:
       - each: other
         in: all.creature
@@ -1255,7 +1260,7 @@ reactions:
 
   # --- Banished -----------------------------------------------------------------------------------------------------
   - on: turn.start
-    when: "all.creature.exists(c, c.effects.exists(e, e.banished && e.source == actor))"
+    when: "game.banishing > 0 && all.creature.exists(c, c.effects.exists(e, e.banished && e.source == actor))"
     do:
       - each: gone
         in: "all.creature.filter(c, c.effects.exists(e, e.banished && e.source == actor))"
@@ -1677,6 +1682,9 @@ procedures:
     params: { by: creature, target: creature, grip: effect, holds: list<monsterHold> }
     do:
       - set: { grip.holds: holds }
+      - if: "holds.size() > 0"
+        then:
+          - set: { game.gripping: "game.gripping + 1" }
       - each: hold
         in: holds
         do:
@@ -1845,7 +1853,7 @@ procedures:
               - link: { rel: affects, from: exile, to: target }
               - emit: condition.gained
                 with: { target: target, condition: "'incapacitated'" }
-              - set: { target.plane: "'away'" }
+              - set: { target.plane: "'away'", game.banishing: "game.banishing + 1" }
 
   pullToward:
     doc: >-
