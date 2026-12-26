@@ -173,6 +173,7 @@ reactions:
               default: { drop: false }
           - if: chose
             then:
+              - set: { caster.stowed: "caster.stowed.filter(i, false)", caster.extra: "caster.extra.filter(i, false)" }
               - each: held
                 in: caster.wields
                 do:

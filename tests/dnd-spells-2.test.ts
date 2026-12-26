@@ -242,12 +242,19 @@ describe('Disguise Self', () => {
   });
 });
 
+const DIRK = { id: 'dirk', kind: 'weapon', fields: { name: 'dirk', dice: 1, die: 4, damageType: 'piercing' } };
+
 describe('Disintegrate', () => {
   it('turns one it drops to dust, with what it carries', () => {
     const match = duel(['disintegrate'], {}, { at: [6, 2], wields: ['club'] }, { rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] });
     act(match, 'a', 'cast', { spell: 'disintegrate', target: 'b' });
     expect([fields(match, 'b').dead, fields(match, 'b').missingVital]).toEqual([true, true]);
     expect(value(match, 'b', 'wields.size()')).toBe(0);
+  });
+  it('takes what it had stowed too', () => {
+    const match = duel(['disintegrate'], {}, { at: [6, 2], wields: ['club', 'dirk'], fields: { stowed: ['dirk'] } }, { rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], entities: [DIRK] });
+    act(match, 'a', 'cast', { spell: 'disintegrate', target: 'b' });
+    expect([value(match, 'b', 'wields.size()'), fields(match, 'b').stowed]).toEqual([0, []]);
   });
   it('leaves what is magical lying where it stood', () => {
     const match = duel(['disintegrate'], {}, { at: [6, 2] }, {
@@ -637,6 +644,11 @@ describe('Fear', () => {
     const x = value(match, 'b', 'pos.x');
     end(match, 'a');
     expect(value(match, 'b', 'pos.x') - x).toBeGreaterThan(6);
+  });
+  it('leaves what is stowed on it', () => {
+    const match = duel(['fear'], {}, { at: [3, 2], wields: ['club', 'dirk'], fields: { stowed: ['dirk'] } }, { rolls: [1], entities: [DIRK] });
+    act(match, 'a', 'castAt', { spell: 'fear', mark: 'b' });
+    expect([fields(match, 'b').stowed, value(match, 'b', 'wields.map(w, w.id)')]).toEqual([['dirk'], ['dirk']]);
   });
 });
 

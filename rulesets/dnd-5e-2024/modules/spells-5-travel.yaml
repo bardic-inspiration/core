@@ -69,11 +69,6 @@ procedures:
     do:
       - set: { who.plane: "'away'" }
 
-  throwAside:
-    doc: A creature falls where nothing holds it up.
-    do:
-      - call: settle
-
 reactions:
   # ---- Telekinesis ----
   - on: spell.aimed
