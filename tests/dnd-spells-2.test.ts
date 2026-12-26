@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { placeAt, choose, read, rollSaves } from './helpers.ts';
-import { fields, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, offering, offers, rule, signals, table, type Table, value, type Who, withModule } from './dnd-table.ts';
 
 type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] };
 const content = (file: string) => (readYaml(`rulesets/dnd-5e-2024/content/${file}.yaml`) as { entries: Record<string, Entry> }).entries;
@@ -808,13 +808,16 @@ describe('Find Familiar', () => {
     const [id, e]: any = beast(match);
     expect([e.fields.side, e.fields.initiative, value(match, id, 'effects.exists(x, x.gives.exists(s, s.id == "find-familiar"))')]).toEqual(['a', 11, true]);
   });
-  it('takes the form of any CR 0 Beast in the match, and no other', () => {
+  it('takes the form of any CR 0 Beast a catalogue offers, and no other', () => {
     const goat = { id: 'goat', kind: 'statBlock', fields: { name: 'Goat', size: 'medium', creatureType: 'beast', cr: '0', hitDice: 1, ac: 10, speed: 30, ability: { str: 11, dex: 10, con: 11, int: 2, wis: 10, cha: 5 } } };
     const wolf = { ...goat, id: 'wolf', fields: { ...goat.fields, name: 'Wolf', cr: '1/4' } };
-    const match = duel(['find-familiar'], {}, {}, { entities: [goat, wolf], rolls: [10] }, { 'find-familiar': { castSeconds: 0, component: false, consumesComponent: false } });
+    // A kid that nothing offers is only in the match.
+    const kid = { ...goat, id: 'kid', fields: { ...goat.fields, name: 'Kid' } };
+    const offer = offering([goat, wolf]);
+    const match = duel(['find-familiar'], {}, {}, { entities: [goat, wolf, kid, ...offer.entities], links: offer.links, rolls: [10] }, { 'find-familiar': { castSeconds: 0, component: false, consumesComponent: false } });
     match.advance();
     const forms = (match.experience('a').reports.beasts?.[0] as any).fields.forms as string[];
-    expect([forms.includes('goat'), forms.includes('wolf'), forms.length]).toEqual([true, false, 12]);
+    expect([forms.includes('goat'), forms.includes('wolf'), forms.includes('kid'), forms.length]).toEqual([true, false, false, 12]);
     act(match, 'a', 'callFamiliar', { spell: 'find-familiar', via: '', slot: 1, pool: 'slot', variant: 'goat', kindred: 'fiend', to: { x: 1, y: 1, z: 0 } });
     const [id] = beast(match);
     expect(value(match, id, 'ownCreatureType')).toBe('fiend');

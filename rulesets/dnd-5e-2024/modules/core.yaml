@@ -42,6 +42,10 @@ enums:
   attitude: [friendly, indifferent, hostile]
 
 tables:
+  # The DC of an attack roll at a place where nobody is, which nothing meets, a natural 20 included.
+  nowhere: { dc: 1000 }
+  # The skills whose checks say something by failing, so that the GM keeps how they came out until it shows.
+  guardedSkills: [perception, investigation, insight, survival]
   # Hit Die by creature size.
   hitDie: { tiny: 4, small: 6, medium: 8, large: 10, huge: 12, gargantuan: 20 }
   dieSides: { d4: 4, d6: 6, d8: 8, d10: 10, d12: 12, d20: 20 }
@@ -103,6 +107,8 @@ globals:
   saveAlso: { type: condition, default: none, doc: A second condition the saving throw being made is to avoid or end. }
   saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
   saveBy: { type: string, default: "", doc: "The id of the creature that forces the saving throw being made, or '' for none." }
+  saveSpell: { type: string, default: "", doc: "The id of the spell the saving throw being made is against, or '' for none." }
+  saveEffect: { type: string, default: "", doc: "The id of the effect the saving throw being made may end, or '' for none." }
   saveEdge: { type: int, default: 0, doc: Advantage (above 0) or Disadvantage on the saving throw being rolled. }
   saveHindered: { type: bool, default: false, doc: "Disadvantage on it besides, which cancels an Advantage in `saveEdge`." }
   # Seconds since the match began.
@@ -165,6 +171,23 @@ functions:
     value: >-
       cel.bind(natural, counted(mode, first, second),
         test == 'attack' && (natural == 20 || natural == 1) ? natural == 20 : natural + bonus >= dc)
+  fallsShort:
+    doc: >-
+      Whether the one who rolled a D20 Test can tell that it failed, as its dice and bonus stand: an attack, a saving throw
+      or a Death Saving Throw, or a check of anything but what a GM keeps, such as whether there was anything to find.
+    params: { test: d20Kind, skills: list<skill>, mode: int, first: int, second: int, bonus: int, dc: int }
+    type: bool
+    value: "tellsOutcome(test, skills, dc) && !comesOff(test, mode, first, second, bonus, dc)"
+  comesOff:
+    doc: "Whether a D20 Test succeeds as its dice and bonus stand, where an attack on an empty place (`nowhere`) never does."
+    params: { test: d20Kind, mode: int, first: int, second: int, bonus: int, dc: int }
+    type: bool
+    value: "dc < tables.nowhere['dc'] && passes(test, mode, first, second, bonus, dc)"
+  tellsOutcome:
+    doc: Whether the one who rolls a D20 Test is told at once how it came out.
+    params: { test: d20Kind, skills: list<skill>, dc: int }
+    type: bool
+    value: "test != 'check' || (dc > 0 && !skills.exists(s, string(s) in tables.guardedSkills))"
   savesAgainst:
     doc: Whether the saving throw being made is to avoid or end a condition.
     params: { condition: condition }
@@ -711,20 +734,32 @@ relations:
   offers: { from: catalogue, to: statBlock, inverse: offeredBy }
 
 reports:
-  # A damage type that a creature it hurt takes half of, keyed by the creature's id and the damage type. Told to the
-  # creature that dealt the damage alone, when the damage was halved.
+  # What a creature was seen to shrug off, a damage type or a condition (`to`), keyed by the creature's id and that: half
+  # of it, or all where it is `immune`. Told to the creature that tried it alone, when it knows of the other, and taken back
+  # once such damage lands whole.
   resist:
+    fields: { to: string, immune: bool }
+  # The saving throw a creature is asked about, told for that decision alone: its `ability`, the conditions it is to avoid
+  # or end (`against`), whether it is against magic, the `spell` if it is one, and who forces it (`by`), '' for nobody or
+  # one the creature doesn't know of. The DC isn't told.
+  saving:
     recall: false
-    fields: { damageType: string }
+    fields: { ability: ability, against: "list<condition>", magic: bool, spell: string, by: string }
+  # The Temporary Hit Points it may take in place of those it has, told before it is asked which to keep.
+  temporary:
+    recall: false
+    fields: { has: int, gains: int }
 
   # How a check the GM called for came out. Told to the creature that made it alone.
   outcome:
     recall: false
     fields: { total: int, success: bool }
-  # The dice a creature with Heroic Inspiration just rolled, told before it is asked whether to reroll one.
+  # The dice a creature just rolled for a D20 Test, told before it is asked whether to change them: what it was, and
+  # whether it `passed` or `failed` as it stands. Both are false where the roller can't tell, as with Initiative or a
+  # search (`tellsOutcome`).
   dice:
     recall: false
-    fields: { first: int, second: int, total: int }
+    fields: { test: d20Kind, ability: ability, first: int, second: int, total: int, passed: bool, failed: bool }
   # Damage or healing dice a creature with Heroic Inspiration just rolled.
   sumDice:
     recall: false
@@ -814,9 +849,26 @@ signals:
       `again` with a `bonus` and with Advantage (`edge` above 0) or Disadvantage. If the new roll fails, this is emitted
       again. `game.saveAgainst`, `game.saveMagic` and the rest still say what it is against, and `total` is 0 for one
       that failed without a roll, which no new roll changes.
+  save.asked:
+    params: { creature: creature, by: string }
+    returns: { known: bool, spell: string }
+    doc: >-
+      A creature is about to be asked about a saving throw that `by` forces, an id or ''. A module that says who perceives
+      whom sets `known` where the creature knows of that one, and one that says what a spell leaves names the `spell` whose
+      effect it is to end.
   save.rolled:
-    params: { creature: creature, ability: ability, dc: int, saved: bool, by: string }
-    doc: "A saving throw is settled. `by` is the id of the creature that forced it, or ''."
+    params: { creature: creature, ability: ability, dc: int, saved: bool, by: string, against: "list<condition>" }
+    doc: >-
+      A saving throw is settled. `by` is the id of the creature that forced it, or '', and `against` the conditions it was
+      to avoid or end.
+  wound.shrugged:
+    params: { by: creature, target: creature, to: string, immune: bool }
+    doc: >-
+      A creature took half of some damage, or was `immune` to it or to a condition: `to` names which. A module that says
+      who perceives whom tells `by`.
+  body.changed:
+    params: { creature: creature }
+    doc: "What a creature knows of its own state has changed while it may have no decision ahead, such as its Death Saving Throws."
   wound.incoming:
     params: { by: creature, target: creature, damageType: damageType, same: bool }
     returns: { amount: int }
@@ -933,7 +985,18 @@ reactions:
     doc: Heroic Inspiration rerolls one of the dice, and the new roll stands.
     when: "roller.inspiration && !roller.defeated"
     do:
-      - observe: { to: roller, report: dice, key: "'dice'", with: { first: first, second: second, total: total } }
+      - observe:
+          to: roller
+          report: dice
+          key: "'dice'"
+          with:
+            test: test
+            ability: ability
+            first: first
+            second: second
+            total: "standing(mode, first, second, bonus)"
+            passed: "tellsOutcome(test, skills, dc) && comesOff(test, mode, first, second, bonus, dc)"
+            failed: "fallsShort(test, skills, mode, first, second, bonus, dc)"
       - prompt:
           agent: roller
           offer: [inspiration]
@@ -1224,7 +1287,18 @@ procedures:
       - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
-          - observe: { to: by, report: resist, key: "target.id + '/' + string(damageType)", with: { damageType: string(damageType) } }
+          - emit: wound.shrugged
+            with: { by: by, target: target, to: string(damageType), immune: false }
+        else:
+          - if: "adjusted > 0 && !whole && target.immuneTo[damageType] && by.plane == target.plane"
+            then:
+              - emit: wound.shrugged
+                with: { by: by, target: target, to: string(damageType), immune: true }
+          # What it took for a Resistance no longer is, once it sees such damage land whole.
+          - if: "dealt > 0 && !halved && recallOf(by).resist.exists(k, k.key == target.id + '/' + string(damageType))"
+            then:
+              - withdraw: { to: by, report: resist, key: "target.id + '/' + string(damageType)" }
+              - forget: { to: by, report: resist, key: "target.id + '/' + string(damageType)" }
       - if: "damageType in target.curVulnerable"
         then:
           - let: { dealt: "dealt * 2" }
@@ -1298,6 +1372,9 @@ procedures:
                   - if: "target.failures >= 3"
                     then:
                       - call: die
+                        with: { creature: target }
+                    else:
+                      - emit: body.changed
                         with: { creature: target }
       - if: spare
         then:
@@ -1462,11 +1539,13 @@ procedures:
           - let: { take: true }
           - if: "creature.tempHp > 0"
             then:
+              - observe: { to: creature, report: temporary, key: "'temporary'", with: { has: creature.tempHp, gains: amount } }
               - prompt:
                   agent: creature
                   offer: [temporary]
                   as: { chose: take }
                   default: { take: false }
+              - withdraw: { to: creature, report: temporary, key: "'temporary'" }
               - let: { take: chose }
           - if: take
             then:
@@ -1751,6 +1830,10 @@ procedures:
                 then:
                   - call: stabilize
                     with: { target: creature }
+          - if: "!creature.dead"
+            then:
+              - emit: body.changed
+                with: { creature: creature }
 
   stabilize:
     doc: A character at 0 Hit Points becomes Stable, and regains 1 Hit Point after 1d4 hours if nothing else heals it.
@@ -1855,20 +1938,34 @@ procedures:
     doc: >-
       A saving throw against a DC, which the effect that calls for it sets. The creature may fail it without rolling. A
       Paralyzed, Petrified, Stunned or Unconscious one fails Strength and Dexterity saves. What the caller said of it
-      (`saveAgainst`, `saveBy` and the rest) is used up. The dead roll none, and count as saved, so that nothing more comes
+      (`saveAgainst`, `saveBy` and the rest) is used up. It is told what the save is about before it is asked. The dead roll none, and count as saved, so that nothing more comes
       of it.
     params: { creature: creature, ability: ability, dc: int }
     returns: { saved: bool, margin: int }
     do:
-      - let: { saved: creature.dead, gaveUp: false, margin: 0, reached: 0, by: game.saveBy }
+      - let: { saved: creature.dead, gaveUp: false, margin: 0, reached: 0, by: game.saveBy, against: "[game.saveAgainst, game.saveAlso].filter(c, c != 'none')" }
       - let: { doomed: "creature.failsPhysicalSaves && (ability == 'str' || ability == 'dex')" }
       - if: "!doomed && !creature.dead"
         then:
+          - emit: save.asked
+            with: { creature: creature, by: by, known: "by == creature.id", spell: game.saveSpell }
+            as: { met: known, cast: spell }
+          - observe:
+              to: creature
+              report: saving
+              key: "'saving'"
+              with:
+                ability: ability
+                against: against
+                magic: game.saveMagic
+                spell: cast
+                by: "met ? by : ''"
           - prompt:
               agent: creature
               offer: [save]
               as: { chose: fails }
               default: { fails: false }
+          - withdraw: { to: creature, report: saving, key: "'saving'" }
           - let: { gaveUp: chose }
       - let: { open: "!gaveUp && !creature.dead", rolls: "!doomed", added: 0, tilt: 0 }
       - while: open
@@ -1897,11 +1994,11 @@ procedures:
               - if: turned
                 then:
                   - let: { margin: 0 }
-      - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveBy: "''", game.saveEdge: 0, game.saveHindered: false }
+      - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveBy: "''", game.saveSpell: "''", game.saveEffect: "''", game.saveEdge: 0, game.saveHindered: false }
       - if: "!creature.dead"
         then:
           - emit: save.rolled
-            with: { creature: creature, ability: ability, dc: dc, saved: saved, by: by }
+            with: { creature: creature, ability: ability, dc: dc, saved: saved, by: by, against: against }
 
   resave:
     doc: The saving throw that may end an effect, made as the first one was - against the same condition, magic and creature.
@@ -1913,6 +2010,7 @@ procedures:
           game.saveAlso: held.also
           game.saveMagic: held.magical
           game.saveBy: "held.source == target ? '' : held.source.id"
+          game.saveEffect: held.id
           game.saveEdge: held.saveEdge
       - call: savingThrow
         with: { creature: target, ability: held.save, dc: held.dc }

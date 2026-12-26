@@ -6,7 +6,7 @@ import { readYaml } from '../src/load.ts';
 import { loadContent, loadScenario, Match as Play, type ExportDoc } from '../src/index.ts';
 import { build, classRegistry, created, exported, hero, links, random, type Pick } from './dnd-build.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { d20s, fields, offers, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offering, offers, rule, signals, table, type Table, value, type Who } from './dnd-table.ts';
 
 const act = (match: Match, intent: string, params: Record<string, unknown> = {}, seat = 'a') => {
   rollSaves(match);
@@ -113,8 +113,9 @@ describe('Weapon Mastery', () => {
 
 describe('the change of a mastery', () => {
   it('is offered after a Long Rest, for one kind of weapon', () => {
+    const weapons = ['maul', 'pick'].map((id) => ({ id, kind: 'weapon', fields: { name: id, category: 'martial', mastery: 'topple', dice: 1, die: 8, damageType: 'bludgeoning' } }));
     const match = pair(1, [], { wields: ['maul'], fields: { masteredBy: { fighter: ['maul'] } } }, {}, {
-      entities: ['maul', 'pick'].map((id) => ({ id, kind: 'weapon', fields: { name: id, category: 'martial', mastery: 'topple', dice: 1, die: 8, damageType: 'bludgeoning' } })),
+      entities: [...weapons, ...offering(weapons).entities], links: offering(weapons).links,
     });
     rule(match, 'a', 'longRest');
     act(match, 'changeMastery', { from: 'maul', to: 'pick' });

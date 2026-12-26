@@ -303,7 +303,7 @@ reactions:
         do:
           - if: "!stopped"
             then:
-              - set: { game.saveMagic: true }
+              - set: { game.saveMagic: true, game.saveBy: work.caster.id, game.saveSpell: work.spell.id }
               - call: savingThrow
                 with: { creature: who, ability: "'cha'", dc: work.spellDc }
                 as: { saved: saved }
@@ -439,7 +439,7 @@ reactions:
     when: "all.ongoing.exists(w, w.id == work.id) && work.spell.gusts"
     do:
       - let: { used: work.spell, caster: work.caster }
-      - set: { game.saveMagic: true }
+      - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: used.id }
       - call: savingThrow
         with: { creature: target, ability: used.save, dc: caster.spellDc }
         as: { saved: saved }

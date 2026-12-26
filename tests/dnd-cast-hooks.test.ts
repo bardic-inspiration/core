@@ -6,7 +6,7 @@ import type { Match, Registry } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { readProject } from '../src/node.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, inflict, registry, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, offering, registry, rule, signals, table, type Table, value, type Who, withModule } from './dnd-table.ts';
 
 /** A spell as content ships it. */
 const shipped = (id: string) => {
@@ -653,8 +653,9 @@ describe('every way to cast', () => {
   });
 
   it('casts Wish as Greater Divine Intervention does, and holds the spell it copies to that spell’s range', () => {
+    const rays = spell('rays', { form: 'attack', count: 2, range: 120 });
     const match = duel('sorcerer', [spell('wish', { level: 9, form: 'special', reach: 'self', dice: 0 })], {
-      a: { fields: { castsAs: 17 } }, far: 20, rolls: [15, 3, 3, 15, 2, 2], entities: [spell('rays', { form: 'attack', count: 2, range: 120 })],
+      a: { fields: { castsAs: 17 } }, far: 20, rolls: [15, 3, 3, 15, 2, 2], entities: [rays, ...offering([rays]).entities], links: offering([rays]).links,
     });
     act(match, 'a', 'prime', { option: 'quickened' });
     act(match, 'a', 'castWish');

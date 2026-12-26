@@ -506,7 +506,7 @@ reactions:
     when: "all.ongoing.exists(w, w.id == work.id) && work.spell.truth"
     do:
       - let: { caster: work.caster }
-      - set: { game.saveMagic: true, game.saveBy: caster.id }
+      - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: work.spell.id }
       - call: savingThrow
         with: { creature: target, ability: work.spell.save, dc: work.spellDc }
         as: { saved: saved }

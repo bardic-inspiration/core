@@ -35,6 +35,11 @@ kinds:
       ordeal: { type: int, default: 0, carry: true, doc: The penalty coming back from the dead still leaves. }
 
 reports:
+  # Who calls a dead creature back, and with what spell, told before it is asked whether to come. A soul knows this
+  # wherever it is, so `who` is the caster's id and `side` the caster's. A grown clone calls its own soul, with `clone`.
+  calling:
+    recall: false
+    fields: { who: string, side: string, spell: string }
   # A body within sight that a creature with such a spell could bring back.
   remains:
     subject: creature
@@ -99,13 +104,13 @@ procedures:
         then:
           - call: refresh
             with: { who: target }
-          - observe: { to: target, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "['']", distinct: false } }
+          - observe: { to: target, report: calling, key: "'calling'", with: { who: caster.id, side: caster.side, spell: spell.id } }
           - prompt:
               agent: target
               offer: [comeBack, stayDead]
               as: { chose: yes }
               default: { yes: true }
-          - withdraw: { to: target, report: aiming, key: "'aiming'" }
+          - withdraw: { to: target, report: calling, key: "'calling'" }
           - if: chose
             then:
               - if: spell.restoresParts

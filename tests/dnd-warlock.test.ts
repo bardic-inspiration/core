@@ -7,7 +7,7 @@ import { readProject } from '../src/node.ts';
 import { readYaml } from '../src/load.ts';
 import { build, classRegistry, hero, links, random, type Pick } from './dnd-build.ts';
 import { choose, read, rollSaves } from './helpers.ts';
-import { signals, fields, NAME, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, NAME, offering, registry, rule, signals, table, type Table, value, type Who } from './dnd-table.ts';
 
 type Entries = Record<string, { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] }>;
 const contentOf = (file: string) => (readYaml(`rulesets/${NAME}/content/${file}.yaml`) as { entries: Entries }).entries;
@@ -30,6 +30,8 @@ const spell = (id: string, more: Record<string, unknown> = {}) => ({
 const ray = spell('eldritch-blast', { level: 0, form: 'attack', range: 120, dice: 1, die: 10, damageType: 'force' });
 const own = (id: string, more: Record<string, unknown> = {}) => spell(id, { form: 'bestow', reach: 'self', dice: 0, level: 1, ...more });
 const blade = { id: 'sword', kind: 'weapon', fields: { name: 'sword', category: 'martial', dice: 1, die: 8, damageType: 'slashing' } };
+/** What offers the sword and the table's club to conjure. */
+const armory = offering([blade, { id: 'club', kind: 'weapon' }]);
 
 /** `a`, a Warlock with Charisma 16 (and Strength 10), facing `b` beside it. */
 function duel(
@@ -345,7 +347,7 @@ describe('Gaze of Two Minds', () => {
 
 describe('Pact of the Blade', () => {
   const armed = (level: number, invocations: string[], rolls: number[] = [], extra: Partial<Who> = {}, b: Partial<Who> = {}) => {
-    const match = duel(level, ['pactOfTheBlade', ...invocations], rolls, { a: { ...extra }, b, more: { entities: [blade] } });
+    const match = duel(level, ['pactOfTheBlade', ...invocations], rolls, { a: { ...extra }, b, more: { entities: [blade, ...armory.entities], links: armory.links } });
     act(match, 'a', 'conjurePact', { weapon: 'sword' });
     return match;
   };
@@ -371,9 +373,9 @@ describe('Pact of the Blade', () => {
   it('conjures one only into a free hand, the old one it conjured making room', () => {
     const offered = (match: Match) => pending(match).filter((one) => one.intent === 'conjurePact').map((one) => one.params.weapon).sort();
     const dirk = { id: 'dirk', kind: 'weapon', fields: { name: 'dirk', dice: 1, die: 4, damageType: 'piercing' } };
-    const full = duel(3, ['pactOfTheBlade'], [], { a: { wields: ['club', 'dirk'] }, more: { entities: [blade, dirk] } });
+    const full = duel(3, ['pactOfTheBlade'], [], { a: { wields: ['club', 'dirk'] }, more: { entities: [blade, dirk, ...armory.entities], links: armory.links } });
     expect(offered(full)).toEqual(['club', 'dirk']);
-    const one = duel(3, ['pactOfTheBlade'], [], { a: { wields: ['dirk'] }, more: { entities: [blade, dirk] } });
+    const one = duel(3, ['pactOfTheBlade'], [], { a: { wields: ['dirk'] }, more: { entities: [blade, dirk, ...armory.entities], links: armory.links } });
     act(one, 'a', 'conjurePact', { weapon: 'sword' });
     act(one, 'a', 'endTurn');
     act(one, 'b', 'endTurn');
@@ -396,7 +398,7 @@ describe('Pact of the Blade', () => {
 
   it('adds the Proficiency Bonus to it once, for one whose other class is proficient with it', () => {
     const finesse = { id: 'sword', kind: 'weapon', fields: { ...blade.fields, properties: ['finesse'] } };
-    const match = duel(3, ['pactOfTheBlade'], [10, 4], { a: { fields: { classOrder: ['rogue', 'warlock'], ownRogueLevel: 1, weaponTraining: ['simple'] } }, b: { fields: { statedAc: 16 } }, more: { entities: [finesse] } });
+    const match = duel(3, ['pactOfTheBlade'], [10, 4], { a: { fields: { classOrder: ['rogue', 'warlock'], ownRogueLevel: 1, weaponTraining: ['simple'] } }, b: { fields: { statedAc: 16 } }, more: { entities: [finesse, ...armory.entities], links: armory.links } });
     act(match, 'a', 'conjurePact', { weapon: 'sword' });
     act(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
     // Level 4 in all: +2. Charisma +3, once. 15 misses Armor Class 16.
@@ -842,7 +844,10 @@ describe('a familiar summoned by a Pact of the Chain', () => {
     const { blocks, links: wires } = stock('pact-imp');
     const match = duel(5, ['pactOfTheChain', ...invocations], [10], {
       b: { at: [9, 2] },
-      more: { blocks, links: wires, entities: [spell('find-familiar', { form: 'summon', dice: 0, range: 10, lasts: 36000, variants: ['pact-imp'] })] },
+      more: {
+        blocks, links: [...wires, ...offering(blocks).links],
+        entities: [spell('find-familiar', { form: 'summon', dice: 0, range: 10, lasts: 36000, variants: ['pact-imp'] }), ...offering(blocks).entities],
+      },
     });
     act(match, 'a', 'callFamiliar', { variant: 'pact-imp', kindred: 'fiend', to: { x: 1, y: 3, z: 0 } });
     return match;

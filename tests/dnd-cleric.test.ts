@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exportEntities, loadContent, loadScenario, Match } from '../src/index.ts';
 import { readContent, readYaml } from '../src/load.ts';
 import { classRegistry, hero, random, type Pick } from './dnd-build.ts';
-import { d20s, fields, offers, registry, rule, signals, table, targets, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offering, offers, registry, rule, signals, table, type Table, targets, value, type Who } from './dnd-table.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
@@ -409,7 +409,8 @@ describe('Divine Intervention', () => {
 
   it('may choose Wish from level 20, and then returns only after 2d4 Long Rests', () => {
     expect(casts((() => { const m = rite(19); act(m, 'a', 'clericIntervention'); return m; })())).not.toContain('wish');
-    const match = rite(20, { entities: [big, great, swift, wish, spell('rays', { form: 'attack', count: 1, range: 120 })], rolls: [1, 2, 15, 3, 3] });
+    const rays = spell('rays', { form: 'attack', count: 1, range: 120 });
+    const match = rite(20, { entities: [big, great, swift, wish, rays, ...offering([rays]).entities], links: offering([rays]).links, rolls: [1, 2, 15, 3, 3] });
     act(match, 'a', 'clericIntervention');
     act(match, 'a', 'castWish');
     act(match, 'a', 'wishSpell', { spell: 'rays' });
@@ -478,13 +479,14 @@ describe('creating a Cleric', () => {
     real('guidance'), spell('sacred-flame', { level: 0 }), spell('thaumaturgy', { level: 0 }), spell('bless'), real('guiding-bolt'), real('shield-of-faith'),
   ];
   const PACK = ['holy-symbol-amulet', 'blanket', 'holy-water', 'lamp', 'robe'];
-  const catalogue = () => [{ id: 'armory', from: 'armory' }, ...PACK.map((id) => ({ id, from: id })), ...stand];
+  const catalogue = () => [{ id: 'armory', from: 'armory' }, ...PACK.map((id) => ({ id, from: id })), ...stand, ...offering(stand).entities];
+  const links = offering(stand).links;
 
   /** Builds a Cleric of a level: the class whenever asked, and whatever else at random. */
   const built = (level: number, seed: number, first: Pick[] = []) => {
     const match = new Match(reg, loadScenario(reg, scene('creation', {
       build: true,
-      entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: level } }],
+      links, entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: level } }],
     }), { content }), seed);
     const pick = random(seed);
     const left = [...first];
@@ -512,7 +514,7 @@ describe('creating a Cleric', () => {
     }
     const doc = exportEntities(built(20, 7), ['hero']);
     const match = new Match(reg, loadScenario(reg, scene('playing', {
-      entities: catalogue(), slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
+      links, entities: catalogue(), slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
     }), { content, entrants: { hero: doc } }), 1);
     match.advance();
     expect(hero(match).ownClericLevel).toBe(20);
@@ -573,7 +575,7 @@ describe('creating a Cleric', () => {
     const library = loadContent(two, ['characters', 'weapons', 'armor', 'gear', 'armory'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
     const match = new Match(two, loadScenario(two, scene('creation', {
       build: true,
-      entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
+      links, entities: [...catalogue(), { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
     }), { content: library }), 1);
     let taken = 0;
     // Strength and Wisdom of 13 or more, which each class asks.

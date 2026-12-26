@@ -384,7 +384,7 @@ procedures:
           - each: id
             in: "tables.wizardPreset['spells']"
             do:
-              - if: "left > 0 && id in from && !(id in idsOf(creature.learnedBy, 'wizard'))"
+              - if: "left > 0 && id in from && !(id in idsOf(creature.learnedBy, 'wizard')) && all.spell.exists(s, s.id == id && openSpell(creature, s))"
                 then:
                   - call: learnSpell
                     with: { creature: creature, source: "'wizard'", id: id, how: "'spellbook'" }
@@ -401,7 +401,7 @@ procedures:
         do:
           - if: >-
               creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'wizard')).size() < creature.cantripMax['wizard']
-                && all.spell.exists(s, s.id == id && s.level == 0 && 'wizard' in s.classes)
+                && all.spell.exists(s, s.id == id && s.level == 0 && 'wizard' in s.classes && openSpell(creature, s))
             then:
               - call: learnSpell
                 with: { creature: creature, source: "'wizard'", id: id, how: "'known'" }

@@ -12,6 +12,9 @@ globals:
   lingering: { type: int, default: 0, doc: How many effects of these spells wait on a turn of their source. }
 
 kinds:
+  spell:
+    derived:
+      keepsSecret: { sources: { phantasm: "self.id == 'phantasmal-force'" } }
   effect:
     fields:
       images: { type: int, default: 0, carry: true, doc: Duplicates of Mirror Image left. }
@@ -350,7 +353,7 @@ reactions:
                 with: { by: by, target: actor, amount: burn, damageType: "'fire'" }
               - if: "all.effect.exists(e, e.id == mark.id) && !actor.defeated"
                 then:
-                  - set: { game.saveMagic: true, game.saveBy: mark.source.id }
+                  - set: { game.saveMagic: true, game.saveBy: mark.source.id, game.saveEffect: mark.id }
                   - call: savingThrow
                     with: { creature: actor, ability: "'con'", dc: mark.dc }
                     as: { saved: saved }
@@ -540,7 +543,7 @@ reactions:
       - each: mark
         in: "actor.effects.filter(e, e.ray == 'indigo' && e.condition == 'restrained')"
         do:
-          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: mark.source.id }
+          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: mark.source.id, game.saveEffect: mark.id }
           - call: savingThrow
             with: { creature: actor, ability: "'con'", dc: mark.dc }
             as: { saved: saved }
@@ -574,7 +577,7 @@ reactions:
           - each: mark
             in: "who.effects.filter(e, e.ray == 'violet' && e.source == actor)"
             do:
-              - set: { game.saveMagic: true, game.saveBy: mark.source.id }
+              - set: { game.saveMagic: true, game.saveBy: mark.source.id, game.saveSpell: "'prismatic-spray'" }
               - call: savingThrow
                 with: { creature: who, ability: "'wis'", dc: mark.dc }
                 as: { saved: saved }
@@ -601,7 +604,7 @@ procedures:
     returns: { kept: bool }
     do:
       - let: { kept: false, dc: "target.effects.filter(e, e.gives.exists(s, s.id == 'sanctuary'))[0].dc" }
-      - set: { game.saveMagic: true, game.saveBy: "''" }
+      - set: { game.saveMagic: true, game.saveBy: "''", game.saveSpell: "'sanctuary'" }
       - call: savingThrow
         with: { creature: attacker, ability: "'wis'", dc: dc }
         as: { saved: saved }
