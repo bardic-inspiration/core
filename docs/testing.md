@@ -54,7 +54,11 @@ rulesets most of the rest. Four things keep a run short, and
   side by side, as the `determinism-*.test.ts` files do with the cases in
   [`tests/determinism.ts`](../tests/determinism.ts), and add the long ones to
   the list in the config.
-- **The tests use every core.**
+- **The tests use every core**, so on a machine with four, four workers hold
+  what one does. One 5e ruleset takes about 90 MB, and
+  [`tests/heap.ts`](../tests/heap.ts) keeps a worker's garbage to half of what
+  it has in use. A file that compiles its own rulesets lets each go when it is
+  done with it.
 
 A case that needs a match another case of its file has played can read that
 one. A case that compares two plays of a seed plays it again.
