@@ -64,8 +64,8 @@ entries:
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { bard: cha, magicInitiateCleric: int }
       sourceClass: { bard: bard, magicInitiateCleric: "" }
-      preparedBy: { bard: [ vicious-mockery, healing-word, dissonant-whispers, faerie-fire, thunderwave, sleep, hold-person ] }
-      learnedBy: { bard: [ vicious-mockery, healing-word, dissonant-whispers, faerie-fire, thunderwave, sleep, hold-person ] }
+      preparedBy: { bard: [ vicious-mockery, healing-word, dissonant-whispers, faerie-fire, thunderwave, hold-person, shatter, hypnotic-pattern, dispel-magic, fear ] }
+      learnedBy: { bard: [ vicious-mockery, healing-word, dissonant-whispers, faerie-fire, thunderwave, hold-person, shatter, hypnotic-pattern, dispel-magic, fear ] }
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ bard ]
       hpBase: 28
@@ -86,15 +86,21 @@ entries:
       - { rel: learned, to: dissonant-whispers }
       - { rel: learned, to: faerie-fire }
       - { rel: learned, to: thunderwave }
-      - { rel: learned, to: sleep }
       - { rel: learned, to: hold-person }
+      - { rel: learned, to: shatter }
+      - { rel: learned, to: hypnotic-pattern }
+      - { rel: learned, to: dispel-magic }
+      - { rel: learned, to: fear }
       - { rel: knows, to: vicious-mockery }
       - { rel: knows, to: healing-word }
       - { rel: knows, to: dissonant-whispers }
       - { rel: knows, to: faerie-fire }
       - { rel: knows, to: thunderwave }
-      - { rel: knows, to: sleep }
       - { rel: knows, to: hold-person }
+      - { rel: knows, to: shatter }
+      - { rel: knows, to: hypnotic-pattern }
+      - { rel: knows, to: dispel-magic }
+      - { rel: knows, to: fear }
       - { rel: always, to: resistance }
       - { rel: always, to: command }
   hero-cleric:
@@ -114,7 +120,7 @@ entries:
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { cleric: wis, magicInitiateCleric: int }
       sourceClass: { cleric: cleric, magicInitiateCleric: "" }
-      preparedBy: { cleric: [ guidance, sacred-flame, guiding-bolt, shield-of-faith, command, calm-emotions, beacon-of-hope, bestow-curse ] }
+      preparedBy: { cleric: [ guidance, sacred-flame, guiding-bolt, shield-of-faith, healing-word, spiritual-weapon, hold-person, command, silence, spirit-guardians, dispel-magic ] }
       learnedBy: { cleric: [ guidance, sacred-flame ] }
       alwaysBy: { cleric: [ aid, bless, cure-wounds, lesser-restoration, mass-healing-word, revivify ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ cleric ]
@@ -138,10 +144,13 @@ entries:
       - { rel: knows, to: sacred-flame }
       - { rel: knows, to: guiding-bolt }
       - { rel: knows, to: shield-of-faith }
+      - { rel: knows, to: healing-word }
+      - { rel: knows, to: spiritual-weapon }
+      - { rel: knows, to: hold-person }
       - { rel: knows, to: command }
-      - { rel: knows, to: calm-emotions }
-      - { rel: knows, to: beacon-of-hope }
-      - { rel: knows, to: bestow-curse }
+      - { rel: knows, to: silence }
+      - { rel: knows, to: spirit-guardians }
+      - { rel: knows, to: dispel-magic }
       - { rel: always, to: aid }
       - { rel: always, to: bless }
       - { rel: always, to: cure-wounds }
@@ -168,7 +177,7 @@ entries:
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { druid: wis, druidLand: wis, magicInitiateCleric: int }
       sourceClass: { druid: druid, druidLand: druid, magicInitiateCleric: "" }
-      preparedBy: { druid: [ produce-flame, cure-wounds, healing-word, entangle, faerie-fire, thunderwave, ice-knife, fog-cloud, moonbeam ], druidLand: [ shocking-grasp, sleep, misty-step, lightning-bolt ] }
+      preparedBy: { druid: [ produce-flame, healing-word, cure-wounds, faerie-fire, entangle, moonbeam, spike-growth, conjure-animals, call-lightning, dispel-magic ], druidLand: [ shocking-grasp, sleep, misty-step, lightning-bolt ] }
       learnedBy: { druid: [ produce-flame ], druidLand: [ blur, burning-hands, fire-bolt, fireball, blight, wall-of-stone, fog-cloud, hold-person, ray-of-frost, sleet-storm, ice-storm, cone-of-cold, misty-step, shocking-grasp, sleep, lightning-bolt, freedom-of-movement, tree-stride, acid-splash, ray-of-sickness, web, stinking-cloud, polymorph, insect-plague ] }
       alwaysBy: { druid: [], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ druid ]
@@ -219,17 +228,18 @@ entries:
       - { rel: learned, to: polymorph }
       - { rel: learned, to: insect-plague }
       - { rel: knows, to: produce-flame }
-      - { rel: knows, to: cure-wounds }
       - { rel: knows, to: healing-word }
-      - { rel: knows, to: entangle }
+      - { rel: knows, to: cure-wounds }
       - { rel: knows, to: faerie-fire }
-      - { rel: knows, to: thunderwave }
+      - { rel: knows, to: entangle }
+      - { rel: knows, to: moonbeam }
+      - { rel: knows, to: spike-growth }
+      - { rel: knows, to: conjure-animals }
+      - { rel: knows, to: call-lightning }
+      - { rel: knows, to: dispel-magic }
       - { rel: knows, to: shocking-grasp }
       - { rel: knows, to: sleep }
       - { rel: knows, to: misty-step }
-      - { rel: knows, to: ice-knife }
-      - { rel: knows, to: fog-cloud }
-      - { rel: knows, to: moonbeam }
       - { rel: knows, to: lightning-bolt }
   hero-fighter:
     kind: creature
@@ -321,7 +331,7 @@ entries:
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { paladin: cha, magicInitiateCleric: int }
       sourceClass: { paladin: paladin, magicInitiateCleric: "" }
-      preparedBy: { paladin: [ command, heroism, searing-smite, magic-weapon ] }
+      preparedBy: { paladin: [ bless, searing-smite, cure-wounds, command, lesser-restoration, shining-smite ] }
       alwaysBy: { paladin: [ divine-smite, protection-from-evil-and-good, shield-of-faith, aid ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ paladin ]
       hpBase: 34
@@ -340,10 +350,12 @@ entries:
       - { rel: dons, to: chain-mail }
       - { rel: dons, to: shield-armor }
       - { rel: holds, to: holy-symbol-amulet }
-      - { rel: knows, to: command }
-      - { rel: knows, to: heroism }
+      - { rel: knows, to: bless }
       - { rel: knows, to: searing-smite }
-      - { rel: knows, to: magic-weapon }
+      - { rel: knows, to: cure-wounds }
+      - { rel: knows, to: command }
+      - { rel: knows, to: lesser-restoration }
+      - { rel: knows, to: shining-smite }
       - { rel: always, to: divine-smite }
       - { rel: always, to: protection-from-evil-and-good }
       - { rel: always, to: shield-of-faith }
@@ -369,7 +381,7 @@ entries:
       ammo: { none: 0, arrow: 40, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { ranger: wis, magicInitiateCleric: int }
       sourceClass: { ranger: ranger, magicInitiateCleric: "" }
-      preparedBy: { ranger: [ cure-wounds, ensnaring-strike ] }
+      preparedBy: { ranger: [ cure-wounds, ensnaring-strike, entangle, goodberry, spike-growth, pass-without-trace ] }
       alwaysBy: { ranger: [ hunters-mark ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ ranger ]
       hpBase: 34
@@ -393,6 +405,10 @@ entries:
       - { rel: always, to: command }
       - { rel: knows, to: cure-wounds }
       - { rel: knows, to: ensnaring-strike }
+      - { rel: knows, to: entangle }
+      - { rel: knows, to: goodberry }
+      - { rel: knows, to: spike-growth }
+      - { rel: knows, to: pass-without-trace }
   hero-rogue:
     kind: creature
     fields:
@@ -449,8 +465,8 @@ entries:
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { sorcerer: cha, magicInitiateCleric: int }
       sourceClass: { sorcerer: sorcerer, magicInitiateCleric: "" }
-      preparedBy: { sorcerer: [ shocking-grasp, sorcerous-burst, burning-hands, blur, darkness, chill-touch, blink ] }
-      learnedBy: { sorcerer: [ shocking-grasp, sorcerous-burst, burning-hands, chromatic-orb, blur, darkness, chill-touch, blink ] }
+      preparedBy: { sorcerer: [ sorcerous-burst, shocking-grasp, fire-bolt, shield, burning-hands, magic-missile, misty-step, scorching-ray, hold-person, fireball, counterspell, haste ] }
+      learnedBy: { sorcerer: [ sorcerous-burst, shocking-grasp, fire-bolt, shield, burning-hands, magic-missile, misty-step, scorching-ray, hold-person, fireball, counterspell, haste ] }
       alwaysBy: { sorcerer: [ chromatic-orb, command, dragons-breath, fear, fly ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ sorcerer ]
       hpBase: 22
@@ -465,21 +481,30 @@ entries:
       - { rel: wields, to: dagger }
       - { rel: wields, to: shortbow }
       - { rel: holds, to: arcane-focus-wand }
-      - { rel: learned, to: shocking-grasp }
       - { rel: learned, to: sorcerous-burst }
+      - { rel: learned, to: shocking-grasp }
+      - { rel: learned, to: fire-bolt }
+      - { rel: learned, to: shield }
       - { rel: learned, to: burning-hands }
-      - { rel: learned, to: chromatic-orb }
-      - { rel: learned, to: blur }
-      - { rel: learned, to: darkness }
-      - { rel: learned, to: chill-touch }
-      - { rel: learned, to: blink }
-      - { rel: knows, to: shocking-grasp }
+      - { rel: learned, to: magic-missile }
+      - { rel: learned, to: misty-step }
+      - { rel: learned, to: scorching-ray }
+      - { rel: learned, to: hold-person }
+      - { rel: learned, to: fireball }
+      - { rel: learned, to: counterspell }
+      - { rel: learned, to: haste }
       - { rel: knows, to: sorcerous-burst }
+      - { rel: knows, to: shocking-grasp }
+      - { rel: knows, to: fire-bolt }
+      - { rel: knows, to: shield }
       - { rel: knows, to: burning-hands }
-      - { rel: knows, to: blur }
-      - { rel: knows, to: darkness }
-      - { rel: knows, to: chill-touch }
-      - { rel: knows, to: blink }
+      - { rel: knows, to: magic-missile }
+      - { rel: knows, to: misty-step }
+      - { rel: knows, to: scorching-ray }
+      - { rel: knows, to: hold-person }
+      - { rel: knows, to: fireball }
+      - { rel: knows, to: counterspell }
+      - { rel: knows, to: haste }
       - { rel: always, to: chromatic-orb }
       - { rel: always, to: command }
       - { rel: always, to: dragons-breath }
@@ -505,8 +530,8 @@ entries:
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { warlock: cha, warlockTome: cha, magicInitiateCleric: int }
       sourceClass: { warlock: warlock, warlockTome: warlock, magicInitiateCleric: "" }
-      preparedBy: { warlock: [ eldritch-blast, hex, hold-person, misty-step ], warlockTome: [ chill-touch ] }
-      learnedBy: { warlock: [ eldritch-blast, hex, hold-person, misty-step ], warlockTome: [ find-familiar, floating-disk, identify, illusory-script, resistance, shillelagh, mending, message, purify-food-and-drink, shocking-grasp, sorcerous-burst, spare-the-dying, unseen-servant, acid-splash, guidance, produce-flame, starry-wisp, vicious-mockery, fire-bolt, ray-of-frost, sacred-flame, alarm ] }
+      preparedBy: { warlock: [ eldritch-blast, hex, hellish-rebuke, hold-person, misty-step, counterspell, hypnotic-pattern ], warlockTome: [ chill-touch ] }
+      learnedBy: { warlock: [ eldritch-blast, hex, hellish-rebuke, hold-person, misty-step, counterspell, hypnotic-pattern ], warlockTome: [ find-familiar, floating-disk, identify, illusory-script, resistance, shillelagh, mending, message, purify-food-and-drink, shocking-grasp, sorcerous-burst, spare-the-dying, unseen-servant, acid-splash, guidance, produce-flame, starry-wisp, vicious-mockery, fire-bolt, ray-of-frost, sacred-flame, alarm ] }
       alwaysBy: { warlock: [ burning-hands, command, scorching-ray, suggestion, fireball, stinking-cloud ], magicInitiateCleric: [ resistance, command ] }
       classOrder: [ warlock ]
       hpBase: 28
@@ -526,6 +551,11 @@ entries:
       - { rel: holds, to: warlock-orb }
       - { rel: learned, to: eldritch-blast }
       - { rel: learned, to: hex }
+      - { rel: learned, to: hellish-rebuke }
+      - { rel: learned, to: hold-person }
+      - { rel: learned, to: misty-step }
+      - { rel: learned, to: counterspell }
+      - { rel: learned, to: hypnotic-pattern }
       - { rel: learned, to: find-familiar }
       - { rel: learned, to: floating-disk }
       - { rel: learned, to: identify }
@@ -548,13 +578,14 @@ entries:
       - { rel: learned, to: ray-of-frost }
       - { rel: learned, to: sacred-flame }
       - { rel: learned, to: alarm }
-      - { rel: learned, to: hold-person }
-      - { rel: learned, to: misty-step }
       - { rel: knows, to: eldritch-blast }
       - { rel: knows, to: hex }
-      - { rel: knows, to: chill-touch }
+      - { rel: knows, to: hellish-rebuke }
       - { rel: knows, to: hold-person }
       - { rel: knows, to: misty-step }
+      - { rel: knows, to: counterspell }
+      - { rel: knows, to: hypnotic-pattern }
+      - { rel: knows, to: chill-touch }
       - { rel: always, to: burning-hands }
       - { rel: always, to: command }
       - { rel: always, to: scorching-ray }
@@ -581,8 +612,8 @@ entries:
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { wizard: int, magicInitiateCleric: int }
       sourceClass: { wizard: wizard, magicInitiateCleric: "" }
-      preparedBy: { wizard: [ ray-of-frost, mage-armor, magic-missile, sleep, thunderwave, fire-bolt, shield, scorching-ray, misty-step ] }
-      learnedBy: { wizard: [ mage-armor, magic-missile, sleep, thunderwave, shield, chromatic-orb, scorching-ray, misty-step, acid-arrow, arcane-lock, fireball, counterspell, darkness ] }
+      preparedBy: { wizard: [ ray-of-frost, fire-bolt, shield, magic-missile, mage-armor, thunderwave, misty-step, scorching-ray, web, fireball, counterspell ] }
+      learnedBy: { wizard: [ mage-armor, magic-missile, sleep, thunderwave, shield, chromatic-orb, scorching-ray, misty-step, acid-arrow, arcane-lock, fireball, counterspell, darkness, web ] }
       alwaysBy: { magicInitiateCleric: [ resistance, command ] }
       classOrder: [ wizard ]
       hpBase: 22
@@ -612,14 +643,17 @@ entries:
       - { rel: learned, to: fireball }
       - { rel: learned, to: counterspell }
       - { rel: learned, to: darkness }
+      - { rel: learned, to: web }
       - { rel: knows, to: ray-of-frost }
-      - { rel: knows, to: mage-armor }
-      - { rel: knows, to: magic-missile }
-      - { rel: knows, to: sleep }
-      - { rel: knows, to: thunderwave }
       - { rel: knows, to: fire-bolt }
       - { rel: knows, to: shield }
-      - { rel: knows, to: scorching-ray }
+      - { rel: knows, to: magic-missile }
+      - { rel: knows, to: mage-armor }
+      - { rel: knows, to: thunderwave }
       - { rel: knows, to: misty-step }
+      - { rel: knows, to: scorching-ray }
+      - { rel: knows, to: web }
+      - { rel: knows, to: fireball }
+      - { rel: knows, to: counterspell }
       - { rel: always, to: resistance }
       - { rel: always, to: command }

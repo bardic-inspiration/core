@@ -17,6 +17,12 @@ enums:
   paladinKit: [arms, coins]
 
 tables:
+  # What the preset takes, the one it likes best first. Of its spells it has as many as its level lets it prepare, of those open to it.
+  paladinPreset:
+    spells:
+      [bless, searing-smite, cure-wounds, revivify, lesser-restoration, banishment, shining-smite, death-ward,
+       command, greater-restoration, aura-of-life, magic-weapon, divine-favor, remove-curse, dispel-evil-and-good,
+       heroism, daylight, warding-bond, protection-from-poison, detect-magic]
   # The Paladin Features table's Prepared Spells, by level.
   paladinPrepared:
     { "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 6, "7": 7, "8": 7, "9": 9, "10": 9, "11": 10, "12": 10, "13": 11,
@@ -33,7 +39,7 @@ kinds:
     fields:
       ownPaladinLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       paladinStyle: { type: paladinStyle, default: undecided }
-      paladinQuick: { type: bool, default: false, doc: "Its level 1 and 2 choices were made by the preset." }
+      paladinQuick: { type: bool, default: false, doc: The level being gained is taken with the preset. }
       auraChoice: { type: string, default: "", carry: true, doc: "The Paladin whose Aura of Protection it has chosen, where it is in several." }
     derived:
       paladinLevel: { type: int, value: "self.featureless ? 0 : self.ownPaladinLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
@@ -357,6 +363,15 @@ reactions:
               into: "all.spell.filter(s, s.level == 0 && 'cleric' in s.classes).map(s, s.id)"
               how: "'known'"
               sameLevel: false
+      - if: creature.paladinQuick
+        then:
+          - call: preferSpells
+            with:
+              creature: creature
+              source: "'paladin'"
+              liked: "tables.paladinPreset['spells']"
+              from: "all.spell.filter(s, 'paladin' in s.classes && s.level <= creature.prepareLevel['paladin']).map(s, s.id)"
+              swaps: 1
       - call: fillSpells
         with:
           creature: creature
@@ -364,6 +379,7 @@ reactions:
           from: >-
             all.spell.filter(s, s.level == 0 ? creature.paladinStyle == 'blessedWarrior' && 'cleric' in s.classes
               : 'paladin' in s.classes && s.level <= creature.prepareLevel['paladin']).map(s, s.id)
+      - set: { creature.paladinQuick: false }
       - if: "level in [4, 8, 12, 16, 19]"
         then:
           - emit: feat.due

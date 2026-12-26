@@ -440,7 +440,7 @@ describe('a Bard built', () => {
   it('prepares from the Cleric, Druid and Wizard lists with Magical Secrets, from level 10', () => {
     const classes = (match: Match) => sourced(match, 'preparedBy').map((id) => content.entries.get(id)?.fields.classes as string[]);
     expect(classes(quick(9)).every((list) => list.includes('bard'))).toBe(true);
-    const picks: Pick[] = [...Array(10).fill(['quickLore']), ['pickSpell', { spell: 'wall-of-force' }]] as Pick[];
+    const picks: Pick[] = [...Array(9).fill(['quickLore']), ['takeClass', { cls: 'bard' }], ['pickSpell', { spell: 'wall-of-force' }]] as Pick[];
     expect(sourced(made(10, picks), 'preparedBy')).toContain('wall-of-force');
   });
 

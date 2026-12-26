@@ -47,14 +47,22 @@ tables:
   bardInstrumentItems: { bagpipes: bard-bagpipes, drum: bard-drum, dulcimer: bard-dulcimer, flute: bard-flute, horn: bard-horn, lute: bard-lute, lyre: bard-lyre, panFlute: bard-pan-flute, shawm: bard-shawm, viol: bard-viol }
   # Entries of the catalogue that are a second form of a spell, not a spell to learn.
   bardForms: { all: [ray-of-enfeeblement-weak, mirage-arcane-hinder, mirage-arcane-smooth, true-polymorph-object, true-polymorph-statue] }
-  # What the preset takes, the first it finds at each step.
+  # What the preset takes, the one it likes best first. Of its spells it has as many as its level lets it prepare, of those open to it.
   bardPreset:
     skills: [performance, persuasion, perception, insight]
     lore: [arcana, stealth, investigation, history]
     expertise: [performance, persuasion, perception, insight]
     instruments: [lute, drum, flute]
     cantrips: [vicious-mockery, dancing-lights, light, mage-hand, prestidigitation, true-strike]
-    spells: [healing-word, dissonant-whispers, faerie-fire, thunderwave, sleep, feather-fall, detect-magic, hold-person, invisibility, slow, fear, polymorph, mass-healing-word]
+    # Its two Magical Discoveries.
+    discoveries: [counterspell, fireball, spirit-guardians, haste]
+    spells:
+      [healing-word, dissonant-whispers, faerie-fire, thunderwave, hypnotic-pattern, hold-person, dispel-magic,
+       greater-invisibility, fear, hold-monster, polymorph, mass-suggestion, mass-cure-wounds, forcecage,
+       power-word-stun, true-polymorph, counterspell, wish, shatter, mass-healing-word, invisibility, sleep,
+       prismatic-spray, slow, suggestion, lesser-restoration, banishment, wall-of-force, cure-wounds, heroism,
+       irresistible-dance, dimension-door, confusion, mirror-image, greater-restoration, dominate-person,
+       feather-fall, detect-magic, silence, charm-person, bane]
 
 kinds:
   creature:
@@ -228,8 +236,8 @@ reactions:
           - set: { creature.twoTargets: "creature.twoTargets + ['power-word-heal', 'power-word-kill']" }
       - if: creature.bardPreset
         then:
-          - call: bardPrefer
-            with: { creature: creature }
+          - call: preferSpells
+            with: { creature: creature, source: "'bard'", liked: "tables.bardPreset['cantrips'] + tables.bardPreset['spells']", from: "cantrips + listed", swaps: 1 }
       - call: fillSpells
         with: { creature: creature, source: "'bard'", from: "cantrips + listed" }
       - set: { creature.bardPreset: false }
@@ -505,8 +513,11 @@ procedures:
     params: { creature: creature, from: list<string>, count: int }
     do:
       - let: { had: "idsOf(creature.alwaysBy, 'bard')" }
+      - let: { liked: "creature.bardPreset ? tables.bardPreset['discoveries'].filter(i, i in from && !(i in had) && all.spell.exists(s, s.id == i && openSpell(creature, s))) : []" }
+      - call: learnSpells
+        with: { creature: creature, source: "'bard'", ids: "range(min(count, liked.size())).map(i, liked[i])", how: "'always'" }
       - call: chooseSpells
-        with: { creature: creature, source: "'bard'", from: from, count: count, how: "'always'" }
+        with: { creature: creature, source: "'bard'", from: from, count: "count - min(count, liked.size())", how: "'always'" }
       - set: { creature.discoveries: "creature.discoveries + idsOf(creature.alwaysBy, 'bard').filter(i, !(i in had))" }
 
   bardRediscover:
@@ -530,30 +541,6 @@ procedures:
               - set: { creature.discoveries: "creature.discoveries.filter(i, i != gone)" }
               - call: bardDiscover
                 with: { creature: creature, from: "from.filter(i, i != gone)", count: 1 }
-
-  bardPrefer:
-    doc: Prepares what the preset prefers, while there is room.
-    params: { creature: creature }
-    do:
-      - each: id
-        in: "tables.bardPreset['cantrips']"
-        do:
-          - if: >-
-              creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'bard')).size() < creature.cantripMax['bard']
-                && all.spell.exists(s, s.id == id && s.level == 0 && 'bard' in s.classes && openSpell(creature, s))
-            then:
-              - call: learnSpell
-                with: { creature: creature, source: "'bard'", id: id, how: "'known'" }
-      - each: id
-        in: "tables.bardPreset['spells']"
-        do:
-          - if: >-
-              creature.knows.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'bard')).size() < creature.prepareMax['bard']
-                && !(id in idsOf(creature.alwaysBy, 'bard'))
-                && all.spell.exists(s, s.id == id && 'bard' in s.classes && s.level <= creature.prepareLevel['bard'])
-            then:
-              - call: learnSpell
-                with: { creature: creature, source: "'bard'", id: id, how: "'known'" }
 
 intents:
   quickLore:

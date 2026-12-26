@@ -16,6 +16,17 @@ enums:
   sorcererKit: [arms, coins]
 
 tables:
+  # What the preset takes, the one it likes best first. Of its spells it has as many as its level lets it prepare, of those open to it.
+  sorcererPreset:
+    metamagic: [quickened, empowered, twinned, heightened, careful, seeking]
+    cantrips: [sorcerous-burst, shocking-grasp, light, prestidigitation, fire-bolt, ray-of-frost, mage-hand]
+    spells:
+      [shield, burning-hands, fireball, misty-step, counterspell, magic-missile, scorching-ray, haste, meteor-swarm,
+       disintegrate, hold-person, hold-monster, chain-lightning, delayed-blast-fireball, sunburst, wish,
+       cone-of-cold, fire-storm, power-word-stun, greater-invisibility, hypnotic-pattern, polymorph, web,
+       dispel-magic, banishment, mirror-image, time-stop, wall-of-fire, thunderwave, sleep, invisibility, ice-storm,
+       lightning-bolt, slow, shatter, power-word-kill, finger-of-death, reverse-gravity, blur, detect-magic,
+       dimension-door, feather-fall]
   sorcererCantrips: { "1": 4, "4": 5, "10": 6 }
   # The Sorcerer Features table's Prepared Spells and highest slot, by level.
   sorcererPrepared: { "1": 2, "2": 4, "3": 6, "4": 7, "5": 9, "6": 10, "7": 11, "8": 12, "9": 14, "10": 15, "11": 16, "12": 16, "13": 17, "14": 17, "15": 18, "16": 18, "17": 19, "18": 20, "19": 21, "20": 22 }
@@ -28,7 +39,7 @@ kinds:
   creature:
     fields:
       ownSorcererLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
-      sorcererQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
+      sorcererQuick: { type: bool, default: false, doc: The level being gained is taken with the preset. }
       sorcererMetamagic: { type: list<metamagic>, default: [], doc: The options it knows. }
       sorcererElement: { type: sorcererElement, default: none, doc: The type of its Elemental Affinity. }
       # Picked for its next spell, then in use on the spell `metaFor`.
@@ -193,9 +204,13 @@ procedures:
       - let: { want: "who.sorcererLevel >= 17 ? 6 : who.sorcererLevel >= 10 ? 4 : who.sorcererLevel >= 2 ? 2 : 0" }
       - while: "who.sorcererMetamagic.size() < want"
         do:
-          - call: tellChoice
-            with: { who: who }
-          - prompt: { agent: who, offer: [pickMetamagic] }
+          - if: who.sorcererQuick
+            then:
+              - set: { who.sorcererMetamagic: "who.sorcererMetamagic + [tables.sorcererPreset['metamagic'].filter(o, !who.sorcererMetamagic.exists(k, string(k) == o))[0]]" }
+            else:
+              - call: tellChoice
+                with: { who: who }
+              - prompt: { agent: who, offer: [pickMetamagic] }
 
   tellChoice:
     params: { who: creature }
@@ -216,7 +231,8 @@ procedures:
     do:
       - call: learnMetamagic
         with: { who: creature }
-      - if: "level >= 3"
+      # A preset keeps what it has.
+      - if: "level >= 3 && !creature.sorcererQuick"
         then:
           - call: tellChoice
             with: { who: creature }
@@ -225,7 +241,11 @@ procedures:
               offer: [swapMetamagic, keepMetamagic]
       - if: "level == 6"
         then:
-          - prompt: { agent: creature, offer: [chooseElement] }
+          - if: creature.sorcererQuick
+            then:
+              - set: { creature.sorcererElement: "'fire'" }
+            else:
+              - prompt: { agent: creature, offer: [chooseElement] }
       # Draconic Spells are always prepared, so they come before what is counted.
       - if: "level >= 3"
         then:
@@ -242,7 +262,7 @@ procedures:
       - if: "level == 18"
         then:
           - set: { creature.immaterial: "creature.immaterial + ['summon-dragon']" }
-      - if: "level >= 2"
+      - if: "level >= 2 && !creature.sorcererQuick"
         then:
           - call: swapSpell
             with:
@@ -260,6 +280,15 @@ procedures:
               into: "all.spell.filter(s, 'sorcerer' in s.classes && s.level > 0 && s.level <= creature.prepareLevel['sorcerer']).map(s, s.id)"
               how: "'known'"
               sameLevel: false
+      - if: creature.sorcererQuick
+        then:
+          - call: preferSpells
+            with:
+              creature: creature
+              source: "'sorcerer'"
+              liked: "tables.sorcererPreset['cantrips'] + tables.sorcererPreset['spells']"
+              from: "all.spell.filter(s, 'sorcerer' in s.classes && s.level <= creature.prepareLevel['sorcerer']).map(s, s.id)"
+              swaps: 1
       - call: fillSpells
         with:
           creature: creature
@@ -290,8 +319,6 @@ reactions:
                 with: { creature: creature, weapons: "['spear', 'dagger', 'dagger']", armor: "[]", gold: 28 }
               - call: grantItems
                 with: { creature: creature, items: "['arcane-focus-wand', 'rope', 'tinderbox', 'crowbar']" }
-              - call: learnSpells
-                with: { creature: creature, source: "'sorcerer'", how: "'known'", ids: "['light', 'prestidigitation', 'shocking-grasp', 'sorcerous-burst', 'burning-hands', 'detect-magic']" }
             else:
               - call: chooseSkills
                 with: { creature: creature, from: "['arcana', 'deception', 'insight', 'intimidation', 'persuasion', 'religion']", count: 2 }
@@ -304,6 +331,7 @@ reactions:
             with: { creature: creature, categories: "['simple']" }
       - call: sorcererLevels
         with: { creature: creature, level: level }
+      - set: { creature.sorcererQuick: false }
       - if: "level in [4, 8, 12, 16, 19]"
         then:
           - emit: feat.due
@@ -505,8 +533,8 @@ reactions:
 intents:
   quickSorcerer:
     doc: >-
-      A level of Sorcerer, its level 1 choices made: Arcana and Persuasion, a Spear, Daggers and a focus, and the recommended
-      spells.
+      A level of Sorcerer, its choices made: Arcana and Persuasion, a Spear, Daggers and a focus, Metamagic, fire for its
+      element, and the spells the preset likes best.
     actor: creature
     gate: "reports.classOption.exists(r, r.fields.cls == 'sorcerer')"
     effects:

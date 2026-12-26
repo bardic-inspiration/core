@@ -18,10 +18,18 @@ tables:
   wizardPrepared: { "0": 0, "1": 4, "2": 5, "3": 6, "4": 7, "5": 9, "6": 10, "7": 11, "8": 12, "9": 14, "10": 15, "11": 16, "12": 16, "13": 17, "14": 18, "15": 19, "16": 21, "17": 22, "18": 23, "19": 24, "20": 25 }
   wizardSkills: { all: [arcana, history, insight, investigation, medicine, nature, religion] }
   wizardScholarly: { all: [arcana, history, investigation, medicine, nature, religion] }
-  # What the preset learns, the first it finds at each step.
+  # What the preset takes, the one it likes best first. Of its spells it has as many as its level lets it prepare, of those open to it.
   wizardPreset:
     cantrips: [light, mage-hand, ray-of-frost, fire-bolt, prestidigitation]
-    spells: [detect-magic, feather-fall, mage-armor, magic-missile, sleep, thunderwave, shield, scorching-ray, misty-step, fireball, counterspell]
+    spells:
+      [shield, fireball, misty-step, counterspell, magic-missile, mage-armor, meteor-swarm, disintegrate,
+       wall-of-force, chain-lightning, haste, dispel-magic, scorching-ray, wish, time-stop, maze,
+       delayed-blast-fireball, sunburst, cone-of-cold, hold-monster, banishment, greater-invisibility, polymorph,
+       hypnotic-pattern, fly, web, thunderwave, sleep, detect-magic, ice-storm, wall-of-fire, forcecage,
+       globe-of-invulnerability, power-word-kill, finger-of-death, prismatic-spray, power-word-stun, hold-person,
+       mirror-image, lightning-bolt, slow, invisibility, burning-hands, shatter, feather-fall, dimension-door,
+       teleport, true-seeing, telekinesis, black-tentacles, blur, fear, reverse-gravity,
+       protection-from-evil-and-good]
 
 kinds:
   item:
@@ -182,8 +190,13 @@ reactions:
       # Cantrips and prepared spells.
       - if: creature.wizardPreset
         then:
-          - call: wizardPrefer
-            with: { creature: creature }
+          - call: preferSpells
+            with:
+              creature: creature
+              source: "'wizard'"
+              liked: "tables.wizardPreset['cantrips'] + tables.wizardPreset['spells']"
+              from: "all.spell.filter(s, 'wizard' in s.classes && s.level == 0).map(s, s.id) + idsOf(creature.learnedBy, 'wizard')"
+              swaps: 99
       - call: fillSpells
         with:
           creature: creature
@@ -399,29 +412,6 @@ procedures:
       - call: chooseSpells
         with: { creature: creature, source: "'wizard'", from: from, count: left, how: "'spellbook'" }
 
-  wizardPrefer:
-    doc: Prepares what the preset prefers, while there is room.
-    params: { creature: creature }
-    do:
-      - each: id
-        in: "tables.wizardPreset['cantrips']"
-        do:
-          - if: >-
-              creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'wizard')).size() < creature.cantripMax['wizard']
-                && all.spell.exists(s, s.id == id && s.level == 0 && 'wizard' in s.classes && openSpell(creature, s))
-            then:
-              - call: learnSpell
-                with: { creature: creature, source: "'wizard'", id: id, how: "'known'" }
-      - each: id
-        in: "tables.wizardPreset['spells']"
-        do:
-          - if: >-
-              creature.knows.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'wizard')).size() < creature.prepareMax['wizard']
-                && id in idsOf(creature.learnedBy, 'wizard') && !(id in idsOf(creature.alwaysBy, 'wizard'))
-            then:
-              - call: learnSpell
-                with: { creature: creature, source: "'wizard'", id: id, how: "'known'" }
-
   wizardMasterable:
     doc: From level 18, puts each spell of the book that Spell Mastery could take with its source.
     params: { creature: creature }
@@ -449,14 +439,17 @@ procedures:
               && !(s.id in idsOf(creature.preparedBy, 'wizardMastery'))).map(s, s.id)
       - if: "open.size() > 0"
         then:
-          - observe: { to: creature, report: wizardChoice, key: "'choice'", with: { from: open } }
-          - prompt:
-              agent: creature
-              offer: [masterSpell, keepMastery]
-              as: { chose: picked }
-              default: { picked: "''" }
-          - let: { id: chose }
-          - withdraw: { to: creature, report: wizardChoice, key: "'choice'" }
+          - let: { id: "creature.wizardPreset ? (tables.wizardPreset['spells'].filter(i, i in open) + [open[0]])[0] : ''" }
+          - if: "!creature.wizardPreset"
+            then:
+              - observe: { to: creature, report: wizardChoice, key: "'choice'", with: { from: open } }
+              - prompt:
+                  agent: creature
+                  offer: [masterSpell, keepMastery]
+                  as: { chose: picked }
+                  default: { picked: "''" }
+              - let: { id: chose }
+              - withdraw: { to: creature, report: wizardChoice, key: "'choice'" }
           - let: { changed: "id != ''" }
           - each: fresh
             in: "all.spell.filter(s, s.id == id)"
@@ -481,14 +474,17 @@ procedures:
             all.spell.filter(s, s.level == 3 && s.id in idsOf(creature.learnedBy, 'wizard') && !(s.id in creature.signatures)).map(s, s.id)
       - if: "open.size() > 0"
         then:
-          - observe: { to: creature, report: wizardChoice, key: "'choice'", with: { from: open } }
-          - prompt:
-              agent: creature
-              offer: [signSpell]
-              as: { chose: picked }
-              default: { picked: "''" }
-          - let: { id: chose }
-          - withdraw: { to: creature, report: wizardChoice, key: "'choice'" }
+          - let: { id: "creature.wizardPreset ? (tables.wizardPreset['spells'].filter(i, i in open) + [open[0]])[0] : ''" }
+          - if: "!creature.wizardPreset"
+            then:
+              - observe: { to: creature, report: wizardChoice, key: "'choice'", with: { from: open } }
+              - prompt:
+                  agent: creature
+                  offer: [signSpell]
+                  as: { chose: picked }
+                  default: { picked: "''" }
+              - let: { id: chose }
+              - withdraw: { to: creature, report: wizardChoice, key: "'choice'" }
           - if: "id != ''"
             then:
               - set: { creature.signatures: "creature.signatures + [id]" }

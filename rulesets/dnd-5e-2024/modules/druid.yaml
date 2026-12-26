@@ -28,11 +28,17 @@ tables:
   druidCircle7: { none: [none], arid: [blight], polar: [ice-storm], temperate: [freedom-of-movement], tropical: [polymorph] }
   druidCircle9: { none: [none], arid: [wall-of-stone], polar: [cone-of-cold], temperate: [tree-stride], tropical: [insect-plague] }
   druidWard: { none: [none], arid: [fire], polar: [cold], temperate: [lightning], tropical: [poison] }
-  # What the preset learns, the first it finds at each step.
+  # What the preset takes, the one it likes best first. Of its spells it has as many as its level lets it prepare, of those open to it.
   druidPreset:
     forms: [wolf-stats, familiar-rat, familiar-spider, riding-horse-stats, black-bear-stats, panther-stats, brown-bear-stats, dire-wolf-stats]
-    cantrips: [druidcraft, produce-flame, elementalism, shillelagh, mending, message]
-    spells: [cure-wounds, healing-word, entangle, faerie-fire, thunderwave, ice-knife, fog-cloud, detect-magic, moonbeam, spike-growth, flaming-sphere, call-lightning, dispel-magic, sleet-storm, wall-of-fire, ice-storm, stoneskin, mass-cure-wounds, greater-restoration, heal, sunbeam, fire-storm, sunburst, foresight]
+    cantrips: [druidcraft, produce-flame, guidance, starry-wisp, shillelagh, elementalism]
+    spells:
+      [healing-word, cure-wounds, faerie-fire, entangle, moonbeam, conjure-animals, call-lightning, spike-growth,
+       dispel-magic, polymorph, wall-of-fire, mass-cure-wounds, heal, sunbeam, fire-storm, sunburst,
+       storm-of-vengeance, reverse-gravity, shapechange, conjure-elemental, thunderwave, flaming-sphere,
+       greater-restoration, insect-plague, hold-person, ice-storm, revivify, aid, giant-insect, goodberry,
+       cone-of-cold, sleet-storm, wall-of-thorns, lesser-restoration, fog-cloud, ice-knife, pass-without-trace,
+       detect-magic, protection-from-energy, stoneskin]
 
 functions:
   druidCircleIds:
@@ -243,8 +249,13 @@ reactions:
               sameLevel: false
       - if: creature.druidPreset
         then:
-          - call: druidPrefer
-            with: { creature: creature }
+          - call: preferSpells
+            with:
+              creature: creature
+              source: "'druid'"
+              liked: "tables.druidPreset['cantrips'] + tables.druidPreset['spells']"
+              from: "all.spell.filter(s, 'druid' in s.classes && s.level <= creature.prepareLevel['druid']).map(s, s.id)"
+              swaps: 99
       - call: fillSpells
         with:
           creature: creature
@@ -588,33 +599,6 @@ procedures:
             do:
               - call: prepare
                 with: { who: creature, source: "'druidLand'", spell: spell }
-
-  druidPrefer:
-    doc: Prepares what the preset prefers, while there is room.
-    params: { creature: creature }
-    do:
-      - each: id
-        in: "tables.druidPreset['cantrips']"
-        do:
-          - each: spell
-            in: "all.spell.filter(s, s.id == id && openSpell(creature, s) && !(s.id in idsOf(creature.preparedBy, 'druid')))"
-            do:
-              - if: "all.spell.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.cantripMax['druid']"
-                then:
-                  - call: learnSpell
-                    with: { creature: creature, source: "'druid'", id: spell.id, how: "'known'" }
-      - each: id
-        in: "tables.druidPreset['spells']"
-        do:
-          - each: spell
-            in: >-
-              all.spell.filter(s, s.id == id && openSpell(creature, s) && s.level <= creature.prepareLevel['druid']
-                && !(s.id in idsOf(creature.preparedBy, 'druid')) && !(s.id in idsOf(creature.alwaysBy, 'druid')))
-            do:
-              - if: "all.spell.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.prepareMax['druid']"
-                then:
-                  - call: learnSpell
-                    with: { creature: creature, source: "'druid'", id: spell.id, how: "'known'" }
 
   druidLearnForms:
     doc: Learns forms until it has as many as its level gives, or there are no more in the match.

@@ -464,13 +464,15 @@ describe('making a Sorcerer', () => {
     expect(imports(made)).toBe('');
   });
 
-  /** The intents offered at each level as it is built by the preset. */
+  /** The intents offered at each level as it is built by the preset, but for the last, which it takes by hand. */
   const offered_ = (level: number) => {
     const built = new Match(reg, loadScenario(reg, stocked(creation({ startLevel: level }, reg)), { content: library }), 1);
     const seen: string[] = [];
+    let left = level - 1;
     for (let decision = built.advance(); decision; decision = built.advance()) {
       seen.push(...new Set(decision.options.map((option) => option.intent)));
-      const preset_ = decision.options.findIndex((option) => option.intent === 'quickSorcerer' || option.intent === 'doneShopping' || option.intent === 'fixedHitPoints' || option.params.species === 'orc' || option.params.background === 'acolyte');
+      const preset_ = decision.options.findIndex((option) => option.intent === (left > 0 ? 'quickSorcerer' : 'takeClass') && (left > 0 || option.params.cls === 'sorcerer') || option.intent === 'doneShopping' || option.intent === 'fixedHitPoints' || option.params.species === 'orc' || option.params.background === 'acolyte');
+      if (decision.options[preset_]?.intent === 'quickSorcerer') left--;
       built.submit(Math.max(preset_, 0));
     }
     return { seen, built };

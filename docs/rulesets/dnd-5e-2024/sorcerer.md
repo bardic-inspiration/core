@@ -8,8 +8,8 @@ and the [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule 
 
 ## Creation and levels
 
-`quickSorcerer` takes Arcana and Persuasion, a Spear, two Daggers, a focus and 28 GP, and the recommended cantrips and
-spells. Those the catalogue lacks are asked for.
+`quickSorcerer` takes Arcana and Persuasion, a Spear, two Daggers, a focus and 28 GP, and fire for its Elemental
+Affinity. Its Metamagic is Quickened and Empowered Spell, then Twinned and Heightened, then Careful and Seeking.
 
 ## Sorcery Points
 

@@ -599,7 +599,7 @@ describe('creating a Paladin', () => {
   });
 
   it('has a preset that makes its choices of levels 1 and 2', () => {
-    const match = built(2, 3, [['quickPaladin']]);
+    const match = built(2, 3, [['quickPaladin'], ['quickPaladin']]);
     expect(hero(match).skills).toEqual(expect.arrayContaining(['athletics', 'persuasion']));
     expect(hero(match).ownFeats).toContain('defense');
     expect(hero(match).masteredBy.paladin).toEqual(['longsword', 'javelin']);
