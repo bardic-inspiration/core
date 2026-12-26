@@ -73,6 +73,8 @@ kinds:
       dailyAs: { type: "map<string,string>", default: {}, doc: "The use of `daily` a spell draws on, where not one of its own." }
       charger: { type: bool, default: false, doc: "It can move up to half its Speed straight toward an enemy as a Bonus Action." }
       teleports: { type: int, default: 0, doc: "Feet it teleports as a Bonus Action, spent like its recharge `teleport`." }
+      absorbs: { type: list<damageType>, default: [], doc: "Damage of these types heals it instead of harming." }
+      immutable: { type: bool, default: false, doc: It can't be shape-shifted. }
       swallows: { type: size, default: tiny, doc: The largest creature it swallows as an action. It swallows none where it has no `swallowDice`. }
       swallowDice: { type: int, default: 0, doc: Dice of damage each swallowed creature takes at the end of its turn. }
       swallowDie: { type: int, default: 6 }
@@ -361,6 +363,18 @@ reactions:
             && !all.creature.exists(o, o.swallowedBy == actor.id))
         do:
           - observe: { to: actor, report: deeds, key: prey.id, with: { yes: true, feet: 0 } }
+
+  # --- Absorption and Immutable Form -----------------------------------------------------------------------------
+  - on: wound.incoming
+    when: "target.monster.size() > 0 && damageType in target.monster[0].absorbs && amount > 0"
+    do:
+      - call: heal
+        with: { target: target, amount: amount }
+      - let: { amount: 0 }
+  - on: form.taking
+    when: "creature.monster.size() > 0 && creature.monster[0].immutable"
+    do:
+      - let: { refused: true }
 
   # --- Swallowed -------------------------------------------------------------------------------------------------
   # Total Cover from what is outside.

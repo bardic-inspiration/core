@@ -475,3 +475,25 @@ entries:
   giant-toad:
     kind: creature
     fields: { name: Giant Toad, statBlock: [giant-toad-stats] }
+  iron-golem-blade:
+    kind: attack
+    fields: { name: Bladed Arm, ability: str, die: 8, dice: 3, damageType: slashing, moreDice: 3, moreDie: 6, moreType: fire, reach: 10 }
+  iron-golem-bolt:
+    kind: attack
+    fields: { name: Fiery Bolt, ability: con, die: 8, dice: 8, flat: -5, damageType: fire, ranged: true, range: 120, longRange: 120 }
+  iron-golem-poison-breath:
+    kind: spell
+    fields: { name: Poison Breath, level: 0, form: area, shape: cone, size: 60, reach: self, save: con, dice: 10, die: 10, damageType: poison, half: true, magical: false, verbal: false, somatic: false }
+  iron-golem-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 120, name: Iron Golem, creatureType: construct, size: large, cr: "16", hitDice: 24, ac: 20, speed: 30, ability: { str: 24, dex: 9, con: 20, int: 3, wis: 11, cha: 1 },
+        initiative: 9, immune: [fire, poison, psychic], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, petrified, poisoned], traits: [magicResistance],
+        absorbs: [fire], immutable: true, multiattack: [[[iron-golem-blade, iron-golem-bolt], [iron-golem-blade, iron-golem-bolt]]],
+        lends: [iron-golem-poison-breath], lentDc: { iron-golem-poison-breath: 18 }, recharge: { iron-golem-poison-breath: 6 } }
+    links:
+      - { rel: strikes, to: iron-golem-blade }
+      - { rel: strikes, to: iron-golem-bolt }
+  iron-golem:
+    kind: creature
+    fields: { name: Iron Golem, statBlock: [iron-golem-stats] }

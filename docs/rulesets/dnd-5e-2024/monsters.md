@@ -20,6 +20,9 @@ its published numbers, its attacks and a creature that uses it.
 | `lends`, `lendsKnown`, `lentAt`, `lentDc`, `lentAttack` | [What it casts with no slot](#what-it-casts) |
 | `recharge`, `daily`, `dailyAs` | When each of those is spent |
 | `charger` | It can move up to half its Speed straight toward an enemy it can see, as a Bonus Action |
+| `teleports` | Feet it teleports, as a Bonus Action, to an unoccupied space it can see. It is spent as its `recharge` of `teleport` says |
+| `absorbs`, `immutable` | Damage of these types heals it, and it can't be shape-shifted |
+| `swallows`, `swallowDice`, `swallowDie`, `swallowType`, `disgorges`, `swallowBars` | [Swallow](#swallow) |
 | `sheds`, `shedsDim` | The Bright Light it sheds, and the Dim Light beyond |
 | `grappleLimbs` | How many creatures its attacks hold at once. Its grapples take no hand |
 
@@ -38,6 +41,7 @@ An `attack` says what a hit does beside its damage. `upTo`, `spares` and `spares
 | `pushes` | It is pushed that many feet straight away |
 | `drains` | Its Hit Point maximum drops by the damage it took |
 | `ignites` | It starts burning |
+| `saps` | It has Disadvantage on its next attack roll before the end of its next turn |
 | `chargeFeet`, `chargeDice`, `chargeDie`, `chargeProne` | After that many feet walked straight and closer to the target, more damage and Prone |
 | `bloodiedDice` | The attack rolls this many dice while its monster is Bloodied |
 
@@ -61,11 +65,21 @@ As another creature's turn ends, a monster with uses left is asked for one `lege
 to half its Speed (`moves`), then makes one attack (`attack`) or one casting (`casts`). One with `again: false` isn't
 offered again until the monster's next turn, when all its uses return.
 
+## Swallow
+
+A monster with `swallowDice` may, as an action, swallow a creature it grapples that is no larger than `swallows`, one at a
+time. The swallowed creature is no longer Grappled, is Blinded and Restrained, moves with the monster, and takes nothing
+from attacks or damage that isn't the monster's. It takes the damage as each of the monster's turns ends; with
+`disgorges`, once, at the end of the monster's next turn, and comes out Prone beside it. If the monster dies it is freed,
+Prone. The monster can't use `swallowBars` meanwhile.
+
 ## Not built
 
-The ledger's `unbuilt` monster units. Three stat blocks fall short of the SRD's:
+The ledger's `unbuilt` monster units. Beside them:
 
 - The Adult Black Dragon has no Spellcasting and no Frightful Presence, since no module has built Acid Arrow, Fear or
   Vitriolic Sphere. Its Cloud of Insects doesn't give Disadvantage on Concentration.
 - A Giant Spider's Web can be escaped but not destroyed.
 - A Swarm regains no Hit Points, but can gain Temporary Hit Points.
+- A shape-shifter can't take its other forms: a form can't change a creature's size alone or take away a speed.
+- Flying out of reach provokes an Opportunity Attack all the same (Flyby).

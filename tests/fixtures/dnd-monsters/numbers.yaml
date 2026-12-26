@@ -27,3 +27,4 @@ blink-dog: { hp: 22, ac: 13, pb: 2, saves: [1, 3, 1, 0, 1, 0], passive: 15, init
 ettin: { hp: 85, ac: 12, pb: 2, saves: [5, -1, 3, -2, 0, -1], passive: 14, initiative: -1, hits: { ettin-battleaxe: 7, ettin-morningstar: 7 } }
 giant-frog: { hp: 18, ac: 11, pb: 2, saves: [1, 1, 0, -4, 0, -4], passive: 12, initiative: 1, hits: { giant-frog-bite: 3 } }
 giant-toad: { hp: 39, ac: 11, pb: 2, saves: [2, 1, 1, -4, 0, -4], passive: 10, initiative: 1, hits: { giant-toad-bite: 4 } }
+iron-golem: { hp: 252, ac: 20, pb: 5, saves: [7, -1, 5, -4, 0, -5], passive: 10, initiative: 9, hits: { iron-golem-blade: 12, iron-golem-bolt: 10 }, dcs: { iron-golem-poison-breath: 18 } }

@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { loadScenario, choose, rollSaves } from './helpers.ts';
-import { fields, registry, rule, signals, value } from './dnd-table.ts';
+import { fields, registry, rule, signals, table, value, type Who } from './dnd-table.ts';
+import { act as cast, at, used } from './dnd-spells-4.ts';
 
 interface Numbers {
   hp: number; ac: number; pb: number; saves: number[]; passive: number; initiative: number;
@@ -463,5 +464,28 @@ describe('Swallow', () => {
     act(match, 'a', 'endTurn');
     act(match, 'b', 'endTurn');
     expect([offered(match, 'useAttack'), offered(match, 'monsterSwallow')]).toEqual([0, 0]);
+  });
+});
+
+/** A caster of `spells` at [1, 2], and the others. */
+const party = (spells: string[], others: Who[], { rolls = [] as number[] } = {}) => table(
+  [{ id: 'a', side: 'red', at: [1, 2], knows: spells, fields: { castsAs: 20, noMaterial: true } }, ...others],
+  { initiative: [20, ...others.map(() => 1)], rolls, entities: used([...spells, 'wolf-stats', 'iron-golem-stats', 'iron-golem-blade', 'iron-golem-bolt', 'iron-golem-poison-breath']) },
+);
+
+describe('Damage Absorption and Immutable Form', () => {
+  const golem = () => pair('iron-golem', 'guard');
+
+  it('heals an Iron Golem by the Fire damage it would take', () => {
+    const match = golem();
+    hurt(match, 'a', 30, 'force');
+    hurt(match, 'a', 12, 'fire');
+    expect(full(match, 'a') - hp(match, 'a')).toBe(18);
+  });
+
+  it("can't be shape-shifted", () => {
+    const match = party(['polymorph'], [{ id: 'b', side: 'blue', at: at(6), fields: { statBlock: ['iron-golem-stats'] } }], { rolls: [1] });
+    cast(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });
+    expect([signals(match, 'save.rolled').length, value(match, 'b', 'shaped')]).toEqual([1, false]);
   });
 });
