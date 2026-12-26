@@ -733,6 +733,7 @@ kinds:
       hovers: { type: bool, default: false, doc: It can hover. }
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
+      castSpace: { type: string, default: "", carry: true, doc: "The id of a creature whose space it casts its spells from, as if it were there, or '' for its own." }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
       seesThrough: { type: list<cell>, default: [], doc: The cells of illusions it has seen for what they are. }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
@@ -2094,14 +2095,22 @@ procedures:
         normalRange: int, unwieldy: bool, opportunity: bool }
     returns: { hit: bool, critical: bool, edge: int, natural: int }
     do:
+      # A spell may be cast as if from another creature's space, and then that is where it is measured from.
+      - let: { spot: attacker.pos, across: attacker.takes, there: "''" }
+      - if: "form == 'spell' && attacker.castSpace != ''"
+        then:
+          - each: other
+            in: "all.creature.filter(c, c.id == attacker.castSpace)"
+            do:
+              - let: { spot: other.pos, across: other.takes, there: other.id }
       - let:
-          span: "feetBetween(attacker.pos, attacker.takes, target.pos, target.takes)"
+          span: "feetBetween(spot, across, target.pos, target.takes)"
           screens: >-
-            all.creature.filter(c, c.id != attacker.id && c.id != target.id && !c.defeated && !yoked(attacker, c)
+            all.creature.filter(c, c.id != attacker.id && c.id != target.id && c.id != there && !c.defeated && !yoked(attacker, c)
               && !yoked(target, c))
       - let:
           cover: >-
-            coverFrom(attacker.pos, attacker.takes, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
+            coverFrom(spot, across, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
       - let:
           advantage: >-
@@ -2115,7 +2124,8 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || (!target.displacementLost && !target.halted && target.speedNow > 0 && target.activeItems.exists(i, i.hampersAttacks)) || (target.prone && span > 5) || (ranged && (span > normalRange || attacker.threatened))
+            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || (!target.displacementLost && !target.halted && target.speedNow > 0 && target.activeItems.exists(i, i.hampersAttacks)) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
+              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(spot, across, c.pos, c.takes) <= 5))))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - let: { lost: false, natural: 0, total: 0, edge: 0 }
