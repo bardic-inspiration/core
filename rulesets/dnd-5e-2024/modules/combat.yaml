@@ -35,6 +35,9 @@ uses:
         unseen: "seen && c.invisible"
         asleep: "seen && c.unconscious"
         steady: "seen && c.stable"
+        scared: "seen && 'frightened' in c.conditions"
+        gripped: "seen && 'grappled' in c.conditions"
+        bound: "seen && c.restrained"
         rideable: >-
           seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
             && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
@@ -53,6 +56,9 @@ uses:
         marked: marked
         invisible: unseen
         unconscious: asleep
+        frightened: scared
+        grappled: gripped
+        restrained: bound
         stable: steady
         takes: c.takes
         hold: c.hold
@@ -63,6 +69,7 @@ uses:
       same: >-
         r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
           && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
+          && r.fields.frightened == scared && r.fields.grappled == gripped && r.fields.restrained == bound
           && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
           && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks
       # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
@@ -584,13 +591,13 @@ functions:
   onPlane:
     doc: >-
       Whether what is at a creature's distance is on a plane it can see: its own, the material one from the Ethereal as
-      far as 60 feet, or with Truesight the Ethereal.
+      far as 60 feet, or the Ethereal with Truesight, or where what is there shows across.
     params: { watcher: creature, target: creature, feet: int }
     type: bool
     value: >-
       watcher.plane == target.plane
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
-        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal))
+        || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal || target.seenAcross))
   inGloom:
     doc: Whether magical darkness, which Darkvision alone doesn't see through, lies on the line between two creatures.
     params: { watcher: creature, target: creature }
@@ -1209,6 +1216,7 @@ kinds:
       # Dodge's benefits are lost while Incapacitated or at Speed 0.
       hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
       seesEthereal: { type: bool, combine: any, doc: A spell or feature lets it see into the Ethereal Plane., sources: { none: "false" } }
+      seenAcross: { type: bool, combine: any, doc: It is seen from the Material Plane while it is on the Ethereal., sources: { none: "false" } }
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
@@ -1506,7 +1514,7 @@ reports:
   # `bloodied`, and `down` at 0. `creatureType` is what it looks to be, which is that of the form it wears.
   contact:
     subject: creature
-    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool, creatureType: string }
+    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, frightened: bool, grappled: bool, restrained: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool, creatureType: string }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false

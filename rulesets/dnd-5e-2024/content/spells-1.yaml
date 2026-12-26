@@ -314,11 +314,3 @@ entries:
     links:
       - { rel: strikes, to: animated-slam-huge }
   # The corpse Animate Dead raises.
-  raised-zombie-slam:
-    kind: attack
-    fields: {name: Slam, ability: str, dice: 1, die: 8, damageType: bludgeoning}
-  raised-zombie-stats:
-    kind: statBlock
-    fields: {name: Zombie, creatureType: undead, size: medium, cr: 1/4, hitDice: 2, ac: 8, speed: 20, darkvision: 60, ability: {str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5}, immune: [poison], conditionImmunities: [poisoned]}
-    links:
-      - { rel: strikes, to: raised-zombie-slam }

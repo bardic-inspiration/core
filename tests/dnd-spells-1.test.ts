@@ -964,8 +964,8 @@ describe('away from a fight', () => {
   });
 
   it('Animate Dead raises a Skeleton from bones or a Zombie from a corpse under the caster’s control', () => {
-    const match = later('animate-dead', 3, 60, { also: ['skeleton-stats', 'raised-zombie-stats'] });
-    act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'raised-zombie-stats', to: cell(2, 1) });
+    const match = later('animate-dead', 3, 60, { also: ['skeleton-stats', 'zombie-stats'] });
+    act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'zombie-stats', to: cell(2, 1) });
     expect([read(match, "all.creature.filter(c, c.statBlock.size() > 0).map(c, c.statBlock[0].name)"), read(match, "all.creature.filter(c, c.statBlock.size() > 0).map(c, c.side)")]).toEqual([['Zombie'], ['red']]);
   });
 

@@ -584,6 +584,7 @@ kinds:
       lingering: { type: int, combine: sum, sources: { none: "0" }, doc: Exhaustion levels a Long Rest can't remove. }
       poorRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: Hit Point Dice restore half. }
       noRestRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: A Long Rest restores no Hit Points or Exhaustion. }
+      drainStays: { type: bool, combine: any, sources: { none: "false" }, doc: "A Long Rest doesn't restore its reduced Hit Point maximum." }
       travelHourCost: { type: int, combine: sum, sources: { hour: "1" }, doc: How many hours each hour of travel counts as. }
       hitDiceLeft: { type: int, value: "self.ownHitDice - self.hitDiceSpent" }
       leveled: { type: bool, combine: any, sources: { none: "false" }, doc: "Has its Hit Dice from class levels, as a module that gives them says." }
@@ -784,7 +785,8 @@ signals:
     params: { by: creature, target: creature, amount: int, taken: int, damageType: damageType, critical: bool, outright: bool }
     returns: { keeps: int }
     doc: >-
-      A blow is about to take a creature from the Hit Points it has to 0, by the `amount` it loses of the `taken` damage.
+      A blow is about to take a creature from the Hit Points it has to 0, by the `amount` it loses of the `taken` damage,
+      which is 0 where it only loses Hit Points.
       `outright` says that enough is left over to kill it at once. A reaction may name the Hit Points it has instead, and
       leaves them be where another has (`keeps` above 0).
   death.coming:
@@ -1400,6 +1402,27 @@ procedures:
         as: { dealt: dealt }
       - set: { game.leftBehind: was }
 
+  loseHp:
+    doc: >-
+      Takes Hit Points that are lost and not damage, which nothing resists. What may keep a creature from dropping to 0 may
+      here too.
+    params: { by: creature, target: creature, amount: int }
+    do:
+      - let: { loses: "min(max(0, amount), target.hp)", kept: 0 }
+      - if: "loses > 0 && loses == target.hp && (target.dropWard || target.effects.size() > 0)"
+        then:
+          - emit: hp.dropping
+            with: { by: by, target: target, amount: loses, taken: 0, damageType: "'necrotic'", critical: false, outright: false, keeps: 0 }
+            as: { left: keeps }
+          - let: { kept: "min(left, target.hpMax)" }
+      - if: "loses > 0"
+        then:
+          - emit: hp.lose
+            with: { target: target, amount: "max(0, min(loses, target.hp - kept))" }
+      - if: "kept > target.hp"
+        then:
+          - set: { target.hp: kept }
+
   harmThing:
     doc: Damage to an object, which is Immune to Poison and Psychic damage and is destroyed at 0 Hit Points.
     params: { thing: thing, amount: int, damageType: damageType }
@@ -1713,7 +1736,9 @@ procedures:
         in: "['str', 'dex', 'con', 'int', 'wis', 'cha']"
         do:
           - set: { "creature.abilityDrain[drained]": 0 }
-      - set: { creature.hpDrain: 0 }
+      - if: "!creature.drainStays"
+        then:
+          - set: { creature.hpDrain: 0 }
       - if: "!creature.noRestRecovery"
         then:
           - set: { creature.hp: "max(creature.hp, creature.hpMax - creature.unhealable)" }

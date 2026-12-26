@@ -86,11 +86,11 @@ entries:
   animate-dead:
     kind: spell
     fields:
-      { classes: [cleric, wizard], name: Animate Dead, level: 3, school: necromancy, form: summon, range: 10, material: true, castSeconds: 60, variants: [skeleton-stats, raised-zombie-stats],
+      { classes: [cleric, wizard], name: Animate Dead, level: 3, school: necromancy, form: summon, range: 10, material: true, castSeconds: 60, variants: [skeleton-stats, zombie-stats],
         commandCosts: true, outlives: true, lasts: 86400, bringsPerLevel: 2, reasserts: 4, instant: true }
     links:
       - { rel: calls, to: skeleton-stats }
-      - { rel: calls, to: raised-zombie-stats }
+      - { rel: calls, to: zombie-stats }
   spirit-guardians:
     kind: spell
     fields:

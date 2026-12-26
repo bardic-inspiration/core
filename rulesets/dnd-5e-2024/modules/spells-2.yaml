@@ -50,8 +50,6 @@ kinds:
       shared: { type: string, default: "", doc: "The damage type a summoned spirit shares its Resistance to." }
       stowed: { type: bool, default: false, carry: true, doc: "A conjured blade that has been let go." }
       drawn: { type: bool, default: false, carry: true, doc: "What it grants once a turn has been used." }
-      rot: { type: int, default: 0, doc: Dice of Necrotic damage its blows add. }
-      rotDie: { type: int, default: 6 }
       levelled: { type: int, default: 0, doc: "The level of the slot a servant was summoned with." }
   ongoing:
     fields:
@@ -129,7 +127,7 @@ functions:
     params: { form: string, level: int }
     type: int
     value: >-
-      form == 'raised-ghoul' ? level - 3 : (form == 'raised-mummy' ? (level >= 9 ? level - 7 : 0) : (level >= 8 ? level - 6 : 0))
+      form == 'ghoul-stats' ? level - 3 : (form == 'mummy-stats' ? (level >= 9 ? level - 7 : 0) : (level >= 8 ? level - 6 : 0))
   granting:
     doc: Whether a creature has an effect of one of these spells.
     params: { who: creature, ids: "list<string>" }
@@ -1210,26 +1208,6 @@ reactions:
     when: "!who.formMute && who.knows.exists(s, s.id == 'create-undead')"
     do:
       - observe: { to: who, report: corpses, key: "'corpses'", with: { ids: "all.creature.filter(c, corpseFor(who, c)).map(c, c.id)" } }
-  - on: creature.summoned
-    doc: A raised undead's blows deal Necrotic damage besides.
-    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'create-undead'"
-    do:
-      - create: { kind: effect, as: taint, fields: { source: work.caster, rot: "{'Ghoul': 1, 'Ghast': 2, 'Wight': 1, 'Mummy': 3}[creature.name]", rotDie: "{'Ghoul': 6, 'Ghast': 8, 'Wight': 8, 'Mummy': 6}[creature.name]" } }
-      - link: { rel: gives, from: taint, to: work.spell }
-      - link: { rel: affects, from: taint, to: creature }
-  - on: blow.landed
-    when: "attacker.effects.size() > 0 && !target.defeated"
-    do:
-      - each: taint
-        in: "attacker.effects.filter(e, e.rot > 0)"
-        do:
-          - call: rollSpell
-            with: { caster: taint.source, spell: "taint.gives[0]", level: "taint.gives[0].level", n: "taint.rot * (critical ? 2 : 1)", die: taint.rotDie, damageType: "'necrotic'", heals: false }
-            as: { rotting: total }
-          - set: { game.sameHit: "true" }
-          - call: harm
-            with: { by: attacker, target: target, amount: rotting, damageType: "'necrotic'" }
-          - set: { game.sameHit: "false" }
   - on: creature.told
     when: "game.parcels > 0"
     do:
@@ -2383,7 +2361,7 @@ intents:
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      form: { type: string, in: "['raised-ghoul', 'raised-ghast', 'raised-wight', 'raised-mummy'].filter(f, undeadCount(f, slot) > 0)" }
+      form: { type: string, in: "['ghoul-stats', 'ghast-stats', 'raised-wight', 'mummy-stats'].filter(f, undeadCount(f, slot) > 0)" }
       corpse:
         type: string
         in: >-

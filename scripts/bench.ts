@@ -75,11 +75,13 @@ function matchHeap(scenario: Scenario, behaviors: Behaviors, seed: number, every
   return Math.max(most, held - heapInUse());
 }
 
-export function benchmarkShipped(options: { seeds?: number[]; heapSamples?: number } = {}): BenchRow[] {
+/** A row for each shipped scenario, or for the one named `<ruleset>/<scenario>`. */
+export function benchmarkShipped(options: { seeds?: number[]; heapSamples?: number; only?: string } = {}): BenchRow[] {
   const seeds = options.seeds ?? [1, 2, 3, 4, 5];
   const rows: BenchRow[] = [];
 
   for (const ruleset of readdirSync(RULESETS_DIR).sort()) {
+    if (options.only && !options.only.startsWith(`${ruleset}/`)) continue;
     const docs = readProject(join(RULESETS_DIR, ruleset));
     const compileStart = performance.now();
     const registry = compile({ kit: standardKit, base: docs.ruleset, modules: listedModules(docs.ruleset, docs.modules) });
@@ -93,6 +95,7 @@ export function benchmarkShipped(options: { seeds?: number[]; heapSamples?: numb
     const content = loadContent(registry, Object.values(docs.content));
 
     for (const [scenarioName, scenarioDoc] of Object.entries(docs.scenarios).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      if (options.only && options.only !== `${ruleset}/${scenarioName}`) continue;
       const scenario = loadScenario(registry, scenarioDoc, { maps, content });
       const decisionMs: number[] = [];
       let playedMs = 0;

@@ -42,6 +42,7 @@ kinds:
       bringsPerLevel: { type: int, default: 0, public: true, doc: "Creatures more it brings or reasserts for each slot level above its own." }
       reasserts: { type: int, default: 0, public: true, doc: "The creatures it brought whose time a casting of it at its own level starts again, or 0 for none." }
       hostile: { type: bool, default: false, public: true, doc: "The creature it brings is on no side but its own, and may turn on its summoner." }
+      bareForm: { type: bool, default: false, public: true, doc: "A new shape gives no Temporary Hit Points, and lasts without any." }
       crLimit: { type: bool, default: false, public: true, doc: "A new shape's Challenge Rating is at most the target's, or its level." }
       shapeCr: { type: string, default: "30", public: true, doc: The highest Challenge Rating of a shape it gives. }
       shapeTypes: { type: list<creatureType>, default: [], public: true, doc: "The creature types a shape it gives may be of, or none for any." }
@@ -541,8 +542,14 @@ procedures:
         in: "willing && !stopped && mine.size() > 0 ? shapesFor(spell, caster, struck).filter(b, b.id == variant) : []"
         do:
           - call: wearShape
-            with: { target: struck, work: "mine[mine.size() - 1]", form: block, temporary: blockHp(block) }
+            with: { target: struck, work: "mine[mine.size() - 1]", form: block, temporary: "spell.bareForm ? 0 : blockHp(block)" }
             as: { took: taken }
+          - if: "took && spell.bareForm"
+            then:
+              - each: worn
+                in: struck.wears
+                do:
+                  - set: { worn.holds: true }
           - if: took
             then:
               - let: { taken: true }

@@ -1,2 +1,2 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-monsters: [core, equipment, combat, magic]
+monsters: [core, equipment, combat, magic, toolbox]

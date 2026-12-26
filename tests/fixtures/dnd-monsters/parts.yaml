@@ -1,0 +1,88 @@
+# What each shipped stat block of the SRD has beside its numbers: its skills and the names of its traits, actions, Bonus
+# Actions, Reactions, Legendary Actions and spells, and its descriptive tag. It is taken from the SRD 5.2.1's own text of
+# each block, not from the content.
+tough: { traits: [Pack Tactics], actions: [Mace, Heavy Crossbow] }
+guard: { skills: { perception: 2 }, actions: [Spear] }
+scout: { skills: { nature: 4, perception: 5, stealth: 6, survival: 5 }, actions: [Multiattack, Shortsword, Longbow] }
+priest-acolyte: { tag: cleric, skills: { medicine: 4, religion: 2 }, actions: [Mace, Radiant Flame, Spellcasting], bonus: ["Divine Aid (1/Day)"], spells: { atWill: [Light, Thaumaturgy] } }
+worg: { skills: { perception: 4 }, actions: [Bite] }
+skeleton: { actions: [Shortsword, Shortbow] }
+wolf: { skills: { perception: 5, stealth: 4 }, traits: [Pack Tactics], actions: [Bite] }
+goblin-warrior: { tag: goblinoid, skills: { stealth: 6 }, actions: [Scimitar, Shortbow], bonus: [Nimble Escape] }
+troll: { skills: { perception: 5 }, traits: ["Loathsome Limbs (4/Day)", Regeneration], actions: [Multiattack, Rend], bonus: [Charge] }
+zombie: { traits: [Undead Fortitude], actions: [Slam] }
+ghoul: { actions: [Multiattack, Bite, Claw] }
+ghast: { traits: [Stench], actions: [Bite, Claw] }
+specter: { traits: [Incorporeal Movement, Sunlight Sensitivity], actions: [Life Drain] }
+swarm-of-rats: { traits: [Swarm], actions: [Bites] }
+magmin: { traits: [Death Burst], actions: [Touch], bonus: [Ignited Illumination] }
+kobold-warrior: { traits: [Pack Tactics, Sunlight Sensitivity], actions: [Dagger] }
+satyr: { skills: { perception: 2, performance: 6, stealth: 5 }, traits: [Magic Resistance], actions: [Hooves, Mockery] }
+earth-elemental: { traits: [Earth Glide, Siege Monster], actions: [Multiattack, Slam, Rock Launch] }
+fire-elemental: { traits: [Fire Aura, Fire Form, Illumination, Water Susceptibility], actions: [Multiattack, Burn] }
+boar: { traits: [Bloodied Fury], actions: [Gore] }
+giant-spider: { skills: { perception: 4, stealth: 7 }, traits: [Spider Climb, Web Walker], actions: [Bite, "Web (Recharge 5-6)"] }
+adult-black-dragon: { tag: chromatic, skills: { perception: 11, stealth: 7 }, traits: [Amphibious, "Legendary Resistance (3/Day, or 4/Day in Lair)"], actions: [Multiattack, Rend, "Acid Breath (Recharge 5-6)", Spellcasting], legendary: [Cloud of Insects, Frightful Presence, Pounce], spells: { atWill: ["Acid Arrow (level 3 version)", Detect Magic, Fear], 1/day: [Speak with Dead, Vitriolic Sphere] } }
+giant-crab: { skills: { stealth: 3 }, traits: [Amphibious], actions: [Claw] }
+blink-dog: { skills: { perception: 5, stealth: 5 }, actions: [Bite], bonus: ["Teleport (Recharge 4-6)"] }
+ettin: { skills: { perception: 4 }, actions: [Multiattack, Battleaxe, Morningstar] }
+giant-frog: { skills: { perception: 2, stealth: 4 }, traits: [Amphibious, Standing Leap], actions: [Bite, Swallow] }
+giant-toad: { traits: [Amphibious, Standing Leap], actions: [Bite, Swallow] }
+iron-golem: { traits: [Fire Absorption, Immutable Form, Magic Resistance], actions: [Multiattack, Bladed Arm, Fiery Bolt, "Poison Breath (Recharge 6)"] }
+bearded-devil: { tag: devil, traits: [Magic Resistance], actions: [Multiattack, Beard, Infernal Glaive] }
+ice-devil: { tag: devil, skills: { insight: 7, perception: 7, persuasion: 9 }, traits: [Diabolical Restoration, Magic Resistance], actions: [Multiattack, Ice Spear, Tail, "Ice Wall (Recharge 6)"] }
+hippogriff: { skills: { perception: 5 }, traits: [Flyby], actions: [Multiattack, Rend] }
+deer: { skills: { perception: 4 }, traits: [Agile], actions: [Ram] }
+noble: { skills: { deception: 5, insight: 4, persuasion: 5 }, actions: [Rapier], reactions: [Parry] }
+imp: { tag: devil, skills: { deception: 4, insight: 3, stealth: 5 }, traits: [Magic Resistance], actions: [Sting, Invisibility, Shape-Shift] }
+werewolf: { tag: lycanthrope, skills: { perception: 4, stealth: 4 }, traits: [Pack Tactics], actions: [Multiattack, "Bite (Wolf or Hybrid Form Only)", Scratch, "Longbow (Humanoid or Hybrid Form Only)"], bonus: [Shape-Shift] }
+mummy: { actions: [Multiattack, Rotting Fist, Dreadful Glare] }
+brass-dragon-wyrmling: { tag: metallic, skills: { perception: 4, stealth: 2 }, actions: [Rend, "Fire Breath (Recharge 5-6)", Sleep Breath] }
+copper-dragon-wyrmling: { tag: metallic, skills: { perception: 4, stealth: 3 }, actions: [Rend, "Acid Breath (Recharge 5-6)", Slowing Breath] }
+gold-dragon-wyrmling: { tag: metallic, skills: { perception: 4, stealth: 4 }, traits: [Amphibious], actions: [Multiattack, Rend, "Fire Breath (Recharge 5-6)", Weakening Breath] }
+gorgon: { skills: { perception: 7 }, actions: [Gore, "Petrifying Breath (Recharge 5-6)"], bonus: [Trample] }
+ghost: { traits: [Ethereal Sight, Incorporeal Movement], actions: [Multiattack, Withering Touch, Etherealness, Horrific Visage, "Possession (Recharge 6)"] }
+sea-hag: { traits: [Amphibious, Coven Magic, Vile Appearance], actions: [Claw, "Death Glare (Recharge 5-6)", Illusory Appearance] }
+merrow: { traits: [Amphibious], actions: [Multiattack, Bite, Claw, Harpoon] }
+mage: { tag: wizard, skills: { arcana: 6, history: 6, perception: 4 }, actions: [Multiattack, Arcane Burst, Spellcasting], bonus: ["Misty Step (3/Day)"], reactions: ["Protective Magic (3/Day)"], spells: { atWill: [Detect Magic, Light, Mage Armor, Mage Hand, Prestidigitation], 2/day: ["Fireball (level 4 version)", Invisibility], 1/day: [Cone of Cold, Fly] } }
+medusa: { skills: { deception: 5, perception: 4, stealth: 6 }, actions: [Multiattack, Claw, Snake Hair, Poison Ray], bonus: ["Petrifying Gaze (Recharge 5-6)"] }
+vampire-spawn: { skills: { perception: 3, stealth: 6 }, traits: [Spider Climb, Vampire Weakness], actions: [Multiattack, Claw, Bite], bonus: [Deathless Agility] }
+behir: { skills: { perception: 6, stealth: 7 }, actions: [Multiattack, Constrict, Bite, "Lightning Breath (Recharge 5-6)"], bonus: [Swallow] }
+giant-crocodile: { skills: { stealth: 5 }, traits: [Hold Breath], actions: [Multiattack, Bite, Tail] }
+giant-hyena: { skills: { perception: 3 }, actions: [Bite], bonus: ["Rampage (1/Day)"] }
+octopus: { skills: { perception: 2, stealth: 6 }, traits: [Compression, Water Breathing], actions: [Tentacles], reactions: ["Ink Cloud (1/Day)"] }
+lion: { skills: { perception: 3, stealth: 4 }, traits: [Pack Tactics, Running Leap], actions: [Multiattack, Rend, Roar] }
+lamia: { skills: { deception: 7, insight: 4, stealth: 5 }, actions: [Multiattack, Claw, Corrupting Touch, Spellcasting], bonus: [Leap], spells: { atWill: [Disguise Self, Minor Illusion], 1/day: [Geas, Major Image, Scrying] } }
+bugbear-warrior: { tag: goblinoid, skills: { stealth: 6, survival: 2 }, traits: [Abduct], actions: [Grab, Light Hammer] }
+sahuagin-warrior: { skills: { perception: 5 }, traits: [Blood Frenzy, Limited Amphibiousness, Shark Telepathy], actions: [Multiattack, Claw], bonus: [Aquatic Charge] }
+gray-ooze: { skills: { stealth: 2 }, traits: [Amorphous, Corrosive Form], actions: [Pseudopod] }
+darkmantle: { skills: { stealth: 3 }, actions: [Crush, "Darkness Aura (1/Day)"] }
+water-elemental: { traits: [Freeze, Water Form], actions: [Multiattack, Slam, "Whelm (Recharge 4-6)"] }
+invisible-stalker: { skills: { perception: 8, stealth: 10 }, traits: [Air Form, Invisibility], actions: [Multiattack, Wind Swipe, Vortex] }
+treant: { traits: [Siege Monster], actions: [Multiattack, Slam, Hail of Bark, "Animate Trees (1/Day)"] }
+adult-white-dragon: { tag: chromatic, skills: { perception: 11, stealth: 5 }, traits: [Ice Walk, "Legendary Resistance (3/Day, or 4/Day in Lair)"], actions: [Multiattack, Rend, "Cold Breath (Recharge 5-6)"], legendary: [Freezing Burst, Frightful Presence, Pounce] }
+adult-green-dragon: { tag: chromatic, skills: { deception: 9, perception: 12, persuasion: 9, stealth: 6 }, traits: [Amphibious, "Legendary Resistance (3/Day, or 4/Day in Lair)"], actions: [Multiattack, Rend, "Poison Breath (Recharge 5-6)", Spellcasting], legendary: [Mind Invasion, Noxious Miasma, Pounce], spells: { atWill: [Detect Magic, "Mind Spike (level 3 version)"], 1/day: [Geas] } }
+adult-gold-dragon: { tag: metallic, skills: { insight: 8, perception: 14, persuasion: 13, stealth: 8 }, traits: [Amphibious, "Legendary Resistance (3/Day, or 4/Day in Lair)"], actions: [Multiattack, Rend, "Fire Breath (Recharge 5-6)", Spellcasting, Weakening Breath], legendary: [Banish, Guiding Light, Pounce], spells: { atWill: [Detect Magic, "Guiding Bolt (level 2 version)", Shapechange], 1/day: [Flame Strike, Zone of Truth] } }
+sphinx-of-lore: { skills: { arcana: 12, history: 12, perception: 8, religion: 12 }, traits: [Inscrutable, "Legendary Resistance (3/Day, or 4/Day in Lair)"], actions: [Multiattack, Claw, "Mind-Rending Roar (Recharge 5-6)", Spellcasting], legendary: [Arcane Prowl, Weight of Years], spells: { atWill: [Detect Magic, Identify, Mage Hand, Minor Illusion, Prestidigitation], 1/day: [Dispel Magic, Legend Lore, Locate Object, Plane Shift, Remove Curse, Tongues] } }
+adult-copper-dragon: { tag: metallic, skills: { deception: 9, perception: 12, stealth: 6 }, traits: ["Legendary Resistance (3/Day, or 4/Day in Lair)"], actions: [Multiattack, Rend, "Acid Breath (Recharge 5-6)", Slowing Breath, Spellcasting], legendary: [Giggling Magic, Mind Jolt, Pounce], spells: { atWill: [Detect Magic, "Mind Spike (level 4 version)", Minor Illusion, Shapechange], 1/day: [Greater Restoration, Major Image] } }
+riding-horse: { actions: [Hooves] }
+panther: { skills: { perception: 4, stealth: 7 }, actions: [Rend], bonus: [Nimble Escape] }
+black-bear: { skills: { perception: 5 }, actions: [Multiattack, Rend] }
+brown-bear: { skills: { perception: 3 }, actions: [Multiattack, Bite, Claw] }
+dire-wolf: { skills: { perception: 5, stealth: 4 }, traits: [Pack Tactics], actions: [Bite] }
+bat: { actions: [Bite] }
+cat: { skills: { perception: 3, stealth: 4 }, traits: [Jumper], actions: [Scratch] }
+frog: { skills: { perception: 1, stealth: 3 }, traits: [Amphibious, Standing Leap], actions: [Bite] }
+hawk: { skills: { perception: 6 }, actions: [Talons] }
+lizard: { traits: [Spider Climb], actions: [Bite] }
+owl: { skills: { perception: 5, stealth: 5 }, traits: [Flyby], actions: [Talons] }
+rat: { skills: { perception: 2 }, traits: [Agile], actions: [Bite] }
+raven: { skills: { perception: 3 }, traits: [Mimicry], actions: [Beak] }
+spider: { skills: { stealth: 4 }, traits: [Spider Climb, Web Walker], actions: [Bite] }
+weasel: { skills: { acrobatics: 5, perception: 3, stealth: 5 }, actions: [Bite] }
+wight: { skills: { perception: 3, stealth: 4 }, traits: [Sunlight Sensitivity], actions: [Multiattack, Necrotic Sword, Necrotic Bow, Life Drain] }
+pseudodragon: { skills: { perception: 5, stealth: 4 }, traits: [Magic Resistance], actions: [Multiattack, Bite, Sting] }
+quasit: { tag: demon, skills: { stealth: 5 }, traits: [Magic Resistance], actions: [Rend, Invisibility, "Scare (1/Day)", Shape-Shift] }
+sphinx-of-wonder: { skills: { arcana: 4, religion: 4, stealth: 5 }, traits: [Magic Resistance], actions: [Rend], reactions: ["Burst of Ingenuity (2/Day)"] }
+sprite: { skills: { perception: 3, stealth: 8 }, actions: [Needle Sword, Enchanting Bow, Heart Sight, Invisibility] }
+venomous-snake: { actions: [Bite] }
