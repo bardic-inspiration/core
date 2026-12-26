@@ -1,13 +1,27 @@
 # Scores for the Druid's intents, laid over the default set. A Circle of the Land druid fights better as itself than as a
-# Beast, so it keeps its shape.
+# Beast, so it keeps its shape until its slots are gone, or it has to run.
 format: 4
 behaviorSet: { id: druid }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
+helpers:
+  cantrip:
+    doc: What the best cantrip it has does on a hit, in tenths of a Hit Point.
+    type: int
+    value: >-
+      reports.spellbook.size() == 0 ? 0 : ([0] + all.spell.filter(s, s.level == 0 && s.dice > 0 && s.id in reports.spellbook[0].fields.spells).map(s, pains(s, 0))).max()
+
 behaviors:
   company:
     intents:
-      wildShape: -1
+      # The fastest, to run from whoever is beside it when it is nearly down. The strongest, once it has no slot left and would
+      # hit harder so than with its best cantrip.
+      wildShape: >-
+        cel.bind(f, reports.druidForms[0].fields, cel.bind(i, range(f.forms.size()).filter(n, f.forms[n] == form)[0],
+          reports.me[0].fields.shaped || seen().size() == 0 ? -1
+            : fading() && beset(reports.me[0].fields.pos) > 0 ? (f.paces[i] > reports.known[0].fields.speed && f.paces[i] == f.paces.max() ? 1040 : -1)
+            : !fading() && !reports.magicState[0].fields.slotLevels.exists(l, l > 0) && near(reports.me[0].fields.pos) <= 60
+                && f.blows[i] == f.blows.max() && f.blows[i] * 10 > cantrip() ? 1020 : -1))
       leaveShape: -1
       wildResurgence: -1
       resurgenceSlot: -1

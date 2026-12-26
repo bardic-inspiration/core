@@ -82,6 +82,12 @@ uses:
     with: { kind: creature, name: speedNow, base: self.curSpeed, source: "cel.bind(on, self.inForce, on.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, on.exists(e, e.slowed) ? -10 : 0, on.exists(e, e.doublesSpeed) ? self.curSpeed : 0, on.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, on.exists(e, e.stops) ? -10000 : 0, self.speedExtra])", rule: sum }
 
 functions:
+  meanOf:
+    doc: What a hit with an attack of its own body deals on average, as a stat block gives it.
+    params: { who: creature, attack: attack }
+    type: int
+    value: >-
+      floorDiv(attack.dice * (attack.die + 1) + attack.moreDice * (attack.moreDie + 1), 2) + attack.flat + attack.moreFlat + (attack.dice > 0 ? who.mod[attack.ability] : 0)
   # Space. A cell is a 5-foot cube, and a creature's space is a cube of `side` cells on a side from its `pos`.
   onMap:
     params: { c: cell }
@@ -1534,11 +1540,12 @@ reports:
     recall: false
     subject: loose
     fields: { weapon: string, pos: cell, mine: bool }
-  # An attack of the creature's own stat block, or of the form it is in, keyed by the attack's id.
+  # An attack of the creature's own stat block, or of the form it is in, keyed by the attack's id: its attack `bonus`, and the
+  # average `damage` of a hit, of all its types together, with the `kind` of the first.
   blow:
     recall: false
     subject: attack
-    fields: { reach: int, maxRange: int }
+    fields: { reach: int, maxRange: int, bonus: int, damage: int, kind: damageType }
   # A weapon it has seen another attack with, a spell it has seen another strike with, or a form it has seen another take: `what` is
   # `weapon`, `spell` or `form`, and `id` that of the entry. Told the first time, and remembered.
   used:
@@ -2164,7 +2171,7 @@ procedures:
           - each: own
             in: who.attacks
             do:
-              - observe: { to: who, report: blow, key: own.id, subject: own, with: { reach: "own.ranged ? 0 : own.reach", maxRange: own.maxRange } }
+              - observe: { to: who, report: blow, key: own.id, subject: own, with: { reach: "own.ranged ? 0 : own.reach", maxRange: own.maxRange, bonus: "who.toHit > -1000 ? who.toHit : who.bodyPb + who.mod[own.ability]", damage: "meanOf(who, own)", kind: own.damageType } }
           - observe:
               to: who
               report: known

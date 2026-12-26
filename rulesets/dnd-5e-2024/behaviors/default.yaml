@@ -64,6 +64,10 @@ helpers:
     doc: Whether it is Bloodied itself.
     type: bool
     value: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
+  fading:
+    doc: Whether it has a quarter of its Hit Points or fewer.
+    type: bool
+    value: "reports.me[0].fields.hp * 4 <= reports.known[0].fields.hpMax"
   casts:
     doc: How likely an enemy is to spend its next action on a spell, from what it has been seen to do. In a crowd of more than twelve it doesn't ask.
     params: { target: string }
@@ -84,10 +88,12 @@ helpers:
   awaits:
     doc: >-
       Whether somebody is likely to come to it: an enemy within 60 feet who doesn't shoot, in the first two rounds, when all are
-      still closing in, and after that for as long as a friend is Bloodied and may be what the enemy comes for.
+      still closing in. After that, only while a friend is Bloodied and the enemy near that friend has struck or run in the last
+      round. One that only stands there isn't coming.
     type: bool
     value: >-
-      seen().exists(f, gap(reports.me[0].fields.pos, f) <= 60 && !shoots(f)) && (game.round <= 2 || mates().exists(m, bloodied(m)))
+      seen().exists(f, gap(reports.me[0].fields.pos, f) <= 60 && !shoots(f)) && (game.round <= 2 || mates().exists(m, bloodied(m)
+        && seen().exists(f, between(m, f) <= 30 && !shoots(f) && recall.acted.exists(a, a.fields.who == f && string(a.fields.did) in ['attack', 'dash'] && game.round - a.fields.at <= 1))))
 
   # ── How far off they are ──
   gap:
@@ -223,6 +229,37 @@ helpers:
       cel.bind(at, reports.me[0].fields.pos, cel.bind(them, recall.contact.filter(c, c.key == who).map(c, c.fields.pos),
         them.size() == 0 || sights(at, who) ? [] : cel.bind(spots, cellsWithin(at, 30).filter(p, abs(p.z - at.z) <= 1 && inBounds(p) && rests(p, 1)
             && lineOfSight(p, them[0]) && lineOfSight(at, p)), sortBy(spots, spots.map(p, distance(at, p) + distance(p, them[0]))))))
+  remedy:
+    doc: Whether it has the means to raise a friend by touch and none to do so from afar, such as a potion to give, Lay On Hands or Cure Wounds.
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields,
+        (reports.gear.exists(g, g.fields.ready && g.fields.administer && !g.fields.stabilizes && !g.fields.contained
+              && (g.fields.cost == 'bonus' ? me.bonus > 0 : g.fields.cost == 'free' || me.action > 0))
+            || (me.bonus > 0 && reports.featureLeft.exists(f, f.key == 'layOnHands' && f.fields.left > 0))
+            || (me.action > 0 && salves('touch')))
+          && !salves('range'))
+  salves:
+    doc: Whether it has a healing spell of a reach, and a slot for it.
+    params: { reach: string }
+    type: bool
+    value: >-
+      reports.spellbook.size() > 0 && reports.magicState.size() > 0 && all.spell.exists(s, s.form == 'heal' && s.castSeconds == 0 && (string(s.reach) == 'touch') == (reach == 'touch')
+        && s.id in reports.spellbook[0].fields.spells && reports.magicState[0].fields.slotLevels.exists(l, l >= s.level && l > 0))
+  fallen:
+    doc: How far off the nearest friend at 0 Hit Points is that it could reach this turn and raise by touch, or -1 for none.
+    type: int
+    value: >-
+      cel.bind(at, reports.me[0].fields.pos, cel.bind(them, reports.contact.filter(c, c.fields.down && c.key != reports.known[0].fields.self
+          && c.fields.side == reports.known[0].fields.side).map(c, gap(at, c.key)).filter(d, d - 5 <= reports.me[0].fields.movement),
+        them.size() == 0 || !remedy() ? -1 : them.min()))
+  succor:
+    doc: A step toward that friend, which comes before the action. It stays beside one it has reached. 0 where there is nobody to raise, or no way there that lets no enemy strike at it.
+    params: { mode: moveMode, to: cell }
+    type: int
+    value: >-
+      fallen() < 0 ? 0 : fallen() <= 5 ? -1
+        : reports.contact.filter(c, c.fields.down && friend(c.key)).map(c, gap(to, c.key)).min() < fallen() && !provokes(to) ? 1015 - toil(mode) : 0
   toil:
     doc: What a way of moving costs beside the distance, so that nobody climbs or flies where walking gets it as far.
     params: { mode: moveMode }
@@ -334,6 +371,12 @@ helpers:
     value: >-
       cel.bind(far, gap(reports.me[0].fields.pos, target) > weapon.meleeReach,
         double(max(0, blow(weapon)) * sureness(weapon)) * (practised() ? 0.008 : 0.005) * double(share(target, string(weapon.damageType))) * (far && weapon.ranged == false && reports.known[0].fields.weapons.size() == 1 ? 0.5 : 1.0))
+  maul:
+    doc: What an attack of its own body should come to, half as much where the target has been found to resist it, or nothing where it is immune.
+    params: { attack: string, target: string }
+    type: number
+    value: >-
+      reports.blow.filter(b, b.key == attack).map(b, double(b.fields.damage * 10 * odds(b.fields.bonus)) * 0.005 * double(share(target, string(b.fields.kind)))).sum()
   edge:
     doc: >-
       What helps an attack on a target and what hampers it, one for each: it can't defend itself, it is Prone and close, the
@@ -674,8 +717,13 @@ considerations:
     params: { weapon: weapon, target: string }
     input: "edge(target, weapon.ranged ? 0 : weapon.meleeReach, weapon.ranged || weapon.thrown ? max(weapon.range, weapon.meleeReach) : 999)"
     curve: { kind: linear, slope: 0.25, offset: 0.5 }
+  telling:
+    doc: How hard a blow of its own body should land, from nothing to 20 Hit Points.
+    params: { attack: string, target: string }
+    input: "maul(attack, target)"
+    curve: { kind: linear, slope: 0.005, offset: 0 }
   handy:
-    doc: The same for an attack of its own body.
+    doc: How well an attack of its own body is placed.
     params: { attack: string, target: string }
     input: "edge(target, reports.blow.filter(b, b.key == attack).map(b, b.fields.maxRange > max(10, b.fields.reach) ? 0 : max(5, b.fields.reach)).sum(), 999)"
     curve: { kind: linear, slope: 0.15, offset: 0.5 }
@@ -715,7 +763,8 @@ behaviors:
           - { use: spellcaster, weight: 40 }
       useAttack:
         terms:
-          - { use: handy, weight: 180 }
+          - { use: handy, weight: 120 }
+          - { use: telling, weight: 150 }
           - { use: wounded, weight: 25 }
           - { use: spellcaster, weight: 40 }
       offHandAttack: "60 + floorDiv(blow(weapon), 10)"
@@ -744,7 +793,7 @@ behaviors:
       holdReaction: 0
 
       # ── Where it stands ──
-      move: "charge(mode, to, prey('near'))"
+      move: "succor(mode, to) != 0 ? succor(mode, to) : charge(mode, to, prey('near'))"
       standUp: 1900
       # Runs when it has walked as far as it can and nobody is in reach.
       dash: >-
@@ -865,7 +914,7 @@ behaviors:
       # One with more attacks to come takes hold of an enemy that would rather be elsewhere.
       grapple: >-
         !friend(target) && practised() && reports.known[0].fields.pb >= 3 && reports.me[0].fields.action > 0 && reports.me[0].fields.attacksLeft == 0
-          && (shoots(target) || casts(target) > 0.5) && !bloodied(target) && !down(target) && !reports.contact.exists(c, c.key == target && (c.fields.grappled || !c.fields.able)) ? 110 : -1
+          && (shoots(target) || casts(target) > 0.5) && !bloodied(target) && !down(target) && !reports.contact.exists(c, c.key == target && (c.fields.grappled || !c.fields.able)) ? 130 : -1
       # For one with no blow worth the name.
       helpAttack: >-
         !friend(target) && !down(target) && flanked(target) > 0 && !reports.contact.exists(c, c.key == target && (c.fields.marked || !c.fields.able)) ? 48 : -1
@@ -971,7 +1020,7 @@ behaviors:
       throw. In a turn it takes more steps and attacks more often than a cautious one, and it never Dodges or Disengages.
     intents:
       # Every step nearer comes before the action, and so does the Dash when those run out.
-      move: "cel.bind(step, charge(mode, to, prey('near')), step >= 10 && step < 1000 ? step + 990 : step)"
+      move: "succor(mode, to) != 0 ? succor(mode, to) : cel.bind(step, charge(mode, to, prey('near')), step >= 10 && step < 1000 ? step + 990 : step)"
       dash: >-
         cel.bind(me, reports.me[0].fields,
           me.movement <= 0 && !me.halted && foes().size() > 0 && near(me.pos) > reports.known[0].fields.reach && me.grapplers.size() == 0 ? 1000 : -1)
@@ -986,7 +1035,7 @@ behaviors:
       ready: -1
       dodge: -1
       attack: "80 + floorDiv(blow(weapon), 4)"
-      useAttack: 90
+      useAttack: "80 + reports.blow.filter(b, b.key == attack).map(b, min(b.fields.damage, 30)).sum()"
 
   packHunter:
     extends: company
@@ -1025,7 +1074,7 @@ behaviors:
       Keeps its distance and shoots, and fights hand to hand when an enemy has closed in. One that can hide without its action
       slips out of sight once it has shot, and shoots again from hiding.
     intents:
-      move: "cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 30, span()))"
+      move: "succor(mode, to) != 0 ? succor(mode, to) : cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 30, span()))"
       dash: -1
       hide: "stealth()"
       # Slips away once it has struck.
@@ -1042,7 +1091,7 @@ behaviors:
         terms:
           - { use: clean, weight: 100 }
       nimbleEscape: "beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 ? 1100 : -1"
-      move: "cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 40, span()))"
+      move: "succor(mode, to) != 0 ? succor(mode, to) : cel.bind(off, slip(to), off != 0 ? off : keepOff(mode, to, 40, span()))"
 
   cautious:
     extends: skirmisher
@@ -1051,7 +1100,7 @@ behaviors:
       and Dodges sooner than wait for a chance to strike: in a turn it attacks less often than a reckless one, and Dodges and
       Disengages more, and it never Dashes.
     intents:
-      move: "keepOff(mode, to, 60, span())"
+      move: "succor(mode, to) != 0 ? succor(mode, to) : keepOff(mode, to, 60, span())"
       disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 && escapes() ? 1020 : -1"
       dodge: "hurt() && near(reports.me[0].fields.pos) <= 30 ? 160 : seen().size() > 0 ? 5 : -1"
 
@@ -1082,7 +1131,7 @@ behaviors:
       Fights from long range, out of reach of a Counterspell, and picks the spell that should hurt most, on as many as it can
       catch. It keeps its Concentration, and steps out of a fight hand to hand when it can.
     intents:
-      move: "keepOff(mode, to, 65, max(60, span()))"
+      move: "succor(mode, to) != 0 ? succor(mode, to) : keepOff(mode, to, 65, max(60, span()))"
       dash: -1
       stow: *freeHand
       castStep: "beset(reports.me[0].fields.pos) > 0 && haven(castFeet(spell, via), 30) ? 1050 : -1"
@@ -1092,7 +1141,9 @@ behaviors:
     extends: artillery
     doc: Closes to 60 feet, where its spells reach and it can counter, pins the enemy down, and then burns it.
     intents:
-      move: "keepOff(mode, to, 30, min(60, span()))"
+      move: >-
+        succor(mode, to) != 0 ? succor(mode, to) : fading() && reports.me[0].fields.shaped ? (near(to) > near(reports.me[0].fields.pos) && !provokes(to) ? 1000 + near(to) - toil(mode) : -1)
+          : keepOff(mode, to, 30, min(60, span()))
     goals:
       - name: pin them down first
         when: "spell.concentration && toll(string(spell.applies)) >= 100 && !spoken(spell)"

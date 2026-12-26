@@ -27,10 +27,10 @@ interface Scene extends Table {
 type Did = { intent: string; params: Record<string, any> };
 
 /** What the first of `who` chooses under a behavior, up to the end of its turns, answers to questions included. */
-function plays(behavior: string, who: Who[], { uses = [], plays: others = {}, pouches = [who[0].id], turns = 1, entities = [], links = [], ...more }: Scene = {}) {
+function plays(behavior: string, who: Who[], { uses = [], plays: others = {}, pouches = [who[0].id], turns = 1, entities = [], links = [], blocks = [], ...more }: Scene = {}) {
   const match = table(who, {
     space: { width: 30, height: 13, levels: 4 }, ...more,
-    blocks: uses.map(entry).filter(({ kind }) => ['statBlock', 'attack'].includes(kind)),
+    blocks: [...uses.map(entry).filter(({ kind }) => ['statBlock', 'attack'].includes(kind)), ...blocks],
     entities: [...uses.map(entry).filter(({ kind }) => !['statBlock', 'attack'].includes(kind)), POUCH, ...entities],
     links: [...pouches.map((from) => ({ rel: 'holds', from, to: 'pouch' })), ...links],
   });
@@ -139,6 +139,43 @@ describe('a defender', () => {
   });
 });
 
+describe('a defender beside a friend that is hurt', () => {
+  const guard: Who = { id: 'me', side: 'us', at: [4, 6], wields: ['club'], fields: { hitDice: 10 } };
+
+  it("goes, after two rounds, for an enemy that stands there and does nothing", () => {
+    // Too far off to be reached in a turn, and within 30 feet of the friend.
+    const { of, match } = plays('defender', [guard, foe('x', 13, 6), friend('ward', 8, 9, { fields: { hp: 10 } })], { turns: 5 });
+    expect(of('ready').length).toBeLessThanOrEqual(2);
+    expect(of('attack').length).toBeGreaterThan(0);
+    void match;
+  });
+});
+
+describe('a friend that is down', () => {
+  const potion = { ...entry('potion-of-healing'), id: 'potion' };
+  const fallen = friend('ally', 10, 6, { fields: { hitDice: 6, hp: 0 } });
+  const guard: Who = { id: 'me', side: 'us', at: [5, 6], wields: ['club'], fields: { hitDice: 10 } };
+
+  it('is reached and given a potion by one that carries it, before it fights', () => {
+    for (const behavior of ['defender', 'skirmisher', 'artillery']) {
+      const { did, of } = plays(behavior, [guard, fallen, foe('x', 5, 9)], { entities: [potion], links: [{ rel: 'holds', from: 'me', to: 'potion' }] });
+      expect([behavior, of('use').map(({ target }) => target)]).toEqual([behavior, ['ally']]);
+      expect(did.indexOf('use')).toBeLessThan(did.includes('attack') ? did.indexOf('attack') : Infinity);
+    }
+  });
+
+  it('is healed by the touch of one who has a spell for it', () => {
+    const { of } = plays('controller', [caster([5, 6], ['cure-wounds', 'fire-bolt']), fallen, foe('x', 20, 6)], { uses: ['cure-wounds', 'fire-bolt'] });
+    expect(of('cast').map(({ spell, target }) => [spell, target])).toContainEqual(['cure-wounds', 'ally']);
+  });
+
+  it('is left where it lies by one with nothing to raise it, and where that takes it past a blade', () => {
+    expect(plays('defender', [guard, fallen, foe('x', 5, 9)]).did).toContain('attack');
+    const beset = plays('defender', [guard, fallen, foe('x', 4, 6)], { entities: [potion], links: [{ rel: 'holds', from: 'me', to: 'potion' }] });
+    expect(beset.of('use')).toEqual([]);
+  });
+});
+
 /** A Sorcerer of level 9 that knows some Metamagic. */
 const sorcerer = (at: [number, number], knows: string[], sorcererMetamagic: string[], more: Record<string, unknown> = {}): Who => ({ id: 'me', side: 'us', at, knows, fields: {
   ability: { str: 8, dex: 14, con: 12, int: 10, wis: 12, cha: 18 }, saves: ['cha'], hitDice: 9, cr: '', statedAc: 0, ownSorcererLevel: 9, classOrder: ['sorcerer'], hpBase: 60, ownFeats: ['alert'], sorcererMetamagic,
@@ -160,6 +197,25 @@ describe('a Sorcerer', () => {
     const roll = (face: number) => plays('artillery', [sorcerer([2, 6], uses, ['empowered', 'distant']), foe('x', 16, 5), foe('y', 16, 7)], { uses, rolls: [...Array(8).fill(face), ...Array(40).fill(4)] });
     expect(roll(1).of('empowerSpell')[0]).toMatchObject({ count: 4 });
     expect(roll(6).of('empowerSpell')).toEqual([]);
+  });
+});
+
+describe('a Sorcerer beside its friends', () => {
+  it('is careful with a burst that would take one in', () => {
+    // Two enemies, each with a friend beside it.
+    const who = [sorcerer([2, 6], ['fireball', 'fire-bolt'], ['careful', 'distant']), foe('x', 16, 5), foe('y', 16, 7), friend('ally', 16, 6)];
+    const { of, match } = plays('artillery', who, { uses: ['fireball', 'fire-bolt'] });
+    expect(of('metamagic')).toEqual([{ option: 'careful' }]);
+    expect(of('castAt')[0]).toMatchObject({ spell: 'fireball' });
+    // It is singled out to be spared, and takes nothing.
+    const { hp, hpMax = undefined } = match.state.entities.ally.fields as any;
+    expect([hp, hpMax]).toEqual([value(match, 'ally', 'hpMax'), hpMax]);
+  });
+
+  it('heightens a spell that is to hold an enemy', () => {
+    const { of } = plays('controller', [sorcerer([2, 6], ['hold-person', 'fire-bolt'], ['heightened', 'distant']), foe('x', 12, 6)], { uses: ['hold-person', 'fire-bolt'] });
+    expect(of('metamagic')).toEqual([{ option: 'heightened' }]);
+    expect(of('cast')[0]).toMatchObject({ spell: 'hold-person', target: 'x' });
   });
 });
 
@@ -203,6 +259,66 @@ describe('an enemy whose wounds close', () => {
   });
 });
 
+describe('a creature that waits for its word', () => {
+  const called = [
+    { id: 'hound-stats', kind: 'statBlock', fields: { name: 'Hound', size: 'medium', creatureType: 'beast', cr: '1/4', hitDice: 2, ac: 12, speed: 40, ability: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } } },
+    { id: 'hound-bite', kind: 'attack', fields: { name: 'Bite', ability: 'str', die: 6, damageType: 'piercing' } },
+  ];
+  const summon = { id: 'raise', kind: 'spell', fields: { name: 'raise', level: 2, form: 'summon', range: 60, lasts: 600, variants: ['hound-stats'], commandCosts: true } };
+
+  it('is told to fight by whoever brought it, on every turn', () => {
+    const { did, match } = plays('artillery', [caster([2, 6], ['raise', 'fire-bolt']), foe('x', 16, 6)], {
+      uses: ['fire-bolt'], entities: [...called, summon], turns: 3,
+      links: [{ rel: 'calls', from: 'raise', to: 'hound-stats' }, { rel: 'strikes', from: 'hound-stats', to: 'hound-bite' }],
+    });
+    expect(did.filter((one) => one === 'command').length).toBeGreaterThanOrEqual(2);
+    void match;
+  });
+});
+
+describe('a creature with attacks of its own', () => {
+  const blocks = [
+    { id: 'brute-stats', kind: 'statBlock', fields: { name: 'Brute', size: 'large', creatureType: 'giant', cr: '3', hitDice: 8, ac: 12, speed: 30, ability: { str: 18, dex: 10, con: 14, int: 6, wis: 8, cha: 6 } } },
+    { id: 'brute-kick', kind: 'attack', fields: { name: 'Kick', ability: 'str', die: 4, damageType: 'bludgeoning' } },
+    { id: 'brute-maul', kind: 'attack', fields: { name: 'Maul', ability: 'str', dice: 3, die: 10, damageType: 'slashing' } },
+  ];
+  const links = ['kick', 'maul'].map((one) => ({ rel: 'strikes', from: 'brute-stats', to: `brute-${one}` }));
+  const brute: Who = { id: 'me', side: 'us', at: [5, 5], fields: { statBlock: ['brute-stats'] } };
+
+  it('strikes with the one that hurts most', () => {
+    const { of } = plays('hunter', [brute, foe('x', 7, 5)], { blocks, links, turns: 2, pouches: [] });
+    expect(of('useAttack').map(({ attack }) => attack)).toEqual(['brute-maul', 'brute-maul']);
+  });
+});
+
+describe('a Druid of the Land', () => {
+  const uses = ['wolf-stats', 'wolf-bite', 'black-bear-stats', 'black-bear-rend', 'produce-flame', 'moonbeam'];
+  const druid = (more: Record<string, unknown>): Who => ({ id: 'me', side: 'us', at: [5, 5], knows: ['produce-flame', 'moonbeam'], fields: {
+    ability: { str: 10, dex: 14, con: 14, int: 10, wis: 18, cha: 8 }, saves: ['wis'], hitDice: 5, cr: '', statedAc: 0, ownDruidLevel: 5, classOrder: ['druid'], hpBase: 38, ownFeats: ['alert'],
+    druidPath: 'land', druidLand: 'temperate', knownForms: ['wolf-stats', 'black-bear-stats'], castingAs: { druid: 'wis' }, sourceClass: { druid: 'druid' },
+    preparedBy: { druid: ['produce-flame', 'moonbeam'] }, learnedBy: { druid: ['produce-flame', 'moonbeam'] }, ...more,
+  } });
+  const scene = {
+    uses, links: [{ rel: 'strikes', from: 'wolf-stats', to: 'wolf-bite' }, { rel: 'strikes', from: 'black-bear-stats', to: 'black-bear-rend' }, ...['wolf-stats', 'black-bear-stats'].map((to) => ({ rel: 'offers', from: 'forms', to }))],
+    entities: [{ id: 'forms', kind: 'catalogue', fields: { name: 'forms' } }],
+  };
+
+  it('keeps its shape while it has slots', () => {
+    expect(plays('controller', [druid({}), foe('x', 12, 5)], scene).did).not.toContain('wildShape');
+  });
+
+  it('takes its strongest form when they are gone', () => {
+    const { of } = plays('controller', [druid({ slotsSpent: { 1: 4, 2: 3, 3: 2 } }), foe('x', 9, 5)], scene);
+    expect(of('wildShape')).toEqual([{ form: 'black-bear-stats' }]);
+  });
+
+  it('runs on four legs when it is nearly down and beset', () => {
+    const { of, match } = plays('controller', [druid({ hp: 8, slotsSpent: { 1: 4, 2: 3, 3: 2 } }), foe('x', 6, 5)], scene);
+    expect(of('wildShape')).toEqual([{ form: 'wolf-stats' }]);
+    void match;
+  });
+});
+
 describe('Dispel Magic', () => {
   it('frees a friend that a caster has Paralyzed', () => {
     const who = [caster([2, 6], ['dispel-magic', 'fire-bolt']), friend('ally', 6, 6), foe('witch', 14, 6, { knows: ['hold'], fields: { castsAs: 9, slots: { 2: 3 } } })];
@@ -218,6 +334,17 @@ describe('hands put to use', () => {
     const { of, match } = plays('defender', [{ id: 'me', side: 'us', at: [2, 1, 4], wields: [], fields: { hitDice: 6 } }, foe('x', 3, 1, { at: [3, 1, 4] })], { space });
     expect(of('shove')[0]).toMatchObject({ target: 'x', outcome: 'push' });
     void match;
+  });
+
+  it('takes hold of one that shoots, and goes on to strike it', () => {
+    const fighter: Who = { id: 'me', side: 'us', at: [9, 6], wields: ['longsword'], fields: {
+      ability: { str: 18, dex: 12, con: 14, int: 10, wis: 10, cha: 10 }, saves: ['str'], hitDice: 5, cr: '', statedAc: 0, ownFighterLevel: 5, classOrder: ['fighter'], hpBase: 60, ownFeats: ['alert'],
+      weaponTraining: ['simple', 'martial'], masteredBy: { fighter: ['longsword'] },
+    } };
+    const archer = foe('archer', 20, 6, { wields: ['bow'], fields: { hitDice: 10, ammo: { none: 0, arrow: 40, bolt: 0, bullet: 0, needle: 0 } } });
+    const { did, of } = plays('hunter', [fighter, archer], { uses: ['longsword'], plays: { archer: 'sniper' }, turns: 3 });
+    expect(of('grapple')[0]).toMatchObject({ target: 'archer' });
+    expect(did.slice(did.indexOf('grapple'))).toContain('attack');
   });
 
   it('helps a friend strike when it has no blow worth the name', () => {

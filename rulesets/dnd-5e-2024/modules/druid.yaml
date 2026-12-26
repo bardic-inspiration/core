@@ -53,6 +53,13 @@ functions:
     params: { level: int }
     type: int
     value: "level >= 8 ? 4 : level >= 4 ? 3 : 2"
+  mauls:
+    doc: The average damage of all the attacks a form makes in one action, each its hardest.
+    params: { form: statBlock }
+    type: int
+    value: >-
+      (form.multiattack.size() == 0 ? 1 : form.multiattack[0].size()) * ([0] + form.strikes.map(a,
+        floorDiv(a.dice * (a.die + 1) + a.moreDice * (a.moreDie + 1), 2) + a.flat + a.moreFlat + (a.dice > 0 ? floorDiv(form.ability[a.ability] - 10, 2) : 0))).max()
   druidFormsMax:
     params: { level: int }
     type: int
@@ -152,10 +159,11 @@ kinds:
         message: a form is a Beast within the Challenge Rating of its level, with no Fly Speed before level 8
 
 reports:
-  # The forms it may take, told while it has Wild Shape.
+  # The forms it may take, told while it has Wild Shape. At the same places are the feet each may go in a turn (`paces`) and the
+  # average damage of all its attacks in one action (`blows`).
   druidForms:
     recall: false
-    fields: { forms: "list<string>", wild: bool }
+    fields: { forms: "list<string>", paces: "list<int>", blows: "list<int>", wild: bool }
   # What a turn of its features has come to.
   druidState:
     recall: false
@@ -275,12 +283,15 @@ reactions:
     doc: The forms it may take. One with no room for it where it is isn't among them.
     when: "who.druidLevel >= 2"
     do:
+      - let: { open: "all.statBlock.filter(b, !who.noShift && b.id in who.knownForms && hasRoom(who, b))" }
       - observe:
           to: who
           report: druidForms
           key: "'forms'"
           with:
-            forms: "who.noShift ? [] : all.statBlock.filter(b, b.id in who.knownForms && hasRoom(who, b)).map(b, b.id)"
+            forms: "open.map(b, b.id)"
+            paces: "open.map(b, max(b.speed, b.fly))"
+            blows: "open.map(b, mauls(b))"
             wild: "who.wears.exists(f, f.keeps == 'wildShape')"
       - observe:
           to: who
