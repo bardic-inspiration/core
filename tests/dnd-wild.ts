@@ -184,6 +184,8 @@ export function idle(intent: string, before: Match, asked: Decision, after: Matc
   });
 }
 
+/** How often in a row one creature may be asked, with no turn to end, before it is asked without end. */
+const ENDLESS = 100;
 /** How often each intent of a match is tried on a copy. */
 const TRIES = 4;
 
@@ -216,8 +218,12 @@ export function playWild(seed: number, limit: number, watch?: (match: Match, dec
   };
   try {
     const match = wildMatch(seed);
+    let asked = { agent: '', times: 0 };
     for (let decision = match.advance(); decision && result.decisions < limit; decision = match.advance()) {
       result.decisions++;
+      const { agent, options } = decision;
+      asked = options.some((o) => o.intent === 'endTurn') ? { agent: '', times: 0 } : { agent, times: agent === asked.agent ? asked.times + 1 : 1 };
+      if (asked.times > ENDLESS) throw new Error(`${agent} is asked without end: ${JSON.stringify(options).slice(0, 200)}`);
       if (draw(60) === 0 && decision.options.some((o) => o.intent === 'endTurn')) {
         const [intent, params] = RULINGS[draw(RULINGS.length)];
         last.push(`${decision.agent} is ruled ${intent} ${JSON.stringify(params)}`);

@@ -90,7 +90,7 @@ or lasting effects work. `npm run wild -- --from 17 --matches 1 --watch` plays o
   feats, each stat block in turn, two monsters and a hero, with random magic items on three of them. Their seats choose
   at random, and the GM now and then lets time or a rest go by.
 - **What it looks for:** each intent on offer is also tried on a copy of the match, up to four times. A choice that stops
-  the match is a fault. One after which only its cost has changed is printed at the end, as an offer that did nothing.
+  the match is a fault, and so is a creature that is asked a hundred times in a row with no turn to end. One after which only its cost has changed is printed at the end, as an offer that did nothing.
 - **What it lets do nothing:** the list below.
 
 [`tests/dnd-ended.ts`](../tests/dnd-ended.ts) looks for what is left on offer after something has ended. It uses a spell,
