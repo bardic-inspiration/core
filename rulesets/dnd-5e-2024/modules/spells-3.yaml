@@ -612,7 +612,9 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.berries > 0 && atFeet(actor, w.caster, 5))"
         do:
-          - set: { actor.bonus: "actor.bonus - 1", work.berries: "work.berries - 1", actor.daysUnfed: "0" }
+          - call: takeBonus
+            with: { who: actor }
+          - set: { work.berries: "work.berries - 1", actor.daysUnfed: "0" }
           - call: heal
             with: { target: actor, amount: 1 }
           - if: "work.berries == 0"
@@ -631,7 +633,8 @@ intents:
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, there.pos, there.takes) <= 10)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - each: foe
         in: "targets(target)"
         do:

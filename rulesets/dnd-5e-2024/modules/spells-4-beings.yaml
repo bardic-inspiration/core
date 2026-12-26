@@ -183,12 +183,14 @@ reactions:
     when: "spell.id == 'prayer-of-healing' && !target.prayedFor && !target.dead"
     do:
       - set: { target.prayedFor: true }
-      - roll: { as: healed, n: "2 + max(0, level - 2)", d: 8 }
+      - call: rollDamage
+        with: { caster: caster, spell: spell, level: level, times: 1 }
+        as: { healed: total }
       - call: shortBenefits
         with: { creature: target }
       - set: { game.lifeBond: true }
-      - call: heal
-        with: { target: target, amount: healed }
+      - call: healBySpell
+        with: { caster: caster, spell: spell, level: level, target: target, amount: healed }
       - set: { game.lifeBond: false }
 
   # Reincarnate makes a new body of a species rolled on a d10, rerolling a 1, with that species' traits.
@@ -310,7 +312,9 @@ intents:
       - each: foe
         in: "targets(target).filter(c, atFeet(actor, c, 60) && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
         do:
-          - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
+          - call: takeBonus
+            with: { who: actor }
+          - set: { actor.giftSpent: true }
           - set: { game.saveMagic: true, game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: foe, ability: "'wis'", dc: "summonerDc(actor)" }
@@ -335,7 +339,9 @@ intents:
       to: { type: cell, in: "reports.gift.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, 60).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
     gate: "reports.gift.exists(g, g.fields.gift == 'fey') && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.giftSpent: true }
       - let: { riders: actor.riders }
       - call: arrive
         with: { who: actor, to: to }
@@ -357,7 +363,9 @@ intents:
       - each: patient
         in: "targets(target).filter(c, atFeet(actor, c, 5))"
         do:
-          - set: { actor.bonus: "actor.bonus - 1", actor.giftSpent: true }
+          - call: takeBonus
+            with: { who: actor }
+          - set: { actor.giftSpent: true }
           - roll: { as: healed, n: 2, d: 8 }
           - call: heal
             with: { target: patient, amount: "healed + (actor.raisedBy.size() > 0 ? actor.raisedBy[0].level : 2)" }

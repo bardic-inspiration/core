@@ -700,7 +700,7 @@ reactions:
             with: { who: actor, from: order.source, toward: false }
           - set: { actor.action: 0 }
   - on: turn.end
-    when: "actor.effects.size() > 0"
+    when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: hold
         in: "actor.effects.filter(e, e.condition == 'frightened' && e.gives.exists(s, s.id == 'fear') && !clearLine(actor.pos, actor.takes, e.source.pos, e.source.takes))"
@@ -816,7 +816,7 @@ reactions:
       - create: { kind: effect, as: stiff, fields: { source: caster, stops: true, ends: "'sourceTurnStart'" } }
       - link: { rel: affects, from: stiff, to: target }
   - on: turn.end
-    when: "actor.effects.size() > 0"
+    when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: stone
         in: "actor.effects.filter(e, e.condition == 'restrained' && e.failed >= 3 && e.gives.exists(s, s.id == 'flesh-to-stone'))"
@@ -1204,7 +1204,8 @@ intents:
       to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
@@ -1816,7 +1817,9 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && reports.me[0].fields.bonus > 0 && reports.granted.exists(r, 'expeditious-retreat' in r.fields.what)"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
       - call: refresh
         with: { who: actor }
 
@@ -1983,7 +1986,7 @@ intents:
     effects:
       - let: { from: actor.pos, price: "distance(actor.pos, to)" }
       - call: leaveReach
-        with: { mover: actor, to: to }
+        with: { mover: actor, to: to, mode: "'fly'" }
       - if: "!actor.defeated && actor.pos == from && fits(to, actor.takes, actor.digs)"
         then:
           - set: { actor.pos: to, actor.hold: "'flying'", actor.movement: "actor.movement - price" }
@@ -2089,7 +2092,9 @@ intents:
       - each: blade
         in: "actor.effects.filter(e, e.stowed && e.gives.exists(s, s.id == 'flame-blade'))"
         do:
-          - set: { actor.bonus: "actor.bonus - 1", blade.stowed: false }
+          - call: takeBonus
+            with: { who: actor }
+          - set: { blade.stowed: false }
       - call: refresh
         with: { who: actor }
 
@@ -2107,7 +2112,8 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor && distance(w.aim, to) <= 30)"
         do:
-          - set: { actor.bonus: "actor.bonus - 1" }
+          - call: takeBonus
+            with: { who: actor }
           - let: { stop: work.aim, going: true, gap: 0 }
           - each: p
             in: "lineCells(work.aim, to).filter(x, x != work.aim && x != to) + (to == work.aim ? [] : [to])"
@@ -2332,7 +2338,9 @@ intents:
       - each: pet
         in: "targets(familiar).filter(c, atFeet(actor, c, 100) && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
         do:
-          - set: { actor.bonus: "actor.bonus - 1", game.sensing: "game.sensing + 1" }
+          - call: takeBonus
+            with: { who: actor }
+          - set: { game.sensing: "game.sensing + 1" }
           - link: { rel: watches, from: actor, to: pet }
       - call: refresh
         with: { who: actor }

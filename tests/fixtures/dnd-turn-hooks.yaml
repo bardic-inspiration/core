@@ -20,6 +20,8 @@ kinds:
           cunning: "'cunning' in self.gifts && k in ['dash', 'disengage', 'hide']"
       # Warlock, and a Hydra
       variesAttacks: { sources: { own: "self.pact != '' || self.heads > 0" } }
+      # Fleet Step
+      followsBonus: { sources: { fleet: "'fleet' in self.gifts" } }
       # Thief's Reflexes
       secondTurn: { sources: { reflexes: "'reflexes' in self.gifts && game.round == 1 ? 10 : -1" } }
       # A stat block whose Multiattack names a spell in place of an attack
@@ -38,6 +40,9 @@ kinds:
       windStep: { type: bool, default: false }
       slowing: { type: bool, default: false }
 
+reports:
+  fleet: { fields: { ready: bool } }
+
 intents:
   # Fighter
   surge:
@@ -52,7 +57,8 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: moveUpTo
         with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: false, toward: "''" }
   # Monk
@@ -60,7 +66,8 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: grantAttacks
         with: { who: actor, count: 2, parts: "['unarmed']", by: "'flurry'" }
       - call: refresh
@@ -70,9 +77,29 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: grantAttacks
         with: { who: actor, count: 1, parts: "['weapon', 'unarmed']", by: "'warPriest'" }
+      - call: refresh
+        with: { who: actor }
+  # Fleet Step, free right after a Bonus Action that isn't this one
+  fleetStep:
+    actor: creature
+    gate: "reports.fleet.exists(f, f.fields.ready)"
+    effects:
+      - set: { actor.disengaged: true, actor.movement: "actor.movement + actor.pace" }
+      - call: busy
+        with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+  # A Bonus Action that does nothing more
+  windBonus:
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - call: takeBonus
+        with: { who: actor }
       - call: refresh
         with: { who: actor }
   windStep:
@@ -97,7 +124,8 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: leap
         with: { who: actor, feet: 30, cost: 10 }
   # What the GM rules, for a test: a move off a creature's turn, as a Legendary Action gives one, and an effect.
@@ -134,10 +162,15 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [surge, tacticalShift, flurry, warPriest, windStep, roar, bound]
+  turn: [surge, tacticalShift, flurry, warPriest, windStep, windBonus, fleetStep, roar, bound]
   pouncing: [useAttack, holdReaction]
 
 reactions:
+  # Fleet Step
+  - on: creature.told
+    when: "'fleet' in who.gifts"
+    do:
+      - observe: { to: who, report: fleet, key: "'fleet'", with: { ready: who.justBonus } }
   # Haste: an action on each of its turns, and one attack where that is what it is for.
   - on: turn.start
     when: "'hasted' in actor.gifts"

@@ -285,7 +285,8 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -330,7 +331,8 @@ intents:
           - each: foe
             in: "targets(target)"
             do:
-              - set: { actor.bonus: "actor.bonus - 1" }
+              - call: takeBonus
+                with: { who: actor }
               - link: { rel: affects, from: mark, to: foe }
               - withdraw: { to: actor, report: looseMark, key: mark.id }
       - call: refresh

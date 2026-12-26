@@ -24,8 +24,9 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
 
 - **Wish** duplicates a spell aimed at creatures (`wishSpell`) or at a place (`wishPlace`). It does not duplicate a
   spell of form `own`, `ward` or `counter`. Its immunity is to a spell, not to another magical effect.
-- **True Polymorph** into a creature of any kind is `polymorphInto`, the GM's. `castShape` offers the Wolf alone,
-  since an agent reads no stat block. No object is made of a creature turned into one.
+- **True Polymorph** into a creature of any kind is `polymorphInto`, the GM's. `castShape` offers the Wolf and an
+  object, since an agent reads no stat block. An object made of a creature is nowhere until the spell ends, and one turned
+  into a creature is `animateObject`, the GM's.
 - **Simulacrum** copies only an original with a stat block.
 - **Telekinesis** pulls away weapons, and no other held object. It is cast at a creature: an object is moved on a later
   turn.

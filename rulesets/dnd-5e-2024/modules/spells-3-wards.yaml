@@ -511,7 +511,9 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
-          - set: { actor.bonus: "actor.bonus - 1", work.hit: "[]" }
+          - call: takeBonus
+            with: { who: actor }
+          - set: { work.hit: "[]" }
           - call: shiftArea
             with: { work: work, to: to }
           - call: blow

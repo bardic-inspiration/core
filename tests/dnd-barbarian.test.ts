@@ -388,6 +388,19 @@ describe('Instinctive Pounce', () => {
   });
 });
 
+describe('Rage Damage', () => {
+  it('counts against an object as against a creature', () => {
+    const crate = { id: 'crate', kind: 'thing', fields: { name: 'Crate', material: 'wood', size: 'medium' } };
+    const left = (raging: boolean) => {
+      const match = pair(1, [15], { entities: [crate] });
+      if (raging) act(match, 'a', 'rage');
+      rule(match, 'a', 'attackThing', { thing: 'crate', amount: 5, damageType: 'bludgeoning' });
+      return fields(match, 'crate').hp;
+    };
+    expect([left(false), left(true)]).toEqual([13, 11]);
+  });
+});
+
 describe('Primal Knowledge', () => {
   it('makes a check of its skills with Strength, and with Advantage, while raging', () => {
     const match = pair(3, [5, 9]);

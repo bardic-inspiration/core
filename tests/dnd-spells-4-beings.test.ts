@@ -2,10 +2,10 @@
 // names the rule units it covers in the ledger by its title.
 
 import { describe, expect, it } from 'vitest';
-import type { Match } from '../src/index.ts';
+import type { Match, Registry } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
 import { act, at, duel, has, used } from './dnd-spells-4.ts';
-import { fields, offers, rule, table, value, type Who, type Table } from './dnd-table.ts';
+import { fields, offers, rule, signals, table, value, withModule, type Who, type Table } from './dnd-table.ts';
 
 const cell = (x: number, y = 2) => ({ x, y, z: 0 });
 const ask = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
@@ -194,9 +194,9 @@ describe('Shapechange', () => {
 });
 
 describe('Prayer of Healing', () => {
-  const cast = () => {
-    const match = party(['prayer-of-healing'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()], { rolls: [3, 3] });
-    referee(match, 'c', 'hurt', { amount: 15, damageType: 'fire' });
+  const cast = (reg?: Registry, amount = 15) => {
+    const match = party(['prayer-of-healing'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()], { rolls: [3, 3], ...(reg ? { reg } : {}) });
+    referee(match, 'c', 'hurt', { amount, damageType: 'fire' });
     act(match, 'a', 'beginCast', { spell: 'prayer-of-healing' });
     referee(match, 'a', 'advanceTime', { seconds: 600 });
     act(match, 'a', 'cast', { spell: 'prayer-of-healing', target: 'c' });
@@ -208,6 +208,29 @@ describe('Prayer of Healing', () => {
     const match = cast();
     if (offers(match).includes('spendHitDie')) act(match, 'c', 'keepHitDice');
     expect(value(match, 'c', 'hp')).toBe(13);
+  });
+
+  const LIFE = {
+    requires: ['core', 'magic'],
+    kinds: { creature: { derived: { shapesSpells: { sources: { life: "self.id == 'a'" } } } } },
+    reactions: [
+      { on: 'spell.rolled', when: 'heals', do: [{ let: { dice: 'dice.map(d, spell.die)' } }] },
+      { on: 'spell.healing', do: [{ let: { amount: 'amount + 2 + level' } }] },
+    ],
+  };
+
+  it('heals by what a feature makes of a healing spell, as Supreme Healing and Disciple of Life do', () => {
+    const match = cast(withModule(LIFE), 21);
+    if (offers(match).includes('spendHitDie')) act(match, 'c', 'keepHitDice');
+    // Two 8s and 2 + 2 more, on the 1 it had.
+    expect(value(match, 'c', 'hp')).toBe(21);
+  });
+
+  it('tells a feature of what Power Word Heal restores too', () => {
+    const match = party(['power-word-heal'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()], { reg: withModule(LIFE) });
+    referee(match, 'c', 'hurt', { amount: 21, damageType: 'fire' });
+    act(match, 'a', 'cast', { spell: 'power-word-heal', target: 'c' });
+    expect([value(match, 'c', 'hp'), signals(match, 'spell.healing').map((s) => s.target)]).toEqual([22, ['c']]);
   });
 
   it('helps a creature once until a Long Rest', () => {

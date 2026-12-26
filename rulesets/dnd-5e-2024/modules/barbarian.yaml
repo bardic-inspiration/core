@@ -325,6 +325,11 @@ reactions:
           - set: { attacker.frenzied: true }
           - roll: { as: frenzy, n: "attacker.rageDamage * (critical ? 2 : 1)", d: 6 }
           - let: { amount: "amount + frenzy" }
+  - on: thing.dealing
+    doc: Rage Damage counts against an object too.
+    when: "attacker.raging && ability == 'str'"
+    do:
+      - let: { amount: "amount + attacker.rageDamage" }
   - on: blow.dealing
     when: "attacker.brutalAim != '' && attacker.brutalAim == target.id"
     do:
@@ -474,7 +479,8 @@ intents:
         && reports.featureLeft.exists(r, r.key == 'rage' && r.fields.left > 0)
         && reports.fury.exists(f, !f.fields.raging && !f.fields.heavy)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: ration
         with: { who: actor, doing: "'bonus'" }
       - call: spendFeature
@@ -492,7 +498,8 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.fury.exists(f, f.fields.raging && f.fields.due)"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: ration
         with: { who: actor, doing: "'bonus'" }
       - call: extendRage
@@ -508,7 +515,8 @@ intents:
           || (reports.featureLeft.exists(r, r.key == 'intimidatingPresence')
             && reports.featureLeft.exists(r, r.key == 'rage' && r.fields.left > 0)))
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: ration
         with: { who: actor, doing: "'bonus'" }
       - if: "'intimidatingPresence' in actor.usesSpent && actor.usesSpent['intimidatingPresence'] > 0"
