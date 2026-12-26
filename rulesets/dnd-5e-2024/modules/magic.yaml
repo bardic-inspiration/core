@@ -148,7 +148,7 @@ functions:
     params: { who: creature, source: string, spell: spell }
     type: bool
     value: >-
-      !spell.material || (!spell.component && (who.noMaterial || who.castsBare || who.castsShaped)) || who.holds.exists(i, i.componentFor == spell.id)
+      !spell.material || spell.id in who.immaterial || (!spell.component && (who.noMaterial || who.castsBare || who.castsShaped)) || who.holds.exists(i, i.componentFor == spell.id)
         || (!spell.component && who.holds.exists(i, i.pouch || i.focusFor.exists(k, source == '' ? who.classed[k] : string(k) == classOf(who, source))
           || (i.category in ['rod', 'staff', 'wand'] && !i.mundane
             && ['sorcerer', 'warlock', 'wizard'].exists(k, source == '' ? who.classed[k] : k == classOf(who, source)))))
@@ -160,9 +160,9 @@ functions:
     type: bool
     value: >-
       needs == 'none' || ((!spell.verbal || who.castsBare || !('silenced' in who.conditions))
-        && (needs == 'immaterial' || !spell.component || !who.castsShaped)
-        && (who.freeHand || who.castsShaped || (who.castsBare ? needs == 'immaterial' || !spell.component
-          : !(spell.somatic || (spell.material && needs == 'all' && !who.noMaterial)))))
+        && (needs == 'immaterial' || !spell.component || spell.id in who.immaterial || !who.castsShaped)
+        && (who.freeHand || who.castsShaped || (who.castsBare ? needs == 'immaterial' || !spell.component || spell.id in who.immaterial
+          : !(spell.somatic || (spell.material && needs == 'all' && !who.noMaterial && !(spell.id in who.immaterial))))))
   rangeFor:
     doc: >-
       The feet a creature can cast a spell across, with what its features add to the spell's own range: those of the spell
@@ -350,6 +350,7 @@ kinds:
       castSpared: { type: bool, default: false, carry: true, doc: "The casting under way takes no Material component, so it consumes none." }
       castsOnly: { type: string, default: "", carry: true, doc: "What alone it is asked to cast from now (`castNow`), or ''." }
       lent: { type: list<string>, default: [], carry: true, doc: "The keys of the spells it was last told are lent to it (`itemSpell`)." }
+      immaterial: { type: list<string>, default: [], doc: "Ids of the spells it casts with no Material component, one with a cost or consumed included." }
       farther: { type: "map<string,int>", default: {}, doc: "Feet a feature has added to the range of a spell, by the spell's id." }
       twoTargets: { type: list<string>, default: [], doc: "Ids of the spells it may cast on a second creature within 10 feet of the first." }
       # What its features have made of the casting under way, for one that `shapesSpells`.
@@ -1324,8 +1325,9 @@ procedures:
             then:
               - let: { time: "'bonus'" }
       - let:
+          takes: "needs == 'all' && !(spell.id in caster.immaterial)"
           heard: "needs != 'none' && spell.verbal && !caster.castsBare"
-          shown: "needs != 'none' && (caster.castsBare ? needs == 'all' && spell.component : spell.verbal || spell.somatic || (spell.material && needs == 'all'))"
+          shown: "needs != 'none' && (caster.castsBare ? takes && spell.component : spell.verbal || spell.somatic || (spell.material && takes))"
       - call: takeNumbers
         with: { caster: caster, from: from, numbers: "[0, 0, -99, 0]" }
         as: { before: was, held: had }
@@ -1333,7 +1335,7 @@ procedures:
       - if: "caster.castsOnly != ''"
         then:
           - set: { caster.castsOnly: "''" }
-      - if: "needs != 'all'"
+      - if: "!takes"
         then:
           - set: { caster.castSpared: true }
       - if: caster.fitsSpells
