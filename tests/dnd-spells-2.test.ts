@@ -10,7 +10,9 @@ import { fields, offers, rule, signals, table, value, withModule, type Table, ty
 type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] };
 const content = (file: string) => (readYaml(`rulesets/dnd-5e-2024/content/${file}.yaml`) as { entries: Record<string, Entry> }).entries;
 const ENTRIES = { ...content('spells'), ...content('spells-2') };
-const OWN = Object.entries(content('spells-2'));
+/** The attacks and stat block of the monsters that its spells raise. */
+const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghast-bite'].includes(id));
+const OWN = [...RAISED, ...Object.entries(content('spells-2'))];
 /** Every entry of this place, and the stat blocks the catalogue's spells call, but not the blasts `table` has its own. */
 const entities = [
   ...Object.entries(content('spells')).filter(([id]) => id === 'detect-magic').map(([id, e]) => ({ id, kind: e.kind, fields: e.fields })),

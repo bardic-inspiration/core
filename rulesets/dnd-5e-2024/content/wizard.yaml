@@ -1,5 +1,14 @@
-# Empty: #244 fills it.
+# The Wizard's starting equipment that no other content has, and the catalogue that brings it into a match.
 format: 4
 content: { id: wizard, version: 0.1.0, title: Wizard }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  wizard-spellbook: { kind: item, fields: { name: Spellbook, weight: 3, spellbook: true, focusFor: [wizard] } }
+  # The Quarterstaff of the kit, as the Arcane Focus it is. The weapon carries its weight.
+  arcane-focus-staff: { kind: item, fields: { name: Staff (Arcane Focus), focusFor: [sorcerer, warlock, wizard], price: 500 } }
+  wizard-supplies:
+    kind: catalogue
+    fields: { name: Wizard Supplies }
+    links:
+      - { rel: offersItems, to: wizard-spellbook }
+      - { rel: offersItems, to: arcane-focus-staff }

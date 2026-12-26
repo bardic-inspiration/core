@@ -1,0 +1,135 @@
+# Scores for the Cleric's intents, laid over the default set. Turn Undead scores below ending the turn: a creature is
+# not told what type another is, so an AI seat can't tell whether there is Undead to turn.
+format: 4
+behaviorSet: { id: cleric }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  hunter:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1
+  skirmisher:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1
+  packHunter:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1
+  sniper:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1
+  defender:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1
+  medic:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1
+  artillery:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1
+  controller:
+    scores:
+      divineSpark: >-
+        way == 'restore' ? (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 130 : -1)
+          : (reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? -1 : way == 'radiant' ? 91 : 90)
+      preserveLife: >-
+        reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 < c.fields.hpMax) ? 140 : -1
+      restoreLife: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? amount : -1
+      stopPreserving: 0
+      divineStrike: >-
+        damage == 'radiant' ? 31 : 30
+      vitality: >-
+        reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side) ? 20 : -1
+      clericIntervention: 40
+      clericTurnUndead: -1

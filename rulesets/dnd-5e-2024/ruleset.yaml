@@ -40,10 +40,16 @@ modules:
   - origins
 
   - spells-1
+  - spells-1-areas
+  - spells-1-conjure
+  - spells-1-craft
 
   - spells-2
 
   - spells-3
+  - spells-3-wards
+  - spells-3-prisons
+  - spells-3-objects
 
   - spells-4
   - spells-4-places
@@ -80,6 +86,8 @@ modules:
   - wizard
 
   - monsters
+
+  - wonders
 
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,

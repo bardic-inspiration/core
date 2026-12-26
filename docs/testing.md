@@ -36,8 +36,8 @@ it can't talk its way past.
 ## What a run costs
 
 Playing matches takes most of the time, and loading and compiling the big
-rulesets most of the rest. Four things keep a run short, and
-[`vitest.config.ts`](../vitest.config.ts) sets the last three:
+rulesets most of the rest. Five things keep a run short, and
+[`vitest.config.ts`](../vitest.config.ts) sets the last four:
 
 - **A ruleset is loaded through [`src/load.ts`](../src/load.ts).**
   `loadRuleset` and `readContent` compile and load each one once in a worker and
@@ -54,7 +54,14 @@ rulesets most of the rest. Four things keep a run short, and
   side by side, as the `determinism-*.test.ts` files do with the cases in
   [`tests/determinism.ts`](../tests/determinism.ts), and add the long ones to
   the list in the config.
-- **The tests use every core.**
+- **A file that starts threads or processes of its own** (`node`, `batch`,
+  `batch-stats`) runs after the rest, one at a time: beside a worker on every
+  core it is starved, and its cases take several times as long.
+- **The tests use every core**, so on a machine with four, four workers hold
+  what one does. One 5e ruleset takes about 90 MB, and
+  [`tests/heap.ts`](../tests/heap.ts) keeps a worker's garbage to half of what
+  it has in use. A file that compiles its own rulesets lets each go when it is
+  done with it.
 
 A case that needs a match another case of its file has played can read that
 one. A case that compares two plays of a seed plays it again.

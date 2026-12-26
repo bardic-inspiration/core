@@ -1,5 +1,261 @@
-# Empty: #327 fills it.
+# The spells from Gate to Meld into Stone (SRD 5.2), as content. Their own rules are in modules/spells-3*.yaml.
 format: 4
 content: { id: spells-3, version: 0.1.0, title: "Spells, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-entries: {}
+entries:
+  # Harm, help and healing (modules/spells-3.yaml).
+  giant-insect:
+    kind: spell
+    fields: { classes: [druid], name: Giant Insect, level: 4, school: conjuration, form: summon, range: 60, concentration: true, lasts: 600, variants: [giant-centipede, insect-spider, giant-wasp], hpPerLevel: 10, acPerSlot: 1, casterAttack: true, halfAttacks: true }
+    links:
+      - { rel: calls, to: giant-centipede }
+      - { rel: calls, to: insect-spider }
+      - { rel: calls, to: giant-wasp }
+  # The Giant Insect stat block: AC 11 plus the spell's level, 30 Hit Points at level 4 and 10 more a level above.
+  insect-poison-jab:
+    kind: attack
+    fields: { name: Poison Jab, ability: str, dice: 1, die: 6, flat: 3, damageType: piercing, reach: 10, addsLevel: true, venom: 4 }
+  insect-web-bolt:
+    kind: attack
+    fields: { name: Web Bolt, ability: str, dice: 1, die: 10, flat: 3, damageType: bludgeoning, ranged: true, range: 60, longRange: 60, addsLevel: true, webs: true }
+  insect-venomous-spew:
+    kind: attack
+    fields: { name: Venomous Spew, ability: str, die: 4, damageType: poison, spews: true }
+  giant-centipede:
+    kind: statBlock
+    fields: { name: Giant Centipede, creatureType: beast, size: large, cr: "0", hitDice: 4, ac: 11, speed: 40, climb: 40, spiderClimb: true, darkvision: 60, ability: { str: 17, dex: 13, con: 15, int: 4, wis: 14, cha: 3 } }
+    links:
+      - { rel: strikes, to: insect-poison-jab }
+      - { rel: strikes, to: insect-venomous-spew }
+  insect-spider:
+    kind: statBlock
+    fields: { name: Giant Spider, creatureType: beast, size: large, cr: "0", hitDice: 4, ac: 11, speed: 40, climb: 40, spiderClimb: true, darkvision: 60, ability: { str: 17, dex: 13, con: 15, int: 4, wis: 14, cha: 3 } }
+    links:
+      - { rel: strikes, to: insect-poison-jab }
+      - { rel: strikes, to: insect-web-bolt }
+  giant-wasp:
+    kind: statBlock
+    fields: { name: Giant Wasp, creatureType: beast, size: large, cr: "0", hitDice: 4, ac: 11, speed: 40, climb: 40, fly: 40, spiderClimb: true, darkvision: 60, ability: { str: 17, dex: 13, con: 15, int: 4, wis: 14, cha: 3 } }
+    links:
+      - { rel: strikes, to: insect-poison-jab }
+  greater-restoration:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, paladin, ranger], name: Greater Restoration, level: 5, school: abjuration, form: special, reach: touch, friendly: true, material: true, component: true, consumesComponent: true, options: [restore-exhaustion, restore-charmed, restore-petrified, restore-curse, restore-ability, restore-maximum, restore-stress] }
+  restore-exhaustion:
+    kind: spell
+    fields: { name: Greater Restoration (Exhaustion), level: 5, form: special, reach: touch, friendly: true, removesExhaustion: 1 }
+  restore-charmed:
+    kind: spell
+    fields: { name: Greater Restoration (Charmed), level: 5, form: special, reach: touch, friendly: true, removes: [charmed] }
+  restore-petrified:
+    kind: spell
+    fields: { name: Greater Restoration (Petrified), level: 5, form: special, reach: touch, friendly: true, removes: [petrified] }
+  restore-curse:
+    kind: spell
+    fields: { name: Greater Restoration (curse), level: 5, form: special, reach: touch, friendly: true, removesCurse: true }
+  restore-ability:
+    kind: spell
+    fields: { name: Greater Restoration (ability score), level: 5, form: special, reach: touch, friendly: true, mends: ability }
+  restore-maximum:
+    kind: spell
+    fields: { name: Greater Restoration (Hit Point maximum), level: 5, form: special, reach: touch, friendly: true, mends: maximum }
+  restore-stress:
+    kind: spell
+    fields: { name: Greater Restoration (mental stress), level: 5, form: special, reach: touch, friendly: true, mends: stress }
+  harm:
+    kind: spell
+    fields: { classes: [cleric], name: Harm, level: 6, school: necromancy, form: save, range: 60, save: con, dice: 14, die: 6, damageType: necrotic, half: true, withers: true }
+  haste:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Haste, level: 3, school: transmutation, form: bestow, range: 30, material: true, concentration: true, lasts: 60, acBonus: 2, advantageOn: [save], abilities: [dex], doublesSpeed: true, hastens: true }
+  heat-metal:
+    kind: spell
+    fields: { classes: [bard, druid], name: Heat Metal, level: 2, school: transmutation, form: special, range: 60, material: true, concentration: true, lasts: 60, dice: 2, die: 8, dicePerLevel: 1, damageType: fire, again: bonus, heats: true }
+  heroes-feast:
+    kind: spell
+    fields: { classes: [bard, cleric, druid], name: "Heroes' Feast", level: 6, school: conjuration, form: bestow, range: 10, targets: 12, material: true, component: true, consumesComponent: true, castSeconds: 4200, lasts: 86400, resist: [poison], proof: [frightened, poisoned], feastDice: 2 }
+  heroism:
+    kind: spell
+    fields: { classes: [bard, paladin], name: Heroism, level: 1, school: enchantment, form: bestow, reach: touch, targetsPerLevel: 1, concentration: true, lasts: 60, proof: [frightened], fortifies: true }
+  hideous-laughter:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: Hideous Laughter, level: 1, school: enchantment, form: save, range: 30, material: true, save: wis, targetsPerLevel: 1, applies: incapacitated, ends: saveAtTurnEnd, concentration: true, lasts: 60, laughs: true }
+  holy-aura:
+    kind: spell
+    fields: { classes: [cleric], name: Holy Aura, level: 8, school: abjuration, form: special, reach: self, material: true, component: true, concentration: true, lasts: 60, aura: 30, blinds: [fiend, undead] }
+  hypnotic-pattern:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Hypnotic Pattern, level: 3, school: illusion, form: area, range: 120, shape: cube, size: 30, verbal: false, material: true, save: wis, noCover: true, seenOnly: true, applies: charmed, alsoApplies: incapacitated, stops: true, concentration: true, lasts: 60, endsOn: [anyDamage, shaken] }
+  irresistible-dance:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Irresistible Dance, level: 6, school: enchantment, form: save, range: 30, somatic: false, save: wis, applies: charmed, concentration: true, lasts: 60, disadvantageOn: [attack], attackers: advantage, dances: true }
+  jump:
+    kind: spell
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Jump, level: 1, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, targetsPerLevel: 1, lasts: 60, leaps: 30 }
+  mage-armor:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Mage Armor, level: 1, school: abjuration, form: bestow, reach: touch, material: true, lasts: 28800, baseAc: 13 }
+  magic-weapon:
+    kind: spell
+    fields: { classes: [paladin, ranger, sorcerer, wizard], name: Magic Weapon, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, lasts: 3600, endsOnRecast: true, enchants: 1, enchantsBySlot: { "3": 2, "6": 3 } }
+  mass-heal:
+    kind: spell
+    fields: { classes: [cleric], name: Mass Heal, level: 9, school: abjuration, form: special, range: 60, friendly: true, healPool: 700 }
+  goodberry:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Goodberry, level: 1, school: conjuration, form: special, reach: self, material: true, lasts: 86400, berries: 10 }
+
+  # Warding spells (modules/spells-3-wards.yaml).
+  globe-of-invulnerability:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Globe of Invulnerability, level: 6, school: abjuration, form: special, drawn: true, reach: self, shape: emanation, size: 10, material: true, concentration: true, lasts: 60, onAppear: false, screens: 5, screensPerLevel: 1 }
+  glyph-of-warding:
+    kind: spell
+    fields: { classes: [bard, cleric, wizard], name: Glyph of Warding, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, material: true, component: true, consumesComponent: true, castSeconds: 3600, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, options: [glyph-explosive-rune, glyph-spell] }
+  glyph-explosive-rune:
+    kind: spell
+    fields: { name: Glyph of Warding (explosive rune), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, damageTypes: [acid, cold, fire, lightning, thunder], bursts: glyph-burst, springs: true }
+  glyph-burst:
+    kind: spell
+    fields: { name: Explosive rune, level: 3, form: area, shape: sphere, size: 20, save: dex, dice: 5, die: 8, dicePerLevel: 1, half: true }
+  glyph-spell:
+    kind: spell
+    fields: { name: Glyph of Warding (spell glyph), level: 3, form: special, drawn: true, reach: self, range: 5, shape: sphere, size: 5, lasts: 1000000000, onAppear: false, triggers: [enter], designates: true, hidden: true, onObject: true, stores: true, springs: true }
+  guardian-of-faith:
+    kind: spell
+    fields: { classes: [cleric], name: Guardian of Faith, level: 4, school: conjuration, form: area, range: 30, shape: sphere, size: 10, somatic: false, chooses: true, lasts: 28800, onAppear: false, triggers: [enter, startTurn], save: dex, flat: 20, half: true, damageType: radiant, guardDamage: 20, guardPool: 60 }
+  gust-of-wind:
+    kind: spell
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Gust of Wind, level: 2, school: evocation, form: area, reach: self, shape: line, size: 60, width: 10, material: true, concentration: true, lasts: 60, save: str, push: 15, triggers: [endTurn], noCover: true, gusts: true }
+  magic-circle:
+    kind: spell
+    fields: { classes: [cleric, paladin, warlock, wizard], name: Magic Circle, level: 3, school: abjuration, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, material: true, component: true, consumesComponent: true, castSeconds: 60, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, options: [magic-circle-keeping-out, magic-circle-keeping-in] }
+  magic-circle-keeping-out:
+    kind: spell
+    fields: { name: Magic Circle, level: 3, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, wardTypes: [celestial, elemental, fey, fiend, undead], wardsTeleport: true }
+  magic-circle-keeping-in:
+    kind: spell
+    fields: { name: Magic Circle (reversed), level: 3, form: special, drawn: true, reach: self, range: 5, shape: cylinder, size: 10, height: 20, lasts: 3600, lastsBySlot: { "4": 7200, "5": 10800, "6": 14400, "7": 18000, "8": 21600, "9": 25200 }, onAppear: false, wardTypes: [celestial, elemental, fey, fiend, undead], wardsTeleport: true, reversed: true }
+  hallow:
+    kind: spell
+    fields: { classes: [cleric], name: Hallow, level: 5, school: abjuration, form: special, drawn: true, reach: self, shape: sphere, size: 60, material: true, component: true, consumesComponent: true, castSeconds: 86400, lasts: 1000000000, onAppear: false, consecrates: true, options: [hallow-courage, hallow-darkness, hallow-daylight, hallow-peaceful-rest, hallow-fear, hallow-resistance, hallow-silence, hallow-vulnerability, hallow-interference, hallow-tongues] }
+  hallow-courage:
+    kind: spell
+    fields: { name: Hallow (Courage), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: courage }
+  hallow-darkness:
+    kind: spell
+    fields: { name: Hallow (Darkness), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], darkens: true, gloom: true }
+  hallow-daylight:
+    kind: spell
+    fields: { name: Hallow (Daylight), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], illumines: true, daylight: true }
+  hallow-peaceful-rest:
+    kind: spell
+    fields: { name: Hallow (Peaceful Rest), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], peaceful: true }
+  hallow-fear:
+    kind: spell
+    fields: { name: Hallow (Fear), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: fear }
+  hallow-resistance:
+    kind: spell
+    fields: { name: Hallow (Resistance), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: resistance }
+  hallow-silence:
+    kind: spell
+    fields: { name: Hallow (Silence), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: silence }
+  hallow-vulnerability:
+    kind: spell
+    fields: { name: Hallow (Vulnerability), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], inside: vulnerability }
+  hallow-interference:
+    kind: spell
+    fields: { name: Hallow (Extradimensional Interference), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], seals: true }
+  hallow-tongues:
+    kind: spell
+    fields: { name: Hallow (Tongues), level: 5, form: special, drawn: true, reach: self, shape: sphere, size: 60, lasts: 1000000000, onAppear: false, consecrates: true, wardTypes: [aberration, celestial, elemental, fey, fiend, undead], }
+
+  # Prisons and portals (modules/spells-3-prisons.yaml).
+  gate:
+    kind: spell
+    fields: { classes: [cleric, sorcerer, warlock, wizard], name: Gate, level: 9, school: conjuration, form: special, drawn: false, reach: self, shape: sphere, size: 5, material: true, component: true, concentration: true, lasts: 60, onAppear: false, gateway: true }
+  imprisonment:
+    kind: spell
+    fields: { classes: [warlock, wizard], name: Imprisonment, level: 9, school: abjuration, form: special, range: 30, material: true, component: true, castSeconds: 60, lasts: 1000000000, options: [imprison-burial, imprison-chaining, imprison-hedged, imprison-containment, imprison-slumber] }
+  imprison-burial:
+    kind: spell
+    fields: { name: Imprisonment (Burial), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: burial, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-chaining:
+    kind: spell
+    fields: { name: Imprisonment (Chaining), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: chaining, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-hedged:
+    kind: spell
+    fields: { name: Imprisonment (Hedged Prison), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: hedged, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-containment:
+    kind: spell
+    fields: { name: Imprisonment (Minimus Containment), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: containment, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  imprison-slumber:
+    kind: spell
+    fields: { name: Imprisonment (Slumber), level: 9, form: special, range: 30, save: wis, unwillingSave: true, prison: slumber, immunizes: imprisonment, lasts: 1000000000, undispellable: true }
+  levitate:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Levitate, level: 2, school: transmutation, form: special, range: 60, material: true, concentration: true, lasts: 600, save: con, unwillingSave: true, lifts: 4 }
+  levitate-willing:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Levitate (willing), level: 2, school: transmutation, form: special, range: 60, friendly: true, material: true, concentration: true, lasts: 600, lifts: 4 }
+  levitate-object:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Levitate (object), level: 2, school: transmutation, form: special, reach: self, material: true, concentration: true, lasts: 600, lifts: 4, liftsObject: true, range: 60 }
+  magic-jar:
+    kind: spell
+    fields: { classes: [wizard], name: Magic Jar, level: 6, school: necromancy, form: special, reach: self, material: true, component: true, castSeconds: 60, lasts: 1000000000, prison: jar }
+  maze:
+    kind: spell
+    fields: { classes: [wizard], name: Maze, level: 8, school: conjuration, form: special, range: 60, concentration: true, lasts: 600, prison: maze }
+  meld-into-stone:
+    kind: spell
+    fields: { classes: [cleric, druid, ranger], name: Meld into Stone, level: 3, school: transmutation, form: special, reach: self, ritual: true, lasts: 28800, prison: stone }
+
+  # Objects, remains, doors and finding (modules/spells-3-objects.yaml).
+  gentle-repose:
+    kind: spell
+    fields: { classes: [cleric, paladin, wizard], name: Gentle Repose, level: 2, school: necromancy, form: special, reach: self, material: true, component: true, consumesComponent: true, ritual: true, lasts: 864000, does: repose }
+  glibness:
+    kind: spell
+    fields: { classes: [bard, warlock], name: Glibness, level: 8, school: enchantment, form: bestow, reach: self, somatic: false, lasts: 3600, glib: 15 }
+  identify:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Identify, level: 1, school: divination, form: special, reach: touch, friendly: true, material: true, component: true, castSeconds: 60, ritual: true, does: identify }
+  instant-summons:
+    kind: spell
+    fields: { classes: [wizard], name: Instant Summons, level: 6, school: conjuration, form: special, reach: self, material: true, component: true, castSeconds: 60, ritual: true, lasts: 1000000000, does: mark }
+  knock:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Knock, level: 2, school: transmutation, form: special, reach: self, somatic: false, does: knock }
+  light-object:
+    kind: spell
+    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light (on an object), level: 0, school: evocation, form: special, reach: self, somatic: false, material: true, lasts: 3600, does: lamp }
+  locate-creature:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, paladin, ranger, wizard], name: Locate Creature, level: 4, school: divination, form: special, reach: self, range: 1000, material: true, concentration: true, lasts: 3600, does: locate }
+  locate-object:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, paladin, ranger, wizard], name: Locate Object, level: 2, school: divination, form: special, reach: self, range: 1000, material: true, concentration: true, lasts: 600, does: locate, findsObjects: true }
+  mage-hand:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Mage Hand, level: 0, school: conjuration, form: special, reach: self, lasts: 60, endsOnRecast: true, does: hand }
+  magnificent-mansion:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Magnificent Mansion, level: 7, school: conjuration, form: special, reach: self, material: true, component: true, castSeconds: 60, lasts: 86400, does: mansion }
+
+  # What a spell makes or says that only the GM can tell of, built from the shared parts.
+  guards-and-wards:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Guards and Wards, level: 6, school: abjuration, form: special, reach: self, material: true, component: true, castSeconds: 3600, lasts: 86400 }
+  hallucinatory-terrain:
+    kind: spell
+    fields: { classes: [bard, druid, warlock, wizard], name: Hallucinatory Terrain, level: 4, school: illusion, form: special, reach: self, material: true, castSeconds: 600, lasts: 86400 }
+  illusory-script:
+    kind: spell
+    fields: { classes: [bard, warlock, wizard], name: Illusory Script, level: 1, school: illusion, form: special, reach: self, verbal: false, material: true, component: true, consumesComponent: true, castSeconds: 60, ritual: true, lasts: 864000 }
+  magic-mouth:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Magic Mouth, level: 2, school: illusion, form: special, reach: self, material: true, component: true, consumesComponent: true, castSeconds: 60, ritual: true, lasts: 1000000000 }
+  major-image:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Major Image, level: 3, school: illusion, form: area, range: 120, shape: cube, size: 20, material: true, concentration: true, lasts: 600, lastsBySlot: { "4": 1000000000 }, freeAt: 4, onAppear: false, illusory: true, moveFeet: 120, moveTime: action }

@@ -38,6 +38,9 @@ interface MemoryDoc { to: Expr; report: string; key?: Expr; with?: Record<string
 /** Names an effect may not bind: the globals every expression sees. */
 const RESERVED_VARS = new Set(['game', 'all', 'space', 'tables', 'seats', 'cel', 'self', 'seat', 'viewer']);
 
+/** The most environments kept for one root. */
+const MAX_ENVIRONMENTS = 64;
+
 type Vars = Map<string, ValueType>;
 /** An evidence expression's variables, one of which may be named by its CEL type alone. */
 type EvidenceVars = ReadonlyMap<string, ValueType | string>;
@@ -615,6 +618,10 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
         this.#session = session;
         this.#agent = agent;
       }
+      /** The agent whose evidence this is, when `session` reads it. */
+      static agentIn(held: Held, session: Session): string | undefined {
+        return held.#session === session ? held.#agent : undefined;
+      }
       static read(held: Held, list: (session: Session, agent: string) => object[]): object[] {
         return list(held.#session, held.#agent);
       }
@@ -671,21 +678,31 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     name: string; params: Map<string, ValueType>; type: ValueType; value: Expr; bodies: Record<ScopeName, FunctionBody>;
     /**
      * How long what it gives for one list of arguments stands: while the ground does, when it reads its arguments, the
-     * tables and the map alone, or in one state. Absent when it reads the deciding agent's evidence.
+     * tables and the map alone, or in one state, or in one state for one deciding agent, whose evidence it reads.
      */
-    kept?: { by: 'map'; readsGround: boolean } | { by: 'state' };
+    kept?: { by: 'map'; readsGround: boolean } | { by: 'state' } | { by: 'evidence' };
   }
   const functions = new Map<string, FunctionSpec>();
   /** Functions that are refused where they are declared, so that no call of one is refused again. */
   const refusedFunctions = new Set<string>();
-  const frames = callFrames();
+  // A function's value is checked with its params and the variables always in scope, so it is given no other.
+  const frames = callFrames(({ game, all, space, tables, seats, reports, recall }) => ({ game, all, space, tables, seats, reports, recall }));
   const answersOf = answersByGround();
+  /** The agent whose evidence the expression being evaluated reads from `session`, if it has any. */
+  const agentOf = (session: Session): string | undefined => {
+    const { reports } = frames.current();
+    return reports instanceof Reports ? Reports.agentIn(reports, session) : undefined;
+  };
   /** What a function gives for `args`, called from `scope`: what it gave before, where that still stands. */
   const callFunction = (spec: FunctionSpec, scope: ScopeName, args: unknown[]): unknown => {
     const run = () => frames.call(spec.bodies[scope].compiled, spec.params.keys(), args);
     const session = registry.active;
     // A traced caller is shown every question its answer took, so each is asked again.
     if (!spec.kept || !session || registry.trace) return run();
+    if (spec.kept.by === 'evidence') {
+      const agent = agentOf(session);
+      return agent === undefined ? run() : session.readCall(spec, spec.params.values(), args, run, agent);
+    }
     if (spec.kept.by === 'state') return session.readCall(spec, spec.params.values(), args, run);
     if (spec.kept.readsGround) session.noteDep(GROUND_DEP);
     const byFunction = session.groundAnswers ??= answersOf(session);
@@ -726,6 +743,11 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     }
   }
 
+  /**
+   * The environments expressions were last checked in. Each is a copy of its whole root, names and types, and a big
+   * ruleset has thousands of different scopes, so only the latest are kept. Expressions with one scope are written
+   * together, so few are made twice.
+   */
   const environments = new WeakMap<Environment, Map<string, Environment>>();
   const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment): Environment => {
     const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
@@ -737,6 +759,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     if (!scoped) {
       scoped = root.clone();
       for (const [name, cel] of entries) scoped.registerVariable(name, cel);
+      if (known.size === MAX_ENVIRONMENTS) known.delete(known.keys().next().value!);
       known.set(key, scoped);
     }
     return scoped;
@@ -901,6 +924,28 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     }
   };
 
+  /**
+   * Evaluates checked expressions in the root of the scope each was checked in. Checking needs an environment that has
+   * the expression's own variables. Evaluating needs only the types, which its root has too, so the expression does
+   * not keep the other alive. The library runs an expression only in the environment that parsed it: here that is one
+   * literal for each root, which gives the value of the expression put in its place.
+   */
+  const evaluators = new WeakMap<Environment, (ast: Node, context: Record<string, unknown>) => unknown>();
+  const evaluatorOf = (root: Environment) => {
+    let evaluator = evaluators.get(root);
+    if (!evaluator) {
+      const stand = root.parse('true');
+      stand.check();
+      let running: Node;
+      (stand.ast as unknown as Node).evaluate = (ev, _node, ctx) => ev.run(running, ctx);
+      evaluators.set(root, evaluator = (ast, context) => {
+        running = ast;
+        return stand(context);
+      });
+    }
+    return evaluator;
+  };
+
   const checkPaths = (node: Node, refuseCall: (message: string) => void): void => {
     const problem = pathCallProblem(registry, node, typeOf);
     if (problem !== undefined) refuseCall(problem);
@@ -928,6 +973,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     try {
       const scoped = envFor(vars, root);
       const parsed = scoped.parse(code);
+      const { ast } = parsed;
       const checked = parsed.check();
       if (!checked.valid) {
         const message = String(checked.error?.message ?? 'invalid expression').split('\n')[0];
@@ -938,21 +984,22 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       if (expected && !expected.some((want) => celAssignable(actual, want))) {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
-      checkLiterals(parsed.ast, code, path, report);
+      checkLiterals(ast, code, path, report);
       // Only the full scope has the path functions; elsewhere the names are free.
-      if (root === full) checkPaths(parsed.ast, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
+      if (root === full) checkPaths(ast, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
       // A derived value looked into for another's sake is checked where it is declared, not here.
       if (ownership && prefix === 'ruleset.' && !noting && authorAt(ownership, path)) {
-        checkReach(parsed.ast, path, (kind, at, message) => report(kind, at, `${message} (in \`${text}\`)`));
+        checkReach(ast, path, (kind, at, message) => report(kind, at, `${message} (in \`${text}\`)`));
       }
       const scope: ScopeName = root === staticEnv ? 'space' : root === full ? 'rules' : 'evidence';
-      checkCalls(parsed.ast, scope, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
-      onAst?.(parsed.ast);
+      checkCalls(ast, scope, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
+      onAst?.(ast);
       const reads = new Set<string>();
-      collectFreeNames(parsed.ast, reads);
-      const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, reads: [...reads], run: (context) => parsed(context) };
+      collectFreeNames(ast, reads);
+      const evaluate = evaluatorOf(root);
+      const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, reads: [...reads], run: (context) => evaluate(ast, context) };
       if (functions.size === 0) return compiled;
-      inOrder(parsed.ast, scope);
+      inOrder(ast, scope);
       return frames.framed(compiled);
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
@@ -1212,7 +1259,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   for (const spec of functions.values()) {
     if (![...spec.params.values()].every(keepable)) continue;
     if (ofMap(spec.name)) spec.kept = { by: 'map', readsGround: readsGround(spec.name) };
-    else if (functionReads.has(spec.name) && !readsEvidence(spec.name)) spec.kept = { by: 'state' };
+    else if (functionReads.has(spec.name)) spec.kept = { by: readsEvidence(spec.name) ? 'evidence' : 'state' };
   }
   const nowhere = [...functions.values()].filter(({ name }) => problemOf('rules', { fn: name }) !== undefined && problemOf('evidence', { fn: name }) !== undefined);
   for (const { name } of nowhere) refusedFunctions.add(name);

@@ -1,5 +1,712 @@
-# Empty: #242 fills it.
+# The Sorcerer, levels 1 to 20, with Draconic Sorcery (docs/rulesets/dnd-5e-2024/sorcerer.md).
+#
+# Sorcery Points are the uses of a class feature. A Metamagic option that changes what is offered, or is decided before the
+# spell's effect, is picked first and paid as the spell is cast. Empowered and Seeking Spell are asked at the roll.
 format: 4
 module: { id: sorcerer, title: Sorcerer }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, characters]
+
+enums:
+  className: [sorcerer]
+  spellSource: [sorcerer]
+  classFeature: [innateSorcery, sorceryPoints, sorcerousRestoration, dragonWings, dragonCompanion]
+  metamagic: [careful, distant, empowered, extended, heightened, quickened, seeking, subtle, transmuted, twinned]
+  sorcererElement: [none, acid, cold, fire, lightning, poison]
+  sorcererKit: [arms, coins]
+
+tables:
+  sorcererCantrips: { "1": 4, "4": 5, "10": 6 }
+  # The Sorcerer Features table's Prepared Spells and highest slot, by level.
+  sorcererPrepared: { "1": 2, "2": 4, "3": 6, "4": 7, "5": 9, "6": 10, "7": 11, "8": 12, "9": 14, "10": 15, "11": 16, "12": 16, "13": 17, "14": 17, "15": 18, "16": 18, "17": 19, "18": 20, "19": 21, "20": 22 }
+  sorcererSpellLevel: { "1": 1, "2": 1, "3": 2, "4": 2, "5": 3, "6": 3, "7": 4, "8": 4, "9": 5, "10": 5, "11": 6, "12": 6, "13": 7, "14": 7, "15": 8, "16": 8, "17": 9, "18": 9, "19": 9, "20": 9 }
+  sorcererSlotCost: { "1": 2, "2": 3, "3": 5, "4": 6, "5": 7 }
+  sorcererSlotFrom: { "1": 2, "2": 3, "3": 5, "4": 7, "5": 9 }
+  metamagicCost: { careful: 1, distant: 1, empowered: 1, extended: 1, heightened: 2, quickened: 2, seeking: 1, subtle: 1, transmuted: 1, twinned: 1 }
+
+kinds:
+  creature:
+    fields:
+      sorcererLevel: { type: int, default: 0 }
+      sorcererQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
+      sorcererMetamagic: { type: list<metamagic>, default: [], doc: The options it knows. }
+      sorcererElement: { type: sorcererElement, default: none, doc: The type of its Elemental Affinity. }
+      # Picked for its next spell, then in use on the spell `metaFor`.
+      metaPick: { type: list<metamagic>, default: [], carry: true }
+      metaTo: { type: damageType, default: force, carry: true }
+      metaLive: { type: list<metamagic>, default: [], carry: true }
+      metaFor: { type: string, default: "", carry: true }
+      onTurn: { type: bool, default: false, carry: true }
+      turnFree: { type: bool, default: false, carry: true, doc: Arcane Apotheosis has paid for an option this turn. }
+      leveledCast: { type: bool, default: false, carry: true, doc: It has cast a spell of level 1 or higher this turn. }
+      quickenedTurn: { type: bool, default: false, carry: true }
+      spellAiming: { type: bool, default: false, carry: true, doc: The attack roll under way is a spell's. }
+      affinityOn: { type: list<string>, default: [], carry: true, doc: Spells whose casting has had its Elemental Affinity. }
+      dragonUnbound: { type: bool, default: false, carry: true, doc: Its next Summon Dragon takes no Concentration. }
+    derived:
+      classLevels: { sources: { sorcerer: "c == 'sorcerer' ? self.sorcererLevel : 0" } }
+      classHitDie: { sources: { sorcerer: "c == 'sorcerer' ? 6 : 0" } }
+      classPrimary: { sources: { sorcerer: "c == 'sorcerer' && self.ability['cha'] >= 13" } }
+      casterLevel: { sources: { sorcerer: self.sorcererLevel } }
+      prepareLevel: { sources: { sorcerer: "s == 'sorcerer' && self.sorcererLevel > 0 ? tables.sorcererSpellLevel[string(self.sorcererLevel)] : 0" } }
+      prepareMax: { sources: { sorcerer: "s == 'sorcerer' && self.sorcererLevel > 0 ? tables.sorcererPrepared[string(self.sorcererLevel)] : 0" } }
+      cantripMax: { sources: { sorcerer: "s != 'sorcerer' || self.sorcererLevel == 0 ? 0 : tables.sorcererCantrips[self.sorcererLevel >= 10 ? '10' : self.sorcererLevel >= 4 ? '4' : '1']" } }
+      featureUses:
+        sources:
+          sorcerer: >-
+            self.sorcererLevel == 0 ? 0
+              : f == 'innateSorcery' ? 2
+              : f == 'sorceryPoints' && self.sorcererLevel >= 2 ? self.sorcererLevel
+              : f == 'sorcerousRestoration' && self.sorcererLevel >= 5 ? 1
+              : f == 'dragonWings' && self.sorcererLevel >= 14 ? 1
+              : f == 'dragonCompanion' && self.sorcererLevel >= 18 ? 1 : 0
+      sorceryPoints:
+        type: int
+        value: >-
+          self.sorcererLevel < 2 ? 0
+            : max(0, self.sorcererLevel - ('sorceryPoints' in self.usesSpent ? self.usesSpent['sorceryPoints'] : 0))
+      sorcererInnate:
+        type: bool
+        value: "self.sorcererLevel > 0 && self.effects.exists(e, e.innate)"
+      spellDcBonus: { sources: { sorcerer: "s == 'sorcerer' && self.sorcererInnate ? 1 : 0" } }
+      spellsApart: { sources: { sorcerer: "s == 'sorcerer' && self.sorcererInnate" } }
+      # Draconic Resilience.
+      ac: { sources: { sorcerer: "self.sorcererLevel >= 3 && self.bare ? 10 + self.mod['dex'] + self.mod['cha'] : 0" } }
+      hpFromDice: { sources: { sorcerer: "self.sorcererLevel >= 3 ? self.sorcererLevel : 0" } }
+      resisting: { sources: { sorcerer: "self.sorcererLevel >= 6 && t == string(self.sorcererElement)" } }
+      swaysAttacks: { sources: { sorcerer: "self.sorcererLevel > 0 && (self.sorcererInnate || 'seeking' in self.sorcererMetamagic)" } }
+      shapesSpells: { sources: { sorcerer: "self.sorcererLevel >= 2" } }
+      fitsSpells: { sources: { sorcerer: "self.metaPick.exists(o, o in ['distant', 'quickened', 'twinned'])" } }
+      castsFar: { sources: { sorcerer: "'distant' in self.metaPick" } }
+      castsQuick: { sources: { sorcerer: "'quickened' in self.metaPick && !self.leveledCast" } }
+      barsLeveled: { sources: { sorcerer: "self.quickenedTurn" } }
+      castsBare: { sources: { sorcerer: "'subtle' in self.metaPick" } }
+      castsHigher: { sources: { sorcerer: "'twinned' in self.metaPick ? 1 : 0" } }
+      isLent:
+        sources:
+          sorcerer: "self.sorcererLevel >= 18 && !('dragonCompanion' in self.usesSpent && self.usesSpent['dragonCompanion'] > 0)"
+  effect:
+    fields:
+      innate: { type: bool, default: false, doc: Innate Sorcery. }
+      dragonWinged: { type: bool, default: false, doc: Dragon Wings. }
+  ongoing:
+    fields:
+      extended: { type: bool, default: false, carry: true, doc: Extended Spell lengthened it. }
+    derived:
+      eased: { sources: { sorcerer: "self.extended" } }
+
+reports:
+  # What a Sorcerer may do with its points now.
+  sorcery:
+    recall: false
+    fields:
+      points: int
+      known: "list<metamagic>"
+      options: "list<metamagic>"
+      picks: "list<metamagic>"
+      convert: "list<int>"
+      pact: int
+      create: "list<int>"
+      innate: bool
+      incarnate: bool
+      winged: bool
+  metaChoice:
+    recall: false
+    fields: { known: "list<metamagic>", open: "list<metamagic>" }
+  empowering:
+    recall: false
+    fields: { spell: string, dice: "list<int>", faces: "list<int>", most: int }
+
+procedures:
+  tellSorcery:
+    params: { who: creature }
+    do:
+      - let:
+          points: who.sorceryPoints
+          free: "who.sorcererLevel >= 20 && who.sorcererInnate && who.onTurn && !who.turnFree"
+          limit: "who.sorcererLevel >= 7 && who.sorcererInnate ? 2 : 1"
+      - let:
+          spent: "who.sorcererLevel - points"
+          full: "who.metaPick.map(o, tables.metamagicCost[string(o)]).sum()"
+          dearest: "([0] + who.metaPick.map(o, tables.metamagicCost[string(o)])).max()"
+      - let:
+          options: >-
+            who.sorcererMetamagic.filter(o, o != 'empowered' && o != 'seeking' && !(o in who.metaPick) && who.metaPick.size() < limit
+              && full + tables.metamagicCost[string(o)] - (free ? max(dearest, tables.metamagicCost[string(o)]) : 0) <= points)
+      - observe:
+          to: who
+          report: sorcery
+          key: "'sorcery'"
+          with:
+            points: points
+            known: who.sorcererMetamagic
+            options: options
+            picks: who.metaPick
+            convert: "spent > 0 ? range(10).filter(l, l > 0 && who.slotsLeft[l] > 0) : []"
+            pact: "spent > 0 && who.pactLeft > 0 ? who.pactAt : 0"
+            create: >-
+              range(6).filter(l, l > 0 && who.sorcererLevel >= tables.sorcererSlotFrom[string(l)] && points >= tables.sorcererSlotCost[string(l)])
+            innate: who.sorcererInnate
+            incarnate: who.sorcererLevel >= 7
+            winged: "who.effects.exists(e, e.dragonWinged)"
+
+  gainPoints:
+    doc: Changes the Sorcery Points it has, up to those of its level.
+    params: { who: creature, gain: int }
+    do:
+      - set:
+          "who.usesSpent['sorceryPoints']": >-
+            max(0, ('sorceryPoints' in who.usesSpent ? who.usesSpent['sorceryPoints'] : 0) - gain)
+      - call: tellUses
+        with: { creature: who }
+
+  payMeta:
+    doc: Pays for Metamagic options costing `total`, the dearest of which is `dearest`, which Arcane Apotheosis may pay for.
+    params: { who: creature, total: int, dearest: int }
+    do:
+      - let: { cost: total }
+      - if: "total > 0 && who.sorcererLevel >= 20 && who.sorcererInnate && who.onTurn && !who.turnFree"
+        then:
+          - set: { who.turnFree: true }
+          - let: { cost: "total - dearest" }
+      - call: gainPoints
+        with: { who: who, gain: "-cost" }
+
+  learnMetamagic:
+    doc: Asks for options until it knows as many as its level gives.
+    params: { who: creature }
+    do:
+      - let: { want: "who.sorcererLevel >= 17 ? 6 : who.sorcererLevel >= 10 ? 4 : who.sorcererLevel >= 2 ? 2 : 0" }
+      - while: "who.sorcererMetamagic.size() < want"
+        do:
+          - call: tellChoice
+            with: { who: who }
+          - prompt: { agent: who, offer: [pickMetamagic] }
+
+  tellChoice:
+    params: { who: creature }
+    do:
+      - observe:
+          to: who
+          report: metaChoice
+          key: "'metamagic'"
+          with:
+            known: who.sorcererMetamagic
+            open: >-
+              ['careful', 'distant', 'empowered', 'extended', 'heightened', 'quickened', 'seeking', 'subtle', 'transmuted', 'twinned']
+                .filter(o, !who.sorcererMetamagic.exists(k, string(k) == o))
+
+  sorcererLevels:
+    doc: What a level of Sorcerer brings beyond its proficiencies.
+    params: { creature: creature, level: int }
+    do:
+      - call: learnMetamagic
+        with: { who: creature }
+      - if: "level >= 3"
+        then:
+          - call: tellChoice
+            with: { who: creature }
+          - prompt:
+              agent: creature
+              offer: [swapMetamagic, keepMetamagic]
+      - if: "level == 6"
+        then:
+          - prompt: { agent: creature, offer: [chooseElement] }
+      # Draconic Spells are always prepared, so they come before what is counted.
+      - if: "level >= 3"
+        then:
+          - call: learnSpells
+            with:
+              creature: creature
+              source: "'sorcerer'"
+              how: "'always'"
+              ids: >-
+                ['alter-self', 'chromatic-orb', 'command', 'dragons-breath']
+                  + (level >= 5 ? ['fear', 'fly'] : []) + (level >= 7 ? ['arcane-eye', 'charm-monster'] : [])
+                  + (level >= 9 ? ['legend-lore', 'summon-dragon'] : [])
+      - if: "level >= 2"
+        then:
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'sorcerer'"
+              out: "all.spell.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'sorcerer')).map(s, s.id)"
+              into: "all.spell.filter(s, 'sorcerer' in s.classes && s.level == 0).map(s, s.id)"
+              how: "'known'"
+              sameLevel: false
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'sorcerer'"
+              out: "all.spell.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'sorcerer')).map(s, s.id)"
+              into: "all.spell.filter(s, 'sorcerer' in s.classes && s.level > 0 && s.level <= creature.prepareLevel['sorcerer']).map(s, s.id)"
+              how: "'known'"
+              sameLevel: false
+      - call: fillSpells
+        with:
+          creature: creature
+          source: "'sorcerer'"
+          from: "all.spell.filter(s, 'sorcerer' in s.classes && s.level <= creature.prepareLevel['sorcerer']).map(s, s.id)"
+
+reactions:
+  - on: class.gained
+    doc: A level of Sorcerer. The level is set first, then what that level brings.
+    when: "cls == 'sorcerer'"
+    do:
+      - set: { creature.sorcererLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'sorcerer'", ability: "'cha'", cls: "'sorcerer'" }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['con', 'cha']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - if: creature.sorcererQuick
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: "['arcana', 'persuasion']" }
+              - call: grantGear
+                with: { creature: creature, weapons: "['spear', 'dagger', 'dagger']", armor: "[]", gold: 28 }
+              - call: grantItems
+                with: { creature: creature, items: "['arcane-focus-wand', 'rope', 'tinderbox', 'crowbar']" }
+              - call: learnSpells
+                with: { creature: creature, source: "'sorcerer'", how: "'known'", ids: "['light', 'prestidigitation', 'shocking-grasp', 'sorcerous-burst', 'burning-hands', 'detect-magic']" }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "['arcana', 'deception', 'insight', 'intimidation', 'persuasion', 'religion']", count: 2 }
+              - prompt: { agent: creature, offer: [sorcererKit] }
+              - call: shop
+                with: { creature: creature }
+      - if: "level == 1 && !first"
+        then:
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+      - call: sorcererLevels
+        with: { creature: creature, level: level }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+
+  - on: creature.told
+    when: "who.sorcererLevel > 0"
+    do:
+      - call: tellSorcery
+        with: { who: who }
+
+  - on: turn.start
+    when: "actor.sorcererLevel > 0"
+    do:
+      - set: { actor.onTurn: true, actor.turnFree: false }
+  - on: turn.end
+    do:
+      - each: one
+        in: "all.creature.filter(c, c.onTurn || c.leveledCast || c.quickenedTurn)"
+        do:
+          - set: { one.onTurn: false, one.leveledCast: false, one.quickenedTurn: false }
+
+  - on: spell.cast
+    doc: The options that apply to this spell are paid for and put to use.
+    when: "caster.sorcererLevel > 0"
+    do:
+      - let:
+          six: "['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']"
+          forces: "spell.form in ['save', 'area', 'wall'] || spell.unwillingSave"
+      - let:
+          used: >-
+            caster.metaPick.filter(o,
+              o == 'careful' || o == 'heightened' ? forces
+              : o == 'distant' ? spell.reach == 'touch' || (spell.reach == 'feet' && spell.range >= 5)
+              : o == 'quickened' ? spell.time == 'action' && spell.castSeconds == 0 && !caster.leveledCast
+              : o == 'subtle' ? spell.verbal || spell.somatic || spell.material
+              : o == 'twinned' ? spell.targetsPerLevel > 0
+              : o == 'extended' ? spell.lasts >= 60
+              : spell.dice > 0 && (spell.damageTypes.size() > 0 ? spell.damageTypes.exists(t, string(t) in six) : string(spell.damageType) in six))
+      - set:
+          caster.affinityOn: "caster.affinityOn.filter(i, i != spell.id)"
+      - if: "caster.metaFor == spell.id"
+        then:
+          - set: { caster.metaLive: "[]" }
+      - if: "used.size() > 0"
+        then:
+          - set: { caster.metaLive: used, caster.metaFor: spell.id, caster.metaPick: "caster.metaPick.filter(o, !(o in used))" }
+          - call: payMeta
+            with: { who: caster, total: "used.map(o, tables.metamagicCost[string(o)]).sum()", dearest: "used.map(o, tables.metamagicCost[string(o)]).max()" }
+          - if: "'quickened' in used"
+            then:
+              - set: { caster.quickenedTurn: true }
+      - if: "spell.level > 0"
+        then:
+          - set: { caster.leveledCast: true }
+      - if: "caster.dragonUnbound && spell.id == 'summon-dragon'"
+        then:
+          - set: { game.unheld: true }
+
+  - on: spell.lasting
+    when: "caster.sorcererLevel > 0"
+    do:
+      - if: "caster.dragonUnbound && spell.id == 'summon-dragon'"
+        then:
+          - set: { work.left: 60, game.unheld: false, caster.dragonUnbound: false }
+      - if: "'extended' in caster.metaLive && caster.metaFor == spell.id && work.left > 0"
+        then:
+          - set: { work.left: "min(86400, 2 * work.left)", work.extended: true }
+
+  - on: spell.shaping
+    when: "caster.sorcererLevel > 0 && caster.metaFor == spell.id && caster.metaLive.size() > 0"
+    do:
+      - if: "'careful' in caster.metaLive"
+        then:
+          - call: nameSome
+            with: { who: caster, spell: spell, why: "'spare'", among: targets, most: "max(1, caster.mod['cha'])" }
+            as: { named: chosen }
+          - let: { spares: "spares + named" }
+      - if: "'heightened' in caster.metaLive"
+        then:
+          - call: nameSome
+            with: { who: caster, spell: spell, why: "'hinder'", among: targets, most: 1 }
+            as: { hard: chosen }
+          - let: { hinders: "hinders + hard" }
+      - if: "'transmuted' in caster.metaLive && string(damageType) in ['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder'] && damageType != caster.metaTo"
+        then:
+          - let: { turns: "[damageType, caster.metaTo]" }
+
+  - on: spell.rolled
+    doc: Elemental Affinity adds Charisma to one damage roll of a spell of its type.
+    when: >-
+      caster.sorcererLevel >= 6 && !heals && !(spell.id in caster.affinityOn)
+        && (string(damageType) == string(caster.sorcererElement)
+          || (spell.moreDice > 0 && string(turned(caster.castTurns, spell.moreType)) == string(caster.sorcererElement)))
+    do:
+      - set: { caster.affinityOn: "caster.affinityOn + [spell.id]" }
+      - if: "string(damageType) == string(caster.sorcererElement)"
+        then:
+          - let: { bonus: "bonus + caster.mod['cha']" }
+        else:
+          - let: { moreBonus: "moreBonus + caster.mod['cha']" }
+
+  - on: spell.rolled
+    doc: Empowered Spell rolls some of the lowest dice again.
+    when: >-
+      caster.sorcererLevel >= 2 && !heals && 'empowered' in caster.sorcererMetamagic && dice.size() + moreDice.size() > 0
+        && (caster.sorceryPoints > 0 || (caster.sorcererLevel >= 20 && caster.sorcererInnate && caster.onTurn && !caster.turnFree))
+    do:
+      - let:
+          pool: "dice + moreDice"
+          faces: "dice.map(d, spell.die) + moreDice.map(d, spell.moreDie)"
+          first: dice.size()
+      - observe:
+          to: caster
+          report: empowering
+          key: "'empower'"
+          with: { spell: spell.id, dice: pool, faces: faces, most: "min(max(1, caster.mod['cha']), pool.size())" }
+      - prompt:
+          agent: caster
+          offer: [empowerSpell, keepRolled]
+          as: { yes: again }
+          default: { again: 0 }
+      - withdraw: { to: caster, report: empowering, key: "'empower'" }
+      - if: "yes > 0"
+        then:
+          - call: payMeta
+            with: { who: caster, total: 1, dearest: 1 }
+          - let: { done: "range(0)" }
+          - each: i
+            in: "range(yes)"
+            do:
+              - let: { open: "range(pool.size()).filter(k, !(k in done))" }
+              - let: { low: "open.map(k, floorDiv(pool[k] * 1000, faces[k])).min()" }
+              - let: { at: "open.filter(k, floorDiv(pool[k] * 1000, faces[k]) == low)[0]" }
+              - roll: { as: fresh, d: "faces[at]" }
+              - let: { pool: "range(pool.size()).map(k, k == at ? fresh : pool[k])", done: "done + [at]" }
+          - let:
+              dice: "range(first).map(k, pool[k])"
+              moreDice: "range(pool.size() - first).map(k, pool[first + k])"
+
+  - on: attack.prepare
+    when: "attacker.sorcererLevel > 0 && form == 'spell'"
+    do:
+      - set: { attacker.spellAiming: true }
+      - if: "attacker.sorcererInnate && attacker.castFrom == 'sorcerer'"
+        then:
+          - let: { advantage: true }
+  - on: attack.rolled
+    when: "attacker.spellAiming"
+    do:
+      - set: { attacker.spellAiming: false }
+  - on: d20.rolled
+    doc: Seeking Spell rolls a spell's missed attack again.
+    when: >-
+      test == 'attack' && roller.spellAiming && 'seeking' in roller.sorcererMetamagic && !passes(test, mode, first, second, bonus, dc)
+        && (roller.sorceryPoints > 0 || (roller.sorcererLevel >= 20 && roller.sorcererInnate && roller.onTurn && !roller.turnFree))
+    do:
+      - prompt:
+          agent: roller
+          offer: [seekSpell, holdSeek]
+          as: { yes: again }
+          default: { again: false }
+      - if: "yes"
+        then:
+          - call: payMeta
+            with: { who: roller, total: 1, dearest: 1 }
+          - roll: { as: fresh, d: 20 }
+          - if: "mode == 0 || first <= second"
+            then:
+              - let: { first: fresh }
+            else:
+              - let: { second: fresh }
+
+  - on: rest.finished
+    doc: Sorcerous Restoration gives back points on a Short Rest, once between Long Rests.
+    when: >-
+      !long && creature.sorcererLevel >= 5 && creature.sorceryPoints < creature.sorcererLevel
+        && !('sorcerousRestoration' in creature.usesSpent && creature.usesSpent['sorcerousRestoration'] > 0)
+    do:
+      - prompt:
+          agent: creature
+          offer: [restoreSorcery, holdRestore]
+
+  - on: spell.lending
+    doc: Dragon Companion casts Summon Dragon once with no slot and no Material component.
+    when: "who.sorcererLevel >= 18 && !('dragonCompanion' in who.usesSpent && who.usesSpent['dragonCompanion'] > 0)"
+    do:
+      - each: dragon
+        in: "all.spell.filter(s, s.id == 'summon-dragon')"
+        do:
+          - call: offerSpell
+            with: { who: who, via: "'dragonCompanion'", from: "'sorcerer'", spell: dragon, levels: "[dragon.level]", time: dragon.time, alone: false, needs: "'immaterial'", told: told }
+            as: { told: keys }
+  - on: spell.drawn
+    when: "via == 'dragonCompanion' && !countered"
+    do:
+      - call: spendFeature
+        with: { creature: caster, feature: "'dragonCompanion'" }
+
+intents:
+  quickSorcerer:
+    doc: >-
+      A level of Sorcerer, its level 1 choices made: Arcana and Persuasion, a Spear, Daggers and a focus, and the recommended
+      spells.
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'sorcerer')"
+    effects:
+      - set: { actor.sorcererQuick: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'sorcerer'" }
+  sorcererKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: sorcererKit, in: "['arms', 'coins']" }
+    effects:
+      - if: "kit == 'arms'"
+        then:
+          - call: grantGear
+            with: { creature: actor, weapons: "['spear', 'dagger', 'dagger']", armor: "[]", gold: 28 }
+          - call: grantItems
+            with: { creature: actor, items: "['arcane-focus-wand', 'rope', 'tinderbox', 'crowbar']" }
+        else:
+          - call: grantGear
+            with: { creature: actor, weapons: "[]", armor: "[]", gold: 50 }
+  pickMetamagic:
+    actor: creature
+    params:
+      option: { type: metamagic, in: "reports.metaChoice.size() == 0 ? [] : reports.metaChoice[0].fields.open" }
+    effects:
+      - set: { actor.sorcererMetamagic: "actor.sorcererMetamagic + [option]" }
+  swapMetamagic:
+    actor: creature
+    params:
+      drop: { type: metamagic, in: "reports.metaChoice.size() == 0 ? [] : reports.metaChoice[0].fields.known" }
+      take: { type: metamagic, in: "reports.metaChoice.size() == 0 ? [] : reports.metaChoice[0].fields.open" }
+    effects:
+      - set: { actor.sorcererMetamagic: "actor.sorcererMetamagic.filter(o, o != drop) + [take]" }
+  keepMetamagic:
+    actor: creature
+    effects: []
+  chooseElement:
+    actor: creature
+    params:
+      element: { type: sorcererElement, in: "['acid', 'cold', 'fire', 'lightning', 'poison']" }
+    effects:
+      - set: { actor.sorcererElement: element }
+
+  innateSorcery:
+    doc: For 1 minute, a Sorcerer spell's save DC is 1 higher and its attack rolls have Advantage.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.sorcery.exists(s, !s.fields.innate
+        && (reports.featureLeft.exists(r, r.key == 'innateSorcery' && r.fields.left > 0)
+          || (s.fields.points >= 2 && s.fields.incarnate)))
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - if: "'innateSorcery' in actor.usesSpent && actor.usesSpent['innateSorcery'] >= 2"
+        then:
+          - call: gainPoints
+            with: { who: actor, gain: -2 }
+        else:
+          - call: spendFeature
+            with: { creature: actor, feature: "'innateSorcery'" }
+      - create:
+          kind: effect
+          as: surge
+          fields: { source: actor, innate: true, timeLeft: 60 }
+      - link: { rel: affects, from: surge, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  metamagic:
+    doc: Picks an option for the next spell it applies to.
+    actor: creature
+    params:
+      option: { type: metamagic, in: "reports.sorcery.size() == 0 ? [] : reports.sorcery[0].fields.options.filter(o, o != 'transmuted')" }
+    effects:
+      - set: { actor.metaPick: "actor.metaPick + [option]" }
+      - call: refresh
+        with: { who: actor }
+  transmute:
+    doc: Picks Transmuted Spell and the damage type the next spell deals.
+    actor: creature
+    params:
+      to: { type: damageType, in: "reports.sorcery.exists(s, 'transmuted' in s.fields.options) ? ['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder'] : []" }
+    effects:
+      - set: { actor.metaPick: "actor.metaPick + ['transmuted']", actor.metaTo: to }
+      - call: refresh
+        with: { who: actor }
+  dropMetamagic:
+    doc: Takes back an option picked and not yet paid.
+    actor: creature
+    params:
+      option: { type: metamagic, in: "reports.sorcery.size() == 0 ? [] : reports.sorcery[0].fields.picks" }
+    effects:
+      - set: { actor.metaPick: "actor.metaPick.filter(o, o != option)" }
+      - call: refresh
+        with: { who: actor }
+
+  convertSlot:
+    doc: Uses up a spell slot for as many Sorcery Points as its level. No action.
+    actor: creature
+    params:
+      level: { type: int, in: "reports.sorcery.size() == 0 ? [] : reports.sorcery[0].fields.convert" }
+    effects:
+      - call: spendSlot
+        with: { who: actor, pool: "'slot'", level: level }
+      - call: gainPoints
+        with: { who: actor, gain: level }
+      - call: refresh
+        with: { who: actor }
+  convertPact:
+    doc: Uses up a Pact Magic slot for as many Sorcery Points as its level.
+    actor: creature
+    gate: "reports.sorcery.exists(s, s.fields.pact > 0)"
+    effects:
+      - call: gainPoints
+        with: { who: actor, gain: actor.pactAt }
+      - call: spendSlot
+        with: { who: actor, pool: "'pact'", level: actor.pactAt }
+      - call: refresh
+        with: { who: actor }
+  createSlot:
+    doc: A Bonus Action turns Sorcery Points into a spell slot, which lasts until a Long Rest.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    params:
+      level: { type: int, in: "reports.sorcery.size() == 0 ? [] : reports.sorcery[0].fields.create" }
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - call: gainPoints
+        with: { who: actor, gain: "-tables.sorcererSlotCost[string(level)]" }
+      - set: { "actor.slotsMade[string(level)]": "1 + (string(level) in actor.slotsMade ? actor.slotsMade[string(level)] : 0)" }
+      - call: refresh
+        with: { who: actor }
+
+  empowerSpell:
+    actor: creature
+    returns: { again: int }
+    params:
+      count: { type: int, in: "reports.empowering.size() == 0 ? [] : range(reports.empowering[0].fields.most).map(i, i + 1)" }
+    effects:
+      - let: { again: count }
+  keepRolled:
+    actor: creature
+    returns: { again: int }
+    effects:
+      - let: { again: 0 }
+  seekSpell:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: true }
+  holdSeek:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: false }
+
+  restoreSorcery:
+    actor: creature
+    effects:
+      - call: spendFeature
+        with: { creature: actor, feature: "'sorcerousRestoration'" }
+      - call: gainPoints
+        with: { who: actor, gain: "floorDiv(actor.sorcererLevel, 2)" }
+  holdRestore:
+    actor: creature
+    effects: []
+
+  dragonWings:
+    doc: A Bonus Action sprouts wings for an hour. Once used, 3 Sorcery Points use it again.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.featureLeft.exists(r, r.key == 'dragonWings'
+        && (r.fields.left > 0 || reports.sorcery.exists(s, s.fields.points >= 3)))
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - if: "'dragonWings' in actor.usesSpent && actor.usesSpent['dragonWings'] > 0"
+        then:
+          - call: gainPoints
+            with: { who: actor, gain: -3 }
+        else:
+          - call: spendFeature
+            with: { creature: actor, feature: "'dragonWings'" }
+      - each: old
+        in: "actor.effects.filter(e, e.dragonWinged)"
+        do:
+          - destroy: old
+      - create:
+          kind: effect
+          as: sprout
+          fields: { source: actor, dragonWinged: true, grantsFly: 60, timeLeft: 3600 }
+      - link: { rel: affects, from: sprout, to: actor }
+      - call: refresh
+        with: { who: actor }
+  foldWings:
+    doc: Dismisses the wings. No action.
+    actor: creature
+    gate: "reports.sorcery.exists(s, s.fields.winged)"
+    effects:
+      - each: old
+        in: "actor.effects.filter(e, e.dragonWinged)"
+        do:
+          - destroy: old
+      - call: refresh
+        with: { who: actor }
+  unbindDragon:
+    doc: Its next Summon Dragon takes no Concentration and lasts 1 minute.
+    actor: creature
+    gate: "reports.featureLeft.exists(r, r.key == 'dragonCompanion')"
+    effects:
+      - set: { actor.dragonUnbound: "!actor.dragonUnbound" }
+
+menus:
+  levelStart: [quickSorcerer]
+  turn: [innateSorcery, metamagic, transmute, dropMetamagic, convertSlot, convertPact, createSlot, dragonWings, foldWings, unbindDragon]

@@ -165,7 +165,7 @@ reactions:
     doc: An area that screens out spells stops one cast from outside it at what is inside.
     do:
       - if: >-
-          !blocked && all.ongoing.exists(w, w.placed && w.spell.screens >= level
+          !blocked && all.ongoing.exists(w, w.placed && screenOf(w) >= level
             && zoneHolds(w, w.origin, w.aim, target.pos, target.takes) && !zoneHolds(w, w.origin, w.aim, caster.pos, caster.takes))
         then:
           - let: { blocked: true }

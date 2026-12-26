@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { compile, type Registry } from '../src/index.ts';
 import { publicEntities } from '../src/runtime/request.ts';
 import { Session } from '../src/runtime/session.ts';
-import { apply, emptyState, idsOf, type State, type Write } from '../src/runtime/state.ts';
+import { apply, emptyState, idsOf, sameFacts, type State, type Write } from '../src/runtime/state.ts';
 import { loadScenario, tiny, tinyScenario } from './helpers.ts';
 
 const linked = (): Registry => {
@@ -93,6 +93,104 @@ describe('a write', () => {
     // Writing what is there changes nothing at all.
     expect(apply(before, { t: 'set', id: 'a', field: 'list', value: before.entities.a.fields.list })).toBe(before);
     expect(() => apply(before, { t: 'set', id: 'nobody', field: 'list', value: 1 })).toThrow('missing entity');
+  });
+
+  it('gives an entity with any number of fields all of them, in their order', () => {
+    for (const count of [2, 159, 160, 161, 500]) {
+      const fields = Object.fromEntries(Array.from({ length: count }, (_, i) => [`f${i}`, i]));
+      for (const odd of [{}, { a: 1, b: 2 }, JSON.parse('{"__proto__": 5}') as Record<string, number>]) {
+        const before = apply(emptyState(), { t: 'create', id: 'x', kind: 'token', fields: { ...fields, ...odd } });
+        const after = apply(before, { t: 'set', id: 'x', field: 'f1', value: 'new' }).entities.x.fields;
+        expect(Object.entries(after)).toEqual(Object.entries({ ...fields, ...odd, f1: 'new' }));
+        expect(Object.isFrozen(after)).toBe(true);
+        expect(Object.getPrototypeOf(after)).toBe(Object.prototype);
+        expect(before.entities.x.fields.f1).toBe(1);
+      }
+    }
+  });
+});
+
+describe('entities and links', () => {
+  it('come and go in order, however many there are', () => {
+    const kinds = ['token', 'other'];
+    const model = { entities: [] as string[], links: [] as string[] };
+    let state = emptyState();
+    const write = (event: Write) => { state = apply(state, event); };
+    const check = () => {
+      expect(Object.keys(state.entities)).toEqual(model.entities);
+      expect((state.links.likes ?? []).map(([from, to]) => `${from} ${to}`)).toEqual(model.links);
+      expect(kinds.flatMap((kind) => idsOf(state, kind)).sort()).toEqual([...model.entities].sort());
+      expect([state, state.entities, state.links, state.kindIds].every(Object.isFrozen)).toBe(true);
+    };
+    for (let i = 0; i < 200; i++) {
+      write({ t: 'create', id: `e${i}`, kind: kinds[i % 2], fields: { i } });
+      model.entities.push(`e${i}`);
+      write({ t: 'link', rel: 'likes', from: `e${i}`, to: `e${i >> 1}` });
+      model.links.push(`e${i} e${i >> 1}`);
+      if (i % 40 === 0) check();
+    }
+    expect([state.nextId, state.kindIds]).toEqual([201, { token: 100, other: 100 }]);
+    for (let i = 0; i < 200; i += 3) {
+      const before = state;
+      write({ t: 'destroy', id: `e${i}` });
+      expect(before.entities[`e${i}`]).toEqual({ kind: kinds[i % 2], fields: { i } });
+      model.entities = model.entities.filter((id) => id !== `e${i}`);
+      model.links = model.links.filter((link) => !link.split(' ').includes(`e${i}`));
+      if (i % 30 === 0) check();
+    }
+    check();
+    // An id that was used can be again, and it comes last.
+    write({ t: 'create', id: 'e0', kind: 'token', fields: {} });
+    expect(Object.keys(state.entities).at(-1)).toBe('e0');
+    expect(state.nextId).toBe(202);
+  });
+
+  it('take what an entity that is destroyed held of evidence with it', () => {
+    const state = [
+      ...['x', 'y'].map((id) => ({ t: 'create', id, kind: 'token', fields: {} })), ...['x', 'y'].map((agent) => ({ t: 'observe', agent, report: 'seen', key: 'k', fields: { n: 1 } })),
+      { t: 'destroy', id: 'x' },
+    ].reduce<State>((at, event) => apply(at, event as Write), emptyState());
+    expect(Object.keys(state.experience)).toEqual(['y']);
+  });
+});
+
+describe('what a rule can read of a state', () => {
+  const tell = (value: Record<string, unknown>, more = {}) => ({ t: 'observe', agent: 'x', report: 'seen', key: 'k', fields: value, ...more }) as Write;
+  const start = [
+    { t: 'create', id: 'x', kind: 'token', fields: { n: 1 } }, tell({ at: { x: 1, y: 2 }, list: [1, 2] }, { subject: { id: 'x', created: 0 } }),
+  ].reduce<State>((state, event) => apply(state, event as Write), emptyState());
+
+  it('stays the same through a signal, a roll and a choice', () => {
+    for (const event of [
+      { t: 'signal', name: 'ping', args: {} }, { t: 'roll', n: 1, d: 6, values: [1], rng: 9 },
+      { t: 'intent', seat: 'a', agent: 'x', intent: 'go', params: {}, rng: 4 },
+    ] as Parameters<typeof apply>[1][]) expect(sameFacts(start, apply(start, event))).toBe(true);
+  });
+
+  it('changes with every kind of write that changes something', () => {
+    for (const event of [
+      { t: 'global', field: 'g', value: 1 }, { t: 'create', id: 'y', kind: 'token', fields: {} }, { t: 'set', id: 'x', field: 'n', value: 2 },
+      { t: 'destroy', id: 'x' }, { t: 'ground', at: { x: 0, y: 0 }, layer: 'wet', value: true }, { t: 'link', rel: 'likes', from: 'x', to: 'x' },
+      tell({ at: { x: 1, y: 2 }, list: [1] }), { t: 'withdraw', agent: 'x', report: 'seen' },
+      { t: 'memory', op: 'forget', agent: 'x', report: 'seen' },
+    ] as Write[]) expect(sameFacts(start, apply(start, event)), event.t).toBe(false);
+  });
+
+  it('stays the same when an agent is told again all that it holds, and only then', () => {
+    const subject = { id: 'x', created: 0 };
+    const same = { at: { x: 1, y: 2 }, list: [1, 2] };
+    expect(apply(start, tell(structuredClone(same), { subject }))).toBe(start);
+    // One more item, another item, no subject, another subject.
+    for (const other of [
+      tell({ ...same, list: [1, 2, 3] }, { subject }), tell({ ...same, at: { x: 1, y: 3 } }, { subject }), tell(same), tell(same, { subject: { id: 'x', created: 7 } }),
+    ]) expect(apply(start, other)).not.toBe(start);
+    // Being told clears an edit of the memory, and what was withdrawn is held again.
+    for (const event of [{ t: 'memory', op: 'forget', agent: 'x', report: 'seen', key: 'k' }, { t: 'withdraw', agent: 'x', report: 'seen', key: 'k' }] as Write[]) {
+      const between = apply(start, event);
+      const told = apply(between, tell(same, { subject }));
+      expect(told).not.toBe(between);
+      expect(told.experience).toEqual(start.experience);
+    }
   });
 });
 

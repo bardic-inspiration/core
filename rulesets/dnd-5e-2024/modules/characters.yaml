@@ -31,11 +31,12 @@ tables:
 
 functions:
   masterKinds:
-    doc: The kinds of weapon in the match that a class lets a creature master and that it hasn't.
+    doc: The kinds of weapon in the match that a class lets a creature master, every weapon of the kind, and that it hasn't.
     params: { who: creature, cls: string }
     type: list<string>
     value: >-
-      all.weapon.filter(w, masterable(who, cls, w) && !who.masteredBy.exists(k, w.sort in who.masteredBy[k])).map(w, w.sort).distinct()
+      all.weapon.filter(w, all.weapon.all(v, v.sort != w.sort || masterable(who, cls, v))
+        && !who.masteredBy.exists(k, w.sort in who.masteredBy[k])).map(w, w.sort).distinct()
 
 kinds:
   creature:

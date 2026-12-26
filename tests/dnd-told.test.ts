@@ -233,6 +233,62 @@ describe('a Counterspell', () => {
   });
 });
 
+describe('what else a wall of force stops', () => {
+  const state = (match: Match, path: string) => read(match, path);
+  it('is a Counterspell, whose caster is told of it', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['force', 'dart'], fields: { castsAs: 9 } },
+      { id: 'b', side: 'blue', at: [9, 2], knows: ['no'], fields: { castsAs: 9 } },
+      { id: 'c', side: 'blue', at: [3, 4] },
+    ], { initiative: [20, 10, 1], entities: SPELLS, rolls: [1, 1, 6] });
+    // `b` lets the wall go up.
+    act(match, 'a', 'castWall', { spell: 'force', at: cell(6), up: 0 });
+    act(match, 'b', 'holdReaction');
+    act(match, 'a', 'runWall', { run: 'south', side: 1 });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'c', 'endTurn');
+    act(match, 'a', 'cast', { spell: 'dart', target: 'c' });
+    act(match, 'b', 'counterspell', { spell: 'no', caster: 'a', via: '', slot: 3, pool: 'slot' });
+    expect(value(match, 'c', 'hp')).toBeLessThan(value(match, 'c', 'hpMax') as number);
+    expect(value(match, 'b', 'feels')).toEqual([cell(6)]);
+  });
+
+  it('is a change of shape, whose caster is told of it', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['force'], fields: { castsAs: 9 } },
+      { id: 'b', side: 'blue', at: [9, 2], knows: ['polymorph'], fields: { castsAs: 9, noMaterial: true } },
+    ], { initiative: [20, 1], entities: [...SPELLS, { from: 'polymorph' }, { from: 'wolf-stats' }] as never, rolls: [1] });
+    wall(match, 'force');
+    act(match, 'b', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'a' });
+    expect([value(match, 'a', 'shaped'), value(match, 'b', 'feels'), state(match, "all.ongoing.exists(w, w.spell.id == 'polymorph')")]).toEqual([false, [cell(6)], false]);
+  });
+
+  it("is an area's point of origin, which comes into being on the near side", () => {
+    const match = wall(pair({ knows: ['nothing'], fields: { castsAs: 9 } }), 'force');
+    rule(match, 'b', 'castAt', { spell: 'nothing', via: '', slot: 1, pool: 'slot', mark: 'a', at: cell(3) });
+    expect([state(match, "all.ongoing.filter(w, w.spell.id == 'nothing')[0].origin.x"), value(match, 'b', 'feels')]).toEqual([7, [cell(6)]]);
+  });
+
+  it('is one who would mount across it, which costs it the feet of a step', () => {
+    const steed = table([
+      { id: 'b', side: 'blue', at: [7, 2] },
+      { id: 'h', side: 'blue', at: [8, 3], fields: { size: 'large', mountable: true } },
+    ], { initiative: [20, 1], entities: SPELLS });
+    for (const at of [[8, 2, 0], [7, 3, 0]]) steed.author('referee', [{ ground: { at, layer: 'barrier', value: true } }] as never);
+    act(steed, 'b', 'mount', { steed: 'h', control: 'independent' });
+    expect([value(steed, 'b', 'riding'), value(steed, 'b', 'movement')]).toEqual([false, 25]);
+    expect((value(steed, 'b', 'feels') as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it('is what one falls on to, which it then knows of', () => {
+    const match = pair({ at: [9, 2, 3], fields: { flySpeed: 30, hold: 'flying' } });
+    match.author('referee', [{ ground: { at: [9, 2, 0], layer: 'barrier', value: true } }] as never);
+    rule(match, 'b', 'inflict', { condition: 'prone', by: '', lasts: 0 });
+    expect([value(match, 'b', 'pos.z'), value(match, 'b', 'feels')]).toEqual([1, [cell(9)]]);
+  });
+});
+
 describe('what a creature is told of others', () => {
   /** `b` decides, with `c`, hidden from it, at a place. */
   const unseen = (at: [number, number]) => {

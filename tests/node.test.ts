@@ -8,7 +8,7 @@ import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stringify } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CompileError, createGridHost, RandomSeat, simulate, type DriverSpec, type SpaceMap, compile } from '../src/index.ts';
+import { CompileError, createGridHost, RandomSeat, simulate, type DriverSpec, type SimulateOptions, type SpaceMap, compile } from '../src/index.ts';
 import { loadProject, readProject, readYaml, simulateInWorkers } from '../src/node.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 import { unplaced } from './dnd-places.ts';
@@ -156,11 +156,13 @@ describe('readYaml, readProject, and loadProject', () => {
 });
 
 describe('simulateInWorkers', () => {
-  // Two cases, so that neither is long. The first crosses scenarios, drivers and seeds.
+  // Split so that no case is long. The case below them crosses scenarios, drivers and seeds in one run.
   it.each([
-    ['of a scenario\'s own drivers and random ones', ['default', 'random']],
-    ['of drivers a function makes for each match', ['custom']],
-  ])('yields the exact same SimResult sequence as serial simulate across multiple workers: matches %s', async (_what, names) => {
+    ['of a scenario\'s own drivers and random ones', ['worg-vs-scout'], ['default', 'random']],
+    ['of another scenario\'s own drivers and random ones', ['mage-duel'], ['default', 'random']],
+    ['of drivers a function makes for each match', ['worg-vs-scout'], ['custom']],
+    ['of another scenario with drivers a function makes for each match', ['mage-duel'], ['custom']],
+  ])('yields the exact same SimResult sequence as serial simulate across multiple workers: matches %s', async (_what, scenarios, names) => {
     const dir = makeTempDir('core-workers-');
     const nodeEntry = pathToFileURL(join(repoRoot, 'src', 'node.ts')).href;
     const indexEntry = pathToFileURL(join(repoRoot, 'src', 'index.ts')).href;
@@ -181,7 +183,7 @@ describe('simulateInWorkers', () => {
         return {
           registry: project.registry,
           behaviors: project.behaviors,
-          scenarios: [project.scenarios['worg-vs-scout'], project.scenarios['mage-duel']],
+          scenarios: ${JSON.stringify(scenarios)}.map((name) => project.scenarios[name]),
           drivers: Object.fromEntries(${JSON.stringify(names)}.map((name) => [name, drivers[name]])),
           keepMatch: true,
         };
@@ -211,7 +213,7 @@ describe('simulateInWorkers', () => {
     for (const result of simulate({
       registry: project.registry,
       behaviors: project.behaviors,
-      scenarios: [project.scenarios['worg-vs-scout'], project.scenarios['mage-duel']],
+      scenarios: scenarios.map((name) => project.scenarios[name]),
       drivers: Object.fromEntries(names.map((name) => [name, drivers[name]])),
       seeds: 3,
     })) {
@@ -220,9 +222,38 @@ describe('simulateInWorkers', () => {
     }
     const parallel = await collected;
 
-    expect(serial).toHaveLength(2 * names.length * 3);
+    expect(serial).toHaveLength(scenarios.length * names.length * 3);
     expect(parallel).toEqual(serial);
     expect(JSON.stringify(parallel)).toBe(JSON.stringify(serial));
+  });
+
+  it('gives every scenario with every driver on every seed, in the order of serial simulate', async () => {
+    const setupFile = join(makeTempDir('core-workers-matrix-'), 'setup.mjs');
+    const docs = ['one', 'two', 'three'].map((id, index) => {
+      const doc = { ...tinyScenario(), scenario: { id } };
+      doc.entities[0].fields.value = index;
+      return doc;
+    });
+    writeFileSync(setupFile, `
+      import { compile, loadScenario, RandomSeat } from ${JSON.stringify(pathToFileURL(join(repoRoot, 'src', 'index.ts')).href)};
+      export default function setup() {
+        const registry = compile({ base: ${JSON.stringify(tiny())} });
+        return {
+          registry,
+          scenarios: ${JSON.stringify(docs)}.map((doc) => loadScenario(registry, doc)),
+          drivers: { random: 'random', made: () => ({ a: new RandomSeat(), b: new RandomSeat() }) },
+        };
+      }
+    `, 'utf8');
+    const { default: setup } = await import(pathToFileURL(setupFile).href) as { default: () => Omit<SimulateOptions, 'seeds'> };
+    const serial = [...simulate({ ...setup(), seeds: 3 })].map(({ match: _match, ...result }) => result);
+    const parallel = [];
+    for await (const result of simulateInWorkers({ setup: setupFile, seeds: 3, workers: 3 })) parallel.push(result);
+
+    expect(serial.map((result) => `${result.scenario}/${result.driver}/${result.seed}`)).toEqual(
+      ['one', 'two', 'three'].flatMap((scenario) => ['random', 'made'].flatMap((driver) => [1, 2, 3].map((seed) => `${scenario}/${driver}/${seed}`))),
+    );
+    expect(parallel).toEqual(serial);
   });
 
   it('works with a string path, explicit seed list, workers: 1, and RuleError capture', async () => {

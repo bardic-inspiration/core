@@ -1,5 +1,768 @@
-# Empty: #239 fills it.
+# The Paladin, levels 1 to 20, with the Oath of Devotion (docs/rulesets/dnd-5e-2024/paladin.md).
+#
+# An aura is not an effect on anyone: who is in one is worked out from where the Paladin stands, whenever it is asked,
+# so it follows the Paladin and is gone while the Paladin is Incapacitated. `game.paladinAuras` says whether any Paladin
+# has one, so that a match without one pays for a single test of a flag. Sacred Weapon, Holy Nimbus, Smite of
+# Protection, Divine Sense and Abjure Foes are effects, so what ends an effect ends them.
 format: 4
 module: { id: paladin, title: Paladin }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, spell-rules, feats, characters]
+
+enums:
+  className: [paladin]
+  spellSource: [paladin]
+  classFeature: [layOnHands, paladinChannel, holyNimbus]
+  paladinStyle: [undecided, feat, blessedWarrior]
+  paladinKit: [arms, coins]
+
+tables:
+  # The Paladin Features table's Prepared Spells, by level.
+  paladinPrepared:
+    { "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 6, "7": 7, "8": 7, "9": 9, "10": 9, "11": 10, "12": 10, "13": 11,
+      "14": 11, "15": 12, "16": 12, "17": 14, "18": 14, "19": 15, "20": 15 }
+  paladinSkills: [athletics, insight, intimidation, medicine, persuasion, religion]
+  # What Restoring Touch lifts beside Poisoned.
+  restoringTouch: [blinded, charmed, deafened, frightened, paralyzed, stunned]
+
+globals:
+  paladinAuras: { type: bool, default: false, doc: Some creature has an Aura of Protection. }
+
+kinds:
+  creature:
+    fields:
+      paladinLevel: { type: int, default: 0 }
+      paladinStyle: { type: paladinStyle, default: undecided }
+      paladinQuick: { type: bool, default: false, doc: "Its level 1 and 2 choices were made by the preset." }
+      auraChoice: { type: string, default: "", carry: true, doc: "The Paladin whose Aura of Protection it has chosen, where it is in several." }
+    derived:
+      classLevels: { sources: { paladin: "c == 'paladin' ? self.paladinLevel : 0" } }
+      classHitDie: { sources: { paladin: "c == 'paladin' ? 10 : 0" } }
+      classPrimary: { sources: { paladin: "c == 'paladin' && self.ability['str'] >= 13 && self.ability['cha'] >= 13" } }
+      halfCasterLevel: { sources: { paladin: self.paladinLevel } }
+      prepareLevel: { sources: { paladin: "s == 'paladin' && self.paladinLevel > 0 ? min(5, ceilDiv(self.paladinLevel, 4)) : 0" } }
+      prepareMax: { sources: { paladin: "s == 'paladin' && self.paladinLevel > 0 ? tables.paladinPrepared[string(self.paladinLevel)] : 0" } }
+      cantripMax: { sources: { paladin: "s == 'paladin' && self.paladinStyle == 'blessedWarrior' ? 2 : 0" } }
+      longSwaps: { sources: { paladin: "s == 'paladin' ? 1 : 0" } }
+      ownAttacksPerAction: { sources: { paladin: "self.paladinLevel >= 5 ? 2 : 0" } }
+      masteryMax: { sources: { paladin: "c == 'paladin' && self.paladinLevel > 0 ? 2 : 0" } }
+      masterySwaps: { sources: { paladin: "c == 'paladin' ? 99 : 0" } }
+      featureUses:
+        sources:
+          paladin: >-
+            self.paladinLevel == 0 ? 0
+              : f == 'layOnHands' ? 5 * self.paladinLevel
+              : f == 'paladinChannel' && self.paladinLevel >= 3 ? (self.paladinLevel >= 11 ? 3 : 2)
+              : f == 'holyNimbus' && self.paladinLevel >= 20 ? 1 : 0
+      shortRestUses: { sources: { paladin: "f == 'paladinChannel' && self.paladinLevel >= 3 ? 1 : 0" } }
+      # Aura of Courage and Aura of Devotion, which also leave a condition already there without effect.
+      immuneToCondition:
+        sources:
+          paladin: "game.paladinAuras && (c == 'frightened' || c == 'charmed') && auraShelters(self, c)"
+      # Sacred Weapon is offered as the Attack action is taken.
+      variesAttacks:
+        sources:
+          paladin: >-
+            self.paladinLevel >= 3 && channelLeft(self) > 0 && !self.effects.exists(e, e.sacredWeapon != '')
+              && self.held.exists(w, !w.ranged)
+      shineBright:
+        sources:
+          sacredWeapon: "self.paladinLevel >= 3 && self.effects.exists(e, e.sacredWeapon != '') ? 20 : 0"
+          holyNimbus: "self.paladinLevel >= 20 && self.effects.exists(e, e.holyNimbus) && auraOn(self) ? auraFeet(self) : 0"
+      shineReach:
+        sources:
+          sacredWeapon: "self.paladinLevel >= 3 && self.effects.exists(e, e.sacredWeapon != '') ? 40 : 0"
+      # Smite of Protection, whose Half Cover is another's to be given too.
+      swaysAttacks: { sources: { paladin: "game.paladinAuras && smiteWarded(self)" } }
+  effect:
+    fields:
+      sacredWeapon: { type: string, default: "", doc: "The id of the weapon Sacred Weapon imbues." }
+      holyNimbus: { type: bool, default: false, doc: Holy Nimbus. }
+      smiteWard: { type: bool, default: false, doc: "Smite of Protection, until its owner's next turn." }
+      divining: { type: bool, default: false, doc: Divine Sense. }
+      abjured: { type: bool, default: false, doc: "Abjure Foes, which any damage ends." }
+
+functions:
+  auraFeet:
+    doc: The radius of a Paladin's Aura of Protection.
+    params: { p: creature }
+    type: int
+    value: "p.paladinLevel >= 18 ? 30 : 10"
+  auraOn:
+    doc: >-
+      Whether a Paladin has its aura now. It reads the effects rather than `incapacitated`, which the aura's own
+      immunities feed.
+    params: { p: creature }
+    type: bool
+    value: >-
+      p.paladinLevel >= 6 && !p.defeated && !p.dead && !p.effects.exists(e, e.suppressedFor == 0
+        && (e.condition in ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']
+          || e.also in ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']))
+  inAura:
+    params: { who: creature, p: creature }
+    type: bool
+    value: >-
+      auraOn(p) && allied(p, who) && p.plane == who.plane && atFeet(p, who, auraFeet(p))
+        && clearLine(p.pos, p.takes, who.pos, who.takes)
+  auraWeight:
+    doc: "How much an aura is worth, to take one where none is chosen: its bonus first, then its Paladin's level."
+    params: { p: creature }
+    type: int
+    value: "max(1, p.mod['cha']) * 100 + p.paladinLevel"
+  auraOf:
+    doc: "The one aura a creature benefits from: the Paladin it chose, or else the best it stands in. Empty outside any."
+    params: { who: creature }
+    type: list<creature>
+    value: >-
+      cel.bind(all_in, all.creature.filter(p, inAura(who, p)),
+        all_in.size() == 0 ? all_in
+          : all_in.exists(p, p.id == who.auraChoice) ? all_in.filter(p, p.id == who.auraChoice)
+          : cel.bind(best, all_in.map(p, auraWeight(p)).max(), all_in.filter(p, auraWeight(p) == best)))
+  auraShelters:
+    doc: Whether the aura a creature benefits from keeps a condition off it.
+    params: { who: creature, c: condition }
+    type: bool
+    value: "auraOf(who).exists(p, p.paladinLevel >= (c == 'frightened' ? 10 : 7))"
+  smiteWarded:
+    doc: Whether Smite of Protection gives a creature Half Cover now.
+    params: { who: creature }
+    type: bool
+    value: "auraOf(who).exists(p, p.paladinLevel >= 15 && p.effects.exists(e, e.smiteWard))"
+  channelLeft:
+    params: { who: creature }
+    type: int
+    value: >-
+      who.featureUses['paladinChannel'] - ('paladinChannel' in who.usesSpent ? who.usesSpent['paladinChannel'] : 0)
+
+reports:
+  # Whom a Paladin can lay hands on.
+  touchable:
+    recall: false
+    fields: { who: "list<string>" }
+  # What Lay On Hands may still do.
+  cleansing:
+    recall: false
+    fields: { from: "list<condition>", left: int, need: int }
+  # What Divine Sense shows: each Celestial, Fiend or Undead in range, its type and place.
+  divined:
+    recall: false
+    fields: { kind: creatureType, at: cell }
+  abjuring:
+    recall: false
+    fields: { among: "list<string>" }
+  # The auras a creature stands in, where there is more than one to choose from.
+  auras:
+    recall: false
+    fields: { from: "list<string>", chosen: string }
+  # Which of a Paladin's own blessings are on, to end them.
+  blessed:
+    recall: false
+    fields: { sacred: bool, nimbus: bool, abjures: bool }
+
+procedures:
+  raiseAuras:
+    params: { who: creature }
+    do:
+      - if: "!game.paladinAuras && who.paladinLevel >= 6"
+        then:
+          - set: { game.paladinAuras: true }
+
+  tellPaladin:
+    params: { who: creature }
+    do:
+      - observe:
+          to: who
+          report: touchable
+          key: "'touch'"
+          with:
+            who: >-
+              all.creature.filter(c, !c.defeated && !c.dead && atFeet(who, c, 5) && (c.id == who.id || knowsOf(who, c))).map(c, c.id)
+      - call: loseBlade
+        with: { who: who }
+      - observe:
+          to: who
+          report: blessed
+          key: "'blessed'"
+          with: { sacred: "who.effects.exists(e, e.sacredWeapon != '')", nimbus: "who.effects.exists(e, e.holyNimbus)", abjures: "who.paladinLevel >= 9" }
+      - if: "who.paladinLevel >= 3"
+        then:
+          - call: tellSense
+            with: { who: who }
+
+  loseBlade:
+    doc: A weapon no longer carried loses Sacred Weapon.
+    params: { who: creature }
+    do:
+      - each: blessing
+        in: "who.effects.filter(e, e.sacredWeapon != '' && !who.wields.exists(w, w.id == e.sacredWeapon))"
+        do:
+          - destroy: blessing
+
+  tellSense:
+    params: { who: creature }
+    do:
+      - let: { sensing: "who.effects.exists(e, e.divining)" }
+      - each: c
+        in: all.creature
+        do:
+          - if: >-
+              sensing && c.id != who.id && !c.defeated && c.plane == who.plane
+                && c.ownCreatureType in ['celestial', 'fiend', 'undead'] && atFeet(who, c, 60)
+            then:
+              - observe: { to: who, report: divined, key: c.id, with: { kind: c.ownCreatureType, at: c.pos } }
+            else:
+              - withdraw: { to: who, report: divined, key: c.id }
+
+  paladinArms:
+    doc: "Starting equipment, choice A."
+    params: { creature: creature }
+    do:
+      - call: grantGear
+        with:
+          creature: creature
+          weapons: "['longsword', 'javelin', 'javelin', 'javelin', 'javelin', 'javelin', 'javelin']"
+          armor: "['chain-mail', 'shield-armor']"
+          gold: 9
+      - call: grantItems
+        with: { creature: creature, items: "['holy-symbol-amulet', 'backpack', 'blanket', 'holy-water', 'lamp', 'robe', 'tinderbox']" }
+
+  liftCondition:
+    doc: Ends a condition a creature has, from whatever gives it.
+    params: { target: creature, condition: condition }
+    do:
+      - each: held
+        in: "target.effects.filter(e, e.condition == condition)"
+        do:
+          - if: "held.also != 'none' && held.also != condition"
+            then:
+              - set: { held.condition: held.also, held.also: "'none'" }
+            else:
+              - destroy: held
+      - each: held
+        in: "target.effects.filter(e, e.also == condition)"
+        do:
+          - set: { held.also: "'none'" }
+      - emit: condition.ended
+        with: { target: target, condition: condition }
+
+  imbue:
+    doc: Sacred Weapon on the weapon named, for 10 minutes.
+    params: { who: creature, weapon: string }
+    do:
+      - call: spendFeature
+        with: { creature: who, feature: "'paladinChannel'" }
+      - create: { kind: effect, as: light, fields: { source: who, sacredWeapon: weapon, timeLeft: 600 } }
+      - link: { rel: affects, from: light, to: who }
+
+  endEffects:
+    params: { who: creature, which: string }
+    do:
+      - each: over
+        in: >-
+          who.effects.filter(e, which == 'sacred' ? e.sacredWeapon != ''
+            : which == 'nimbus' ? e.holyNimbus : e.divining)
+        do:
+          - destroy: over
+
+reactions:
+  - on: class.gained
+    doc: A level of Paladin. The level is set first, then what that level brings.
+    when: "cls == 'paladin'"
+    do:
+      - set: { creature.paladinLevel: level }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['wis', 'cha']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'heavy', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple', 'martial']" }
+          - if: creature.paladinQuick
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: "['athletics', 'persuasion']" }
+              - call: paladinArms
+                with: { creature: creature }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "tables.paladinSkills", count: 2 }
+              - prompt: { agent: creature, offer: [paladinKit] }
+              - call: shop
+                with: { creature: creature }
+      - if: "level == 1 && !first"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['martial']" }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'paladin'", ability: "'cha'", cls: "'paladin'" }
+          - if: creature.paladinQuick
+            then:
+              - set:
+                  "creature.masteredBy['paladin']": "['longsword', 'javelin'].filter(sort, sort in masterKinds(creature, 'paladin'))"
+      - call: chooseMasteries
+        with: { creature: creature, cls: "'paladin'" }
+      # Paladin's Smite, and Fighting Style.
+      - if: "level == 2"
+        then:
+          - call: learnSpell
+            with: { creature: creature, source: "'paladin'", id: "'divine-smite'", how: "'always'" }
+          - call: grantFreeCast
+            with: { creature: creature, source: "'paladin'", id: "'divine-smite'", uses: 1 }
+          - if: creature.paladinQuick
+            then:
+              - set: { creature.paladinStyle: "'feat'", creature.styleFeature: true }
+              - call: takeFeat
+                with: { creature: creature, feat: "'defense'", raises: "[]", casting: "[]", spells: "[]", skills: "[]" }
+            else:
+              - prompt: { agent: creature, offer: [fightingWay] }
+              - if: "creature.paladinStyle == 'feat'"
+                then:
+                  - emit: feat.due
+                    with: { creature: creature, category: "'fightingStyle'" }
+      # Faithful Steed.
+      - if: "level == 5"
+        then:
+          - call: learnSpell
+            with: { creature: creature, source: "'paladin'", id: "'find-steed'", how: "'always'" }
+          - call: grantFreeCast
+            with: { creature: creature, source: "'paladin'", id: "'find-steed'", uses: 1 }
+      # Oath of Devotion Spells. The Oath of Devotion, the one subclass, comes with level 3.
+      - if: "level == 3"
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'paladin'", ids: "['protection-from-evil-and-good', 'shield-of-faith']", how: "'always'" }
+      - if: "level == 5"
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'paladin'", ids: "['aid', 'zone-of-truth']", how: "'always'" }
+      - if: "level == 9"
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'paladin'", ids: "['beacon-of-hope', 'dispel-magic']", how: "'always'" }
+      - if: "level == 13"
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'paladin'", ids: "['freedom-of-movement', 'guardian-of-faith']", how: "'always'" }
+      - if: "level == 17"
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'paladin'", ids: "['commune', 'flame-strike']", how: "'always'" }
+      # Blessed Warrior: on a level, one of its cantrips may be replaced.
+      - if: "level >= 3 && creature.paladinStyle == 'blessedWarrior'"
+        then:
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'paladin'"
+              out: "all.spell.filter(s, s.level == 0).map(s, s.id)"
+              into: "all.spell.filter(s, s.level == 0 && 'cleric' in s.classes).map(s, s.id)"
+              how: "'known'"
+              sameLevel: false
+      - call: fillSpells
+        with:
+          creature: creature
+          source: "'paladin'"
+          from: >-
+            all.spell.filter(s, s.level == 0 ? creature.paladinStyle == 'blessedWarrior' && 'cleric' in s.classes
+              : 'paladin' in s.classes && s.level <= creature.prepareLevel['paladin']).map(s, s.id)
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+
+  - on: initiative.set
+    do:
+      - each: oathbound
+        in: "all.creature.filter(c, c.paladinLevel >= 6)"
+        do:
+          - call: raiseAuras
+            with: { who: oathbound }
+
+  - on: creature.told
+    when: "who.paladinLevel > 0"
+    do:
+      - call: raiseAuras
+        with: { who: who }
+      - call: tellPaladin
+        with: { who: who }
+
+  - on: creature.told
+    when: "game.paladinAuras"
+    do:
+      - let: { among: "all.creature.filter(p, inAura(who, p)).map(p, p.id)" }
+      - if: "among.size() > 1"
+        then:
+          - observe: { to: who, report: auras, key: "'auras'", with: { from: among, chosen: who.auraChoice } }
+        else:
+          - withdraw: { to: who, report: auras, key: "'auras'" }
+
+  # Aura of Protection, on every saving throw, a Death Saving Throw among them.
+  - on: d20.prepare
+    when: "game.paladinAuras && (test == 'save' || test == 'death')"
+    do:
+      - each: keeper
+        in: "auraOf(roller)"
+        do:
+          - let: { bonus: "bonus + max(1, keeper.mod['cha'])" }
+      # Holy Ward.
+      - if: >-
+          test == 'save' && roller.paladinLevel >= 20 && roller.effects.exists(e, e.holyNimbus) && auraOn(roller)
+            && all.creature.exists(c, c.id == game.saveBy && c.ownCreatureType in ['fiend', 'undead'])
+        then:
+          - let: { advantage: true }
+      # Smite of Protection, on a Dexterity saving throw: Half Cover, which better cover already gives.
+      - if: "test == 'save' && ability == 'dex' && game.saveCover < 2 && smiteWarded(roller)"
+        then:
+          - let: { bonus: "bonus + 2 - game.saveCover" }
+
+  - on: attack.prepare
+    when: "game.paladinAuras && smiteWarded(target)"
+    do:
+      - let: { cover: "max(cover, 1)" }
+
+  # What makes a Paladin let go of its weapon.
+  - on: condition.gained
+    when: "target.paladinLevel >= 3"
+    do:
+      - call: loseBlade
+        with: { who: target }
+
+  # Divine Sense ends when its Paladin is Incapacitated.
+  - on: condition.gained
+    when: "target.paladinLevel > 0 && target.incapacitated"
+    do:
+      - call: endEffects
+        with: { who: target, which: "'sense'" }
+
+  # Sacred Weapon, offered as the Attack action is taken.
+  - on: attack.opening
+    when: >-
+      who.paladinLevel >= 3 && channelLeft(who) > 0 && !who.effects.exists(e, e.sacredWeapon != '')
+        && who.held.exists(w, !w.ranged)
+    do:
+      - call: refresh
+        with: { who: who }
+      - prompt: { agent: who, offer: [sacredWeapon, holdReaction], as: { chose: blade }, default: { blade: "''" } }
+      - if: "chose != ''"
+        then:
+          - call: imbue
+            with: { who: who, weapon: chose }
+
+  - on: weapon.striking
+    when: "weapon != '' && attacker.effects.exists(e, e.sacredWeapon == weapon)"
+    do:
+      - let: { toHit: "toHit + max(1, attacker.mod['cha'])" }
+      - prompt: { agent: attacker, offer: [sacredRadiance, holdReaction], as: { radiant: yes }, default: { yes: false } }
+      - if: radiant
+        then:
+          - let: { damageType: "'radiant'" }
+
+  # Radiant Strikes.
+  - on: blow.landed
+    when: >-
+      attacker.paladinLevel >= 11 && !target.defeated
+        && (form == 'unarmed' || (form == 'weapon' && all.weapon.exists(w, w.id == using && !w.ranged)))
+    do:
+      - roll: { as: strike, n: "critical ? 2 : 1", d: 8 }
+      - set: { game.sameHit: "true" }
+      - call: harm
+        with: { by: attacker, target: target, amount: strike, damageType: "'radiant'" }
+      - set: { game.sameHit: "false" }
+
+  # Smite of Protection.
+  - on: spell.riding
+    when: "spell.id == 'divine-smite' && caster.paladinLevel >= 15"
+    do:
+      - each: old
+        in: "caster.effects.filter(e, e.smiteWard)"
+        do:
+          - destroy: old
+      - create: { kind: effect, as: ward, fields: { source: caster, smiteWard: true, ends: "'sourceTurnStart'" } }
+      - link: { rel: affects, from: ward, to: caster }
+
+  # Abjure Foes ends on any damage.
+  - on: wound.taken
+    when: "amount > 0 && target.effects.exists(e, e.abjured)"
+    do:
+      - each: awe
+        in: "target.effects.filter(e, e.abjured)"
+        do:
+          - destroy: awe
+      - emit: condition.ended
+        with: { target: target, condition: "'frightened'" }
+
+  # Holy Nimbus's Radiant Damage.
+  - on: turn.start
+    when: "game.paladinAuras"
+    do:
+      - each: blazing
+        in: >-
+          all.creature.filter(p, p.paladinLevel >= 20 && p.effects.exists(e, e.holyNimbus) && !allied(p, actor)
+            && auraOn(p) && p.plane == actor.plane && atFeet(p, actor, auraFeet(p))
+            && clearLine(p.pos, p.takes, actor.pos, actor.takes))
+        do:
+          - if: "!actor.defeated"
+            then:
+              - call: harm
+                with: { by: blazing, target: actor, amount: "max(0, blazing.mod['cha'] + blazing.pb)", damageType: "'radiant'" }
+
+intents:
+  quickPaladin:
+    doc: >-
+      A level of Paladin, its choices at levels 1 and 2 made: Athletics and Persuasion, Chain Mail, Shield, Longsword
+      and Javelins, both mastered, and the Defense Fighting Style.
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'paladin')"
+    effects:
+      - set: { actor.paladinQuick: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'paladin'" }
+  paladinKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: paladinKit, in: "['arms', 'coins']" }
+    effects:
+      - if: "kit == 'arms'"
+        then:
+          - call: paladinArms
+            with: { creature: actor }
+        else:
+          - call: grantGear
+            with: { creature: actor, weapons: "[]", armor: "[]", gold: 150 }
+  fightingWay:
+    doc: A Fighting Style feat, or Blessed Warrior's two Cleric cantrips.
+    actor: creature
+    params:
+      way: { type: paladinStyle, in: "['feat', 'blessedWarrior']" }
+    effects:
+      - set: { actor.paladinStyle: way }
+
+  layOnHands:
+    doc: "A Bonus Action: touch a creature and draw on the pool, to end conditions and restore Hit Points."
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.touchable.size() > 0 ? reports.touchable[0].fields.who : []" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'layOnHands' && r.fields.left > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - each: patient
+        in: "targets(target)"
+        do:
+          - let:
+              open: "actor.paladinLevel >= 14 ? ['poisoned'] + tables.restoringTouch : ['poisoned']"
+              spent: "'layOnHands' in actor.usesSpent ? actor.usesSpent['layOnHands'] : 0"
+              more: true
+          - while: "more && open.size() > 0 && actor.featureUses['layOnHands'] - spent >= 5"
+            do:
+              - observe: { to: actor, report: cleansing, key: "'cleanse'", with: { from: open, left: "actor.featureUses['layOnHands'] - spent", need: "patient.hpMax - patient.hp" } }
+              - prompt: { agent: actor, offer: [liftNext, liftNoMore], as: { one: named }, default: { named: "'none'" } }
+              - let: { more: "one != 'none'", open: "open.filter(o, o != one)" }
+              - if: "more && patient.effects.exists(e, e.condition == one || e.also == one)"
+                then:
+                  - call: liftCondition
+                    with: { target: patient, condition: one }
+                  - let: { spent: "spent + 5" }
+          - if: "actor.featureUses['layOnHands'] - spent > 0"
+            then:
+              - observe: { to: actor, report: cleansing, key: "'cleanse'", with: { from: "[]", left: "actor.featureUses['layOnHands'] - spent", need: "patient.hpMax - patient.hp" } }
+              - prompt: { agent: actor, offer: [pour], as: { points: poured }, default: { poured: 0 } }
+              - call: heal
+                with: { target: patient, amount: points }
+              - let: { spent: "spent + points" }
+          - withdraw: { to: actor, report: cleansing, key: "'cleanse'" }
+          - set: { "actor.usesSpent['layOnHands']": spent }
+          - call: tellUses
+            with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+  liftNext:
+    doc: Spend 5 points of the pool to end a condition the creature touched has.
+    actor: creature
+    returns: { named: condition }
+    params:
+      condition: { type: condition, in: "reports.cleansing[0].fields.from" }
+    effects:
+      - let: { named: condition }
+  liftNoMore:
+    doc: End no more conditions.
+    actor: creature
+    returns: { named: condition }
+    effects:
+      - let: { named: "'none'" }
+  pour:
+    doc: Restore this many Hit Points from the pool.
+    actor: creature
+    returns: { poured: int }
+    params:
+      amount: { type: int, in: "range(reports.cleansing[0].fields.left + 1)" }
+    effects:
+      - let: { poured: amount }
+
+  divineSense:
+    doc: "A Bonus Action and a use of Channel Divinity: for 10 minutes, know the Celestials, Fiends and Undead within 60 feet."
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'paladinChannel' && r.fields.left > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'paladinChannel'" }
+      - call: endEffects
+        with: { who: actor, which: "'sense'" }
+      - create: { kind: effect, as: sense, fields: { source: actor, divining: true, timeLeft: 600 } }
+      - link: { rel: affects, from: sense, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  abjureFoes:
+    doc: >-
+      A Magic action and a use of Channel Divinity: creatures seen within 60 feet, as many as the Charisma modifier, save
+      or are Frightened for 1 minute or until damaged, and can do one thing on their turns.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magic' in reports.me[0].fields.may)
+        && reports.featureLeft.exists(r, r.key == 'paladinChannel' && r.fields.left > 0)
+        && reports.blessed.exists(b, b.fields.abjures)
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'magic'" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'paladinChannel'" }
+      - let:
+          seen: >-
+            all.creature.filter(c, c.id != actor.id && !allied(actor, c) && !c.defeated && sees(actor, c) && atFeet(actor, c, 60)).map(c, c.id)
+          more: true
+      - let: { chosen: "seen.filter(i, false)" }
+      - while: "more && chosen.size() < max(1, actor.mod['cha']) && chosen.size() < seen.size()"
+        do:
+          - observe: { to: actor, report: abjuring, key: "'abjure'", with: { among: "seen.filter(i, !(i in chosen))" } }
+          - prompt: { agent: actor, offer: [abjure, abjureNoMore], as: { one: named }, default: { named: "''" } }
+          - withdraw: { to: actor, report: abjuring, key: "'abjure'" }
+          - let: { more: "one != ''" }
+          - if: more
+            then:
+              - let: { chosen: "chosen + [one]" }
+      - each: foe
+        in: "all.creature.filter(c, c.id in chosen)"
+        do:
+          - set: { game.saveAgainst: "'frightened'", game.saveMagic: true, game.saveBy: actor.id }
+          - call: savingThrow
+            with: { creature: foe, ability: "'wis'", dc: "dcOf(actor, 'paladin')" }
+            as: { saved: saved }
+          - if: "!saved && !foe.immuneToCondition['frightened']"
+            then:
+              - create:
+                  kind: effect
+                  as: awe
+                  fields: { condition: "'frightened'", source: actor, timeLeft: 60, oneDeed: true, abjured: true }
+              - link: { rel: affects, from: awe, to: foe }
+              - emit: condition.gained
+                with: { target: foe, condition: "'frightened'" }
+      - call: refresh
+        with: { who: actor }
+  abjure:
+    doc: Name one to abjure.
+    actor: creature
+    returns: { named: string }
+    params:
+      target: { type: string, contact: contact, in: "reports.abjuring[0].fields.among" }
+    effects:
+      - let: { named: target }
+  abjureNoMore:
+    doc: Name no more.
+    actor: creature
+    returns: { named: string }
+    effects:
+      - let: { named: "''" }
+
+  sacredWeapon:
+    doc: "Spend a use of Channel Divinity to imbue a Melee weapon you hold, for 10 minutes."
+    actor: creature
+    returns: { blade: string }
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, !w.ranged && w.id in reports.me[0].fields.held)" }
+    effects:
+      - let: { blade: weapon.id }
+  sacredRadiance:
+    doc: This hit with the sacred weapon deals Radiant damage.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  endSacredWeapon:
+    doc: End Sacred Weapon, with no action.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.blessed.exists(b, b.fields.sacred)"
+    effects:
+      - call: endEffects
+        with: { who: actor, which: "'sacred'" }
+      - call: refresh
+        with: { who: actor }
+
+  holyNimbus:
+    doc: "A Bonus Action: fill your aura with holy power and sunlight for 10 minutes."
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'holyNimbus' && r.fields.left > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'holyNimbus'" }
+      - create: { kind: effect, as: halo, fields: { source: actor, holyNimbus: true, timeLeft: 600 } }
+      - link: { rel: affects, from: halo, to: actor }
+      - call: refresh
+        with: { who: actor }
+  restoreHolyNimbus:
+    doc: Expend a level 5 spell slot to regain the use of Holy Nimbus, with no action.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.featureLeft.exists(r, r.key == 'holyNimbus' && r.fields.left == 0)
+        && reports.magicState[0].fields.slotCounts[5] > 0
+    effects:
+      - call: spendSlot
+        with: { who: actor, pool: "'slot'", level: 5 }
+      - set: { "actor.usesSpent['holyNimbus']": 0 }
+      - call: tellUses
+        with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+  endHolyNimbus:
+    doc: End Holy Nimbus, with no action.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.blessed.exists(b, b.fields.nimbus)"
+    effects:
+      - call: endEffects
+        with: { who: actor, which: "'nimbus'" }
+      - call: refresh
+        with: { who: actor }
+
+  chooseAura:
+    doc: Choose which Aura of Protection you benefit from, among those you stand in.
+    actor: creature
+    params:
+      paladin: { type: string, contact: contact, in: "reports.auras.size() > 0 ? reports.auras[0].fields.from : []" }
+    gate: "reports.auras.size() > 0 && paladin != reports.auras[0].fields.chosen"
+    effects:
+      - set: { actor.auraChoice: paladin }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  levelStart: [quickPaladin]
+  turn: [layOnHands, divineSense, abjureFoes, endSacredWeapon, holyNimbus, restoreHolyNimbus, endHolyNimbus, chooseAura]

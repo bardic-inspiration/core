@@ -1,2 +1,2 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-paladin: [core, combat, characters]
+paladin: [core, equipment, combat, magic, spell-rules, feats, characters]
