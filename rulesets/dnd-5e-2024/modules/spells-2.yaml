@@ -140,6 +140,17 @@ functions:
     value: "p.x >= at.x && p.x < at.x + n && p.y >= at.y && p.y < at.y + n"
 
 procedures:
+  lingeringSave:
+    doc: A save a spell forces once its casting is over, against the DC it was cast with.
+    params: { work: ongoing, target: creature, ability: ability }
+    returns: { saved: bool }
+    do:
+      - set: { game.saveMagic: "work.spell.magical", game.saveBy: work.caster.id }
+      - call: savingThrow
+        with: { creature: target, ability: ability, dc: work.spellDc }
+        as: { made: saved }
+      - let: { saved: made }
+
   setDownItem:
     doc: Leaves an item a creature has on the floor of its space, where it may be gathered up.
     params: { who: creature, item: item }
@@ -357,8 +368,8 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'delayed-blast-fireball' && overlaps(creature.pos, creature.takes, w.aim, 1))"
         do:
-          - call: savingThrow
-            with: { creature: creature, ability: "'dex'", dc: work.spellDc }
+          - call: lingeringSave
+            with: { work: work, target: creature, ability: "'dex'" }
             as: { safe: saved }
           - if: "!safe"
             then:
@@ -488,8 +499,8 @@ reactions:
           - each: shaken
             in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == actor.plane && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
             do:
-              - call: savingThrow
-                with: { creature: shaken, ability: "'dex'", dc: work.spellDc }
+              - call: lingeringSave
+                with: { work: work, target: shaken, ability: "'dex'" }
                 as: { held: saved }
               - if: "!held"
                 then:
@@ -522,8 +533,8 @@ reactions:
                       - each: faller
                         in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && overlaps(spot, 1, c.pos, c.takes))"
                         do:
-                          - call: savingThrow
-                            with: { creature: faller, ability: "'dex'", dc: work.spellDc }
+                          - call: lingeringSave
+                            with: { work: work, target: faller, ability: "'dex'" }
                             as: { clung: saved }
                           # One that saves goes with the edge of the crack.
                           - if: clung
@@ -597,11 +608,10 @@ reactions:
         in: "target.effects.filter(e, e.condition == 'none' && e.source == caster && e.gives.exists(s, s.id == spell.id))"
         do:
           - destroy: blank
-      - set: { game.saveEdge: "tables.sizeRank[target.curSize] >= 3 ? 1 : 0", game.saveMagic: true }
+      - set: { game.saveEdge: "tables.sizeRank[target.curSize] >= 3 ? 1 : 0", game.saveMagic: true, game.saveBy: caster.id }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: caster.spellDc }
         as: { slipped: saved }
-      - set: { game.saveEdge: 0, game.saveMagic: false }
       - if: "!slipped"
         then:
           - create:
@@ -695,8 +705,8 @@ reactions:
       - each: hold
         in: "actor.effects.filter(e, e.condition == 'frightened' && e.gives.exists(s, s.id == 'fear') && !clearLine(actor.pos, actor.takes, e.source.pos, e.source.takes))"
         do:
-          - call: savingThrow
-            with: { creature: actor, ability: "'wis'", dc: hold.dc }
+          - call: resave
+            with: { target: actor, held: hold }
             as: { calm: saved }
           - if: calm
             then:
@@ -727,8 +737,8 @@ reactions:
               - each: prey
                 in: "[near[0]]"
                 do:
-                  - call: savingThrow
-                    with: { creature: prey, ability: "'dex'", dc: work.spellDc }
+                  - call: lingeringSave
+                    with: { work: work, target: prey, ability: "'dex'" }
                     as: { dodged: saved }
                   - if: "!dodged"
                     then:
@@ -899,8 +909,8 @@ reactions:
         do:
           - if: "!stopped && insideRing(work.aim, floorDiv(work.spell.size, 5), from) != insideRing(work.aim, floorDiv(work.spell.size, 5), to)"
             then:
-              - call: savingThrow
-                with: { creature: who, ability: "'cha'", dc: work.spellDc }
+              - call: lingeringSave
+                with: { work: work, target: who, ability: "'cha'" }
                 as: { through: saved }
               - let: { stopped: "!through" }
 
@@ -1264,8 +1274,8 @@ intents:
           - each: work
             in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'detect-thoughts')"
             do:
-              - call: savingThrow
-                with: { creature: mind, ability: "'wis'", dc: work.spellDc }
+              - call: lingeringSave
+                with: { work: work, target: mind, ability: "'wis'" }
                 as: { shut: saved }
               - if: shut
                 then:
@@ -1428,8 +1438,8 @@ intents:
           - each: outsider
             in: "targets(target).filter(c, atFeet(actor, c, 5) && c.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
             do:
-              - call: savingThrow
-                with: { creature: outsider, ability: "'cha'", dc: work.spellDc }
+              - call: lingeringSave
+                with: { work: work, target: outsider, ability: "'cha'" }
                 as: { stays: saved }
               - if: "!stays"
                 then:
@@ -1576,8 +1586,10 @@ intents:
           - each: sleeper
             in: "all.creature.filter(c, c.id == target && !c.defeated)"
             do:
-              - call: savingThrow
-                with: { creature: sleeper, ability: "'wis'", dc: actor.spellDc }
+              - call: shapeCasting
+                with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[sleeper.id]" }
+              - call: saveAgainstSpell
+                with: { caster: actor, spell: spell, target: sleeper }
                 as: { slept: saved }
               - if: "!slept"
                 then:
@@ -1651,12 +1663,13 @@ intents:
       - each: under
         in: "all.creature.filter(c, !c.defeated && feetBetween(at, 1, c.pos, c.takes) <= floorDiv(height, 2))"
         do:
+          - set: { game.saveMagic: true, game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: under, ability: "'dex'", dc: actor.spellDc }
             as: { clear: saved }
           - roll: { as: rubble, n: 12, d: 6 }
           - call: harm
-            with: { by: actor, target: under, amount: "clear ? floorDiv(rubble, 2) : rubble", damageType: "'bludgeoning'" }
+            with: { by: actor, target: under, amount: "afterSave(under, 'dex', clear, true, rubble)", damageType: "'bludgeoning'" }
           - if: "!clear && !under.defeated"
             then:
               - call: impose
@@ -1708,8 +1721,10 @@ intents:
                   - let: { resisted: false }
                   - if: "victim.side != actor.side"
                     then:
-                      - call: savingThrow
-                        with: { creature: victim, ability: "'con'", dc: actor.spellDc }
+                      - call: shapeCasting
+                        with: { caster: actor, spell: form, level: slot, damageType: form.damageType, targets: "[victim.id]" }
+                      - call: saveAgainstSpell
+                        with: { caster: actor, spell: form, target: victim }
                         as: { kept: saved }
                       - let: { resisted: kept }
                   - if: resisted
@@ -2035,13 +2050,24 @@ intents:
                       - set: { game.spellRoll: "true" }
                       - call: attackRoll
                         with: { attacker: actor, target: foe, ability: actor.ownCastingAbility, bonus: actor.spellAttack, ranged: false, normalRange: 5, unwieldy: false }
-                        as: { landed: hit, keen: critical }
+                        as: { landed: hit, keen: critical, edge: edge }
                       - set: { game.spellRoll: "false" }
                       - if: landed
                         then:
                           - roll: { as: flames, n: "(3 + max(0, work.level - 2)) * (keen ? 2 : 1)", d: 6 }
+                          - call: openBlow
+                            with: { target: foe }
+                            as: { opened: opened, held: held, before: before }
+                          - call: tallyHit
+                            with:
+                              { attacker: actor, target: foe, form: "'spell'", using: work.spell.id, ability: actor.ownCastingAbility, ranged: false,
+                                critical: keen, edge: edge, opportunity: false, damageType: "'fire'", amount: "flames + actor.castingModifier",
+                                more: 0, moreType: "'fire'" }
+                            as: { amount: total }
                           - call: harm
-                            with: { by: actor, target: foe, amount: "flames + actor.castingModifier", damageType: "'fire'" }
+                            with: { by: actor, target: foe, amount: amount, damageType: "'fire'" }
+                          - call: closeBlow
+                            with: { by: actor, target: foe, opened: opened, held: held, before: before }
                   - call: takeNumbers
                     with: { caster: actor, from: was, numbers: had }
       - call: refresh
@@ -2150,11 +2176,11 @@ intents:
               - each: caught
                 in: "all.creature.filter(c, c.id != actor.id && !c.defeated && c.plane == actor.plane && catches('cone', beamFrom('cone', actor.pos, actor.takes, at), at, 30, actor.takes, c.pos, c.takes))"
                 do:
-                  - call: savingThrow
-                    with: { creature: caught, ability: "'dex'", dc: work.spellDc }
+                  - call: lingeringSave
+                    with: { work: work, target: caught, ability: "'dex'" }
                     as: { saved: saved }
                   - call: harm
-                    with: { by: actor, target: caught, amount: "saved ? floorDiv(total, 2) : total", damageType: work.damageType }
+                    with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', saved, true, total)", damageType: work.damageType }
       - call: refresh
         with: { who: actor }
 
