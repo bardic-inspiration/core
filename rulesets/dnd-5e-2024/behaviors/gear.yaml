@@ -43,7 +43,8 @@ behaviors:
       storeSpell: -1
       breakStaff: -1
       openFissure: "friend(target) ? -5 : 100"
-      swearEnemy: "friend(target) ? -5 : 1100 - gap(reports.me[0].fields.pos, target)"
+      swearEnemy: "friend(target) ? 0 : 2"
+      withholdOath: 1
       drawPearl: -1
       wither: "friend(reports.withering[0].fields.who) ? 0 : 2"
       holdCharge: 1

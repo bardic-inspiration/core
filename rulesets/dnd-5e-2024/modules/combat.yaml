@@ -1471,9 +1471,11 @@ signals:
     params: { creature: creature, from: cell }
     doc: A creature has moved, or been moved, into another cell.
   attack.aimed:
-    params: { attacker: creature, target: creature, ranged: bool, ammunition: ammunition }
-    returns: { redirected: string }
-    doc: An attack is about to be rolled. A reaction may name another creature that becomes its target.
+    params: { attacker: creature, target: creature, using: string, ranged: bool, ammunition: ammunition }
+    returns: { redirected: string, normalRange: int }
+    doc: >-
+      An attack is about to be rolled. A reaction may name another creature that becomes its target, or change the range
+      past which a ranged one has Disadvantage. `using` is as in `attack.prepare`.
   attack.dealt:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int, edge: int }
     doc: A weapon attack has hit, and its damage has been dealt.
@@ -3399,8 +3401,8 @@ procedures:
             then:
               - set: { attacker.lightThrown: true }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: ranged, ammunition: weapon.ammunition, redirected: "''" }
-        as: { other: redirected }
+        with: { attacker: attacker, target: target, using: weapon.id, ranged: ranged, ammunition: weapon.ammunition, redirected: "''", normalRange: weapon.range }
+        as: { other: redirected, near: normalRange }
       - let: { victim: target }
       - each: taker
         in: "all.creature.filter(c, c.id == other)"
@@ -3419,7 +3421,7 @@ procedures:
               ability: ability
               bonus: "proficiency + modifier + (woken ? weapon.bonus : 0) + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
               ranged: ranged
-              normalRange: "ranged ? weapon.range : weapon.meleeReach"
+              normalRange: "ranged ? near : weapon.meleeReach"
               unwieldy: >-
                 ('heavy' in weapon.properties && attacker.curAbility[weapon.ranged ? 'dex' : 'str'] < 13)
                   || (wet && (ranged || (attacker.curSwim == 0 && weapon.damageType != 'piercing')))
@@ -3565,8 +3567,8 @@ procedures:
         as: { opportunity: taken }
       - let: { modifier: "attacker.mod[attack.ability]", ranged: "attack.ranged || (attack.thrown && !atFeet(attacker, target, attack.reach))" }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: ranged, ammunition: "'none'", redirected: "''" }
-        as: { other: redirected }
+        with: { attacker: attacker, target: target, using: attack.id, ranged: ranged, ammunition: "'none'", redirected: "''", normalRange: attack.range }
+        as: { other: redirected, near: normalRange }
       - let: { victim: target }
       - each: taker
         in: "all.creature.filter(c, c.id == other)"
@@ -3584,7 +3586,7 @@ procedures:
               ability: attack.ability
               bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.pb + modifier"
               ranged: ranged
-              normalRange: "ranged ? attack.range : attack.reach"
+              normalRange: "ranged ? near : attack.reach"
               unwieldy: "wet && (ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"
               opportunity: opportunity
             as: { hit: hit, critical: critical, edge: edge, natural: natural }

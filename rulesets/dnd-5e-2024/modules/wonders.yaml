@@ -10,6 +10,13 @@ enums:
     [swift, striding, horseshoes, archery, bareBracers, archmage, elementalBane, arrowCatching, feathered, lastBreath, pearl,
      berserker, oathbow, holyAura, withering, wounding, beheading]
 
+functions:
+  oathShot:
+    doc: Whether what an attack is made with is an Oathbow its wielder is attuned to.
+    params: { who: creature, using: string }
+    type: bool
+    value: "using in who.attuned && all.weapon.exists(w, w.id == using && 'oathbow' in w.wonders)"
+
 kinds:
   item:
     fields:
@@ -25,6 +32,8 @@ kinds:
   creature:
     fields:
       sworn: { type: list<creature>, default: [], carry: true, doc: "The sworn enemy an Oathbow's wielder has named." }
+      swornDawns: { type: int, default: 0, carry: true, doc: The dawns until it is sworn no more. }
+      oathWaits: { type: bool, default: false, carry: true, doc: "Its sworn enemy has died, so it may name another only after the next dawn." }
       headless: { type: bool, default: false, doc: "It has no head, or needs none, so no blade beheads it." }
     derived:
       drawsArrows:
@@ -54,12 +63,15 @@ kinds:
       addsToHits:
         sources:
           archery: "self.holds.size() > 0 && self.activeItems.exists(i, 'archery' in i.wonders)"
+          oathbow: "self.sworn.size() > 0"
       swaysAttacks:
         sources:
+          oathbow: "self.sworn.size() > 0"
           wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders || ('swift' in i.wonders && i.active)) || self.drawsArrows"
       weighsAttacks:
         sources:
-          wonders: "self.attuned.size() > 0 && self.held.exists(w, ('berserker' in w.wonders || 'oathbow' in w.wonders) && w.id in self.attuned)"
+          wonders: "self.attuned.size() > 0 && self.held.exists(w, 'berserker' in w.wonders && w.id in self.attuned)"
+          oathbow: "self.sworn.size() > 0"
 
   effect:
     fields:
@@ -83,18 +95,67 @@ reactions:
         then:
           - let: { bonus: "bonus - 2" }
 
+  - on: attack.prepare
+    doc: A sworn enemy gains nothing from Half or Three-Quarters Cover against an Oathbow.
+    when: "ranged && target in attacker.sworn && oathShot(attacker, using)"
+    do:
+      - let: { cover: 0 }
+
   - on: attack.weighed
     doc: Disadvantage with any other weapon, and Advantage against a sworn enemy.
     when: "attacker.attuned.size() > 0"
     do:
       - if: >-
-          form == 'weapon' && attacker.held.exists(w, w.id != using && w.id in attacker.attuned
-            && ('berserker' in w.wonders || ('oathbow' in w.wonders && attacker.sworn.exists(e, !e.dead))))
+          form == 'weapon' && (attacker.held.exists(w, w.id != using && w.id in attacker.attuned && 'berserker' in w.wonders)
+            || (attacker.sworn.size() > 0 && all.weapon.exists(w, w.id != using && w.id in attacker.attuned && 'oathbow' in w.wonders)))
         then:
           - let: { disadvantage: true }
-      - if: "target in attacker.sworn && attacker.held.exists(w, w.id == using && 'oathbow' in w.wonders && w.id in attacker.attuned)"
+      - if: "ranged && target in attacker.sworn && oathShot(attacker, using)"
         then:
           - let: { advantage: true }
+
+  - on: attack.aimed
+    doc: >-
+      The wielder of an Oathbow may name whom it shoots at as its sworn enemy. Against a sworn enemy the bow's normal range
+      is no limit.
+    when: "ranged && oathShot(attacker, using)"
+    do:
+      - if: "attacker.sworn.size() == 0 && !attacker.oathWaits"
+        then:
+          - observe: { to: attacker, report: oath, key: "'oath'", with: { who: target.id } }
+          - prompt:
+              agent: attacker
+              offer: [swearing]
+          - withdraw: { to: attacker, report: oath, key: "'oath'" }
+      - if: "redirected == '' && target in attacker.sworn"
+        then:
+          - let: { normalRange: 1000000 }
+
+  - on: creature.died
+    doc: Its death frees whoever has sworn it an enemy, to name another after the next dawn.
+    do:
+      - each: archer
+        in: "all.creature.filter(c, creature in c.sworn)"
+        do:
+          - set: { archer.sworn: "[]", archer.swornDawns: 0, archer.oathWaits: true }
+
+  - on: dawn.broke
+    doc: An oath lasts until the seventh dawn.
+    do:
+      - each: archer
+        in: "all.creature.filter(c, c.oathWaits || c.sworn.size() > 0)"
+        do:
+          - set: { archer.oathWaits: false, archer.swornDawns: "max(0, archer.swornDawns - 1)" }
+          - if: "archer.swornDawns == 0"
+            then:
+              - set: { archer.sworn: "[]" }
+
+  - on: blow.dealing
+    doc: An Oathbow deals its sworn enemy more.
+    when: "ranged && target in attacker.sworn && oathShot(attacker, using)"
+    do:
+      - roll: { as: oath, n: "critical ? 6 : 3", d: 6 }
+      - let: { amount: "amount + oath" }
 
   - on: blow.dealing
     doc: Bracers of Archery add to a bow's damage.
@@ -201,12 +262,6 @@ reactions:
       - let: { first: "first < 10 ? 10 : first", second: "mode != 0 && second < 10 ? 10 : second" }
 
   - on: creature.told
-    doc: Which of its Oathbows has no sworn enemy living.
-    when: "who.attuned.size() > 0 && who.held.exists(w, 'oathbow' in w.wonders) && !who.sworn.exists(e, !e.dead)"
-    do:
-      - observe: { to: who, report: oaths, key: who.id, with: { free: true } }
-
-  - on: creature.told
     doc: Which pearls can give back a spell slot.
     when: "who.holds.size() > 0 && who.holds.exists(i, 'pearl' in i.wonders)"
     do:
@@ -237,20 +292,17 @@ intents:
       - let: { spend: false }
 
   swearEnemy:
-    doc: Name the sworn enemy of the Oathbow it wields, as it may while no sworn enemy of its own lives.
+    doc: Speak or sign the Oathbow's command words, so that the target of the shot becomes the sworn enemy.
     actor: creature
     params:
-      target:
-        type: string
-        contact: contact
-        in: >-
-          reports.me[0].fields.able && reports.oaths.size() > 0
-            ? reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key) : []
-    gate: "!reports.me[0].fields.crowded"
+      target: { type: string, contact: contact, in: "reports.oath.map(r, r.fields.who)" }
     effects:
-      - set: { actor.sworn: "targets(target)" }
-      - call: refresh
-        with: { who: actor }
+      - set: { actor.sworn: "targets(target)", actor.swornDawns: 7 }
+
+  withholdOath:
+    doc: Shoot with the Oathbow and name no sworn enemy.
+    actor: creature
+    effects: []
 
   drawPearl:
     doc: A Magic action draws one spent slot of level 3 or lower back from a Pearl of Power, once a day.
@@ -275,9 +327,13 @@ reports:
   withering:
     recall: false
     fields: { who: string, charges: int }
-  oaths: { fields: { free: bool } }
+  # Whom an Oathbow is about to shoot at, told before its wielder is asked.
+  oath:
+    recall: false
+    fields: { who: string }
   pearls: { fields: { item: string, levels: list<int> } }
 
 menus:
-  turn: [swearEnemy, drawPearl]
+  turn: [drawPearl]
+  swearing: [swearEnemy, withholdOath]
   withering: [wither, holdCharge]

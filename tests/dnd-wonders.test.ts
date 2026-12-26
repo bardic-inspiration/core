@@ -207,20 +207,6 @@ describe('attacks', () => {
     expect(lost(['bracers-of-archery']) - lost([])).toBe(2);
   });
 
-  it('has Advantage with an Oathbow against the sworn enemy it names', () => {
-    const match = bearing([], { fields: ARROWS }, { at: [8, 2] }, { rolls: [1, 15, 3] }, ['oathbow']);
-    act(match, 'a', 'swearEnemy', { target: 'b' });
-    act(match, 'a', 'attack', { target: 'b', weapon: 'oathbow' });
-    expect(fields(match, 'b').hp).toBeLessThan(value(match, 'b', 'hpMax') as number);
-  });
-
-  it('has Disadvantage with other weapons while the sworn enemy of an Oathbow lives', () => {
-    const match = bearing([], {}, {}, { rolls: [20, 2, 4], links: [{ rel: 'wields', from: 'a', to: 'longsword' }], entities: [{ from: 'longsword' }] }, ['oathbow']);
-    act(match, 'a', 'swearEnemy', { target: 'b' });
-    act(match, 'a', 'attack', { target: 'b', weapon: 'longsword' });
-    expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
-  });
-
   it('gives allies near a Holy Avenger Advantage on saves against magic', () => {
     const match = table([{ id: 'a', knows: ['s'], fields: { castsAs: 5 } }, { id: 'b', at: [5, 2], side: 'x' }, { id: 'c', at: [6, 2], side: 'x', fields: { attuned: ['holy-avenger'] } }], {
       entities: [{ id: 's', kind: 'spell', fields: { name: 's', level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', classes: ['wizard'] } }, { from: 'holy-avenger' }],

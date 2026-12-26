@@ -144,3 +144,99 @@ describe('a Staff of Withering', () => {
     expect(charges(match)).toBe(2);
   });
 });
+
+describe('an Oathbow', () => {
+  /** `a` with the bow, whose normal range is 150 feet, and `b` 160 feet off unless said otherwise. */
+  const bowman = (rolls: number[], a: Record<string, unknown> = {}, b: Partial<Who> = {}, others: Who[] = []) =>
+    table([{ id: 'a', wields: ['oathbow', 'longsword'], fields: { ...ARROWS, attuned: ['oathbow'], stowed: ['longsword'], attacksPerAction: 2, ...a } }, { id: 'b', at: [33, 2], ...b, fields: { hitDice: 20, ...b.fields } }, ...others],
+      { entities: [{ from: 'oathbow' }, { from: 'longsword' }], rolls, space: { width: 40, height: 5, levels: 4 } });
+  const shoot = (match: Match, answer = '', target = 'b') => {
+    rollSaves(match);
+    choose(match, 'a', 'attack', { target, weapon: 'oathbow' });
+    match.advance();
+    if (answer) act(match, 'a', answer);
+  };
+  const edge = (match: Match) => signals(match, 'attack.rolled').at(-1)!.edge;
+  const dawns = (match: Match, n: number) => { for (let i = 0; i < n; i++) rule(match, 'a', 'dawn'); };
+  const asks = (match: Match) => match.request().options.some((o) => o.intent === 'swearEnemy');
+
+  it('names the target of a ranged attack as sworn enemy, if its wielder says so, and only one at a time', () => {
+    const match = bowman([5, 5, 1, 1, 1, 1, 5, 5, 2, 2], {}, {}, [{ id: 'c', at: [33, 4], fields: { hitDice: 20 } }]);
+    shoot(match, 'swearEnemy');
+    expect(fields(match, 'a').sworn).toEqual(['b']);
+    shoot(match, '', 'c');
+    expect([asks(match), fields(match, 'a').sworn]).toEqual([false, ['b']]);
+    const kept = bowman([5, 5, 5, 5]);
+    shoot(kept, 'withholdOath');
+    expect([fields(kept, 'a').sworn, edge(kept)]).toEqual([[], -1]);
+    shoot(kept);
+    expect(asks(kept)).toBe(true);
+  });
+
+  it('has Advantage against the sworn enemy, even past its normal range', () => {
+    const match = bowman([1, 15, 1, 1, 1, 1]);
+    shoot(match, 'swearEnemy');
+    expect(edge(match)).toBe(1);
+  });
+
+  it('is not hindered by Half or Three-Quarters Cover of the sworn enemy', () => {
+    const screen: Who = { id: 'c', at: [5, 2], fields: { hitDice: 20 } };
+    // A 7 and the bow's +4 meet an Armor Class of 11, and not the 13 of Half Cover.
+    const match = bowman([7, 7, 1, 1, 1, 1], {}, { fields: { statedAc: 11 } }, [screen]);
+    shoot(match, 'swearEnemy');
+    expect(lost(match)).toBeGreaterThan(0);
+    const other = bowman([7, 7], {}, { fields: { statedAc: 11 } }, [screen]);
+    shoot(other, 'withholdOath');
+    expect(lost(other)).toBe(0);
+  });
+
+  it('deals the sworn enemy 3d6 Piercing more in the one damage roll, and twice that on a Critical Hit', () => {
+    const match = bowman([15, 15, 2, 1, 2, 4], {}, { fields: { resists: ['piercing'] } });
+    shoot(match, 'swearEnemy');
+    expect(lost(match)).toBe(Math.floor((2 + 2 + 7) / 2));
+    const critical = bowman([20, 20, 1, 1, 1, 1, 1, 1, 1, 1]);
+    shoot(critical, 'swearEnemy');
+    expect(lost(critical)).toBe(2 + 2 + 6);
+  });
+
+  it('gives Disadvantage with other weapons while the sworn enemy lives, the bow in hand or not', () => {
+    const swing = (answer: string, unattune = false) => {
+      const match = bowman([5, 5, 5, 5, 5], {}, { at: [2, 2], fields: { statedAc: 20 } });
+      shoot(match, answer);
+      if (unattune) {
+        rule(match, 'a', 'attune', { item: 'oathbow' });
+        rule(match, 'a', 'advanceTime', { seconds: 3600 });
+      }
+      strike(match, 'longsword');
+      return edge(match);
+    };
+    expect([swing('swearEnemy'), swing('withholdOath'), swing('swearEnemy', true)]).toEqual([-1, 0, 0]);
+  });
+
+  it('keeps its oath until the seventh dawn, and may then swear another at once', () => {
+    const match = bowman([5, 5, 1, 1, 1, 1]);
+    shoot(match, 'swearEnemy');
+    dawns(match, 6);
+    expect(fields(match, 'a').sworn).toEqual(['b']);
+    dawns(match, 1);
+    expect(fields(match, 'a').sworn).toEqual([]);
+    shoot(match);
+    expect(asks(match)).toBe(true);
+  });
+
+  it('may swear another only after the dawn that follows its sworn enemy’s death', () => {
+    const match = bowman([15, 15, 8, 6, 6, 6, 5, 5], {}, { fields: { hp: 1 } }, [{ id: 'c', at: [33, 4], fields: { hitDice: 20 } }]);
+    shoot(match, 'swearEnemy');
+    // Unconscious at 0 Hit Points, it lives.
+    expect(fields(match, 'a').sworn).toEqual(['b']);
+    rule(match, 'b', 'hurt', { amount: 200, damageType: 'fire' });
+    expect([fields(match, 'b').dead, fields(match, 'a').sworn]).toEqual([true, []]);
+    shoot(match, '', 'c');
+    expect(asks(match)).toBe(false);
+    dawns(match, 1);
+    act(match, 'a', 'endTurn');
+    act(match, 'c', 'endTurn');
+    shoot(match, '', 'c');
+    expect(asks(match)).toBe(true);
+  });
+});
