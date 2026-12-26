@@ -68,8 +68,8 @@ describe('changing a spell that lasts', () => {
   it('swaps the option it took for another with a Magic action', () => {
     const match = duel([
       spell('pick', { form: 'special', options: ['other-a', 'other-b'], unwillingSave: false, applies: 'none' }),
-      spell('other-a', { form: 'special', applies: 'prone' }),
-      spell('other-b', { form: 'special', applies: 'blinded' }),
+      spell('other-a', { form: 'special', applies: 'prone', switches: true }),
+      spell('other-b', { form: 'special', applies: 'blinded', switches: true }),
     ]);
     act(match, 'a', 'cast', { spell: 'pick', target: 'b' });
     act(match, 'a', 'pickOption', { choice: 'other-a' });

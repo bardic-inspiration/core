@@ -18,19 +18,19 @@ entries:
       - { rel: forms, to: alter-self-hooves }
   alter-self-aquatic:
     kind: spell
-    fields: {name: 'Alter Self: Aquatic Adaptation', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, gills: true}
+    fields: {name: 'Alter Self: Aquatic Adaptation', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, gills: true, switches: true}
   alter-self-appearance:
     kind: spell
-    fields: {name: 'Alter Self: Change Appearance', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600}
+    fields: {name: 'Alter Self: Change Appearance', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, switches: true}
   alter-self-claws:
     kind: spell
-    fields: {name: 'Alter Self: Claws', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [slashing]}
+    fields: {name: 'Alter Self: Claws', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [slashing], switches: true}
   alter-self-fangs:
     kind: spell
-    fields: {name: 'Alter Self: Fangs or Horns', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [piercing]}
+    fields: {name: 'Alter Self: Fangs or Horns', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [piercing], switches: true}
   alter-self-hooves:
     kind: spell
-    fields: {name: 'Alter Self: Hooves', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [bludgeoning]}
+    fields: {name: 'Alter Self: Hooves', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, naturalType: [bludgeoning], switches: true}
   animal-messenger:
     kind: spell
     fields: {classes: [bard, druid, ranger], name: Animal Messenger, level: 2, school: enchantment, form: special, range: 30, material: true, ritual: true, types: [beast], unwillingSave: true, save: cha, lasts: 86400, lastsBySlot: {'3': 259200, '4': 432000, '5': 604800, '6': 777600, '7': 950400, '8': 1123200, '9': 1296000}}
@@ -273,16 +273,16 @@ entries:
       - { rel: forms, to: control-water-whirlpool }
   control-water-flood:
     kind: spell
-    fields: {name: 'Control Water: Flood', level: 4, school: transmutation, form: area, size: 100, water: flood, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+    fields: {name: 'Control Water: Flood', level: 4, school: transmutation, form: area, size: 100, water: flood, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600, switches: true}
   control-water-part:
     kind: spell
-    fields: {name: 'Control Water: Part Water', level: 4, school: transmutation, form: area, size: 100, water: part, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+    fields: {name: 'Control Water: Part Water', level: 4, school: transmutation, form: area, size: 100, water: part, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600, switches: true}
   control-water-redirect:
     kind: spell
-    fields: {name: 'Control Water: Redirect Flow', level: 4, school: transmutation, form: area, size: 100, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+    fields: {name: 'Control Water: Redirect Flow', level: 4, school: transmutation, form: area, size: 100, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600, switches: true}
   control-water-whirlpool:
     kind: spell
-    fields: {name: 'Control Water: Whirlpool', level: 4, school: transmutation, form: area, size: 50, water: whirlpool, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+    fields: {name: 'Control Water: Whirlpool', level: 4, school: transmutation, form: area, size: 50, water: whirlpool, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600, switches: true}
   control-weather:
     kind: spell
     fields: {classes: [cleric, druid, wizard], name: Control Weather, level: 8, school: transmutation, form: special, reach: self, material: true, castSeconds: 600, concentration: true, lasts: 28800}
