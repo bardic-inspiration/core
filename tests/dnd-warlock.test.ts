@@ -273,6 +273,14 @@ describe('Gaze of Two Minds', () => {
     expect([fields(match, 'a').bonus, fields(match, 'a').gazeOn, value(match, 'a', 'curDarkvision')]).toEqual([0, 'c', 60]);
   });
 
+  it('has the senses of a creature that itself perceives through another', () => {
+    const gazer: Who = { ...friend, fields: { ...friend.fields, warlockLevel: 5, invocations: ['gazeOfTwoMinds'], gazeOn: 'd' } };
+    const match = duel(5, ['gazeOfTwoMinds'], [], { others: [gazer, { id: 'd', at: [1, 4], side: 'a', fields: { hitDice: 20, darkvision: 30, blindsight: 10 } }] });
+    act(match, 'a', 'gazeConnect', { other: 'c' });
+    expect(['curDarkvision', 'curBlindsight'].map((sense) => value(match, 'a', sense))).toEqual([60, 10]);
+    expect(['curDarkvision', 'curBlindsight'].map((sense) => value(match, 'c', sense))).toEqual([60, 10]);
+  });
+
   it('lasts to the end of the next turn, and longer only if held', () => {
     const match = connected();
     turns(match, true);

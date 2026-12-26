@@ -946,6 +946,35 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     return evaluator;
   };
 
+  /** Whether any part of an expression binds a name for its body. */
+  const bindsAny = (node: Node): boolean => binds(node) || childrenOf(node).some(bindsAny);
+  /**
+   * Runs `first`, which is `code` in `root` with `vars`, and has another of it for each depth at which it runs inside
+   * itself, as a derived value does that reads itself on another entity. The library keeps where a comprehension is
+   * (its item, what it has gathered, and the variables around it) on the parsed expression, one for all runs, so a run
+   * inside another would leave the outer one with its own. Another is parsed once, when a run first gets that deep.
+   */
+  const reentrant = (first: Node, code: string, vars: [string, ValueType | string][], root: Environment, scope: ScopeName): Compiled['run'] => {
+    const evaluate = evaluatorOf(root);
+    const again = (): Node => {
+      const parsed = envFor(new Map(vars), root).parse(code);
+      parsed.check();
+      const ast = parsed.ast as unknown as Node;
+      inOrder(ast, scope);
+      return ast;
+    };
+    let others: Node[] | undefined;
+    let depth = 0;
+    return (context) => {
+      const at = depth++;
+      try {
+        return evaluate(at === 0 ? first : (others ??= [])[at - 1] ??= again(), context);
+      } finally {
+        depth--;
+      }
+    };
+  };
+
   const checkPaths = (node: Node, refuseCall: (message: string) => void): void => {
     const problem = pathCallProblem(registry, node, typeOf);
     if (problem !== undefined) refuseCall(problem);
@@ -994,13 +1023,16 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const scope: ScopeName = root === staticEnv ? 'space' : root === full ? 'rules' : 'evidence';
       checkCalls(ast, scope, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
       onAst?.(ast);
-      const reads = new Set<string>();
-      collectFreeNames(ast, reads);
-      const evaluate = evaluatorOf(root);
-      const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, reads: [...reads], run: (context) => evaluate(ast, context) };
-      if (functions.size === 0) return compiled;
+      const names = new Set<string>();
+      collectFreeNames(ast, names);
+      const reads = [...names];
       inOrder(ast, scope);
-      return frames.framed(compiled);
+      const evaluate = evaluatorOf(root);
+      const run: Compiled['run'] = bindsAny(ast)
+        ? reentrant(ast, code, [...vars].filter(([name]) => reads.includes(name)), root, scope)
+        : (context) => evaluate(ast, context);
+      const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, reads, run };
+      return functions.size > 0 ? frames.framed(compiled) : compiled;
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
       return fail(celCode(error, message), message);
