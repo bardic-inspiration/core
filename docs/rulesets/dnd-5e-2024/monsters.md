@@ -12,7 +12,7 @@ that no part gives.
 
 | Field | What it does |
 |---|---|
-| `traits` | `magicResistance`, `undeadFortitude`, `incorporeal`, `earthGlide`, `swarm` (shares spaces and squeezes at no cost), `fireForm` (shares spaces), `bloodiedFury`, `sunlightSensitivity`, `diesOnlyUnregenerated`, `devilsSight` (its Darkvision sees through magical Darkness), `flyby` (flying provokes no Opportunity Attack), `agile` (no movement does), `waterBreathing`, `siege` (double damage to objects), `abductor` (dragging costs no more), `corrodesWeapons`, `corrodesAmmunition`, and `amphibious` (it breathes water, as `waterBreathing` does) |
+| `traits` | `magicResistance`, `invisible` (it has the Invisible condition for good), `undeadFortitude`, `incorporeal`, `earthGlide`, `swarm` (shares spaces and squeezes at no cost), `fireForm` (shares spaces), `bloodiedFury`, `sunlightSensitivity`, `diesOnlyUnregenerated`, `devilsSight` (its Darkvision sees through magical Darkness), `flyby` (flying provokes no Opportunity Attack), `agile` (no movement does), `waterBreathing`, `siege` (double damage to objects), `abductor` (dragging costs no more), `corrodesWeapons`, `corrodesAmmunition`, and `amphibious` (it breathes water, as `waterBreathing` does) |
 | `initiative` | Its Initiative modifier, where that is not its Dexterity modifier alone |
 | `regenerates`, `regenerationStops` | Hit Points it regains as its turn starts, and the damage types that stop the next one |
 | `auras` | [Auras and bursts](#auras-and-bursts) and [actions](#actions-that-call-for-a-save) |
