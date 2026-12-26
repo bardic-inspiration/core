@@ -164,7 +164,7 @@ entries:
     fields: { name: Symbol of Sleep, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
   symbol-sleep-open:
     kind: spell
-    fields: { name: Symbol of Sleep, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: unconscious, holdsFor: 600, endsOn: [anyDamage, shaken] }
+    fields: { name: Symbol of Sleep, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: unconscious, slumber: true, holdsFor: 600, endsOn: [anyDamage, shaken] }
   symbol-stun:
     kind: spell
     fields: { name: Symbol of Stunning, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }

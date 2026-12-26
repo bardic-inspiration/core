@@ -521,7 +521,7 @@ entries:
     kind: statBlock
     fields:
       { darkvision: 120, name: Bearded Devil, creatureType: fiend, size: medium, cr: "3", hitDice: 9, ac: 13, speed: 30, ability: { str: 16, dex: 15, con: 15, int: 9, wis: 11, cha: 14 },
-        saves: [str, con, cha], resists: [cold], immune: [fire, poison], conditionImmunities: [frightened, poisoned], traits: [magicResistance], multiattack: [[[devil-beard], [infernal-glaive]]] }
+        saves: [str, con, cha], resists: [cold], immune: [fire, poison], conditionImmunities: [frightened, poisoned], traits: [magicResistance, devilsSight], multiattack: [[[devil-beard], [infernal-glaive]]] }
     links:
       - { rel: strikes, to: devil-beard }
       - { rel: strikes, to: infernal-glaive }
@@ -601,7 +601,7 @@ entries:
     kind: statBlock
     fields:
       { darkvision: 120, name: Imp, creatureType: fiend, size: tiny, cr: "1", hitDice: 6, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 11, wis: 12, cha: 14 },
-        skills: [deception, insight, stealth], resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], traits: [magicResistance], forms: [imp-rat, imp-raven, imp-spider], castingAbility: cha, lendsKnown: [imp-invisibility] }
+        skills: [deception, insight, stealth], resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], traits: [magicResistance, devilsSight], forms: [imp-rat, imp-raven, imp-spider], castingAbility: cha, lendsKnown: [imp-invisibility] }
     links:
       - { rel: strikes, to: imp-sting }
   imp:

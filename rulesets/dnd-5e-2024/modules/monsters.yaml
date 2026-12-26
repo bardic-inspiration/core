@@ -3,7 +3,7 @@
 format: 4
 module: { id: monsters, title: Monsters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic]
+requires: [core, equipment, combat, magic, item-powers]
 
 enums:
   monsterTrait:
@@ -20,6 +20,7 @@ enums:
     - flyby
     - agile
     - waterBreathing
+    - devilsSight
     - siege
     - abductor
     - corrodesWeapons
@@ -277,6 +278,8 @@ kinds:
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       quietBy: { sources: { monsterFlyby: "m == 'fly' && 'flyby' in self.traits", monsterAgile: "'agile' in self.traits" } }
+      breathesWater: { sources: { monsterBreath: "'amphibious' in self.traits || 'waterBreathing' in self.traits" } }
+      gloomSight: { sources: { monsterDevil: "'devilsSight' in self.traits ? self.curDarkvision : 0" } }
       barsTempHp: { sources: { monsterSwarm: "'swarm' in self.traits" } }
       passesRock: { sources: { monsterGlide: "'earthGlide' in self.traits" } }
       sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits", monsterSwallowed: "self.swallowedBy != ''", monsterAttached: "self.attachedTo != ''" } }

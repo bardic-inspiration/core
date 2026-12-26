@@ -224,6 +224,10 @@ procedures:
                 ['alter-self', 'chromatic-orb', 'command', 'dragons-breath']
                   + (level >= 5 ? ['fear', 'fly'] : []) + (level >= 7 ? ['arcane-eye', 'charm-monster'] : [])
                   + (level >= 9 ? ['legend-lore', 'summon-dragon'] : [])
+      # Dragon Companion: Summon Dragon needs no Material component.
+      - if: "level == 18"
+        then:
+          - set: { creature.immaterial: "creature.immaterial + ['summon-dragon']" }
       - if: "level >= 2"
         then:
           - call: swapSpell

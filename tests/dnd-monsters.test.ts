@@ -1161,6 +1161,19 @@ describe('breath, stone and siege', () => {
     expect(value(beside('giant-crocodile', 'guard'), 'a', 'breathSeconds')).toBe(3600);
   });
 
+  it.each(['sea-hag', 'giant-frog', 'adult-black-dragon'])('lets a %s breathe under water, as it does above', (who) => {
+    const match = beside(who, 'guard', [], 5);
+    rule(match, 'a', 'submerge', {});
+    expect([value(match, 'a', 'breathesWater'), fields(match, 'a').breathLeft]).toEqual([true, -1]);
+  });
+
+  it.each([['imp', true], ['bearded-devil', true], ['ghast', false]])('lets a %s see through magical Darkness: %s', (who, sees) => {
+    const rows = { legend: { f: {}, g: { gloom: true, light: 'dark' } }, rows: [['fffffffff', 'fffffffff', 'fffggffff', 'fffffffff']], levels: 1 };
+    const match = battle([{ id: 'a', from: who, at: [1, 2] }, { id: 'b', from: 'guard', at: [4, 2] }], { space: rows });
+    expect(readState(match.registry, match.scenario, { ...match.state, game: { ...match.state.game, glooms: 1 } },
+      "all.creature.exists(a, a.id == 'a' && all.creature.exists(b, b.id == 'b' && sees(a, b)))")).toBe(sees);
+  });
+
   it('makes an Octopus out of water hold its breath', () => {
     const match = beside('octopus', 'guard', [], 5);
     expect(fields(match, 'a').breathLeft).toBeGreaterThan(0);
