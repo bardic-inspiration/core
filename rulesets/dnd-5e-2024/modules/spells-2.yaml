@@ -330,8 +330,12 @@ procedures:
           - each: who
             in: "all.creature.filter(c, c.id == on && ends)"
             do:
-              - call: endFor
-                with: { work: work, who: who }
+              # The check may have ended it by itself.
+              - each: still
+                in: "[work]"
+                do:
+                  - call: endFor
+                    with: { work: still, who: who }
 
   endFor:
     doc: >-
