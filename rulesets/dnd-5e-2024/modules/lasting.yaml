@@ -75,6 +75,8 @@ kinds:
       attackedWithAdvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'advantage')" } }
       attackedWithDisadvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'disadvantage')" } }
       seesInvisible: { sources: { spells: "self.boons.exists(b, b.grantsSeeInvisible)" } }
+      barsActions: { sources: { spells: "self.boons.exists(b, b.noActions)" } }
+      barsBonus: { sources: { spells: "self.boons.exists(b, b.noBonus)" } }
       curDarkvision: { sources: { spells: "([0] + self.boons.map(b, b.grantsDarkvision)).max()" } }
       surefooted: { sources: { spells: "self.boons.exists(b, b.ignoresDifficult)" } }
       curBlindsight: { sources: { spells: "([0] + self.boons.map(b, b.grantsBlindsight)).max()" } }
@@ -178,7 +180,8 @@ reactions:
           - set: { target.reaction: 0 }
       - if: spell.noActions
         then:
-          - set: { target.action: 0 }
+          - call: barActions
+            with: { who: target }
       - if: spell.noBonus
         then:
           - set: { target.bonus: 0 }
@@ -192,7 +195,8 @@ reactions:
           - set: { actor.reaction: 0 }
       - if: "actor.boons.exists(b, b.noActions)"
         then:
-          - set: { actor.action: 0 }
+          - call: barActions
+            with: { who: actor }
       - if: "actor.boons.exists(b, b.noBonus)"
         then:
           - set: { actor.bonus: 0 }

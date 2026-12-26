@@ -25,7 +25,8 @@ kinds:
       # A stat block whose Multiattack names a spell in place of an attack
       isLent: { sources: { replacing: "self.curMultiattack.exists(way, way.exists(part, 'bolt' in part))" } }
       # Slow
-      oneAttack: { sources: { slow: "'slowed' in self.gifts" } }
+      oneAttack: { sources: { slow: "'slowed' in self.gifts || self.effects.exists(e, e.slowing)" } }
+      actsTold: { sources: { asked: "'told' in self.gifts" } }
       # Second-Story Work, a lion's Running Leap and a frog's Standing Leap
       longJump: { sources: { dex: "'jumper' in self.gifts ? self.curAbility['dex'] : 0", lion: "'lion' in self.gifts ? 25 : 0", frog: "'frog' in self.gifts ? 20 : 0" } }
       longStanding: { sources: { dex: "'jumper' in self.gifts ? floorDiv(self.curAbility['dex'], 2) : 0", frog: "'frog' in self.gifts ? 20 : 0" } }
@@ -35,6 +36,7 @@ kinds:
   effect:
     fields:
       windStep: { type: bool, default: false }
+      slowing: { type: bool, default: false }
 
 intents:
   # Fighter
@@ -63,6 +65,16 @@ intents:
         with: { who: actor, count: 2, parts: "['unarmed']", by: "'flurry'" }
       - call: refresh
         with: { who: actor }
+  # Cleric: a War Priest's attack
+  warPriest:
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: grantAttacks
+        with: { who: actor, count: 1, parts: "['weapon', 'unarmed']", by: "'warPriest'" }
+      - call: refresh
+        with: { who: actor }
   windStep:
     actor: creature
     effects:
@@ -73,7 +85,7 @@ intents:
   # A dragon's Roar, on its own or as part of a Multiattack that names it
   roar:
     actor: creature
-    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'roar' in reports.me[0].fields.left)"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may || 'roar' in reports.me[0].fields.left)"
     effects:
       - call: payAttack
         with: { who: actor, parts: "['roar']" }
@@ -116,13 +128,13 @@ intents:
       - each: by
         in: "all.creature.filter(c, c.id == source)"
         do:
-          - create: { kind: effect, as: laid, fields: { source: by, ends: ends, eitherAct: "limit == 'either'", oneDeed: "limit == 'one'" } }
+          - create: { kind: effect, as: laid, fields: { source: by, ends: ends, eitherAct: "limit == 'either'", oneDeed: "limit == 'one'", stops: "limit == 'stop'", slowing: "limit == 'slow'" } }
           - link: { rel: affects, from: laid, to: actor }
       - call: refresh
         with: { who: actor }
 
 menus:
-  turn: [surge, tacticalShift, flurry, windStep, roar, bound]
+  turn: [surge, tacticalShift, flurry, warPriest, windStep, roar, bound]
   pouncing: [useAttack, holdReaction]
 
 reactions:

@@ -31,6 +31,9 @@ const pair = (a: Partial<Who>, b: Partial<Who> = {}, more: Table = {}, others: W
 const swing = (match: Match, weapon = 'club') => act(match, 'attack', { weapon, target: 'b' });
 const two = { attacksPerAction: 2 };
 
+/** A spell that, on a failed save, lets its target take no action or Bonus Action. */
+const STENCH = { id: 'stench', kind: 'spell', fields: { name: 'stench', level: 1, form: 'save', range: 60, save: 'con', noActions: true, noBonus: true, lasts: 60 } };
+
 describe('an additional action that allows some kinds', () => {
   it('is spent before the action that may be anything, so Action Surge leaves the spell to the other', () => {
     const match = pair({ knows: ['bolt'], fields: { castsAs: 5, ...gifts() } }, { at: [2, 2] });
@@ -98,6 +101,26 @@ describe('an additional action that allows some kinds', () => {
       act(match, 'endTurn', {}, 'b');
       expect([spent, value(match, 'a', 'invisible')]).toEqual([spent, !spent]);
     }
+  });
+
+  it('is not had by one that can take no action, as in a Stinking Cloud', () => {
+    const match = pair({ fields: { ...gifts('hasted'), hitDice: 9 } }, { knows: ['stench'], fields: { castsAs: 5 } }, { entities: [STENCH] });
+    act(match, 'endTurn');
+    act(match, 'cast', { spell: 'stench', target: 'a' }, 'b');
+    act(match, 'endTurn', {}, 'b');
+    expect([me(match, 'action', 'extras'), may(match, 'attack'), may(match, 'dash'), may(match, 'move')]).toEqual([[0, []], false, false, true]);
+    act(match, 'surge');
+    expect(may(match, 'attack')).toBe(false);
+  });
+
+  it('leaves what an earlier action has left of its attacks', () => {
+    const match = pair({ fields: two });
+    swing(match);
+    act(match, 'surge');
+    act(match, 'roar');
+    expect(me(match, 'action', 'attacksLeft', 'extras')).toEqual([0, 1, []]);
+    swing(match);
+    expect(may(match, 'attack')).toBe(false);
   });
 
   it('is told apart from the action that may be anything', () => {
@@ -195,6 +218,15 @@ describe('a turn with only one of some things', () => {
     const quick = laid('one');
     act(quick, 'tacticalShift');
     expect([me(quick, 'action', 'pos'), offers(quick)]).toEqual([[0, cell(1)], expect.not.arrayContaining(['move', 'dodge', 'endReadied'])]);
+  });
+
+  it('is still a move for one that can take no action, which took none', () => {
+    const match = pair({}, { knows: ['stench'], fields: { castsAs: 5 } }, { entities: [STENCH] });
+    rule(match, 'a', 'lay', { source: 'b', ends: 'never', limit: 'one' });
+    act(match, 'endTurn');
+    act(match, 'cast', { spell: 'stench', target: 'a' }, 'b');
+    act(match, 'endTurn', {}, 'b');
+    expect([me(match, 'action', 'movement', 'still'), may(match, 'move')]).toEqual([[0, 30, false], true]);
   });
 
   it('counts an additional action as the one thing done, but lets Slow keep it for a second action', () => {
@@ -307,6 +339,46 @@ describe('what each attack may be', () => {
     expect([open(first), casts(first), me(first, 'action')]).toEqual([['claw'], [], [0]]);
   });
 
+  it('stays what is left of a Multiattack when another action comes between', () => {
+    const match = beast([[['bite'], ['claw']]], { fields: gifts('hasted') });
+    use(match, 'bite');
+    act(match, 'payWith', { way: 'action' });
+    act(match, 'punch', { target: 'b' });
+    expect([open(match), me(match, 'action', 'extras')]).toEqual([['claw'], [0, []]]);
+    // And two of them are each still what they name.
+    const twice = beast([[['bite'], ['claw', 'roar']]]);
+    use(twice, 'bite');
+    act(twice, 'surge');
+    act(twice, 'punch', { target: 'b' });
+    use(twice, 'claw');
+    expect(open(twice)).toEqual([]);
+  });
+
+  it('is an Attack action where an ability is a part of it, and no more than an action where it isn’t', () => {
+    for (const [ways, told] of [[[['claw'], ['roar']], 1], [[['claw'], ['claw']], 0]] as const) {
+      const match = beast([ways as unknown as string[][]], { fields: gifts('told') });
+      act(match, 'roar');
+      expect([ways, signals(match, 'action.taken').length]).toEqual([ways, told]);
+    }
+  });
+
+  it('is with a Loading weapon each time a Multiattack names it, and otherwise once for each thing that gives attacks', () => {
+    const crossbow = { id: 'crossbow', kind: 'weapon', fields: { name: 'crossbow', dice: 1, die: 8, damageType: 'piercing', ranged: true, range: 80, longRange: 320, properties: ['loading'] } };
+    const armed = (fields: Record<string, unknown>, more: Table = {}) => pair({ wields: ['crossbow'], fields }, { at: [5, 2] }, { entities: [crossbow], ...more });
+    const assassin = armed({ statBlock: ['beast'] }, { blocks: [stats([[['crossbow'], ['crossbow']]])] });
+    swing(assassin, 'crossbow');
+    swing(assassin, 'crossbow');
+    expect(may(assassin, 'attack')).toBe(false);
+    const fighter = armed(two);
+    swing(fighter, 'crossbow');
+    expect([may(fighter, 'attack'), me(fighter, 'attacksLeft')]).toEqual([false, [1]]);
+    const cleric = armed({});
+    swing(cleric, 'crossbow');
+    act(cleric, 'warPriest');
+    swing(cleric, 'crossbow');
+    expect([may(cleric, 'attack'), signals(cleric, 'attack.rolled').length]).toEqual([false, 2]);
+  });
+
   it('is one attack alone for Haste, whatever the Multiattack is', () => {
     const match = beast([[['bite'], ['claw']]], { fields: gifts('hasted') });
     use(match, 'claw');
@@ -328,6 +400,16 @@ describe('what each attack may be', () => {
     expect([me(match, 'attacksLeft', 'flurried', 'attackFrom'), may(match, 'punch')]).toEqual([[0, 2, ''], false]);
   });
 
+  it('says which of two features gave it', () => {
+    const match = beast([[['claw']]], {});
+    act(match, 'flurry');
+    rule(match, 'a', 'pounce', {});
+    act(match, 'holdReaction');
+    const before = me(match, 'grantedBy')[0];
+    act(match, 'punch', { target: 'b' });
+    expect([before, me(match, 'granted', 'grantedBy')]).toEqual([['flurry', 'flurry', 'pounce'], [[['unarmed'], ['claw']], ['flurry', 'pounce']]]);
+  });
+
   it('is no weapon for a Flurry of Blows once the action is spent', () => {
     const match = pair({});
     act(match, 'dodge');
@@ -347,6 +429,13 @@ describe('what each attack may be', () => {
     const club = pact();
     swing(club);
     expect([weapons(club), may(club, 'punch')]).toEqual([[], false]);
+  });
+
+  it('is gone where Slow comes after the first of the turn', () => {
+    const match = pair({ fields: two });
+    swing(match);
+    rule(match, 'a', 'lay', { source: 'b', ends: 'never', limit: 'slow' });
+    expect([may(match, 'attack'), me(match, 'attacksLeft')]).toEqual([false, [0]]);
   });
 
   it('is one in all under Slow, and leaves a Multiattack only what is no attack', () => {
@@ -393,8 +482,8 @@ describe('a second turn in the round', () => {
   });
 });
 
+const held = (match: Match, ends: string, on = 'a', source = 'b', limit = '') => (rule(match, on, 'lay', { source, ends, limit }), match);
 describe('how long an effect lasts', () => {
-  const held = (match: Match, ends: string, on = 'a', source = 'b') => (rule(match, on, 'lay', { source, ends, limit: '' }), match);
   /** After whose turn's start or end the effect is gone, of the turns that follow. */
   const lasts = (match: Match, ends: string, on = 'a') => {
     const seen: string[] = [];
@@ -418,6 +507,16 @@ describe('how long an effect lasts', () => {
     expect(lasts(held(pair({}), 'targetTurnStart'), 'targetTurnStart')).toBe('ab');
     expect(lasts(held(pair({}), 'targetTurnStart', 'b', 'a'), 'targetTurnStart', 'b')).toBe('a');
     expect(lasts(held(pair({}), 'turnEnd'), 'turnEnd')).toBe('a');
+  });
+});
+
+describe('an effect on Speed that ends as its target’s turn starts', () => {
+  it('leaves that turn its movement', () => {
+    const match = held(pair({}), 'targetTurnStart', 'a', 'b', 'stop');
+    expect(may(match, 'move')).toBe(false);
+    act(match, 'endTurn');
+    act(match, 'endTurn', {}, 'b');
+    expect([me(match, 'movement'), may(match, 'move')]).toEqual([[30], true]);
   });
 });
 
@@ -487,6 +586,25 @@ describe('a jump', () => {
       step(match, 2, 0, 1);
       expect([between, along(match)]).toEqual([between, feet]);
     }
+  });
+
+  it('has no run from the turn before when it is made off its turn', () => {
+    const match = pair({ at: [0, 0, 1], fields: strong(16) }, { at: [15, 0, 1] }, { space: chasm(1) });
+    step(match, 1, 0, 1);
+    step(match, 2, 0, 1);
+    expect(along(match)).toBe(15);
+    act(match, 'endTurn');
+    rule(match, 'a', 'sweep', { feet: 30, mode: '', toward: '' });
+    expect([seat(match), along(match)]).toEqual(['a', 0]);
+  });
+
+  it('goes only the way a move does that is by one way alone or toward someone', () => {
+    const to = (mode: string, toward: string) => {
+      const match = pair({ at: [4, 0, 1], fields: { ...strong(20), flySpeed: 30 } }, { at: [15, 0, 1] }, { space: chasm(1) });
+      rule(match, 'a', 'sweep', { feet: 30, mode, toward });
+      return reach(match, 'jump').map((cell) => cell.x);
+    };
+    expect([to('', ''), to('', 'b'), to('fly', '')].map((xs) => xs.includes(2))).toEqual([true, false, false]);
   });
 
   it('goes by Dexterity where that is farther, as Second-Story Work', () => {
