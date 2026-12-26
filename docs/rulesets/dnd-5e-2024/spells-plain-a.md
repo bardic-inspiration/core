@@ -13,7 +13,7 @@ Most are content alone. Their entries are in
 
 A spell that leaves one of several effects needs their entries in the match, as a catalogue does: Blindness/Deafness's
 two, and `enhance-ability-str`, `-dex`, `-int`, `-wis` and `-cha`. Animal Shapes offers the Beasts of Challenge Rating
-4 or lower, Large or smaller, that a catalogue offers.
+4 or lower, Large or smaller, among those the spell calls and those its caster has seen.
 
 ## Where play is simpler than at a table
 
