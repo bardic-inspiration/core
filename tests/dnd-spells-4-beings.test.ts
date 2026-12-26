@@ -139,6 +139,16 @@ describe('Planar Binding', () => {
 });
 
 describe('Polymorph', () => {
+  it('works on one that stands in another spell\'s area', () => {
+    const match = party(['polymorph'], [foe({ knows: ['web'], at: at(12), fields: { cr: '1', castsAs: 9, noMaterial: true } })],
+      { rolls: [1, 1, 1], entities: used(['web']), space: { width: 24, height: 5, levels: 4 } });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'castAt', { spell: 'web', mark: 'b' });
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });
+    expect(value(match, 'b', 'shaped')).toBe(true);
+  });
+
   const cast = () => {
     const match = party(['polymorph'], [foe({ fields: { cr: '1' } })], { rolls: [1] });
     act(match, 'a', 'castShape', { spell: 'polymorph', variant: 'wolf-stats', target: 'b' });

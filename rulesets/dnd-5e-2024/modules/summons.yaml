@@ -362,11 +362,12 @@ procedures:
     doc: Gives a creature a spell's new shape, unless it saves against it or the shape is beyond it.
     params: { caster: creature, spell: spell, variant: string, target: creature }
     do:
-      - let: { willing: "target.side == caster.side", taken: false }
+      - let: { willing: "target.side == caster.side", taken: false, mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
+      - let: { level: "mine.size() > 0 ? mine[mine.size() - 1].level : spell.level" }
       - call: shapeCasting
-        with: { caster: caster, spell: spell, level: caster.castSlot, damageType: spell.damageType, targets: "[target.id]" }
+        with: { caster: caster, spell: spell, level: level, damageType: spell.damageType, targets: "[target.id]" }
       - call: reach
-        with: { caster: caster, spell: spell, level: "caster.castSlot", target: target, only: true }
+        with: { caster: caster, spell: spell, level: level, target: target, only: true }
         as: { struck: struck, stopped: stopped }
       - let: { willing: "struck.side == caster.side" }
       - if: "!stopped && !willing"
@@ -375,7 +376,6 @@ procedures:
             with: { caster: caster, spell: spell, target: struck }
             as: { saved: saved }
           - let: { willing: "!saved" }
-      - let: { mine: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
       - each: block
         in: >-
           (spell.anyForm ? all.statBlock : spell.calls).filter(b, b.id == variant && willing && !stopped && (!spell.crLimit || tables.crEighths[b.cr]
@@ -388,7 +388,7 @@ procedures:
               - link: { rel: changes, from: "mine[mine.size() - 1]", to: "struck.wears[0]" }
               - let: { taken: true }
               - emit: spell.aimed
-                with: { caster: caster, spell: spell, level: "mine[mine.size() - 1].level", target: struck, hit: true }
+                with: { caster: caster, spell: spell, level: level, target: struck, hit: true }
       - if: "!taken && mine.size() > 0"
         then:
           - call: endSpell
