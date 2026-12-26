@@ -36,13 +36,15 @@ kinds:
     fields:
       hit: { type: list<string>, default: [], carry: true, doc: Ids of the creatures its area has affected this turn. }
       cells: { type: list<cell>, default: [], doc: "The cells it takes in where its shape is chosen cell by cell, as a wall's is." }
-      laid: { type: list<cell>, default: [], doc: The cells it has written. }
+      laid: { type: list<cell>, default: [], doc: The cells whose ground it adds to. }
+      icy: { type: bool, default: false, doc: It makes its ground Difficult Terrain and Heavily Obscured besides. }
+      shell: { type: list<cell>, default: [], doc: Cells it Heavily Obscures besides. }
+      glows: { type: bool, default: false, doc: Its caster has set the light in it. }
+      glow: { type: light, default: bright, doc: The light its caster set in it. }
+      lit: { type: list<cell>, default: [], carry: true, doc: The cells a wall's light shines over. }
       imaged: { type: list<cell>, default: [], doc: The cells its image or sensor is at. }
       moved: { type: bool, default: false, carry: true, doc: It has been moved for free this turn. }
       spared: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures named at casting that its area leaves alone." }
-      wasTerrain: { type: list<terrain>, default: [] }
-      wasObscure: { type: list<obscure>, default: [] }
-      wasLight: { type: list<light>, default: [] }
 
 functions:
   zoneSize:
@@ -64,8 +66,36 @@ functions:
     type: list<cell>
     value: >-
       work.cells.size() > 0 ? work.cells
-        : cellsWithin(work.spell.reach == 'self' ? work.origin : work.aim, zoneSize(work) + 5 * work.caster.takes)
-          .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1))
+        : cel.bind(flat, cellsWithin(work.spell.reach == 'self' ? work.origin : work.aim, zoneSize(work) + 5 * work.caster.takes),
+          (work.spell.shape != 'cylinder' ? flat
+            : cel.bind(low, flat.filter(p, p.z == (work.spell.reach == 'self' ? work.origin : work.aim).z),
+              range(low.size() * floorDiv(work.spell.height, 5))
+                .map(k, low[k % low.size()].offset(0, 0, floorDiv(k, low.size())))))
+            .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1)))
+  groundTerrain:
+    params: { over: "list<ongoing>", p: cell }
+    type: terrain
+    value: >-
+      cellAt(p).underTerrain != 'open' ? cellAt(p).underTerrain
+        : cel.bind(made, over.filter(w, w.spell.leaves != 'open' || w.icy),
+          made.size() == 0 ? 'open' : (made[0].spell.leaves != 'open' ? made[0].spell.leaves : 'difficult'))
+  groundObscure:
+    params: { over: "list<ongoing>", p: cell }
+    type: obscure
+    value: >-
+      cellAt(p).underObscure == 'heavy' || over.exists(w, w.spell.shroud == 'heavy' || w.icy || p in w.shell) ? 'heavy'
+        : (cellAt(p).underObscure == 'light' || over.exists(w, w.spell.shroud == 'light') ? 'light' : 'none')
+  groundLight:
+    doc: The last casting over a cell has its way with the light, and a Prismatic Wall's shines over that.
+    params: { over: "list<ongoing>", prisms: "list<ongoing>", p: cell }
+    type: light
+    value: >-
+      cel.bind(lit, over.filter(w, w.spell.illumines || w.spell.darkens || w.glows),
+        cel.bind(under, lit.size() == 0 ? cellAt(p).underLight
+            : cel.bind(w, lit[lit.size() - 1], w.glows ? w.glow : (w.spell.darkens ? 'dark' : 'bright')),
+          prisms.exists(w, distance(w.aim, p) <= 200 && w.cells.exists(c, distance(c, p) <= 100)) ? 'bright'
+            : (under == 'dark' && prisms.exists(w, distance(w.aim, p) <= 200 && w.cells.exists(c, distance(c, p) <= 200))
+              ? 'dim' : under)))
   spares:
     doc: Whether a lasting area leaves a creature alone, as one that lets its caster choose does its caster's side.
     params: { work: ongoing, who: creature }
@@ -127,6 +157,11 @@ reactions:
                         all.creature.filter(c, c.id != creature.id && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)
                           && !zoneHolds(work, before, before, c.pos, c.takes)).map(c, c.id)
                       when: "'moved'"
+              - each: still
+                in: "[work]"
+                do:
+                  - call: leaveOutside
+                    with: { work: still }
             else:
               - let:
                   now: "zoneHolds(work, work.origin, work.aim, creature.pos, creature.takes)"
@@ -188,56 +223,70 @@ procedures:
     doc: A lasting area affects several creatures at once, each once a turn at most, with one roll of its damage.
     params: { work: ongoing, targets: "list<string>", when: areaWhen }
     do:
+      # Its damage may end the spell, as when its caster fails to keep Concentration. Those it caught at once still take
+      # it, so what that reads of the casting is read first.
       - let: { spell: work.spell, caster: work.caster, rolled: false, total: 0, more: 0, sprung: false }
+      - let: { id: work.id, level: work.level, origin: work.origin, damageType: work.damageType }
+      # It saves and hurts with the numbers it was cast with, an item's among them.
+      - call: takeCasting
+        with: { work: work }
+        as: { was: was, had: had }
       - each: target
         in: "all.creature.filter(c, c.id in targets)"
         do:
-          - if: "!sprung && !(target.id in work.hit) && !target.defeated && !spares(work, target)"
+          - let: { caught: "!sprung && !target.defeated" }
+          - each: still
+            in: "[work]"
+            do:
+              - if: "caught && !(target.id in still.hit) && !spares(still, target)"
+                then:
+                  - set: { still.hit: "still.hit + [target.id]" }
+                else:
+                  - let: { caught: false }
+          - if: caught
             then:
-              - set: { work.hit: "work.hit + [target.id]" }
-              # It saves and hurts with the numbers it was cast with, an item's among them.
-              - call: takeCasting
-                with: { work: work }
-                as: { was: was, had: had }
-              - emit: spell.area
-                with: { work: work, target: target, when: when }
+              - each: still
+                in: "[work]"
+                do:
+                  - emit: spell.area
+                    with: { work: still, target: target, when: when }
               - if: "spell.dice > 0 || spell.flat > 0 || spell.applies != 'none'"
                 then:
                   - if: "!rolled"
                     then:
                       - call: rollDamage
-                        with: { caster: caster, spell: spell, level: work.level, times: 1 }
+                        with: { caster: caster, spell: spell, level: level, times: 1 }
                         as: { one: total, second: more }
                       - let: { rolled: true, total: one, more: second }
                   - call: strikeSave
-                    with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
+                    with: { caster: caster, spell: spell, target: target, from: origin, side: 1, total: total, more: more, damageType: damageType }
                     as: { saved: saved }
+                  # Nothing keeps up what a casting that has ended left behind.
+                  - if: "spell.lasts > 0 && !all.ongoing.exists(w, w.id == id)"
+                    then:
+                      - each: left
+                        in: "target.effects.filter(e, e.source == caster && e.upheldBy.size() == 0 && e.gives.exists(s, s.id == spell.id))"
+                        do:
+                          - destroy: left
                   - emit: spell.aimed
-                    with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
-              - call: takeNumbers
-                with: { caster: caster, from: was, numbers: had }
+                    with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
               - let: { sprung: spell.springs }
+      - call: takeNumbers
+        with: { caster: caster, from: was, numbers: had }
       - if: sprung
         then:
-          - call: endSpell
-            with: { work: work }
+          - each: still
+            in: "[work]"
+            do:
+              - call: endSpell
+                with: { work: still }
 
   layArea:
-    doc: Writes what an area does to the ground, keeping what was there.
+    doc: Has an area add to the ground of the cells it now takes in.
     params: { work: ongoing }
     do:
-      - if: >-
-          !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines
-            || work.spell.darkens || work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.gloom || work.spell.drag > 0)
-        then:
-          - let: { cells: "zoneCells(work)" }
-          - set:
-              work.laid: cells
-              work.wasTerrain: "cells.map(p, cellAt(p).terrain)"
-              work.wasObscure: "cells.map(p, cellAt(p).obscure)"
-              work.wasLight: "cells.map(p, cellAt(p).light)"
-          - call: writeArea
-            with: { work: work }
+      - call: relayArea
+        with: { work: work }
       - if: work.spell.douses
         then:
           - each: wet
@@ -246,86 +295,93 @@ procedures:
               - call: douse
                 with: { creature: wet }
 
-  writeArea:
+  relayArea:
+    doc: Brings the ground up to date with the cells an area takes in, where it was laid and where it now is.
     params: { work: ongoing }
     do:
+      - let:
+          cells: >-
+            !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines
+              || work.spell.darkens || work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.gloom || work.spell.drag > 0)
+              ? zoneCells(work) : work.laid.filter(p, false)
+      - let: { touched: "work.laid + cells.filter(p, !(p in work.laid))" }
+      - call: noteGround
+        with: { cells: touched }
+      - set: { work.laid: cells }
+      - call: drawGround
+        with: { cells: touched }
+
+  noteGround:
+    doc: >-
+      Before the areas over some cells change: whatever a cell holds that they don't account for was put there by the map
+      or by play, and is what is under them from now on.
+    params: { cells: list<cell> }
+    do:
+      - let: { near: "all.ongoing.filter(w, w.laid.size() > 0)", prisms: "all.ongoing.filter(w, w.lit.size() > 0)" }
       - each: square
-        in: work.laid
+        in: cells
         do:
-          - if: "work.spell.leaves != 'open' && cellAt(square).terrain == 'open'"
-            then:
-              - at: square
-                set: { terrain: work.spell.leaves }
-          - if: "work.spell.shroud != 'none' && cellAt(square).obscure != 'heavy'"
-            then:
-              - at: square
-                set: { obscure: work.spell.shroud }
-          - if: work.spell.illumines
-            then:
-              - at: square
-                set: { light: "'bright'" }
-          - if: work.spell.barrier
-            then:
-              - at: square
-                set: { barrier: "true" }
-          - if: work.spell.seals
-            then:
-              - at: square
-                set: { sealed: "true" }
-          - if: work.spell.gloom
-            then:
-              - at: square
-                set: { gloom: "true" }
-          - if: work.spell.sunlight
-            then:
-              - at: square
-                set: { sunlit: "true" }
-          - if: work.spell.drag > 0
-            then:
-              - at: square
-                set: { drag: work.spell.drag }
-          - if: work.spell.darkens
-            then:
-              - at: square
-                set: { light: "'dark'" }
+          - let: { over: "near.filter(w, square in w.laid)" }
+          - at: square
+            set:
+              underTerrain: "cellAt(square).terrain == groundTerrain(over, square) ? cellAt(square).underTerrain : cellAt(square).terrain"
+              underObscure: "cellAt(square).obscure == groundObscure(over, square) ? cellAt(square).underObscure : cellAt(square).obscure"
+              underLight: "cellAt(square).light == groundLight(over, prisms, square) ? cellAt(square).underLight : cellAt(square).light"
+              underBarrier: "cellAt(square).barrier == (cellAt(square).underBarrier || over.exists(w, w.spell.barrier)) ? cellAt(square).underBarrier : cellAt(square).barrier"
+              underSealed: "cellAt(square).sealed == (cellAt(square).underSealed || over.exists(w, w.spell.seals)) ? cellAt(square).underSealed : cellAt(square).sealed"
+              underGloom: "cellAt(square).gloom == (cellAt(square).underGloom || over.exists(w, w.spell.gloom)) ? cellAt(square).underGloom : cellAt(square).gloom"
+              underSunlit: "cellAt(square).sunlit == (cellAt(square).underSunlit || over.exists(w, w.spell.sunlight)) ? cellAt(square).underSunlit : cellAt(square).sunlit"
+              underDrag: >-
+                cellAt(square).drag == ([cellAt(square).underDrag] + over.map(w, w.spell.drag)).max()
+                  ? cellAt(square).underDrag : cellAt(square).drag
+
+  drawGround:
+    doc: Makes some cells what is under them with what lies on them now.
+    params: { cells: list<cell> }
+    do:
+      - let: { near: "all.ongoing.filter(w, w.laid.size() > 0)", prisms: "all.ongoing.filter(w, w.lit.size() > 0)" }
+      - each: square
+        in: cells
+        do:
+          - let: { over: "near.filter(w, square in w.laid)" }
+          - at: square
+            set:
+              terrain: "groundTerrain(over, square)"
+              obscure: "groundObscure(over, square)"
+              light: "groundLight(over, prisms, square)"
+              barrier: "cellAt(square).underBarrier || over.exists(w, w.spell.barrier)"
+              sealed: "cellAt(square).underSealed || over.exists(w, w.spell.seals)"
+              gloom: "cellAt(square).underGloom || over.exists(w, w.spell.gloom)"
+              sunlit: "cellAt(square).underSunlit || over.exists(w, w.spell.sunlight)"
+              drag: "([cellAt(square).underDrag] + over.map(w, w.spell.drag)).max()"
 
   liftArea:
-    doc: Puts back the ground an area wrote, and writes again what other areas still do to it.
+    doc: Takes what an area adds off the ground. Whoever it held up falls.
     params: { work: ongoing }
     do:
       - if: "work.laid.size() > 0"
         then:
-          - each: i
-            in: "range(work.laid.size())"
-            do:
-              - at: "work.laid[i]"
-                set: { terrain: "work.wasTerrain[i]", obscure: "work.wasObscure[i]", light: "work.wasLight[i]" }
-              - if: "work.spell.gloom"
-                then:
-                  - at: "work.laid[i]"
-                    set: { gloom: "false" }
-              - if: "work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.drag > 0"
-                then:
-                  - at: "work.laid[i]"
-                    set: { barrier: "false", sealed: "false", sunlit: "false", drag: "0" }
-          # One laid over it took what this one had written for what was there.
-          - each: other
-            in: "all.ongoing.filter(w, w.id != work.id && w.laid.exists(p, p in work.laid))"
-            do:
-              - set:
-                  other.wasTerrain: >-
-                    range(other.laid.size()).map(i, other.laid[i] in work.laid
-                      ? work.wasTerrain[range(work.laid.size()).filter(j, work.laid[j] == other.laid[i])[0]] : other.wasTerrain[i])
-                  other.wasObscure: >-
-                    range(other.laid.size()).map(i, other.laid[i] in work.laid
-                      ? work.wasObscure[range(work.laid.size()).filter(j, work.laid[j] == other.laid[i])[0]] : other.wasObscure[i])
-                  other.wasLight: >-
-                    range(other.laid.size()).map(i, other.laid[i] in work.laid
-                      ? work.wasLight[range(work.laid.size()).filter(j, work.laid[j] == other.laid[i])[0]] : other.wasLight[i])
-              - call: writeArea
-                with: { work: other }
-          - set: { work.laid: "[]" }
+          - let: { cells: work.laid }
+          - call: noteGround
+            with: { cells: cells }
+          - set: { work.laid: "cells.filter(p, false)" }
+          - call: drawGround
+            with: { cells: cells }
           - call: settle
+
+  leaveOutside:
+    doc: What lasts only inside an area ends on those it no longer takes in.
+    params: { work: ongoing }
+    do:
+      - if: work.spell.whileInside
+        then:
+          - each: who
+            in: "all.creature.filter(c, c.effects.size() > 0 && !zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+            do:
+              - each: left
+                in: "who.effects.filter(e, e.upheldBy.exists(u, u.id == work.id))"
+                do:
+                  - destroy: left
 
   shiftArea:
     doc: Moves a lasting area, and affects those it moves onto.
@@ -333,21 +389,26 @@ procedures:
     do:
       - let: { was: work.aim }
       - let: { before: "all.creature.filter(c, zoneHolds(work, work.spell.reach == 'self' ? work.origin : was, was, c.pos, c.takes)).map(c, c.id)" }
-      - call: liftArea
-        with: { work: work }
       - set: { work.aim: to }
       - if: "work.spell.reach != 'self'"
         then:
           - set: { work.origin: to }
       - call: layArea
         with: { work: work }
-      - if: "'moved' in work.spell.triggers"
-        then:
-          - call: affectAll
-            with:
-              work: work
-              targets: "all.creature.filter(c, !(c.id in before) && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)).map(c, c.id)"
-              when: "'moved'"
+      - call: settle
+      # Whoever fell as the ground changed may have ended it.
+      - each: still
+        in: "[work]"
+        do:
+          - call: leaveOutside
+            with: { work: still }
+          - if: "'moved' in still.spell.triggers"
+            then:
+              - call: affectAll
+                with:
+                  work: still
+                  targets: "all.creature.filter(c, !(c.id in before) && zoneHolds(still, still.origin, still.aim, c.pos, c.takes)).map(c, c.id)"
+                  when: "'moved'"
 
 intents:
   moveSpell:
@@ -379,7 +440,10 @@ intents:
                   - set: { actor.action: "actor.action - 1" }
           - call: shiftArea
             with: { work: work, to: to }
-          - observe: { to: actor, report: movable, key: work.id, with: { at: to, feet: work.spell.moveFeet, time: work.spell.moveTime, free: work.spell.movesFree, moved: work.moved } }
+          - each: still
+            in: "[work]"
+            do:
+              - observe: { to: actor, report: movable, key: still.id, with: { at: to, feet: still.spell.moveFeet, time: still.spell.moveTime, free: still.spell.movesFree, moved: still.moved } }
       - call: refresh
         with: { who: actor }
 

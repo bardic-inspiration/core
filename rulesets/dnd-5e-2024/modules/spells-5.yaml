@@ -469,19 +469,23 @@ reactions:
               - roll: { as: flames, n: 2, d: 4 }
               - call: harm
                 with: { by: work.caster, target: actor, amount: flames, damageType: "'fire'" }
-          - if: "work.caster == actor"
-            then:
-              - let: { rest: "zoneCells(work).filter(p, !(p in work.ablaze))" }
-              - call: liftArea
-                with: { work: work }
-              - set: { work.cells: rest, work.ablaze: "[]" }
-              - if: "rest.size() > 0"
+          # The flames may have ended it, by breaking its caster's Concentration.
+          - each: still
+            in: "[work]"
+            do:
+              - if: "still.caster == actor"
                 then:
-                  - call: layArea
-                    with: { work: work }
-                else:
-                  - call: endSpell
-                    with: { work: work }
+                  - let: { rest: "zoneCells(still).filter(p, !(p in still.ablaze))" }
+                  - set: { still.ablaze: "[]" }
+                  - if: "rest.size() > 0"
+                    then:
+                      - set: { still.cells: rest }
+                      - call: relayArea
+                        with: { work: still }
+                      - call: settle
+                    else:
+                      - call: endSpell
+                        with: { work: still }
   - on: spell.swept
     when: "damageType == 'fire' && game.ongoings > 0"
     do:

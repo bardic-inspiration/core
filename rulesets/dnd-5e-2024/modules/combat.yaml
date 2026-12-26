@@ -641,6 +641,15 @@ space:
     sunlit: { type: bool, default: false, mutable: true, public: true }
     drag: { type: int, default: 0, mutable: true, public: true }
     image: { type: int, default: 0, mutable: true, public: true }
+    # What the map and play have put in a cell, apart from what lasting areas add to it (the `zones` module).
+    underTerrain: { type: terrain, default: open, mutable: true }
+    underObscure: { type: obscure, default: none, mutable: true }
+    underLight: { type: light, default: bright, mutable: true }
+    underBarrier: { type: bool, default: false, mutable: true }
+    underSealed: { type: bool, default: false, mutable: true }
+    underGloom: { type: bool, default: false, mutable: true }
+    underSunlit: { type: bool, default: false, mutable: true }
+    underDrag: { type: int, default: 0, mutable: true }
   blocksMove: "cell.terrain == 'rock' || cell.terrain == 'bars' || cell.barrier"
   blocksSight: "cell.terrain == 'rock' || cell.terrain == 'earth'"
   checks:

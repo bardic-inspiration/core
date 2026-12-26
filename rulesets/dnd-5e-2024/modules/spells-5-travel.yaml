@@ -518,19 +518,12 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.caster == actor && w.placed && w.spell.hut)"
         do:
-          - if: "work.laid.size() == 0"
-            then:
-              - let: { cells: "zoneCells(work) + [work.origin]" }
-              - set:
-                  work.laid: cells
-                  work.wasTerrain: "cells.map(p, cellAt(p).terrain)"
-                  work.wasObscure: "cells.map(p, cellAt(p).obscure)"
-                  work.wasLight: "cells.map(p, cellAt(p).light)"
-          - each: square
-            in: work.laid
-            do:
-              - at: square
-                set: { light: light }
+          - let: { cells: "work.laid.size() > 0 ? work.laid : zoneCells(work) + [work.origin]" }
+          - call: noteGround
+            with: { cells: cells }
+          - set: { work.laid: cells, work.glows: true, work.glow: light }
+          - call: drawGround
+            with: { cells: cells }
 
 menus:
   turn: [raiseHut, wordOfRecall, stepThrough, hutLight]
