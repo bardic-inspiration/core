@@ -22,8 +22,10 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
 
 ## Where play is simpler than the table's
 
-- **Wish** duplicates a spell aimed at creatures (`wishSpell`) or at a place (`wishPlace`). It does not duplicate a
-  spell of form `own`, `ward` or `counter`. Its immunity is to a spell, not to another magical effect.
+- **Wish** is cast with `castWish`, which asks what for: one of the intents of the menu `wishes`, or `takeBack`. It
+  duplicates a spell aimed at creatures (`wishSpell`, then `wishAt` for the creature) or at a place (`wishPlace`, then
+  `placeAt`). It does not duplicate a
+  spell of form `own`, `ward` or `counter`. Its immunity (`wishImmunity`, then `wishAgainst` for the spell) is to a spell, not to another magical effect.
 - **True Polymorph** into a creature of any kind is `polymorphInto`, the GM's. `castShape` offers the Wolf and an
   object, since an agent reads no stat block. An object made of a creature is nowhere until the spell ends, and one turned
   into a creature is `animateObject`, the GM's.

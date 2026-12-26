@@ -389,11 +389,23 @@ describe('Divine Intervention', () => {
     expect(uses(match, 'divineIntervention')).toBe(1);
   });
 
+  it('asks again when what it was casting is taken back, and costs nothing if nothing is cast', () => {
+    const match = rite(20, { entities: [big, great, swift, wish] });
+    act(match, 'a', 'clericIntervention');
+    act(match, 'a', 'castWish');
+    act(match, 'a', 'takeBack');
+    expect(offers(match)).toEqual(expect.arrayContaining(['castWish', 'holdCasting']));
+    act(match, 'a', 'holdCasting');
+    expect([uses(match, 'divineIntervention'), fields(match, 'a').action]).toEqual([1, 1]);
+  });
+
   it('may choose Wish from level 20, and then returns only after 2d4 Long Rests', () => {
     expect(casts((() => { const m = rite(19); act(m, 'a', 'clericIntervention'); return m; })())).not.toContain('wish');
     const match = rite(20, { entities: [big, great, swift, wish, spell('rays', { form: 'attack', count: 1, range: 120 })], rolls: [1, 2, 15, 3, 3] });
     act(match, 'a', 'clericIntervention');
-    act(match, 'a', 'wishSpell', { spell: 'rays', target: 'b' });
+    act(match, 'a', 'castWish');
+    act(match, 'a', 'wishSpell', { spell: 'rays' });
+    act(match, 'a', 'wishAt', { target: 'b' });
         expect(fields(match, 'a').interventionRests).toBe(3);
     const sleep = () => {
       rule(match, 'a', 'longRest');

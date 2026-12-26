@@ -596,23 +596,21 @@ intents:
   monsterTeleport:
     doc: Teleport to an unoccupied space it can see, as a Bonus Action.
     actor: creature
-    params:
-      # Its whole space fits where it arrives, and no creature is there.
-      to:
-        type: cell
-        in: >-
-          reports.gait.filter(g, g.key == 'self').size() == 0 || !reports.deeds.exists(d, d.key == 'teleport') ? []
-            : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
-              cellsWithin(reports.me[0].fields.pos, reports.deeds.filter(d, d.key == 'teleport')[0].fields.feet)
-                .filter(p, fits(p, g.squares, g.digs) && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
-    gate: "reports.me[0].fields.able && !reports.me[0].fields.blinded && reports.me[0].fields.bonus > 0 && lineOfSight(reports.me[0].fields.pos, to)"
+    gate: >-
+      reports.me[0].fields.able && !reports.me[0].fields.blinded && reports.me[0].fields.bonus > 0
+        && reports.deeds.exists(d, d.key == 'teleport' && somewhere(reports.me[0].fields.pos, d.fields.feet, ['sight', 'fits', 'free']))
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.spentParts: "actor.spentParts + ['teleport']" }
-      - withdraw: { to: actor, report: deeds, key: "'teleport'" }
-      - call: arrive
-        with: { who: actor, to: to }
-      - call: refresh
-        with: { who: actor }
+      - call: askPlace
+        with: { who: actor, what: "'monsterTeleport'", from: actor.pos, feet: "actor.monster[0].teleports", needs: "['sight', 'fits', 'free']" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - set: { actor.bonus: "actor.bonus - 1", actor.spentParts: "actor.spentParts + ['teleport']" }
+          - withdraw: { to: actor, report: deeds, key: "'teleport'" }
+          - call: arrive
+            with: { who: actor, to: to }
+          - call: refresh
+            with: { who: actor }
 
   monsterSwallow:
     doc: Swallow a creature it has Grappled, as an action.

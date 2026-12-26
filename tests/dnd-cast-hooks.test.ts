@@ -610,13 +610,14 @@ describe('every way to cast', () => {
   const wall = spell('wall', { form: 'wall', length: 20, tall: 10, lasts: 60, dice: 0, range: 30 });
   const beast = spell('beast', { form: 'summon', variants: ['wolf'], lasts: 60, dice: 0, range: 30 });
   it('reaches farther for walls and summons', () => {
-    const reach = (one: Record<string, unknown>, intent: string, param: string, primed: boolean) => {
+    const reach = (one: Record<string, unknown>, intent: string, primed: boolean) => {
       const match = duel('sorcerer', [one], { far: 9, blocks: [wolf], links: one === beast ? [{ rel: 'calls', from: 'beast', to: 'wolf' }] : [], space: { width: 30, height: 1, levels: 4 }, a: { at: [0, 0] }, b: { at: [9, 0] } });
       if (primed) act(match, 'a', 'prime', { option: 'distant' });
-      return Math.max(...offered(match, undefined, intent).map((o) => (o[param] as { x: number }).x));
+      act(match, 'a', intent);
+      return Math.max(...offered(match, undefined, 'placeAt').map((o) => (o.at as { x: number }).x));
     };
-    expect([reach(wall, 'castWall', 'at', false), reach(wall, 'castWall', 'at', true)]).toEqual([6, 12]);
-    expect([reach(beast, 'castSummon', 'to', false), reach(beast, 'castSummon', 'to', true)]).toEqual([1, 10]);
+    expect([reach(wall, 'castWall', false), reach(wall, 'castWall', true)]).toEqual([6, 12]);
+    expect([reach(beast, 'castSummon', false), reach(beast, 'castSummon', true)]).toEqual([1, 10]);
   });
 
   it('is doubled by Distant Spell on top of a cantrip’s own growth', () => {
@@ -645,7 +646,9 @@ describe('every way to cast', () => {
       a: { fields: { castsAs: 17 } }, far: 20, rolls: [15, 3, 3, 15, 2, 2], entities: [spell('rays', { form: 'attack', count: 2, range: 120 })],
     });
     act(match, 'a', 'prime', { option: 'quickened' });
-    act(match, 'a', 'wishSpell', { spell: 'rays', target: 'b' });
+    act(match, 'a', 'castWish');
+    act(match, 'a', 'wishSpell', { spell: 'rays' });
+    act(match, 'a', 'wishAt', { target: 'b' });
     act(match, 'a', 'aim', { target: 'b' });
     expect([lost(match, 'b'), fields(match, 'a').action, fields(match, 'a').bonus]).toEqual([10, 1, 0]);
   });

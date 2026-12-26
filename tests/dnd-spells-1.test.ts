@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent, readYaml } from '../src/load.ts';
-import { choose, read as readState, rollSaves } from './helpers.ts';
+import { placeAt, choose, read as readState, rollSaves } from './helpers.ts';
 import { fields, inflict, registry, rule, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
@@ -935,9 +935,11 @@ describe('away from a fight', () => {
     const match = cast('arcane-eye', { space, b: { at: [4, 1] }, others: [{ id: 'c', side: 'blue', at: [8, 1] }] });
     act(match, 'a', 'castAt', { spell: 'arcane-eye', slot: 4, mark: 'b' });
     end(match, 'a', 'b', 'c');
-    const spots = offered(match, 'moveEye').map((o) => o.to as { x: number; y: number });
+    choose(match, 'a', 'moveEye');
+    const spots = offered(match, 'placeAt').map((o) => o.at as { x: number; y: number });
     expect([spots.some((p) => p.x === 7 && p.y === 1), spots.some((p) => p.x === 6 && p.y === 3)]).toEqual([true, false]);
-    act(match, 'a', 'moveEye', { to: cell(7, 1) });
+    placeAt(match, 'a', cell(7, 1));
+    match.advance();
     expect([fields(match, 'a').sensors, fields(match, 'a').bonus]).toEqual([[cell(7, 1)], 0]);
   });
 

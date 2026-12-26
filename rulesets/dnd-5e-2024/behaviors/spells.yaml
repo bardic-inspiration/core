@@ -27,7 +27,6 @@ behaviors:
       pickThing: "thing == '' ? 0 : 1"
       nameKind: 1
       maskAs: 1
-      runWall: 1
       takeAlong: 10
       excludePlants: "friend(at) ? 10 : -1"
       finishGrowth: 0
@@ -106,10 +105,13 @@ behaviors:
       raiseHut: -1
       hutLight: -1
       stepThrough: -1
+      castWish: -1
       wishSpell: -1
       wishPlace: -1
       wishResist: -1
       wishImmunity: -1
+      wishAt: 0
+      wishAgainst: 0
       tendPlants: -1
       shapeStone: -1
       reshapeBeasts: -1

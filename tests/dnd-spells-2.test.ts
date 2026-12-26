@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
-import { choose, read, rollSaves } from './helpers.ts';
+import { placeAt, choose, read, rollSaves } from './helpers.ts';
 import { fields, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] };
@@ -129,8 +129,8 @@ describe('Dancing Lights', () => {
   const lights = () => {
     const match = duel(['dancing-lights']);
     act(match, 'a', 'cast', { spell: 'dancing-lights' });
-    act(match, 'a', 'placeLight', { at: { x: 3, y: 2, z: 0 } });
-    act(match, 'a', 'placeLight', { at: { x: 5, y: 2, z: 0 } });
+    placeAt(match, 'a', { x: 3, y: 2, z: 0 });
+    placeAt(match, 'a', { x: 5, y: 2, z: 0 });
     act(match, 'a', 'stopLights');
     return match;
   };
@@ -151,7 +151,7 @@ describe('Darkness and Daylight', () => {
   it('Darkness is magical and ends a light of level 2 or lower it overlaps', () => {
     const match = duel(['dancing-lights', 'darkness']);
     act(match, 'a', 'cast', { spell: 'dancing-lights' });
-    act(match, 'a', 'placeLight', { at: { x: 2, y: 2, z: 0 } });
+    placeAt(match, 'a', { x: 2, y: 2, z: 0 });
     act(match, 'a', 'stopLights');
     end(match, 'a', 'b');
     act(match, 'a', 'castAt', { spell: 'darkness', mark: 'b' });
@@ -226,7 +226,9 @@ describe('Delayed Blast Fireball', () => {
     end(match, 'a');
     act(match, 'b', 'move', { mode: 'walk', to: { ...at, y: 1 } });
     act(match, 'b', 'move', { mode: 'walk', to: at });
-    act(match, 'b', 'throwBead', { to: { x: 1, y: 2, z: 0 } });
+    placeAt(match, 'b', { x: 1, y: 2, z: 0 });
+    match.advance();
+    rollSaves(match);
     expect(ongoing(match)).toEqual([]);
     expect(lost(match, 'a')).toBeGreaterThan(0);
   });
@@ -859,7 +861,7 @@ describe('Summon Dragon', () => {
     const match = dragon();
     const [id] = beast(match);
     end(match, 'a');
-    act(match, 'a', 'spiritBreath', { at: { x: 6, y: 2, z: 0 } });
+    act(match, 'a', 'spiritBreath', { mark: 'b' });
     const breath = signals(match, 'wound.incoming').filter((w: any) => w.by === id);
     expect(breath.map((w: any) => w.damageType)).toEqual(['cold']);
   });

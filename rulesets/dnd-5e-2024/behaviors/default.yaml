@@ -395,6 +395,70 @@ helpers:
         ([0] + reports.acts.map(a, a.fields).filter(a, a.cone + a.line > 0).map(a, fan(a.line > 0 ? 'line' : 'cone', from, a.cone + a.line, a.line > 0 ? 5 : side))
           + all.spell.filter(s, reports.itemSpell.exists(i, i.fields.spell == s.id) && s.reach == 'self' && s.shape in ['cone', 'line'])
               .map(s, fan(s.shape, from, s.size, s.shape == 'line' ? s.width : side))).max())
+  # ── Where to put it ──
+  haven:
+    doc: Whether a teleport of so many feet has a place to go that is `off` feet or more from every enemy.
+    params: { feet: int, off: int }
+    type: bool
+    value: "cellsWithin(castPos(), feet).exists(p, near(p) >= off && suits(p, castPos(), feet, ['sight', 'fits', 'free']))"
+  bars:
+    doc: Whether a wall is one to stand behind, and not one that hurts whoever is in it.
+    params: { spell: spell }
+    type: bool
+    value: "spell.barrier || spell.leaves == 'rock'"
+  runsInto:
+    doc: The enemies a wall would run through, less two for each friend, itself included.
+    params: { spell: spell, at: cell, run: wallRun }
+    type: int
+    value: >-
+      cel.bind(line, wallLine(spell, at, run),
+        recall.contact.filter(c, line.exists(w, w.x >= c.fields.pos.x && w.x < c.fields.pos.x + c.fields.takes && w.y >= c.fields.pos.y && w.y < c.fields.pos.y + c.fields.takes))
+          .map(c, friend(c.key) ? -2 : c.key in foes() ? 1 : 0).sum())
+  wallThrough:
+    doc: The most enemies a wall with its middle at a cell would run through, whichever way it runs.
+    params: { spell: spell, at: cell }
+    type: int
+    value: "[runsInto(spell, at, 'east'), runsInto(spell, at, 'south'), runsInto(spell, at, 'northeast'), runsInto(spell, at, 'southeast')].max()"
+  midway:
+    doc: The cell halfway to the nearest enemy, where a wall to stand behind belongs.
+    type: cell
+    value: >-
+      cel.bind(me, reports.me[0].fields.pos, cel.bind(them, recall.contact.filter(c, c.key == prey('near')).map(c, c.fields.pos),
+        them.size() == 0 ? me : cell(floorDiv(me.x + them[0].x, 2), floorDiv(me.y + them[0].y, 2), me.z)))
+  across:
+    doc: The way a wall runs that lies across the line to the nearest enemy.
+    type: wallRun
+    value: >-
+      cel.bind(me, reports.me[0].fields.pos, cel.bind(them, recall.contact.filter(c, c.key == prey('near')).map(c, c.fields.pos),
+        them.size() == 0 ? 'south' : cel.bind(dx, them[0].x - me.x, cel.bind(dy, them[0].y - me.y,
+          abs(dx) >= 2 * abs(dy) ? 'south' : abs(dy) >= 2 * abs(dx) ? 'east' : dx * dy > 0 ? 'northeast' : 'southeast'))))
+  wallWorth:
+    doc: >-
+      The score of a wall. One that hurts goes through as many enemies as it can, and does so again to those that stay. One to
+      stand behind is for a caster who is hurt and has nobody beside it yet.
+    params: { spell: spell, slot: int }
+    type: int
+    value: >-
+      spoken(spell) || foes().size() == 0 ? -1
+        : bars(spell) ? (hurt() && beset(reports.me[0].fields.pos) == 0 && near(reports.me[0].fields.pos) >= 15 ? 180 - price(slot) : -1)
+        : cel.bind(most, recall.contact.filter(c, c.key in foes()).map(c, wallThrough(spell, c.fields.pos)).max(),
+            most <= 0 ? -1 : 30 + floorDiv(floorDiv(pains(spell, slot) * (spell.half ? 3 : 2) * 3, 8) * most * 3, 4) - price(slot))
+  placedWell:
+    doc: >-
+      What a place it is asked for is worth. A teleport takes it off from whoever is beside it, or else to its prey. A creature
+      it brings arrives beside an enemy. A wall that hurts has its middle on one, and a wall to stand behind lies between.
+    params: { at: cell }
+    type: int
+    value: >-
+      cel.bind(what, reports.placing[0].fields.what, cel.bind(which, all.spell.filter(s, s.id == what), cel.bind(form, which.size() == 0 ? '' : string(which[0].form),
+        cel.bind(here, reports.me[0].fields.pos,
+          form == 'step' || what in ['monsterTeleport', 'blinkStep', 'cloudJaunt'] ? (beset(here) > 0 ? near(at) : 1000 - near(at))
+            : form == 'door' ? (suits(at, here, 500, ['fits', 'rests', 'free']) ? min(near(at), 120) : -1)
+            : form == 'summon' ? 1000 - near(at)
+            : form == 'wall' ? (bars(which[0]) ? 1000 - distance(at, midway())
+                : recall.contact.exists(c, c.key in foes() && c.fields.pos.x == at.x && c.fields.pos.y == at.y) ? wallThrough(which[0], at) : -1)
+            : form == 'firestorm' || what == 'delayed-blast-fireball' ? crowd(at, 5)
+            : 0))))
   crowd:
     doc: The enemies near a cell, unless one of its own side is there too.
     params: { at: cell, feet: int }
@@ -505,7 +569,10 @@ behaviors:
       # It is offered where it catches nobody, which only a weapon that floats makes up for.
       castAtPoint: "spell.floats ? sweep(spell, slot, at) : -1"
       # Steps out of a press of enemies that has hurt it.
-      castStep: "hurt() && beset(reports.me[0].fields.pos) > 0 && near(to) >= 20 ? 1050 + near(to) : -1"
+      castStep: "hurt() && beset(reports.me[0].fields.pos) > 0 && haven(castFeet(spell, via), 20) ? 1050 : -1"
+      placeAt: "placedWell(at)"
+      # Nothing has changed since it began, so it would only begin again.
+      takeBack: -1000
       castWard: "cel.bind(total, reports.incoming[0].fields.total, total == 0 || total < reports.me[0].fields.armorClass + 5 ? 300 : -1)"
       counterspell: "reports.casting[0].fields.level >= 2 ? 50 + reports.casting[0].fields.level * 20 - slot * slot * 2 : -1"
       holdCasting: 0
@@ -527,7 +594,16 @@ behaviors:
               sure + (bloodied(victim) ? 25 : 0) + (reports.contact.exists(c, c.key == victim && c.fields.rank >= 3) ? 25 : 0)
                 + (hurt() ? 15 : 0) + (foes().size() == 1 ? 10 : 0) + floorDiv(pains(spell, slot), 20) - (sure > 0 || pool == 'free' ? 0 : slot * 15) - 10)
       castSummon: "spoken(spell) ? -1 : foes().size() == 0 ? -1 : 130 + slot * 12"
-      castWall: -1
+      castWall: "wallWorth(spell, slot)"
+      runWall: >-
+        cel.bind(r, reports.raising[0].fields, cel.bind(spell, all.spell.filter(s, s.id == r.spell)[0],
+          bars(spell) ? (run == across() ? 10 : 0) : runsInto(spell, r.at, run)))
+      # Each cube catches whoever is near its middle, and up to nine more follow the first.
+      castStorm: >-
+        cel.bind(most, recall.contact.filter(c, c.key in foes()).map(c, crowd(c.fields.pos, 5)), most.size() == 0 || most.max() == 0 ? -1
+          : 30 + floorDiv(pains(spell, slot) * 9 * most.max(), 16) - price(slot))
+      # Out of a fight that goes badly, as far as it can see to go.
+      castDoor: "hurt() && beset(reports.me[0].fields.pos) > 0 ? 150 : -1"
       castShape: -1
       reassertSummon: -1
       callFamiliar: -1
@@ -548,7 +624,6 @@ behaviors:
       exhale: &breath "crowd(at, 5) > 0 ? 80 + crowd(at, 5) * 30 : -1"
       spiritBreath: *breath
       rollFlames: "crowd(to, 5) > 0 ? 80 : -1"
-      throwBead: "crowd(to, 5) > 0 ? 5 : 0"
       addCube: "crowd(at, 5) > 0 ? 10 : 0"
       quakeFissure: "crowd(where, 5) > 0 ? 10 : 0"
       slashBlade: 90
@@ -580,11 +655,9 @@ behaviors:
       # ── What only a person can judge, or what isn't worth an action in a fight ──
       raiseUndead: -1
       addCorpse: -1
-      placeLight: -1
       moveLights: -1
       seeAuras: -1
       probeThoughts: -1
-      castDoor: -1
       breakEnchantment: -1
       dismissOutsider: -1
       castDispel: -1
@@ -592,7 +665,6 @@ behaviors:
       castResize: -1
       retreatDash: -1
       gaze: -1
-      castStorm: -1
       dropBlade: -1
       familiarEyes: -1
       deliverTouch: -1
@@ -607,6 +679,7 @@ behaviors:
       keepCasting: -1
       dismiss: -1
       readySpell: -1
+      readyAt: 1
       switchOption: -1
       order: -1
       commandReaction: -1
@@ -769,7 +842,7 @@ behaviors:
       move: "keepOff(mode, to, 65, max(60, span()))"
       dash: -1
       stow: *freeHand
-      castStep: "beset(reports.me[0].fields.pos) > 0 && near(to) >= 30 ? 1050 + near(to) : -1"
+      castStep: "beset(reports.me[0].fields.pos) > 0 && haven(castFeet(spell, via), 30) ? 1050 : -1"
       disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 15 ? 90 : -1"
 
   controller:
