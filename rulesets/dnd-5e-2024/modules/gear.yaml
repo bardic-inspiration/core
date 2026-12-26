@@ -671,7 +671,7 @@ reactions:
                       - if: "ring.regenDice > 0"
                         then:
                           - roll: { as: rolled, n: ring.regenDice, d: ring.regenDie }
-                          - let: { back: "back + rolled" }
+                          - let: { back: "back + (bearer.healsMax ? ring.regenDice * ring.regenDie : rolled)" }
                       - call: heal
                         with: { target: bearer, amount: back }
 
@@ -877,7 +877,7 @@ procedures:
           - if: "item.healDice > 0"
             then:
               - roll: { as: rolled, n: item.healDice, d: item.healDie }
-              - let: { back: "back + rolled" }
+              - let: { back: "back + (target.healsMax ? item.healDice * item.healDie : rolled)" }
           - call: heal
             with: { target: target, amount: "floorDiv(back * half, 2)" }
       - if: "item.tempDice > 0 || item.tempFlat > 0"

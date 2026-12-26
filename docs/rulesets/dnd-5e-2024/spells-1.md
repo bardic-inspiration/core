@@ -1,3 +1,45 @@
 # Spells, Acid Arrow to Create Food and Water
 
-Part of [D&D 5e](../dnd-5e-2024.md). Not built: #325 fills this page.
+Part of [D&D 5e](../dnd-5e-2024.md). The rules that belong to one spell, for the spells in this range. The entries are in
+[`content/spells-1.yaml`](../../../rulesets/dnd-5e-2024/content/spells-1.yaml), and the
+[ledger](../../../rulesets/dnd-5e-2024/ledger.yaml) names each rule's test or why it has none.
+
+| Module | Its spells |
+|---|---|
+| [`spells-1`](../../../rulesets/dnd-5e-2024/modules/spells-1.yaml) | Those that attack or afflict. |
+| [`spells-1-areas`](../../../rulesets/dnd-5e-2024/modules/spells-1-areas.yaml) | Auras, walls, wards and spells that wait. |
+| [`spells-1-conjure`](../../../rulesets/dnd-5e-2024/modules/spells-1-conjure.yaml) | Spirits, the Arcane Hand and animated objects. |
+| [`spells-1-craft`](../../../rulesets/dnd-5e-2024/modules/spells-1-craft.yaml) | Those cast away from a fight, or that change the world. |
+
+## Creature types
+
+Spells read a creature's type as `magicType`: its stat block's type, or the one a Mask (Arcanist's Magic Aura) has it
+taken for. A rule of magic that depends on a type reads that field, not `creatureType`.
+
+## Spirits and hands
+
+The Arcane Hand and the Conjure Fey spirit attack from where they are: range, cover, and the Advantage or Disadvantage of
+distance are measured from there. Inside an Antimagic Field they do nothing. Later attacks and saves use the numbers of
+the casting that made them.
+
+## Antimagic Field
+
+Creatures inside can't cast, their magic items don't work (an Artifact aside), lasting spells on them are suppressed, and
+a creature a spell brought winks out, to come back when the field no longer takes in its space. An Artifact's spells are
+suppressed like any others.
+
+## Arcane Lock
+
+It locks an object in reach or a container the caster holds. Nothing goes into or out of a locked container
+(`stash`, `retrieve`) but by one it lets through, or for the minute after its password is spoken. A door or chest on the
+map is opened by the GM's `openLocked`, which refuses the same way. A trap's lid is held with `holdShut`.
+
+## What is simpler here
+
+- **Call Lightning:** a later bolt strikes only the space of a creature its caster knows of.
+- **Antipathy/Sympathy:** it goes on a creature, not an object, and the kinds offered are those of creatures in the match.
+
+## What the GM rules
+
+`stormGathers`, `triggerContingency`, `witherPlant`, `dispatch`, `openLocked`, `capsize`, `clearTheAir`, `goIndoors`,
+`natureSpeaks` and `leaveAstral` say what the map and the rules can't.

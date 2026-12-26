@@ -611,7 +611,7 @@ intents:
           - each: dead
             in: "all.creature.filter(c, c.id == body && c.dead && feetBetween(spotOf(actor), spotTakes(actor), c.pos, c.takes) <= castReach(actor, spell))"
             do:
-              - if: "dead.ownCreatureType != 'undead' && dead.questionedWait == 0"
+              - if: "dead.magicType != 'undead' && dead.questionedWait == 0"
                 then:
                   - set: { dead.questionedWait: 864000 }
                   - observe: { to: actor, report: corpse, key: dead.id, with: { who: dead.id, questions: 5 } }

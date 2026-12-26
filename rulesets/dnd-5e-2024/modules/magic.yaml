@@ -383,6 +383,7 @@ kinds:
       cantripsGraze: { type: bool, combine: any, sources: { none: "false" }, doc: "Its cantrips deal half their damage on a miss or a successful save." }
       recalls: { type: bool, combine: any, sources: { none: "false" }, doc: "A level 1 to 4 slot is kept on a 1d4 that matches its level." }
       muted: { type: bool, combine: any, sources: { none: "false" }, doc: It can't cast spells. A module that stops it adds a source. }
+      magicType: { type: creatureType, doc: "The creature type spells and magical effects take it for.", value: "self.effects.size() > 0 && self.effects.exists(e, e.poses.size() > 0) ? self.effects.filter(e, e.poses.size() > 0)[0].poses[0] : self.ownCreatureType" }
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0 || self.castingAs.size() > 0" } }
       ownCastingAbility:
         type: ability
@@ -628,6 +629,7 @@ kinds:
   effect:
     fields:
       turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
+      poses: { type: list<creatureType>, default: [], doc: "The creature type magic takes what it is on for, or none." }
     derived:
       magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
 
@@ -1445,7 +1447,7 @@ procedures:
               game.saveMagic: spell.magical
               game.saveBy: caster.id
               game.saveEdge: "spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0"
-              game.saveHindered: "target.ownCreatureType in spell.disadvantaged || target.id in caster.castHinders"
+              game.saveHindered: "target.magicType in spell.disadvantaged || target.id in caster.castHinders"
           - call: savingThrow
             with: { creature: target, ability: spell.save, dc: caster.spellDc }
             as: { made: saved }
@@ -1765,14 +1767,14 @@ procedures:
     returns: { saved: bool }
     do:
       - let: { saved: "target.id in caster.castSpares" }
-      - if: "saved || target.ownCreatureType in spell.autoSaves"
+      - if: "saved || target.magicType in spell.autoSaves"
         then:
           - let: { saved: true }
         else:
           - if: "spell.school == 'illusion' && target.curTruesight >= feetBetween(caster.pos, caster.takes, target.pos, target.takes)"
             then:
               - let: { saved: true }
-          - if: "!saved && !(target.ownCreatureType in spell.autoFails) && !game.saveFailed"
+          - if: "!saved && !(target.magicType in spell.autoFails) && !game.saveFailed"
             then:
               - if: "!spell.noCover"
                 then:
@@ -2053,7 +2055,7 @@ procedures:
               - call: reach
                 with: { caster: caster, spell: spell, level: level, target: named, only: "aimed.size() == 1" }
                 as: { victim: struck, stopped: stopped }
-              - if: "!stopped && spell.types.size() > 0 && !(victim.ownCreatureType in spell.types)"
+              - if: "!stopped && spell.types.size() > 0 && !(victim.magicType in spell.types)"
                 then:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
                   - if: "spell.form != 'save'"
@@ -2099,6 +2101,9 @@ procedures:
                           - call: rollDamage
                             with: { caster: caster, spell: spell, level: level, times: 1 }
                             as: { total: total, second: more }
+                          - if: "victim.healsMax"
+                            then:
+                              - let: { total: "spell.die * ((spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice) + spell.dicePerLevel * max(0, level - spell.level))" }
                           - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
                           - if: "spell.form == 'heal'"
                             then:

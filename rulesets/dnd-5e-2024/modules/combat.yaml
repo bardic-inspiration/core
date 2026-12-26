@@ -488,7 +488,7 @@ functions:
               && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
             || (game.sensing > 0 && !target.invisible
               && (watcher.watches.exists(w, w.id != watcher.id && clearLine(w.pos, w.takes, target.pos, target.takes))
-                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes)))))))
+                || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes) && (!(e in watcher.duskSensors) || distance(e, target.pos) <= 30 || lightOn(target.pos) > 0)))))))
   fools:
     doc: Whether an image at a cell looks real to a creature, which has not seen through it and has no sense that does.
     params: { watcher: creature, c: cell }
@@ -806,6 +806,7 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  attackFrom: { type: list<cell>, default: [], doc: "Where the next attack roll comes from, when not from its attacker." }
   sensing: { type: int, default: 0, doc: How many sensors are in place. }
   ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
   spellRoll: { type: bool, default: false, doc: The attack roll being made is a spell's. }
@@ -858,6 +859,7 @@ kinds:
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
       castSpace: { type: string, default: "", carry: true, doc: "The id of a creature whose space it casts its spells from, as if it were there, or '' for its own." }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
+      duskSensors: { type: list<cell>, default: [], doc: "Those of them that make out nothing in Darkness past 30 feet." }
       seesThrough: { type: list<cell>, default: [], carry: true, doc: The cells of illusions it has seen for what they are. }
       feels: { type: list<cell>, default: [], carry: true, doc: The cells where it knows of a barrier of force. }
       snags: { type: list<cell>, default: [], carry: true, doc: "The cells it knows for Difficult Terrain, though they look like ordinary ground." }
@@ -1254,7 +1256,7 @@ reports:
 
 signals:
   attack.prepare:
-    params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, magical: bool, opportunity: bool }
+    params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, magical: bool, opportunity: bool, from: cell }
     returns: { advantage: bool, disadvantage: bool, bonus: int, cover: int, lost: bool }
     doc: >-
       An attack roll is about to be made. A reaction may give it Advantage or Disadvantage, change its bonus, raise the
@@ -1274,6 +1276,10 @@ signals:
     params: { mover: creature, from: cell, to: cell }
     returns: { barred: bool }
     doc: A creature is about to move a step of its own. A reaction may bar it, and then nothing is spent.
+  cover.sheltering:
+    params: { from: cell, target: creature }
+    returns: { cover: int }
+    doc: A saving throw is about to be made against what comes from `from`, with `cover` in the way. A reaction may raise it.
   weapon.striking:
     params: { attacker: creature, target: creature, weapon: string }
     returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType, mastery: mastery }
@@ -1824,6 +1830,12 @@ procedures:
           screens: "all.creature.filter(c, c.id != target.id && !c.defeated && !within(c.pos, from, side))"
       - let:
           cover: "coverFrom(from, side, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))"
+      - if: "game.ongoings > 0"
+        then:
+          - emit: cover.sheltering
+            with: { from: from, target: target, cover: cover }
+            as: { behind: cover }
+          - let: { cover: behind }
       - set: { game.saveCover: "cover == 1 ? 2 : (cover == 2 ? 5 : 0)" }
 
   clearTurn:
@@ -2657,22 +2669,28 @@ procedures:
         normalRange: int, unwieldy: bool, opportunity: bool }
     returns: { hit: bool, critical: bool, edge: int, natural: int }
     do:
-      # A spell may be cast as if from another creature's space, and then that is where it is measured from.
-      - let: { spot: attacker.pos, across: attacker.takes, there: "''" }
-      - if: "form == 'spell' && attacker.castSpace != ''"
+      # A spell may be cast as if from another creature's space, and what attacks from somewhere else, as a spirit does,
+      # does so from there. Range and cover are measured from where the attack comes from.
+      - let: { apart: "game.attackFrom.size() > 0", from: attacker.pos, side: attacker.takes, there: "''" }
+      - if: apart
         then:
-          - each: other
-            in: "all.creature.filter(c, c.id == attacker.castSpace)"
-            do:
-              - let: { spot: other.pos, across: other.takes, there: other.id }
+          - let: { from: "game.attackFrom[0]", side: 1 }
+          - set: { game.attackFrom: "[]" }
+        else:
+          - if: "form == 'spell' && attacker.castSpace != ''"
+            then:
+              - each: other
+                in: "all.creature.filter(c, c.id == attacker.castSpace)"
+                do:
+                  - let: { from: other.pos, side: other.takes, there: other.id }
       - let:
-          span: "feetBetween(spot, across, target.pos, target.takes)"
+          span: "feetBetween(from, side, target.pos, target.takes)"
           screens: >-
-            all.creature.filter(c, c.id != attacker.id && c.id != target.id && c.id != there && !c.defeated && !yoked(attacker, c)
-              && !yoked(target, c))
+            all.creature.filter(c, (apart || c.id != attacker.id) && c.id != target.id && c.id != there && !c.defeated
+              && (apart || !yoked(attacker, c)) && !yoked(target, c))
       - let:
           cover: >-
-            coverFrom(spot, across, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
+            coverFrom(from, side, target.pos, target.takes, screens.map(c, c.pos), screens.map(c, c.takes))
       # Half Cover gives +2 to Armor Class and Three-Quarters +5. Total Cover keeps it from being aimed at.
       - let:
           advantage: >-
@@ -2687,7 +2705,7 @@ procedures:
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
             (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
-              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(spot, across, c.pos, c.takes) <= 5))))
+              : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(from, side, c.pos, c.takes) <= 5))))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
       - let: { lost: false, natural: 0, total: 0, edge: 0 }
@@ -2703,6 +2721,7 @@ procedures:
               ranged: ranged
               magical: "form == 'spell'"
               opportunity: opportunity
+              from: from
               advantage: advantage
               disadvantage: disadvantage
               bonus: bonus

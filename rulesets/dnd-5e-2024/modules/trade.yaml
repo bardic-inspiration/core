@@ -622,7 +622,7 @@ intents:
       container: { type: string, in: "['']" }
     effects:
       - each: box
-        in: "actor.holds.filter(i, i.id == container && i.holdsWeight > 0)"
+        in: "actor.holds.filter(i, i.id == container && i.holdsWeight > 0 && (!i.arcaneLocked || actor.id in i.opensFor))"
         do:
           - each: goods
             in: "actor.holds.filter(i, i.id == item && i.id != box.id)"
@@ -661,7 +661,7 @@ intents:
       item: { type: string, in: "['']" }
     effects:
       - each: box
-        in: "actor.holds.filter(i, i.contains.exists(j, j.id == item))"
+        in: "actor.holds.filter(i, i.contains.exists(j, j.id == item) && (!i.arcaneLocked || actor.id in i.opensFor))"
         do:
           - call: payCost
             with: { who: actor, cost: "box.extradimensional && actor.acting ? 'utilize' : 'free'" }
