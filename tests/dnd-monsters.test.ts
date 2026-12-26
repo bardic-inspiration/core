@@ -1708,8 +1708,11 @@ describe('the parts played', () => {
     const match = beside('water-elemental', 'guard', [], 6);
     hurt(match, 'a', 5, 'cold');
     const slowed = value(match, 'a', 'pace');
+    // It took the damage on its own turn, so the next one is slowed as well.
     turn(match, 'a', 'b');
-    expect([slowed, value(match, 'a', 'pace')]).toEqual([10, 30]);
+    const next = value(match, 'a', 'pace');
+    turn(match, 'a');
+    expect([slowed, next, value(match, 'a', 'pace')]).toEqual([10, 10, 30]);
   });
 
   it('curses a Humanoid a Werewolf bites on a failed save, until the curse is removed', () => {
