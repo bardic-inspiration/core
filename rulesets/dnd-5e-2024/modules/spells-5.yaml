@@ -158,17 +158,13 @@ reactions:
 
   # ---- Sleep, Sleet Storm, Stinking Cloud, Symbol's timed effects ----
   - on: spell.aimed
-    doc: One that sleeps lightly or can't be put to sleep shrugs it off, and another is set to drowse.
+    doc: One that fails its save is set to drowse.
     when: "hit && spell.drowses && !target.defeated"
     do:
       - each: dose
         in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
         do:
-          - if: "target.immuneToCondition['exhaustion'] || 'elf' in target.ownTags || target.sleepless"
-            then:
-              - destroy: dose
-            else:
-              - set: { dose.drowsy: "true" }
+          - set: { dose.drowsy: "true" }
   - on: turn.end
     when: "!actor.defeated && actor.effects.size() > 0"
     do:

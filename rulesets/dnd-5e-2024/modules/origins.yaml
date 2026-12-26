@@ -121,7 +121,7 @@ kinds:
           species: >-
             (self.species == 'dwarf' && t == 'poison')
               || ((self.species == 'dragonborn' || self.species == 'tiefling') && string(t) == tables.lineageDamage[string(self.lineage)])
-      sleepless: { sources: { trance: "self.species == 'elf'" } }
+      sleepless: { sources: { trance: "self.species == 'elf' || 'elf' in self.ownTags" } }
       nimble: { sources: { halfling: "self.species == 'halfling'" } }
       lurks: { sources: { halfling: "self.species == 'halfling'" } }
       bulky: { sources: { powerful: "self.species == 'goliath'" } }

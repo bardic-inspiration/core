@@ -206,6 +206,19 @@ describe('beginning a Concentration spell', () => {
   });
 });
 
+describe('Sleep', () => {
+  it('leaves an elf its Concentration, and asks it for no save', () => {
+    const veil = spell('veil', { form: 'bestow', reach: 'self', concentration: true, lasts: 60, dice: 0 });
+    for (const proof of [{ species: 'elf' }, { tags: ['elf'] }, { conditionImmunities: ['exhaustion'] }]) {
+      const match = duel(['sleep'], [1], { knows: ['veil'], fields: { castsAs: 3, ...proof } }, {}, { initiative: [1, 20], entities: [veil] });
+      act(match, 'b', 'cast', { spell: 'veil', target: 'b' });
+      passTurn(match, 'b');
+      act(match, 'a', 'castAt', { spell: 'sleep', mark: 'b' });
+      expect([value(match, 'b', 'concentrating'), saves(match, 'b').length]).toEqual([true, 0]);
+    }
+  });
+});
+
 describe('a melee spell attack of a spell’s own', () => {
   it('sets off a Fire Shield, by a Flame Blade', () => {
     const match = duel(['flame-blade'], [15, 1, 1, 1, 6, 5], { at: [2, 2], knows: ['fire-shield'], fields: { ...TOUGH, ...CASTER } }, { fields: { ...TOUGH, castsAs: 9 } },
