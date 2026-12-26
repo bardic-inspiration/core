@@ -433,8 +433,8 @@ describe('a built Wizard', () => {
     expect([sheet(low, "castingAs['wizard']"), sheet(low, "cantripMax['wizard']"), sheet(low, "prepareMax['wizard']"), sheet(low, "prepareLevel['wizard']")]).toEqual(['int', 4, 9, 3]);
     expect(sheet(low, 'slotsTotal').slice(1, 4)).toEqual([4, 3, 2]);
     // The wizard's own: the species may give a cantrip beside them.
-    const prepared = (sheet(low, 'knows.map(s, [s.id, s.level])') as [string, number][])
-      .filter(([id]) => hero(low).preparedBy.wizard.includes(id)).map(([, level]) => level);
+    const ids = sheet(low, 'knows.map(s, s.id)') as string[];
+    const prepared = (sheet(low, 'knows.map(s, s.level)') as number[]).filter((_, i) => hero(low).preparedBy.wizard.includes(ids[i]));
     expect([prepared.filter((l) => l === 0).length, prepared.filter((l) => l > 0).length]).toEqual([4, 9]);
   });
 
