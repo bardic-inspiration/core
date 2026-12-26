@@ -219,8 +219,9 @@ intents:
   and replaces one where it opens that function. The `params` it gives replace
   the base's whole, since a call gives arguments by position: params that differ
   from the base's, in order too, are refused as `closed` where they aren't open. So it is with a
-  [path](#paths)'s. Within one layer, a pattern and the document that uses it give a function or a path
-  the same `params`, in order too, or it is a `duplicate`. A function belongs
+  [path](#paths)'s, and with the `min` and `max` of the space's [`size`](#space), which are lists by
+  position too. Within one layer, a pattern and the document that uses it give each of these the same
+  list, in order too, or it is a `duplicate`. A function belongs
   to the [module](#modules) that declares it: another module calls it only when
   it `requires` that module, and can't declare it again.
 
@@ -1149,7 +1150,8 @@ it as the plain data a host is given ([`host.md`](host.md#the-map)). Refused:
 rows of different widths, a symbol not in the legend, a size that disagrees
 with the picture (a [vertical](#vertical-space) map's `levels` may be more) or
 with what the ruleset allows, a cell off the map or given twice, an undeclared layer, a value of the wrong type, a cell that
-fails a check, a place off the map, and a missing place the ruleset needs.
+fails a check, a place off the map, and a missing place the ruleset needs. A
+legend entry is held to all this whether or not a picture draws it.
 
 What a cell's values mean is the ruleset's. The 5e ruleset gives each cell a
 `terrain`, among other layers; its `space` says rock blocks movement and sight,
@@ -1431,7 +1433,9 @@ open:
 
 `x` opens everything at or under x. `x.+` allows only additions directly
 under x: a new key, or a new item when x is a list. `*` is any one key.
-Everything else is closed. An extension names the base and version it
+Everything else is closed. The path of an entry, less a `+` at its end, names
+something the base declares, `*` standing for any key that leads on; one that
+names nothing is refused (`unknown`). An extension names the base and version it
 extends, and holds the same sections as a ruleset
 ([example](../rulesets/dnd-5e-2024/extensions/rally.yaml)).
 A version a document names is **compatible** with the one that is loaded when
@@ -2574,7 +2578,7 @@ rows:
   the map, naming the row, whatever a higher symbol or `cells` says; a `levels`
   that is not a whole number of 1 or more, and one in an entry that names no
   layer, naming the entry; and a map's `levels` that is fewer than its pictures.
-  As with an entry's layers, an entry that no picture draws is not checked.
+  An entry that no picture draws is held to the same, but for how high it reaches.
 - Where the ruleset declares a [layer](#space) named `levels`, the key is that
   layer, and a symbol fills one cell. In a flat space, `levels` in an entry is an
   undeclared layer.
