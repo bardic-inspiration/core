@@ -3512,7 +3512,7 @@ intents:
             in: range(count)
             do:
               - emit: creature.stepping
-                with: { mover: actor, from: from, to: "jumpPlace(from, to, i + 1)", barred: "false" }
+                with: { mover: actor, from: from, to: "jumpPlace(from, to, i + 1)", barred: "false", met: "[to].filter(c, false)", spent: "0" }
                 as: { no: barred }
               - let: { stopped: "stopped || no" }
           - if: stopped
