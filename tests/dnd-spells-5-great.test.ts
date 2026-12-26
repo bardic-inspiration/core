@@ -125,6 +125,11 @@ describe('Symbol', () => {
   it('frightens and drives away for Fear', () => {
     const match = drawn('symbol-fear', [1, 1]);
     expect(has(match, 'b', 'frightened')).toBe(true);
+    const from = fields(match, 'b').pos.x;
+    // To the start of its next turn, when it flees the Symbol, which was drawn at the west side.
+    act(match, 'b', 'endTurn');
+    passTurn(match, 'a');
+    expect(fields(match, 'b').pos.x).toBeGreaterThan(from);
   });
 
   it('Incapacitates for a minute for Pain', () => {
