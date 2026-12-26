@@ -102,8 +102,10 @@ describe('Phantasmal Force', () => {
 
   it('leaves a failed saver alone to perceive the phantasm', () => {
     const match = cast([1]);
-    const seen = match.log.filter((e: any) => e.t === 'observe' && e.report === 'phantasm') as any[];
-    expect(seen.map((e) => e.agent)).toEqual(['b']);
+    act(match, 'a', 'endTurn');
+    // It takes it for something real, so nothing it is told says that it is not.
+    const seen = match.log.filter((e: any) => e.t === 'observe' && e.report === 'solid') as any[];
+    expect([...new Set(seen.map((e) => e.agent))]).toEqual(['b']);
   });
 
   it('deals 2d8 Psychic on each of the caster’s turns while the target is by the phantasm', () => {
@@ -116,7 +118,7 @@ describe('Phantasmal Force', () => {
   it('ends when a Study action sees through it', () => {
     const match = cast([1, 20]);
     act(match, 'a', 'endTurn');
-    act(match, 'b', 'studyPhantasm');
+    act(match, 'b', 'studyIllusion');
     expect(value(match, 'a', 'concentrating')).toBe(false);
   });
 });
