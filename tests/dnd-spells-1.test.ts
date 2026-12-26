@@ -123,6 +123,16 @@ describe('attacks', () => {
     expect([lost(match, 'b'), lost(match, 'c')]).toEqual([11, 12]);
   });
 
+  it('an orb’s damage takes what a feature adds to a spell’s roll, once a casting', () => {
+    const acid = { fields: { sorcererLevel: 6, sorcererElement: 'acid', ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 16 } } };
+    const match = cast('chromatic-orb', { a: acid, others: [{ id: 'c', side: 'blue', at: [7, 2] }], rolls: [15, 3, 3, 5, 15, 2, 4, 6] });
+    act(match, 'a', 'cast', { spell: 'chromatic-orb', slot: 1, target: 'b' });
+    act(match, 'a', 'orbType', { kind: 'acid' });
+    act(match, 'a', 'leapTo', { target: 'c' });
+    // Charisma's 3, to the first roll alone.
+    expect([lost(match, 'b'), lost(match, 'c')]).toEqual([11 + 3, 12]);
+  });
+
   it('an orb leaps no more times than its slot level and hits each creature once', () => {
     const match = cast('chromatic-orb', { others: [{ id: 'c', side: 'blue', at: [7, 2] }, { id: 'd', side: 'blue', at: [9, 2] }], rolls: [15, 3, 3, 5, 15, 4, 4, 6] });
     act(match, 'a', 'cast', { spell: 'chromatic-orb', slot: 1, target: 'b' });

@@ -316,7 +316,9 @@ reactions:
           - each: holder
             in: "all.creature.filter(c, !c.defeated && (c.wields.exists(w, w.id == thing) || c.suit.exists(a, a.id == thing)))"
             do:
-              - roll: { as: heat, n: "spell.dice + spell.dicePerLevel * times", d: spell.die }
+              - call: rollSpell
+                with: { caster: caster, spell: spell, level: casting.level, n: "spell.dice + spell.dicePerLevel * times", die: spell.die, damageType: spell.damageType, heals: false }
+                as: { heat: total }
               - call: harm
                 with: { by: caster, target: holder, amount: heat, damageType: spell.damageType }
               - if: "!holder.defeated"

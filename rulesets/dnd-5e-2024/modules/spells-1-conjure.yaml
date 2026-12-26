@@ -89,7 +89,9 @@ reactions:
                   - each: work
                     in: still.upheldBy
                     do:
-                      - roll: { as: hurtBy, n: "4 + max(0, work.level - 5)", d: 8 }
+                      - call: rollSpell
+                        with: { caster: work.caster, spell: work.spell, level: work.level, n: "4 + max(0, work.level - 5)", die: 8, damageType: work.damageType, heals: false }
+                        as: { hurtBy: total }
                       - call: harm
                         with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
 
@@ -319,7 +321,9 @@ procedures:
           - let: { up: "max(0, work.level - work.spell.level)" }
           - if: "one == 'healing'"
             then:
-              - roll: { as: mended, n: "4 + up", d: 12 }
+              - call: rollSpell
+                with: { caster: caster, spell: work.spell, level: work.level, n: "4 + up", die: 12, damageType: "'radiant'", heals: true }
+                as: { mended: total }
               - if: "target.healsMax"
                 then:
                   - let: { mended: "12 * (4 + up)" }
@@ -358,7 +362,9 @@ procedures:
                 as: { saved: saved }
               - if: "!saved"
                 then:
-                  - roll: { as: hurtBy, n: dice, d: 8 }
+                  - call: rollSpell
+                    with: { caster: caster, spell: work.spell, level: work.level, n: dice, die: 8, damageType: damageType, heals: false }
+                    as: { hurtBy: total }
                   - call: harm
                     with: { by: caster, target: target, amount: hurtBy, damageType: damageType }
                   - if: "all.ongoing.exists(w, w.id == work.id) && !target.defeated"
@@ -386,7 +392,9 @@ procedures:
           - set: { game.spellRoll: "false" }
           - if: landed
             then:
-              - roll: { as: hurtBy, n: "dice * (crit ? 2 : 1)", d: 12 }
+              - call: rollSpell
+                with: { caster: caster, spell: work.spell, level: work.level, n: "dice * (crit ? 2 : 1)", die: 12, damageType: "'psychic'", heals: false }
+                as: { hurtBy: total }
               - set: { game.critical: crit }
               - call: harm
                 with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
@@ -422,7 +430,9 @@ procedures:
                   - set: { game.spellRoll: "false" }
                   - if: landed
                     then:
-                      - roll: { as: hurtBy, n: "(5 + 2 * up) * (crit ? 2 : 1)", d: 8 }
+                      - call: rollSpell
+                        with: { caster: caster, spell: work.spell, level: work.level, n: "(5 + 2 * up) * (crit ? 2 : 1)", die: 8, damageType: "'force'", heals: false }
+                        as: { hurtBy: total }
                       - set: { game.critical: crit }
                       - call: harm
                         with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
@@ -454,7 +464,9 @@ procedures:
                         with: { target: target, condition: "'grappled'" }
               - if: "deed == 'crush' && target.effects.exists(e, e.s1Tag == 'grasped' && e.upheldBy.exists(u, u.id == work.id))"
                 then:
-                  - roll: { as: hurtBy, n: "4 + 2 * up", d: 6 }
+                  - call: rollSpell
+                    with: { caster: caster, spell: work.spell, level: work.level, n: "4 + 2 * up", die: 6, damageType: "'bludgeoning'", heals: false }
+                    as: { hurtBy: total }
                   - call: harm
                     with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }
           - call: takeNumbers

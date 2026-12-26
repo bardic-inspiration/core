@@ -877,11 +877,12 @@ signals:
       names those it `spares` and `hinders`, and the damage type it `turns` into another. A spell in several parts emits
       it for each, with what was returned before.
   spell.rolled:
-    params: { caster: creature, spell: spell, level: int, damageType: damageType, heals: bool }
+    params: { caster: creature, spell: spell, level: int, damageType: damageType, heals: bool, die: int, moreDie: int }
     returns: { dice: "list<int>", moreDice: "list<int>", bonus: int, moreBonus: int }
     doc: >-
       One that `shapesSpells` has rolled a spell's damage or healing (`heals`). `dice` are what each die came to, and
-      `moreDice` those of its second damage type. A reaction may change any, and add to the roll.
+      `moreDice` those of its second damage type, of dice with `die` and `moreDie` faces. A reaction may change any, and add
+      to the roll.
   spell.healing:
     params: { caster: creature, spell: spell, level: int, target: creature }
     returns: { amount: int }
@@ -1813,6 +1814,8 @@ procedures:
               level: level
               damageType: "turned(caster.castTurns, caster.castPicked.size() > 0 ? caster.castPicked[0] : spell.damageType)"
               heals: "spell.form in ['heal', 'temporary'] || (spell.form == 'special' && spell.friendly)"
+              die: spell.die
+              moreDie: spell.moreDie
               dice: faces
               moreDice: others
               bonus: 0
@@ -1820,6 +1823,58 @@ procedures:
             as: { kept: dice, besides: moreDice, added: bonus, extra: moreBonus }
           - let: { total: "([added] + kept).sum()", more: "([extra] + besides).sum()" }
       - let: { total: "total + spell.flatPerLevel * max(0, level - spell.level)" }
+
+  rollSpell:
+    doc: >-
+      A damage or healing roll a spell makes apart from `rollDamage`, `n` dice of `die` faces, with what its caster's
+      features make of it. `total` is what it came to.
+    params: { caster: creature, spell: spell, level: int, n: int, die: int, damageType: damageType, heals: bool }
+    returns: { total: int }
+    do:
+      - let: { total: 0 }
+      - if: "n > 0 && !(caster.shapesSpells || caster.inspiration)"
+        then:
+          - roll: { as: plain, n: n, d: die }
+          - let: { total: plain }
+      - if: "n > 0 && (caster.shapesSpells || caster.inspiration)"
+        then:
+          - let: { faces: "range(0)" }
+          - each: i
+            in: range(n)
+            do:
+              - roll: { as: face, d: die }
+              - let: { faces: "faces + [face]" }
+          - call: shapeRoll
+            with: { caster: caster, spell: spell, level: level, faces: faces, die: die, damageType: damageType, heals: heals }
+            as: { made: made, added: bonus }
+          - let: { total: "([added] + made).sum()" }
+
+  shapeRoll:
+    doc: What its caster's features make of dice of a spell that are rolled already, each apart.
+    params: { caster: creature, spell: spell, level: int, faces: "list<int>", die: int, damageType: damageType, heals: bool }
+    returns: { made: "list<int>", bonus: int }
+    do:
+      - let: { made: faces, bonus: 0 }
+      - if: "caster.shapesSpells || caster.inspiration"
+        then:
+          - call: inspireDice
+            with: { who: caster, faces: faces, die: die }
+            as: { inspired: made }
+          - emit: spell.rolled
+            with:
+              caster: caster
+              spell: spell
+              level: level
+              damageType: "turned(caster.castTurns, damageType)"
+              heals: heals
+              die: die
+              moreDie: die
+              dice: inspired
+              moreDice: "range(0)"
+              bonus: 0
+              moreBonus: 0
+            as: { kept: dice, added: bonus, extra: moreBonus }
+          - let: { made: kept, bonus: "added + extra" }
 
   wound:
     doc: Deals a spell's damage to one creature, its two types as two amounts.

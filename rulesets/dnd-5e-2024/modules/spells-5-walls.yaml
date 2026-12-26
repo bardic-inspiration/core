@@ -73,7 +73,9 @@ reactions:
           - call: savingThrow
             with: { creature: creature, ability: "'con'", dc: work.spellDc }
             as: { saved: saved }
-          - roll: { as: cold, n: chills, d: 6 }
+          - call: rollSpell
+            with: { caster: by, spell: work.spell, level: work.level, n: chills, die: 6, damageType: "'cold'", heals: false }
+            as: { cold: total }
           - call: harm
             with: { by: by, target: creature, amount: "afterSave(creature, 'con', saved, true, cold)", damageType: "'cold'" }
 

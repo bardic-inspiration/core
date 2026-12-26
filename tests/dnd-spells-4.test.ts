@@ -356,6 +356,14 @@ describe('Prismatic Spray', () => {
     expect(signals(match, 'spell.aimed')).toHaveLength(1);
   });
 
+  it('a ray’s damage takes what a feature adds to a spell’s roll', () => {
+    const poison = { sorcererLevel: 6, sorcererElement: 'poison', ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 16 } };
+    const match = duel(['prismatic-spray'], [20, 4, ...Array(12).fill(1)], {}, { fields: { slots: { '7': 1 }, castsAs: 0, ...poison } });
+    act(match, 'a', 'castAt', { spell: 'prismatic-spray', mark: 'b' });
+    // Half of 12 and Charisma's 3.
+    expect(value(match, 'b', 'hp')).toBe(22 - 7);
+  });
+
   it('strikes with two rays on an 8', () => {
     const match = spray([1, 8, 1, 2, ...Array(24).fill(1)]);
     expect(value(match, 'b', 'hp')).toBe(0);

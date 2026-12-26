@@ -58,11 +58,16 @@ reactions:
   - on: blow.landed
     when: "form == 'weapon' && !target.defeated && attacker.boons.exists(b, b.id == 'divine-favor')"
     do:
-      - roll: { as: extra, n: "critical ? 2 : 1", d: 4 }
-      - set: { game.sameHit: "true" }
-      - call: harm
-        with: { by: attacker, target: target, amount: extra, damageType: "'radiant'" }
-      - set: { game.sameHit: "false" }
+      - each: favor
+        in: "attacker.boons.filter(b, b.id == 'divine-favor')"
+        do:
+          - call: rollSpell
+            with: { caster: attacker, spell: favor, level: favor.level, n: "critical ? 2 : 1", die: 4, damageType: "'radiant'", heals: false }
+            as: { extra: total }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: extra, damageType: "'radiant'" }
+          - set: { game.sameHit: "false" }
 
   # Conjure Minor Elementals: more damage on a hit against a creature in the Emanation, of a type chosen then.
   - on: blow.landed
@@ -81,7 +86,9 @@ reactions:
               offer: [pickElement]
               as: { element: element }
               default: { element: "'fire'" }
-          - roll: { as: extra, n: dice, d: die }
+          - call: rollSpell
+            with: { caster: attacker, spell: work.spell, level: work.level, n: dice, die: die, damageType: element, heals: false }
+            as: { extra: total }
           - set: { game.sameHit: "true" }
           - call: harm
             with: { by: attacker, target: target, amount: extra, damageType: element }

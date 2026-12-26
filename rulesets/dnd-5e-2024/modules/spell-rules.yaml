@@ -137,11 +137,16 @@ reactions:
       - each: mark
         in: "target.effects.filter(e, e.extraDice > 0 && e.source == attacker)"
         do:
-          - roll: { as: extra, n: "mark.extraDice * (critical ? 2 : 1)", d: mark.extraDie }
-          - set: { game.sameHit: "true" }
-          - call: harm
-            with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
-          - set: { game.sameHit: "false" }
+          - each: marking
+            in: mark.gives
+            do:
+              - call: rollSpell
+                with: { caster: attacker, spell: marking, level: marking.level, n: "mark.extraDice * (critical ? 2 : 1)", die: mark.extraDie, damageType: mark.extraType, heals: false }
+                as: { extra: total }
+              - set: { game.sameHit: "true" }
+              - call: harm
+                with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
+              - set: { game.sameHit: "false" }
 
   - on: spell.ended
     doc: A mark that ends can no longer be moved.

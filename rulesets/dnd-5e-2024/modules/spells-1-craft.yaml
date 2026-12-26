@@ -592,7 +592,9 @@ procedures:
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }
-      - roll: { as: hurtBy, n: 2, d: 8 }
+      - call: rollSpell
+        with: { caster: by, spell: work.spell, level: work.level, n: 2, die: 8, damageType: "'bludgeoning'", heals: false }
+        as: { hurtBy: total }
       - call: harm
         with: { by: by, target: target, amount: "saved ? floorDiv(hurtBy, 2) : hurtBy", damageType: "'bludgeoning'" }
 

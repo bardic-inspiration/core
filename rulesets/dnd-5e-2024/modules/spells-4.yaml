@@ -145,7 +145,9 @@ reactions:
                 do:
                   - if: "!prey.defeated && prey.plane == actor.plane && distance(prey.pos, at) <= 10"
                     then:
-                      - roll: { as: hurtBy, n: 2, d: 8 }
+                      - call: rollSpell
+                        with: { caster: actor, spell: work.spell, level: work.level, n: 2, die: 8, damageType: "'psychic'", heals: false }
+                        as: { hurtBy: total }
                       - call: harm
                         with: { by: actor, target: prey, amount: hurtBy, damageType: "'psychic'" }
   - on: spell.ended
@@ -340,7 +342,9 @@ reactions:
           - each: work
             in: mark.upheldBy
             do:
-              - roll: { as: burn, n: "1 + max(0, work.level - 1)", d: 6 }
+              - call: rollSpell
+                with: { caster: by, spell: work.spell, level: work.level, n: "1 + max(0, work.level - 1)", die: 6, damageType: "'fire'", heals: false }
+                as: { burn: total }
               - call: harm
                 with: { by: by, target: actor, amount: burn, damageType: "'fire'" }
               - if: "all.effect.exists(e, e.id == mark.id) && !actor.defeated"
@@ -440,7 +444,9 @@ reactions:
           - call: die
             with: { creature: target }
         else:
-          - roll: { as: hurtBy, n: 12, d: 12 }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: level, n: 12, die: 12, damageType: "'psychic'", heals: false }
+            as: { hurtBy: total }
           - call: harm
             with: { by: caster, target: target, amount: hurtBy, damageType: "'psychic'" }
   - on: spell.aimed
@@ -605,7 +611,9 @@ procedures:
     do:
       - if: "face <= 5 && !target.defeated"
         then:
-          - roll: { as: beam, n: 12, d: 6 }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: spell.level, n: 12, die: 6, damageType: "['fire', 'acid', 'lightning', 'poison', 'cold'][face - 1]", heals: false }
+            as: { beam: total }
           - call: harm
             with:
               by: caster

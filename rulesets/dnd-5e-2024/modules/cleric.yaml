@@ -199,7 +199,7 @@ reactions:
   - on: spell.rolled
     when: "heals && caster.clericLevel >= 17"
     do:
-      - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
+      - let: { dice: "dice.map(d, die)", moreDice: "moreDice.map(d, moreDie)" }
   - on: damage.landed
     when: "amount > 0 && by.cantripCast && by.clericLevel >= 14"
     do:

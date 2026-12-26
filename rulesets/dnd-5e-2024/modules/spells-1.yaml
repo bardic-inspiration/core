@@ -174,7 +174,10 @@ procedures:
             do:
               - roll: { as: face, d: spell.die }
               - let: { rolled: "rolled + [face]" }
-          - let: { leapt: "rolled.exists(v, v > 0 && rolled.filter(u, u == v).size() > 1)" }
+          - call: shapeRoll
+            with: { caster: caster, spell: spell, level: level, faces: "rolled.filter(v, v > 0)", die: spell.die, damageType: kind, heals: false }
+            as: { rolled: made, added: bonus }
+          - let: { leapt: "rolled.exists(v, rolled.filter(u, u == v).size() > 1)" }
           - call: openBlow
             with: { target: target }
             as: { opened: opened, held: held, before: before }
@@ -182,7 +185,7 @@ procedures:
             with:
               { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: "true",
                 critical: critical, edge: edge, opportunity: false, damageType: "turned(caster.castTurns, kind)",
-                amount: "rolled.sum() + (natural == 20 ? caster.overwhelm : 0)", more: 0, moreType: "turned(caster.castTurns, spell.moreType)" }
+                amount: "rolled.sum() + added + (natural == 20 ? caster.overwhelm : 0)", more: 0, moreType: "turned(caster.castTurns, spell.moreType)" }
             as: { amount: total }
           - set: { game.critical: critical }
           - call: wound
@@ -215,7 +218,9 @@ reactions:
           - call: s1Mark
             with: { caster: caster, target: target, tag: "'acid'", text: "''", num: "2 + up" }
         else:
-          - roll: { as: splash, n: "spell.dice + up", d: spell.die }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: level, n: "spell.dice + up", die: spell.die, damageType: "'acid'", heals: false }
+            as: { splash: total }
           - call: harm
             with: { by: caster, target: target, amount: "floorDiv(splash, 2)", damageType: "'acid'" }
   - on: turn.start
@@ -232,9 +237,14 @@ reactions:
       - each: held
         in: "actor.effects.filter(e, e.s1Tag == 'acid' && e.s1Due)"
         do:
-          - roll: { as: burn, n: held.s1Num, d: 4 }
-          - call: harm
-            with: { by: held.source, target: actor, amount: burn, damageType: "'acid'" }
+          - each: arrow
+            in: "all.spell.filter(s, s.id == 'acid-arrow')"
+            do:
+              - call: rollSpell
+                with: { caster: held.source, spell: arrow, level: "arrow.level + held.s1Num - 2", n: held.s1Num, die: 4, damageType: "'acid'", heals: false }
+                as: { burn: total }
+              - call: harm
+                with: { by: held.source, target: actor, amount: burn, damageType: "'acid'" }
           - destroy: held
 
   - on: turn.start
@@ -326,20 +336,30 @@ reactions:
     do:
       - if: "target.effects.exists(e, e.source == attacker && e.gives.exists(s, s.curse == 'damage'))"
         then:
-          - roll: { as: extra, n: "critical ? 2 : 1", d: 8 }
-          - set: { game.sameHit: "true" }
-          - call: harm
-            with: { by: attacker, target: target, amount: extra, damageType: "'necrotic'" }
-          - set: { game.sameHit: "false" }
+          - each: hexed
+            in: "target.effects.filter(e, e.source == attacker && e.gives.exists(s, s.curse == 'damage')).map(e, e.gives[0])"
+            do:
+              - call: rollSpell
+                with: { caster: attacker, spell: hexed, level: hexed.level, n: "critical ? 2 : 1", die: 8, damageType: "'necrotic'", heals: false }
+                as: { extra: total }
+              - set: { game.sameHit: "true" }
+              - call: harm
+                with: { by: attacker, target: target, amount: extra, damageType: "'necrotic'" }
+              - set: { game.sameHit: "false" }
   - on: spell.aimed
     doc: And with a spell that needs no attack roll, which no blow is.
     when: "hit && spell.form != 'attack' && spell.dice > 0 && !target.defeated && target.effects.size() > 0"
     do:
       - if: "target.effects.exists(e, e.source == caster && e.gives.exists(s, s.curse == 'damage'))"
         then:
-          - roll: { as: extra, d: 8 }
-          - call: harm
-            with: { by: caster, target: target, amount: extra, damageType: "'necrotic'" }
+          - each: hexed
+            in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.curse == 'damage')).map(e, e.gives[0])"
+            do:
+              - call: rollSpell
+                with: { caster: caster, spell: hexed, level: hexed.level, n: 1, die: 8, damageType: "'necrotic'", heals: false }
+                as: { extra: total }
+              - call: harm
+                with: { by: caster, target: target, amount: extra, damageType: "'necrotic'" }
 
   # Befuddlement.
   - on: spell.aimed

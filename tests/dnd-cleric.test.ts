@@ -339,6 +339,14 @@ describe('Disciple of Life with a spell that heals by rules of its own', () => {
     // 4d12 of 1s and Wisdom 3, then 2 and the slot's level.
     expect(fields(match, 'b').hp).toBe(1 + 4 + 3 + 2 + 7);
   });
+
+  it('gives the light of a Conjure Celestial pillar its most with Supreme Healing', () => {
+    const match = pair(17, { spells: [real('conjure-celestial')], entities: [real('conjure-celestial-light')], b: { side: 'a', fields: { hp: 1 } }, far: 3 });
+    act(match, 'a', 'castAt', { spell: 'conjure-celestial', mark: 'b' });
+    act(match, 'a', 'nameKind', { kind: 'healing' });
+    // 4d12 at their highest and Wisdom 3, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 48 + 3 + 2 + 7);
+  });
 });
 
 describe('Disciple of Life later on the turn of the casting', () => {
