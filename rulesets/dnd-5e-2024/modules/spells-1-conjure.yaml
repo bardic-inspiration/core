@@ -62,12 +62,12 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id)"
         do:
-          - call: seize
+          - call: elementalSeize
             with: { work: work, target: target }
   - on: spell.area
     when: "work.spell.holds"
     do:
-      - call: seize
+      - call: elementalSeize
         with: { work: work, target: target }
   - on: turn.start
     doc: What the spirit holds saves again.
@@ -334,7 +334,7 @@ procedures:
                     with: { caster: caster, spell: light, target: target, from: work.origin, side: 1, total: total, more: more, damageType: "'radiant'" }
                     as: { saved: saved }
 
-  seize:
+  elementalSeize:
     doc: A spirit that holds no one may be made to Restrain a creature.
     params: { work: ongoing, target: creature }
     do:
@@ -486,7 +486,7 @@ intents:
               - call: spiritHit
                 with: { work: work, target: victim }
 
-  feyStep:
+  feySpiritStep:
     doc: Take a Bonus Action to teleport the spirit up to 30 feet and have it attack again.
     actor: creature
     params:
@@ -583,4 +583,4 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [feyStep, handAct, beingsDisengage]
+  turn: [feySpiritStep, handAct, beingsDisengage]

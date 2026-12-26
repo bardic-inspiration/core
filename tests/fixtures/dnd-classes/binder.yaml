@@ -57,4 +57,4 @@ reactions:
       - if: "level in [4, 8, 12, 16, 19]"
         then:
           - emit: feat.due
-            with: { creature: creature, boon: "level == 19" }
+            with: { creature: creature, category: "'any'" }

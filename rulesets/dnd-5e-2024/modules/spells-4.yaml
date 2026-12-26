@@ -1,5 +1,723 @@
-# Empty: #328 fills it.
+# Spells from Mending to Shillelagh that matter in a fight (SRD 5.2): each acts on a signal and calls the shared parts.
 format: 4
 module: { id: spells-4, title: "Spells, Mending to Shillelagh" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic]
+requires: [core, equipment, combat, magic, lasting, zones, spell-rules, spellcraft, senses, revival]
+
+enums:
+  # A spell cast by an intent of its own, which no part offers.
+  spellForm: [own]
+
+globals:
+  lingering: { type: int, default: 0, doc: How many effects of these spells wait on a turn of their source. }
+
+kinds:
+  effect:
+    fields:
+      images: { type: int, default: 0, carry: true, doc: Duplicates of Mirror Image left. }
+      wardType: { type: damageType, default: force, carry: true }
+      used: { type: bool, default: false, carry: true, doc: It has reduced damage this turn. }
+      begun: { type: bool, default: false, carry: true, doc: Its source has begun a turn since. }
+      lastsNextTurn: { type: bool, default: false, doc: It ends at the end of its source's next turn. }
+      ray: { type: string, default: "", carry: true, doc: The ray of Prismatic Spray that left it. }
+
+reports:
+  # What Mind Spike's caster always knows of the creature it struck, keyed by the creature's id.
+  quarry:
+    fields: { at: cell }
+  # The phantasm a creature perceives, keyed by the casting's id.
+  phantasm:
+    fields: { at: cell }
+
+functions:
+  afflictedBy:
+    doc: Whether a creature has an effect the spell `id` left.
+    params: { who: creature, id: string }
+    type: bool
+    value: "who.effects.size() > 0 && who.effects.exists(e, e.gives.exists(s, s.id == id))"
+  warded:
+    doc: Whether Protection from Evil and Good guards against a creature.
+    params: { who: creature, from: creature }
+    type: bool
+    value: >-
+      string(from.magicType) in ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead']
+        && afflictedBy(who, 'protection-from-evil-and-good')
+
+reactions:
+  # Mirror Image.
+  - on: spell.aimed
+    when: "spell.id == 'mirror-image'"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == 'mirror-image'))"
+        do:
+          - set: { mark.images: "3" }
+  - on: attack.struck
+    doc: A d6 for each duplicate; one of them is hit on any 3 or higher.
+    when: "target.effects.exists(e, e.images > 0)"
+    do:
+      - let: { dist: "feetBetween(attacker.pos, attacker.takes, target.pos, target.takes)" }
+      - if: "!attacker.blinded && attacker.curBlindsight < dist && attacker.curTruesight < dist"
+        then:
+          - each: mark
+            in: "target.effects.filter(e, e.images > 0)"
+            do:
+              - let: { shifted: false }
+              - each: i
+                in: "range(mark.images)"
+                do:
+                  - roll: { as: face, d: 6 }
+                  - if: "face >= 3"
+                    then:
+                      - let: { shifted: true }
+              - if: shifted
+                then:
+                  - let: { hit: false }
+                  - set: { mark.images: "mark.images - 1" }
+                  - if: "mark.images == 0"
+                    then:
+                      - each: work
+                        in: mark.upheldBy
+                        do:
+                          - call: endSpell
+                            with: { work: work }
+
+  # Mind Spike.
+  - on: spell.aimed
+    when: "spell.id == 'mind-spike' && hit"
+    do:
+      - if: "!(caster.id in target.exposedTo)"
+        then:
+          - set: { target.exposedTo: "target.exposedTo + [caster.id]" }
+  - on: spell.ended
+    when: "spell.id == 'mind-spike'"
+    do:
+      - each: mark
+        in: work.upholds
+        do:
+          - each: who
+            in: mark.affects
+            do:
+              - set: { who.exposedTo: "who.exposedTo.filter(i, i != caster.id)" }
+              - withdraw: { to: caster, report: quarry, key: who.id }
+  - on: creature.told
+    when: "who.concentrating"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == who && w.spell.id == 'mind-spike')"
+        do:
+          - each: mark
+            in: work.upholds
+            do:
+              - each: prey
+                in: mark.affects
+                do:
+                  - if: "prey.plane == who.plane"
+                    then:
+                      - observe: { to: who, report: quarry, key: prey.id, with: { at: prey.pos } }
+
+  # Phantasmal Force.
+  - on: spell.aimed
+    when: "spell.id == 'phantasmal-force' && hit"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - set: { work.aim: target.pos }
+          - observe: { to: target, report: phantasm, key: work.id, with: { at: target.pos } }
+  - on: spell.aimed
+    doc: A save against these leaves nothing to concentrate on.
+    when: "!hit && (spell.id == 'phantasmal-force' || spell.id == 'phantasmal-killer' || spell.id == 'mind-spike' || spell.id == 'modify-memory')"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - call: endSpell
+            with: { work: work }
+  - on: turn.start
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'phantasmal-force' && w.caster == actor)"
+        do:
+          - each: mark
+            in: work.upholds
+            do:
+              - each: prey
+                in: mark.affects
+                do:
+                  - if: "!prey.defeated && prey.plane == actor.plane && distance(prey.pos, work.aim) <= 10"
+                    then:
+                      - roll: { as: hurtBy, n: 2, d: 8 }
+                      - call: harm
+                        with: { by: actor, target: prey, amount: hurtBy, damageType: "'psychic'" }
+  - on: spell.ended
+    when: "spell.id == 'phantasmal-force'"
+    do:
+      - each: mark
+        in: work.upholds
+        do:
+          - each: prey
+            in: mark.affects
+            do:
+              - withdraw: { to: prey, report: phantasm, key: work.id }
+
+  # Phantasmal Killer.
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: mark
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'phantasmal-killer'))"
+        do:
+          - call: resave
+            with: { target: actor, held: mark }
+            as: { saved: saved }
+          - each: work
+            in: mark.upheldBy
+            do:
+              - if: saved
+                then:
+                  - call: endSpell
+                    with: { work: work }
+                else:
+                  - call: rollDamage
+                    with: { caster: work.caster, spell: work.spell, level: work.level, times: 1 }
+                    as: { total: total, second: more }
+                  - call: harm
+                    with: { by: work.caster, target: actor, amount: total, damageType: "'psychic'" }
+
+  # Modify Memory.
+  - on: spell.aimed
+    when: "spell.id == 'modify-memory' && hit"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.condition == 'charmed' && e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { mark.also: "'incapacitated'" }
+          - emit: condition.gained
+            with: { target: target, condition: "'incapacitated'" }
+  - on: damage.landed
+    doc: Damage, or another spell aimed at it, ends the trance.
+    when: "target.effects.exists(e, e.gives.exists(s, s.id == 'modify-memory'))"
+    do:
+      - call: endTrance
+        with: { who: target }
+  - on: spell.reaching
+    when: "spell.id != 'modify-memory' && target.effects.exists(e, e.gives.exists(s, s.id == 'modify-memory'))"
+    do:
+      - call: endTrance
+        with: { who: target }
+
+  # Ray of Enfeeblement.
+  - on: spell.aimed
+    when: "spell.id == 'ray-of-enfeeblement' && !hit"
+    do:
+      - each: weak
+        in: "all.spell.filter(s, s.id == 'ray-of-enfeeblement-weak')"
+        do:
+          - call: afflict
+            with: { caster: caster, spell: weak, target: target }
+          - each: work
+            in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+            do:
+              - call: endSpell
+                with: { work: work }
+  - on: wound.incoming
+    doc: A creature enfeebled subtracts 1d8 from its damage.
+    when: "by.effects.size() > 0 && by.effects.exists(e, e.gives.exists(s, s.id == 'ray-of-enfeeblement'))"
+    do:
+      - roll: { as: less, d: 8 }
+      - let: { amount: "max(0, amount - less)" }
+  - on: turn.end
+    doc: A ray whose save has been made has nothing left to concentrate on.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'ray-of-enfeeblement' && w.upholds.size() == 0)"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  # Ray of Sickness.
+  - on: spell.aimed
+    when: "spell.id == 'ray-of-sickness' && hit"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.source == caster && e.condition == 'poisoned')"
+        do:
+          - set: { mark.lastsNextTurn: true, game.lingering: "game.lingering + 1" }
+  - on: turn.start
+    when: "game.lingering > 0 || game.ongoings > 0"
+    do:
+      - each: who
+        in: all.creature
+        do:
+          - each: mark
+            in: "who.effects.filter(e, e.lastsNextTurn && e.source == actor)"
+            do:
+              - set: { mark.begun: true }
+          - each: mark
+            in: "who.effects.filter(e, e.used)"
+            do:
+              - set: { mark.used: false }
+  - on: turn.end
+    when: "game.lingering > 0"
+    do:
+      - each: who
+        in: all.creature
+        do:
+          - each: mark
+            in: "who.effects.filter(e, e.lastsNextTurn && e.begun && e.source == actor)"
+            do:
+              - destroy: mark
+              - set: { game.lingering: "max(0, game.lingering - 1)" }
+
+  # Resistance.
+  - on: spell.aimed
+    when: "spell.id == 'resistance' && hit"
+    do:
+      - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[]", distinct: false } }
+      - prompt:
+          agent: caster
+          offer: [pickWard]
+          as: { chose: picked }
+          default: { picked: "'fire'" }
+      - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+      - each: mark
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == 'resistance'))"
+        do:
+          - set: { mark.wardType: chose }
+  - on: wound.incoming
+    when: "target.effects.size() > 0 && target.effects.exists(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
+    do:
+      - roll: { as: less, d: 4 }
+      - let: { amount: "max(0, amount - less)" }
+      - each: mark
+        in: "target.effects.filter(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
+        do:
+          - set: { mark.used: true }
+
+  # Sanctuary.
+  - on: attack.prepare
+    when: "target.effects.size() > 0 && afflictedBy(target, 'sanctuary')"
+    do:
+      - call: challengeSanctuary
+        with: { attacker: attacker, target: target }
+        as: { stopped: kept }
+      - if: stopped
+        then:
+          - let: { lost: true }
+  - on: spell.reaching
+    doc: A damaging spell aimed at the warded creature needs the save too. Areas go through.
+    when: "spell.dice > 0 && !spell.friendly && spell.form != 'area' && caster.side != target.side && afflictedBy(target, 'sanctuary')"
+    do:
+      - if: "spell.form != 'attack'"
+        then:
+          - call: challengeSanctuary
+            with: { attacker: caster, target: target }
+            as: { no: kept }
+          - if: no
+            then:
+              - let: { stopped: true }
+
+  # Searing Smite.
+  - on: turn.start
+    when: "actor.effects.size() > 0 && afflictedBy(actor, 'searing-smite')"
+    do:
+      - each: mark
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'searing-smite'))"
+        do:
+          - each: work
+            in: mark.upheldBy
+            do:
+              - roll: { as: burn, n: "1 + max(0, work.level - 1)", d: 6 }
+              - call: harm
+                with: { by: mark.source, target: actor, amount: burn, damageType: "'fire'" }
+              - if: "!actor.defeated"
+                then:
+                  - set: { game.saveMagic: true, game.saveBy: mark.source.id }
+                  - call: savingThrow
+                    with: { creature: actor, ability: "'con'", dc: mark.dc }
+                    as: { saved: saved }
+                  - if: saved
+                    then:
+                      - call: endSpell
+                        with: { work: work }
+
+  # Shillelagh.
+  - on: spell.lasting
+    when: "spell.id == 'shillelagh'"
+    do:
+      - each: held
+        in: "caster.wields.filter(w, w.name.lowerAscii() in ['club', 'quarterstaff'])"
+        do:
+          - set: { work.held: false, work.choices: "[held.id]" }
+  - on: creature.told
+    doc: Letting go of the weapon ends the spell.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == who && w.spell.id == 'shillelagh' && !w.choices.exists(c, who.wields.exists(x, x.id == c) && !(c in who.stowed)))"
+        do:
+          - call: endSpell
+            with: { work: work }
+  - on: weapon.striking
+    when: "attacker.effects.size() > 0 && afflictedBy(attacker, 'shillelagh')"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == attacker && w.spell.id == 'shillelagh' && weapon in w.choices)"
+        do:
+          - if: "attacker.wields.exists(w, w.id == weapon) && !(weapon in attacker.stowed)"
+            then:
+              - let:
+                  tier: attacker.cantripTier
+              - if: "attacker.mod[attacker.ownCastingAbility] > attacker.mod[ability]"
+                then:
+                  - let: { ability: attacker.ownCastingAbility }
+              - let: { dice: "tier >= 4 ? 2 : 1", die: "tier >= 4 ? 6 : (tier == 3 ? 12 : (tier == 2 ? 10 : 8))", damageType: "'force'" }
+            else:
+              - call: endSpell
+                with: { work: work }
+
+  # Protection from Evil and Good.
+  - on: attack.prepare
+    when: "target.effects.size() > 0 && warded(target, attacker)"
+    do:
+      - let: { disadvantage: true }
+  - on: condition.gained
+    when: "(condition == 'charmed' || condition == 'frightened') && target.effects.exists(e, e.condition == condition && e.source != target && warded(target, e.source))"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.condition == condition && e.source != target && warded(target, e.source))"
+        do:
+          - destroy: mark
+  - on: spell.aimed
+    doc: What already holds it is saved against with Advantage.
+    when: "spell.id == 'protection-from-evil-and-good'"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, (e.condition == 'charmed' || e.condition == 'frightened') && e.source != target && warded(target, e.source))"
+        do:
+          - set: { mark.saveEdge: "mark.saveEdge < 0 ? 0 : 1" }
+
+  # Mind Blank.
+  - on: spell.aimed
+    when: "spell.id == 'mind-blank' && hit"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { mark.veils: true }
+
+  # Power words.
+  - on: spell.aimed
+    when: "spell.id == 'power-word-heal' && hit && !target.dead"
+    do:
+      - call: heal
+        with: { target: target, amount: target.hpMax }
+      - if: "target.prone && target.reaction > 0 && !target.incapacitated"
+        then:
+          - call: refresh
+            with: { who: target }
+          - prompt:
+              agent: target
+              offer: [riseFree, stayDown]
+  - on: spell.aimed
+    when: "spell.id == 'power-word-kill' && hit && !target.dead"
+    do:
+      - if: "target.hp <= 100"
+        then:
+          - set: { target.hp: "0" }
+          - call: die
+            with: { creature: target }
+        else:
+          - roll: { as: hurtBy, n: 12, d: 12 }
+          - call: harm
+            with: { by: caster, target: target, amount: hurtBy, damageType: "'psychic'" }
+  - on: spell.aimed
+    when: "spell.id == 'power-word-stun' && hit && !target.defeated"
+    do:
+      - if: "target.hp <= 150"
+        then:
+          - create:
+              kind: effect
+              as: mark
+              fields: { condition: "'stunned'", source: caster, ends: "'saveAtTurnEnd'", save: "'con'", dc: caster.spellDc }
+          - link: { rel: affects, from: mark, to: target }
+          - emit: condition.gained
+            with: { target: target, condition: "'stunned'" }
+        else:
+          - create:
+              kind: effect
+              as: mark
+              fields: { source: caster, stops: "true", ends: "'sourceTurnStart'" }
+          - link: { rel: affects, from: mark, to: target }
+
+  # Regenerate.
+  - on: spell.lasting
+    when: "spell.id == 'regenerate'"
+    do:
+      - set: { work.pending: 120 }
+  - on: spell.aimed
+    when: "spell.id == 'regenerate' && hit"
+    do:
+      - create:
+          kind: effect
+          as: mark
+          fields: { source: caster }
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: mark }
+      - link: { rel: affects, from: mark, to: target }
+  - on: turn.start
+    when: "actor.effects.size() > 0 && afflictedBy(actor, 'regenerate')"
+    do:
+      - call: heal
+        with: { target: actor, amount: 1 }
+  - on: time.passed
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'regenerate' && w.pending > 0)"
+        do:
+          - set: { work.pending: "max(0, work.pending - seconds)" }
+          - if: "work.pending == 0"
+            then:
+              - each: mark
+                in: work.upholds
+                do:
+                  - each: who
+                    in: mark.affects
+                    do:
+                      - set: { who.missingParts: false, who.missingVital: false }
+
+  # Prismatic Spray.
+  - on: spell.aimed
+    when: "spell.id == 'prismatic-spray' && !target.defeated"
+    do:
+      - roll: { as: face, d: 8 }
+      - if: "face == 8"
+        then:
+          - each: n
+            in: "range(2)"
+            do:
+              - roll: { as: again, d: 8 }
+              - while: "again == 8"
+                do:
+                  - roll: { as: next, d: 8 }
+                  - let: { again: next }
+              - call: strikeRay
+                with: { caster: caster, spell: spell, target: target, face: again, failed: hit }
+        else:
+          - call: strikeRay
+            with: { caster: caster, spell: spell, target: target, face: face, failed: hit }
+  - on: turn.end
+    when: "actor.effects.size() > 0"
+    do:
+      - each: mark
+        in: "actor.effects.filter(e, e.ray == 'indigo' && e.condition == 'restrained')"
+        do:
+          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: mark.source.id }
+          - call: savingThrow
+            with: { creature: actor, ability: "'con'", dc: mark.dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - set: { mark.made: "mark.made + 1" }
+              - if: "mark.made >= 3"
+                then:
+                  - destroy: mark
+            else:
+              - set: { mark.failed: "mark.failed + 1" }
+              - if: "mark.failed >= 3"
+                then:
+                  - create:
+                      kind: effect
+                      as: stone
+                      fields: { condition: "'petrified'", source: mark.source }
+                  - destroy: mark
+                  - link: { rel: affects, from: stone, to: actor }
+                  - emit: condition.gained
+                    with: { target: actor, condition: "'petrified'" }
+  - on: turn.start
+    when: "game.lingering > 0"
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.effects.size() > 0 && c.effects.exists(e, e.ray == 'violet' && e.source == actor))"
+        do:
+          - each: mark
+            in: "who.effects.filter(e, e.ray == 'violet' && e.source == actor)"
+            do:
+              - set: { game.saveMagic: true, game.saveBy: mark.source.id }
+              - call: savingThrow
+                with: { creature: who, ability: "'wis'", dc: mark.dc }
+                as: { saved: saved }
+              - destroy: mark
+              - set: { game.lingering: "max(0, game.lingering - 1)" }
+              - if: "!saved"
+                then:
+                  - set: { who.plane: "'away'" }
+
+procedures:
+  endTrance:
+    params: { who: creature }
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'modify-memory' && w.upholds.exists(e, e.affects.exists(c, c.id == who.id)))"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  challengeSanctuary:
+    doc: A Wisdom save against the warded creature's ward, or the attack or spell is lost.
+    params: { attacker: creature, target: creature }
+    returns: { kept: bool }
+    do:
+      - let: { kept: false, dc: "target.effects.filter(e, e.gives.exists(s, s.id == 'sanctuary'))[0].dc" }
+      - set: { game.saveMagic: true, game.saveBy: "''" }
+      - call: savingThrow
+        with: { creature: attacker, ability: "'wis'", dc: dc }
+        as: { saved: saved }
+      - let: { kept: "!saved" }
+
+  strikeRay:
+    doc: One ray of Prismatic Spray on a creature that saved or failed.
+    params: { caster: creature, spell: spell, target: creature, face: int, failed: bool }
+    do:
+      - if: "face <= 5 && !target.defeated"
+        then:
+          - roll: { as: beam, n: 12, d: 6 }
+          - call: harm
+            with:
+              by: caster
+              target: target
+              amount: "afterSave(target, 'dex', !failed, true, beam)"
+              damageType: "['fire', 'acid', 'lightning', 'poison', 'cold'][face - 1]"
+      - if: "face > 5 && failed && !target.defeated"
+        then:
+          - let: { which: "face == 6 ? 'restrained' : 'blinded'" }
+          - create:
+              kind: effect
+              as: mark
+              fields: { condition: which, source: caster, ray: "face == 6 ? 'indigo' : 'violet'", dc: caster.spellDc }
+          - link: { rel: affects, from: mark, to: target }
+          - if: "face == 7"
+            then:
+              - set: { game.lingering: "game.lingering + 1" }
+          - emit: condition.gained
+            with: { target: target, condition: which }
+
+intents:
+  pickWard:
+    doc: The damage type Resistance wards against.
+    actor: creature
+    returns: { picked: damageType }
+    params:
+      choice: { type: damageType, in: "['acid', 'bludgeoning', 'cold', 'fire', 'lightning', 'necrotic', 'piercing', 'poison', 'radiant', 'slashing', 'thunder']" }
+    effects:
+      - let: { picked: choice }
+
+  riseFree:
+    doc: Spend its Reaction to stand up.
+    actor: creature
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - each: down
+        in: "actor.effects.filter(e, e.condition == 'prone')"
+        do:
+          - destroy: down
+
+  stayDown:
+    actor: creature
+    effects: []
+
+  studyPhantasm:
+    doc: Take the Study action to examine a phantasm, which an Investigation check sees through, ending the spell.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.phantasm.map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which)"
+        do:
+          - call: abilityTest
+            with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: work.spellDc, advantage: "false", disadvantage: "false" }
+            as: { found: success }
+          - if: found
+            then:
+              - call: endSpell
+                with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  castSwarm:
+    doc: >-
+      Cast Meteor Swarm on the spaces of creatures the caster knows of, up to four of them. A creature in several of the
+      Spheres is affected only once.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: >-
+          !('meteor-swarm' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'meteor-swarm'
+            && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
+      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+        as: { works: works }
+      - if: works
+        then:
+          - let: { points: "[target]", more: true }
+          - while: "more && points.size() < 4"
+            do:
+              - observe: { to: actor, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: points, distinct: true } }
+              - prompt:
+                  agent: actor
+                  offer: [aim, stopAiming]
+                  as: { one: next }
+                  default: { next: "''" }
+              - withdraw: { to: actor, report: aiming, key: "'aiming'" }
+              - if: "one != ''"
+                then:
+                  - let: { points: "points + [one]" }
+                else:
+                  - let: { more: false }
+          - let: { spots: "all.creature.filter(c, c.id in points).map(c, c.pos)" }
+          - call: rollDamage
+            with: { caster: actor, spell: spell, level: slot, times: 1 }
+            as: { total: total, more2: more }
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && c.plane == actor.plane && spots.exists(p, catches('sphere', p, p, spell.size, 0, c.pos, c.takes)))"
+            do:
+              - let: { from: "spots.filter(p, catches('sphere', p, p, spell.size, 0, caught.pos, caught.takes))[0]" }
+              - call: strikeSave
+                with: { caster: actor, spell: spell, target: caught, from: from, side: 1, total: total, more: more2, damageType: spell.damageType }
+                as: { saved: saved }
+              - emit: spell.aimed
+                with: { caster: actor, spell: spell, level: slot, target: caught, hit: "!saved" }
+          - each: thing
+            in: "all.thing.filter(t, !t.held && t.lies.exists(q, spots.exists(p, catches('sphere', p, p, spell.size, 0, q, 1))))"
+            do:
+              - if: "thing.flammable"
+                then:
+                  - set: { thing.burning: true }
+              - call: harmThing
+                with: { thing: thing, amount: total, damageType: "'fire'" }
+              - call: harmThing
+                with: { thing: thing, amount: more2, damageType: "'bludgeoning'" }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [studyPhantasm, castSwarm]

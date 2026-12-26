@@ -750,7 +750,7 @@ describe('conjured things', () => {
     const match = conjured('conjure-fey', 6, { others: [{ id: 'c', side: 'blue', at: [9, 2] }], rolls: [1, 15, 2, 2, 2] });
     act(match, 'a', 'feyStrike', { target: 'b' });
     end(match, 'a', 'b', 'c');
-    act(match, 'a', 'feyStep', { target: 'c' });
+    act(match, 'a', 'feySpiritStep', { target: 'c' });
     expect([lost(match, 'c') > 0, fields(match, 'a').bonus]).toEqual([true, 0]);
   });
 

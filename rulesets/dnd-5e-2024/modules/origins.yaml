@@ -1,0 +1,1019 @@
+# The SRD's species and backgrounds, custom backgrounds, and presets that make creation's choices at once. They answer
+# `characters`' `origin.due`. A species' lineage spells, its uses and what it does in play are here too.
+format: 4
+module: { id: origins, title: Species and backgrounds }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, characters, item-spells, feats]
+
+enums:
+  # The species that give spells, and a High Elf's cantrip, which a Long Rest may change.
+  spellSource: [elf, gnome, tiefling, highElfCantrip]
+  species: [none, dragonborn, dwarf, elf, gnome, goliath, halfling, human, orc, tiefling]
+  # A Dragonborn's dragon, an Elf's or Gnome's lineage, a Goliath's ancestry or a Tiefling's legacy.
+  lineage:
+    [none, black, blue, brass, bronze, copper, gold, green, red, silver, white, drow, highElf, woodElf, forestGnome,
+     rockGnome, cloud, fire, frost, hill, stone, storm, abyssal, chthonic, infernal]
+  background: [none, acolyte, criminal, sage, soldier, custom]
+  spread: [each, twoAndOne]
+
+tables:
+  speciesDarkvision:
+    { dragonborn: 60, dwarf: 120, elf: 60, gnome: 60, goliath: 0, halfling: 0, human: 0, orc: 120, tiefling: 60 }
+  speciesLineages:
+    dragonborn: [black, blue, brass, bronze, copper, gold, green, red, silver, white]
+    elf: [drow, highElf, woodElf]
+    gnome: [forestGnome, rockGnome]
+    goliath: [cloud, fire, frost, hill, stone, storm]
+    tiefling: [abyssal, chthonic, infernal]
+  # The damage a dragon's, or a fiend's, blood gives.
+  lineageDamage:
+    { black: acid, blue: lightning, brass: fire, bronze: lightning, copper: acid, gold: fire, green: poison, red: fire,
+      silver: cold, white: cold, abyssal: poison, chthonic: necrotic, infernal: fire }
+  # The cantrips a lineage knows from level 1, and the spells it always has prepared from levels 3 and 5.
+  lineageCantrips:
+    drow: [dancing-lights]
+    woodElf: [druidcraft]
+    forestGnome: [minor-illusion]
+    rockGnome: [mending, prestidigitation]
+    abyssal: [poison-spray, thaumaturgy]
+    chthonic: [chill-touch, thaumaturgy]
+    infernal: [fire-bolt, thaumaturgy]
+  lineageSpells:
+    drow: [faerie-fire, darkness]
+    highElf: [detect-magic, misty-step]
+    woodElf: [longstrider, pass-without-trace]
+    abyssal: [ray-of-sickness, hold-person]
+    chthonic: [false-life, ray-of-enfeeblement]
+    infernal: [hellish-rebuke, darkness]
+  backgroundAbilities:
+    acolyte: [int, wis, cha]
+    criminal: [dex, con, int]
+    sage: [con, int, wis]
+    soldier: [str, dex, con]
+  backgroundSkills:
+    acolyte: [insight, religion]
+    criminal: [sleightOfHand, stealth]
+    sage: [arcana, history]
+    soldier: [athletics, intimidation]
+  backgroundFeat: { acolyte: magicInitiateCleric, criminal: alert, sage: magicInitiateWizard, soldier: savageAttacker }
+  backgroundTools:
+    acolyte: [calligraphers]
+    criminal: [thieves]
+    sage: [calligraphers]
+    soldier: [dice, dragonchess, playingCards, threeDragonAnte]
+  # The equipment packages: weapons, items and Gold Pieces.
+  backgroundWeapons:
+    acolyte: [none]
+    criminal: [dagger, dagger]
+    sage: [quarterstaff]
+    soldier: [spear, shortbow]
+  backgroundItems:
+    acolyte: [calligraphers-supplies, book, holy-symbol-amulet, parchment, robe]
+    criminal: [thieves-tools, crowbar, pouch, pouch-2, travelers-clothes]
+    sage: [calligraphers-supplies, book, parchment, robe]
+    soldier: [healers-kit, quiver, travelers-clothes]
+  backgroundGold: { acolyte: 8, criminal: 16, sage: 8, soldier: 14 }
+  # The Standard Array by Class table, in the order Str, Dex, Con, Int, Wis, Cha.
+  classArray:
+    barbarian: [15, 13, 14, 10, 12, 8]
+    bard: [8, 14, 12, 13, 10, 15]
+    cleric: [14, 8, 13, 10, 15, 12]
+    druid: [8, 12, 14, 13, 15, 10]
+    fighter: [15, 14, 13, 8, 10, 12]
+    monk: [12, 15, 13, 10, 14, 8]
+    paladin: [15, 10, 13, 8, 12, 14]
+    ranger: [12, 15, 13, 8, 14, 10]
+    rogue: [12, 15, 13, 14, 10, 8]
+    sorcerer: [10, 13, 14, 8, 12, 15]
+    warlock: [8, 14, 13, 12, 10, 15]
+    wizard: [8, 12, 13, 15, 14, 10]
+
+functions:
+  onStone:
+    doc: Whether a creature stands on or touches a stone surface, which is a cell of rock beside its space.
+    params: { who: creature }
+    type: bool
+    value: >-
+      spaceAt(who.pos, who.takes).exists(c, range(27).exists(i, cel.bind(n,
+        c.offset(i % 3 - 1, floorDiv(i, 3) % 3 - 1, floorDiv(i, 9) - 1), onMap(n) && cellAt(n).terrain == 'rock')))
+
+  growsAt:
+    doc: >-
+      The places a creature of one square could stand Large that cover where it is, with rock and no other creature in the
+      way, the place it is first.
+    params: { who: creature }
+    type: list<cell>
+    value: >-
+      [who.pos, who.pos.offset(-1, 0, 0), who.pos.offset(0, -1, 0), who.pos.offset(-1, -1, 0)].filter(p, fits(p, 2, who.digs)
+        && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, 2, c.pos, c.takes)))
+
+kinds:
+  creature:
+    fields:
+      species: { type: species, default: none }
+      lineage: { type: lineage, default: none }
+      background: { type: background, default: none }
+    derived:
+      cantripMax: { sources: { highElf: "s == 'highElfCantrip' && self.lineage == 'highElf' ? 1 : 0" } }
+      hpFromDice: { sources: { dwarven: "self.species == 'dwarf' ? self.characterLevel : 0" } }
+      resisting:
+        sources:
+          species: >-
+            (self.species == 'dwarf' && t == 'poison')
+              || ((self.species == 'dragonborn' || self.species == 'tiefling') && string(t) == tables.lineageDamage[string(self.lineage)])
+      sleepless: { sources: { trance: "self.species == 'elf'" } }
+      nimble: { sources: { halfling: "self.species == 'halfling'" } }
+      lurks: { sources: { halfling: "self.species == 'halfling'" } }
+      bulky: { sources: { powerful: "self.species == 'goliath'" } }
+      dropWard: { sources: { relentless: "self.species == 'orc' && !('relentless' in self.usesSpent && self.usesSpent['relentless'] > 0)" } }
+      enlarged: { sources: { largeForm: "self.effects.exists(e, e.large)" } }
+      curTremorsense: { sources: { stonecunning: "self.effects.exists(e, e.tremor > 0) && onStone(self) ? 60 : 0" } }
+
+  effect:
+    fields:
+      large: { type: bool, default: false, doc: A Goliath's Large Form. }
+      wings: { type: bool, default: false, doc: A Dragonborn's Draconic Flight. }
+      tremor: { type: int, default: 0, doc: Feet of Tremorsense Stonecunning gives while on stone. }
+
+reports:
+  speciesPick:
+    recall: false
+    fields: { from: "list<species>" }
+  lineagePick:
+    recall: false
+    fields: { from: "list<lineage>" }
+  sizePick:
+    recall: false
+    fields: { from: "list<size>" }
+  backgroundPick:
+    recall: false
+    fields: { from: "list<background>" }
+  kitBudget:
+    recall: false
+    fields: { cp: int, gear: "list<string>" }
+  # The uses of its species' traits a creature has left, and what its surroundings allow.
+  traits:
+    recall: false
+    fields: { breath: int, giant: int, flight: int, largeForm: int, stonecunning: int, adrenaline: int, stone: bool, room: bool, winged: bool, large: bool }
+
+reactions:
+  - on: origin.due
+    when: "part == 'species'"
+    do:
+      - observe: { to: creature, report: speciesPick, key: "'species'", with: { from: "['human', 'dragonborn', 'dwarf', 'elf', 'gnome', 'goliath', 'halfling', 'orc', 'tiefling']" } }
+      - prompt:
+          agent: creature
+          offer: [chooseSpecies]
+          as: { chosePick: picked }
+          default: { picked: "'human'" }
+      - withdraw: { to: creature, report: speciesPick, key: "'species'" }
+      - call: takeSpecies
+        with: { creature: creature, species: chosePick, size: "[]", lineage: "[]", casting: "[]", skills: "[]", feats: "[]" }
+
+  - on: origin.due
+    when: "part == 'background'"
+    do:
+      - observe: { to: creature, report: backgroundPick, key: "'background'", with: { from: "['acolyte', 'criminal', 'sage', 'soldier', 'custom']" } }
+      - prompt:
+          agent: creature
+          offer: [chooseBackground]
+          as: { chosePick: picked }
+          default: { picked: "'soldier'" }
+      - withdraw: { to: creature, report: backgroundPick, key: "'background'" }
+      - if: "chosePick == 'custom'"
+        then:
+          - call: customBackground
+            with: { creature: creature }
+        else:
+          - call: takeBackground
+            with: { creature: creature, background: chosePick, raises: "[]", casting: "[]", spells: "[]", tools: "[]", kits: "[]" }
+
+  - on: class.gained
+    doc: A lineage's spells at character levels 3 and 5, and a Forest Gnome's casts as its Proficiency Bonus rises.
+    when: "creature.species != 'none'"
+    do:
+      - if: "(creature.hitDice == 3 || creature.hitDice == 5) && string(creature.lineage) in tables.lineageSpells"
+        then:
+          - let: { gained: "tables.lineageSpells[string(creature.lineage)][creature.hitDice == 3 ? 0 : 1]" }
+          - call: learnSpell
+            with: { creature: creature, source: string(creature.species), id: gained, how: "'always'" }
+          - call: grantFreeCast
+            with: { creature: creature, source: string(creature.species), id: gained, uses: 1 }
+      - if: "creature.lineage == 'forestGnome'"
+        then:
+          - call: grantFreeCast
+            with: { creature: creature, source: "'gnome'", id: "'speak-with-animals'", uses: "floorDiv(creature.hitDice - 1, 4) + 2" }
+
+  - on: d20.prepare
+    doc: Gnomish Cunning, Dwarven Resilience, Fey Ancestry, Brave, Powerful Build and Large Form.
+    when: "roller.species != 'none'"
+    do:
+      - if: >-
+          test == 'save' && ((roller.species == 'gnome' && ability in ['int', 'wis', 'cha'])
+            || (roller.species == 'dwarf' && savesAgainst('poisoned'))
+            || (roller.species == 'elf' && savesAgainst('charmed'))
+            || (roller.species == 'halfling' && savesAgainst('frightened')))
+        then:
+          - let: { advantage: true }
+      - if: >-
+          test == 'check' && roller.species == 'goliath'
+            && (game.saveAgainst == 'grappled' || (ability == 'str' && roller.enlarged))
+        then:
+          - let: { advantage: true }
+
+  - on: d20.rolled
+    doc: A Halfling rerolls a 1, and uses the new roll.
+    when: "roller.species == 'halfling' && (first == 1 || second == 1)"
+    do:
+      - roll: { as: again, d: 20 }
+      - if: "first == 1"
+        then:
+          - let: { first: again }
+        else:
+          - let: { second: again }
+
+  - on: rest.finished
+    when: "creature.species != 'none'"
+    do:
+      - if: "long && creature.species == 'human'"
+        then:
+          - call: inspire
+            with: { creature: creature }
+      - if: "!long && 'adrenaline' in creature.usesSpent"
+        then:
+          - set: { "creature.usesSpent['adrenaline']": 0 }
+      - if: "long && creature.lineage == 'highElf'"
+        then:
+          - call: changeElfCantrip
+            with: { creature: creature }
+
+  - on: drop.warded
+    when: "target.species == 'orc'"
+    do:
+      - set: { "target.usesSpent['relentless']": 1 }
+
+  - on: condition.gained
+    doc: Draconic Flight's wings end when their owner is Incapacitated.
+    when: "target.species == 'dragonborn' && target.incapacitated"
+    do:
+      - each: wing
+        in: "target.effects.filter(e, e.wings)"
+        do:
+          - destroy: wing
+
+  - on: blow.landed
+    doc: "A Goliath's Fire's Burn, Frost's Chill or Hill's Tumble, on a hit that damages."
+    when: >-
+      attacker.lineage in ['fire', 'frost', 'hill'] && !target.defeated
+        && !('giant' in attacker.usesSpent && attacker.usesSpent['giant'] >= attacker.pb)
+        && (attacker.lineage != 'hill' || (tables.sizeRank[target.curSize] <= tables.sizeRank['large'] && !target.prone))
+    do:
+      - prompt:
+          agent: attacker
+          offer: [giantStriking]
+          as: { choseUse: use }
+          default: { use: false }
+      - if: choseUse
+        then:
+          - call: spendTrait
+            with: { creature: attacker, trait: "'giant'" }
+          - if: "attacker.lineage == 'hill'"
+            then:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+            else:
+              - roll: { as: boon, n: "critical ? 2 : 1", d: "attacker.lineage == 'fire' ? 10 : 6" }
+              - if: "attacker.lineage == 'frost'"
+                then:
+                  - create: { kind: effect, as: chill, fields: { source: attacker, ends: "'sourceTurnStart'", speedBonus: -10 } }
+                  - link: { rel: affects, from: chill, to: target }
+              - call: harm
+                with: { by: attacker, target: target, amount: boon, damageType: "attacker.lineage == 'fire' ? 'fire' : 'cold'" }
+
+  - on: wound.incoming
+    doc: "Stone's Endurance takes 1d12 and the Constitution modifier off damage, as a Reaction."
+    when: >-
+      target.lineage == 'stone' && amount > 0 && target.reaction > 0 && !target.incapacitated
+        && !('giant' in target.usesSpent && target.usesSpent['giant'] >= target.pb)
+    do:
+      - prompt:
+          agent: target
+          offer: [giantStriking]
+          as: { choseUse: use }
+          default: { use: false }
+      - if: choseUse
+        then:
+          - set: { target.reaction: "target.reaction - 1" }
+          - call: spendTrait
+            with: { creature: target, trait: "'giant'" }
+          - roll: { as: endure, d: 12 }
+          - let: { amount: "max(0, amount - max(0, endure + target.mod['con']))" }
+
+  - on: damage.landed
+    doc: "Storm's Thunder answers damage from a creature within 60 feet, as a Reaction."
+    when: >-
+      target.lineage == 'storm' && by.id != target.id && !by.defeated && target.reaction > 0 && !target.incapacitated
+        && !('giant' in target.usesSpent && target.usesSpent['giant'] >= target.pb)
+        && feetBetween(target.pos, target.takes, by.pos, by.takes) <= 60
+    do:
+      - prompt:
+          agent: target
+          offer: [giantStriking]
+          as: { choseUse: use }
+          default: { use: false }
+      - if: choseUse
+        then:
+          - set: { target.reaction: "target.reaction - 1" }
+          - call: spendTrait
+            with: { creature: target, trait: "'giant'" }
+          - roll: { as: clap, d: 8 }
+          - call: harm
+            with: { by: target, target: by, amount: clap, damageType: "'thunder'" }
+
+  - on: creature.told
+    when: "who.species in ['dragonborn', 'dwarf', 'goliath', 'orc']"
+    do:
+      - observe:
+          to: who
+          report: traits
+          key: "'traits'"
+          with:
+            breath: "who.species == 'dragonborn' ? who.pb - ('breath' in who.usesSpent ? who.usesSpent['breath'] : 0) : 0"
+            giant: "who.species == 'goliath' ? who.pb - ('giant' in who.usesSpent ? who.usesSpent['giant'] : 0) : 0"
+            flight: "who.species == 'dragonborn' && who.characterLevel >= 5 ? 1 - ('flight' in who.usesSpent ? who.usesSpent['flight'] : 0) : 0"
+            largeForm: "who.species == 'goliath' && who.characterLevel >= 5 ? 1 - ('largeForm' in who.usesSpent ? who.usesSpent['largeForm'] : 0) : 0"
+            stonecunning: "who.species == 'dwarf' ? who.pb - ('stonecunning' in who.usesSpent ? who.usesSpent['stonecunning'] : 0) : 0"
+            adrenaline: "who.species == 'orc' ? who.pb - ('adrenaline' in who.usesSpent ? who.usesSpent['adrenaline'] : 0) : 0"
+            stone: "who.species == 'dwarf' && onStone(who)"
+            room: "who.species == 'goliath' && growsAt(who).size() > 0"
+            winged: "who.effects.exists(e, e.wings)"
+            large: "who.effects.exists(e, e.large)"
+
+procedures:
+  spendTrait:
+    doc: Spends one use of a species' trait, which a Long Rest gives back.
+    params: { creature: creature, trait: string }
+    do:
+      - set: { "creature.usesSpent[trait]": "1 + (trait in creature.usesSpent ? creature.usesSpent[trait] : 0)" }
+
+  takeSpecies:
+    doc: >-
+      Gives a species and its traits, and asks for each choice the caller doesn't name: the size, the lineage, the
+      spellcasting ability, the skills and the feat.
+    params: { creature: creature, species: species, size: list<size>, lineage: list<lineage>, casting: list<ability>, skills: list<skill>, feats: list<feat> }
+    do:
+      - let: { kin: "'none'", bulk: "species in ['gnome', 'halfling'] ? 'small' : 'medium'" }
+      - set: { creature.species: species, creature.creatureType: "'humanoid'" }
+      - if: "string(species) in tables.speciesLineages"
+        then:
+          - if: "lineage.size() > 0"
+            then:
+              - let: { kin: "lineage[0]" }
+            else:
+              - observe: { to: creature, report: lineagePick, key: "'lineage'", with: { from: "tables.speciesLineages[string(species)]" } }
+              - prompt:
+                  agent: creature
+                  offer: [chooseLineage]
+                  as: { chosePick: picked }
+                  default: { picked: "'drow'" }
+              - withdraw: { to: creature, report: lineagePick, key: "'lineage'" }
+              - let: { kin: chosePick }
+          - set: { creature.lineage: kin }
+      - if: "species in ['human', 'tiefling']"
+        then:
+          - if: "size.size() > 0"
+            then:
+              - let: { bulk: "size[0]" }
+            else:
+              - observe: { to: creature, report: sizePick, key: "'size'", with: { from: "['medium', 'small']" } }
+              - prompt:
+                  agent: creature
+                  offer: [chooseSize]
+                  as: { chosePick: picked }
+                  default: { picked: "'medium'" }
+              - withdraw: { to: creature, report: sizePick, key: "'size'" }
+              - let: { bulk: chosePick }
+      - set:
+          creature.size: bulk
+          creature.speed: "species == 'goliath' || kin == 'woodElf' ? 35 : 30"
+          creature.darkvision: "kin == 'drow' ? 120 : tables.speciesDarkvision[string(species)]"
+      - if: "species == 'elf'"
+        then:
+          - if: "skills.size() > 0"
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: skills }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "['insight', 'perception', 'survival']", count: 1 }
+      - if: "species == 'human'"
+        then:
+          - call: inspire
+            with: { creature: creature }
+          - if: "skills.size() > 0"
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: skills }
+            else:
+              - call: chooseSkills
+                with:
+                  creature: creature
+                  from: >-
+                    ['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation',
+                      'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion',
+                      'sleightOfHand', 'stealth', 'survival']
+                  count: 1
+          - if: "feats.size() > 0"
+            then:
+              - call: takeFeat
+                with: { creature: creature, feat: "feats[0]", raises: "[]", casting: "[]", spells: "[]", skills: "[]" }
+            else:
+              - call: chooseFeat
+                with: { creature: creature, category: "'origin'" }
+      - if: "species in ['elf', 'gnome', 'tiefling']"
+        then:
+          - let: { ability: "'int'" }
+          - if: "casting.size() > 0"
+            then:
+              - let: { ability: "casting[0]" }
+            else:
+              - prompt:
+                  agent: creature
+                  offer: [featCasting]
+                  as: { choseAbility: by }
+                  default: { by: "'int'" }
+              - let: { ability: choseAbility }
+          - call: grantCasting
+            with: { creature: creature, source: string(species), ability: ability, cls: "''" }
+          # A High Elf's may be changed, so it has a source of its own below.
+          - each: cantrip
+            in: "kin == 'highElf' ? [] : tables.lineageCantrips[string(kin)]"
+            do:
+              - call: learnSpell
+                with: { creature: creature, source: string(species), id: cantrip, how: "'always'" }
+          - if: "kin == 'forestGnome'"
+            then:
+              - call: learnSpell
+                with: { creature: creature, source: string(species), id: "'speak-with-animals'", how: "'always'" }
+              - call: grantFreeCast
+                with: { creature: creature, source: string(species), id: "'speak-with-animals'", uses: 2 }
+          # A High Elf's Prestidigitation may be changed for any Wizard cantrip, so the build teaches it all of them.
+          - if: "kin == 'highElf'"
+            then:
+              - call: grantCasting
+                with: { creature: creature, source: "'highElfCantrip'", ability: ability, cls: "''" }
+              - call: learnSpells
+                with:
+                  creature: creature
+                  source: "'highElfCantrip'"
+                  ids: "['prestidigitation'] + all.spell.filter(s, s.level == 0 && 'wizard' in s.classes && s.id != 'prestidigitation').map(s, s.id)"
+                  how: "'spellbook'"
+              - each: first
+                in: "all.spell.filter(s, s.id == 'prestidigitation')"
+                do:
+                  - call: prepare
+                    with: { who: creature, source: "'highElfCantrip'", spell: first }
+
+  changeElfCantrip:
+    doc: A High Elf may replace its cantrip with another of the Wizard's after a Long Rest.
+    params: { creature: creature }
+    do:
+      - let:
+          open: >-
+            all.spell.filter(s, s.id in idsOf(creature.learnedBy, 'highElfCantrip') && !creature.knows.exists(k, k.id == s.id)
+              && !creature.always.exists(k, k.id == s.id)).map(s, s.id)
+      - if: "open.size() > 0"
+        then:
+          - observe: { to: creature, report: spellPick, key: "'spell'", with: { source: "'highElfCantrip'", from: open, leaving: false } }
+          - prompt:
+              agent: creature
+              offer: [swappingCantrip]
+              as: { chosePick: picked }
+              default: { picked: "''" }
+          - withdraw: { to: creature, report: spellPick, key: "'spell'" }
+          - let: { picked: chosePick }
+          - if: "picked != ''"
+            then:
+              - each: old
+                in: "all.spell.filter(s, s.id in idsOf(creature.preparedBy, 'highElfCantrip'))"
+                do:
+                  - call: unprepare
+                    with: { who: creature, source: "'highElfCantrip'", spell: old }
+              - each: fresh
+                in: "all.spell.filter(s, s.id == picked)"
+                do:
+                  - call: prepare
+                    with: { who: creature, source: "'highElfCantrip'", spell: fresh }
+
+  takeBackground:
+    doc: >-
+      Gives a background, and asks for each choice the caller doesn't name: the scores it raises, each entry of `raises`
+      by 1, its feat's choices, its tool, and whether to take its equipment or 50 GP.
+    params: { creature: creature, background: background, raises: list<ability>, casting: list<ability>, spells: "list<string>", tools: list<toolKind>, kits: list<bool> }
+    do:
+      - let: { key: string(background) }
+      - set: { creature.background: background }
+      - call: raiseSpread
+        with: { creature: creature, from: "tables.backgroundAbilities[key]", raises: raises }
+      - call: grantSkills
+        with: { creature: creature, skills: "tables.backgroundSkills[key]" }
+      - call: chooseTool
+        with: { creature: creature, from: "tables.backgroundTools[key]", tools: tools }
+      - call: takeFeat
+        with: { creature: creature, feat: "tables.backgroundFeat[key]", raises: "[]", casting: casting, spells: spells, skills: "[]" }
+      - let: { kit: true }
+      - if: "kits.size() > 0"
+        then:
+          - let: { kit: "kits[0]" }
+        else:
+          - prompt:
+              agent: creature
+              offer: [kitChoosing]
+              as: { choseKit: kit }
+              default: { kit: true }
+          - let: { kit: choseKit }
+      - if: kit
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "tables.backgroundWeapons[key]", armor: "[]", gold: "tables.backgroundGold[key]" }
+          - call: grantItems
+            with: { creature: creature, items: "tables.backgroundItems[key]" }
+          - if: "background == 'soldier'"
+            then:
+              - set: { "creature.ammo['arrow']": "creature.ammo['arrow'] + 20" }
+        else:
+          - call: grantGear
+            with: { creature: creature, weapons: "[]", armor: "[]", gold: 50 }
+          - call: shop
+            with: { creature: creature }
+
+  raiseSpread:
+    doc: A background raises one of its three scores by 2 and another by 1, or all three by 1, none above 20.
+    params: { creature: creature, from: list<ability>, raises: list<ability> }
+    do:
+      - if: "raises.size() > 0"
+        then:
+          - each: up
+            in: raises
+            do:
+              - call: raiseAbility
+                with: { creature: creature, ability: up, by: 1 }
+        else:
+          - prompt:
+              agent: creature
+              offer: [chooseSpread]
+              as: { choseSpread: by }
+              default: { by: "'each'" }
+          - if: "choseSpread == 'each'"
+            then:
+              - each: up
+                in: from
+                do:
+                  - call: raiseAbility
+                    with: { creature: creature, ability: up, by: 1 }
+            else:
+              - let: { open: from }
+              - each: by
+                in: "[2, 1]"
+                do:
+                  - observe: { to: creature, report: raisePick, key: "'raise'", with: { from: open } }
+                  - prompt:
+                      agent: creature
+                      offer: [raiseScore]
+                      as: { choseUp: chosen }
+                      default: { chosen: "'str'" }
+                  - withdraw: { to: creature, report: raisePick, key: "'raise'" }
+                  - let: { up: choseUp }
+                  - call: raiseAbility
+                    with: { creature: creature, ability: up, by: by }
+                  - let: { open: "open.filter(a, a != up)" }
+
+  chooseTool:
+    doc: One tool proficiency of `from`, asked when there is more than one and the caller names none.
+    params: { creature: creature, from: list<toolKind>, tools: list<toolKind> }
+    do:
+      - let: { got: "tools.size() > 0 ? tools : from" }
+      - if: "got.size() == 1"
+        then:
+          - call: grantTools
+            with: { creature: creature, tools: got }
+        else:
+          - observe: { to: creature, report: toolPick, key: "'tool'", with: { from: "got.filter(t, !creature.toolTraining.exists(h, string(h) == string(t)))" } }
+          - prompt: { agent: creature, offer: [skilledTool] }
+          - withdraw: { to: creature, report: toolPick, key: "'tool'" }
+
+  customBackground:
+    doc: >-
+      A background of the player's own: three abilities, an Origin feat, two skills, a tool, and 50 GP of equipment with
+      no Martial weapons and no armor.
+    params: { creature: creature }
+    do:
+      - set: { creature.background: "'custom'" }
+      - let: { left: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
+      - let: { three: "left.filter(a, false)" }
+      - each: i
+        in: range(3)
+        do:
+          - observe: { to: creature, report: raisePick, key: "'raise'", with: { from: left } }
+          - prompt:
+              agent: creature
+              offer: [raiseScore]
+              as: { choseUp: chosen }
+              default: { chosen: "'str'" }
+          - withdraw: { to: creature, report: raisePick, key: "'raise'" }
+          - let: { up: choseUp }
+          - let: { three: "three + [up]", left: "left.filter(a, a != up)" }
+      - call: raiseSpread
+        with: { creature: creature, from: three, raises: "[]" }
+      - call: chooseFeat
+        with: { creature: creature, category: "'origin'" }
+      - call: chooseSkills
+        with:
+          creature: creature
+          from: >-
+            ['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation',
+              'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion',
+              'sleightOfHand', 'stealth', 'survival']
+          count: 2
+      - call: chooseTool
+        with: { creature: creature, from: "tables.featList['tools']", tools: "[]" }
+      - call: outfit
+        with: { creature: creature }
+
+  outfit:
+    doc: Spends 50 GP on Simple weapons and gear, one thing at a time, and keeps what is left.
+    params: { creature: creature }
+    do:
+      - let: { left: 5000, more: true }
+      - while: more
+        do:
+          - observe:
+              to: creature
+              report: kitBudget
+              key: "'kit'"
+              with:
+                cp: left
+                gear: "all.item.filter(i, i.price > 0 && i.rarity == 'mundane' && i.price <= left && i.holders.size() == 0).map(i, i.id)"
+          - prompt:
+              agent: creature
+              offer: [outfitting]
+              as: { chosePrice: spent }
+              default: { spent: 0 }
+          - let: { more: "chosePrice > 0", left: "left - chosePrice" }
+      - withdraw: { to: creature, report: kitBudget, key: "'kit'" }
+      - set: { "creature.purse['gp']": "creature.purse['gp'] + floorDiv(left, 100)", "creature.purse['sp']": "creature.purse['sp'] + floorDiv(left % 100, 10)", "creature.purse['cp']": "creature.purse['cp'] + left % 10" }
+
+  arrayByClass:
+    doc: The Standard Array where the Standard Array by Class table puts it, for the class it started in.
+    params: { creature: creature }
+    do:
+      - let:
+          scores: >-
+            creature.classOrder.size() > 0 && string(creature.classOrder[0]) in tables.classArray
+              ? tables.classArray[string(creature.classOrder[0])] : [15, 14, 13, 12, 10, 8]
+      - set:
+          "creature.ability['str']": "scores[0]"
+          "creature.ability['dex']": "scores[1]"
+          "creature.ability['con']": "scores[2]"
+          "creature.ability['int']": "scores[3]"
+          "creature.ability['wis']": "scores[4]"
+          "creature.ability['cha']": "scores[5]"
+
+  preset:
+    doc: >-
+      Creation's choices after the class, in creation's order: species, languages, the class's Standard Array and
+      background, with its equipment.
+    params:
+      { creature: creature, species: species, size: list<size>, lineage: list<lineage>, casting: list<ability>, skills: list<skill>,
+        feats: list<feat>, languages: list<language>, background: background, raises: list<ability>, spells: "list<string>",
+        featCasting: list<ability>, tools: list<toolKind> }
+    do:
+      - call: takeSpecies
+        with: { creature: creature, species: species, size: size, lineage: lineage, casting: casting, skills: skills, feats: feats }
+      - each: tongue
+        in: "['common'] + languages.map(l, string(l))"
+        do:
+          - call: grantLanguage
+            with: { creature: creature, language: tongue }
+      - call: arrayByClass
+        with: { creature: creature }
+      - call: takeBackground
+        with: { creature: creature, background: background, raises: raises, casting: featCasting, spells: spells, tools: tools, kits: "[true]" }
+
+intents:
+  chooseSpecies:
+    actor: creature
+    returns: { picked: species }
+    params:
+      species: { type: species, in: "reports.speciesPick[0].fields.from" }
+    effects:
+      - let: { picked: species }
+
+  chooseLineage:
+    actor: creature
+    returns: { picked: lineage }
+    params:
+      lineage: { type: lineage, in: "reports.lineagePick[0].fields.from" }
+    effects:
+      - let: { picked: lineage }
+
+  chooseSize:
+    actor: creature
+    returns: { picked: size }
+    params:
+      size: { type: size, in: "reports.sizePick[0].fields.from" }
+    effects:
+      - let: { picked: size }
+
+  chooseBackground:
+    actor: creature
+    returns: { picked: background }
+    params:
+      background: { type: background, in: "reports.backgroundPick[0].fields.from" }
+    effects:
+      - let: { picked: background }
+
+  chooseSpread:
+    actor: creature
+    returns: { by: spread }
+    params:
+      spread: { type: spread, in: "['each', 'twoAndOne']" }
+    effects:
+      - let: { by: spread }
+
+  takeKit:
+    doc: The background's equipment.
+    actor: creature
+    returns: { kit: bool }
+    effects:
+      - let: { kit: true }
+
+  takeCoins:
+    doc: 50 GP in place of the equipment.
+    actor: creature
+    returns: { kit: bool }
+    effects:
+      - let: { kit: false }
+
+  buyKitWeapon:
+    actor: creature
+    returns: { spent: int }
+    params:
+      weapon:
+        type: weapon
+        in: "all.weapon.filter(w, w.price > 0 && !w.magical && w.category == 'simple' && w.price <= reports.kitBudget[0].fields.cp)"
+    effects:
+      - call: takeWeapon
+        with: { creature: actor, weapon: weapon }
+      - let: { spent: weapon.price }
+
+  buyKitItem:
+    actor: creature
+    returns: { spent: int }
+    params:
+      gear: { type: string, in: "reports.kitBudget[0].fields.gear" }
+    effects:
+      - let: { spent: 0 }
+      - each: bought
+        in: "all.item.filter(i, i.id == gear)"
+        do:
+          - link: { rel: holds, from: actor, to: bought }
+          - let: { spent: bought.price }
+
+  doneOutfitting:
+    actor: creature
+    returns: { spent: int }
+    effects:
+      - let: { spent: 0 }
+
+  keepCantrip:
+    actor: creature
+    returns: { picked: string }
+    effects:
+      - let: { picked: "''" }
+
+  useGiant:
+    doc: Spend a use of its Giant Ancestry.
+    actor: creature
+    returns: { use: bool }
+    effects:
+      - let: { use: true }
+
+  holdGiant:
+    actor: creature
+    returns: { use: bool }
+    effects:
+      - let: { use: false }
+
+  breathWeapon:
+    doc: >-
+      A Dragonborn's Breath Weapon replaces one attack of the Attack action: a 15-foot Cone or a 30-foot Line, chosen each
+      time, with a Dexterity save for half.
+    actor: creature
+    params:
+      shape: { type: areaShape, in: "reports.traits.exists(r, r.fields.breath > 0) ? ['cone', 'line'] : []" }
+      mark: { type: string, contact: contact, in: "recall.contact.map(c, c.key)" }
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            cel.bind(seen, recall.contact,
+              areaAims(shape, me.pos, me.takes, 30, shape == 'cone' ? 15 : 30, shape == 'line' ? 5 : me.takes,
+                seen.map(c, c.fields.pos), seen.map(c, c.fields.takes), range(seen.size()).filter(i, seen[i].key == mark)[0])))
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able
+        && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0)
+    effects:
+      - call: useUp
+        with: { who: actor }
+      - call: spendTrait
+        with: { creature: actor, trait: "'breath'" }
+      - let:
+          size: "shape == 'cone' ? 15 : 30"
+          extra: "shape == 'line' ? 5 : actor.takes"
+          origin: "beamFrom(shape, actor.pos, actor.takes, at)"
+          damage: "tables.lineageDamage[string(actor.lineage)]"
+      - roll:
+          as: breath
+          n: "actor.characterLevel >= 17 ? 4 : actor.characterLevel >= 11 ? 3 : actor.characterLevel >= 5 ? 2 : 1"
+          d: 10
+      - each: caught
+        in: "all.creature.filter(c, c.id != actor.id && !c.defeated && catches(shape, origin, at, size, extra, c.pos, c.takes))"
+        do:
+          - set: { game.saveMagic: true, game.saveBy: actor.id }
+          - call: savingThrow
+            with: { creature: caught, ability: "'dex'", dc: "8 + actor.mod['con'] + actor.pb" }
+            as: { saved: saved }
+          - call: harm
+            with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', saved, true, breath)", damageType: damage }
+      - call: refresh
+        with: { who: actor }
+
+  draconicFlight:
+    doc: "A Bonus Action for spectral wings: a Fly Speed equal to its Speed for 10 minutes."
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.traits.exists(r, r.fields.flight > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendTrait
+        with: { creature: actor, trait: "'flight'" }
+      - create: { kind: effect, as: wing, fields: { source: actor, wings: true, grantsFly: actor.curSpeed, timeLeft: 600 } }
+      - link: { rel: affects, from: wing, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  largeForm:
+    doc: "A Bonus Action to be Large for 10 minutes, with Speed 10 feet more, if there is room."
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.traits.exists(r, r.fields.largeForm > 0 && r.fields.room)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendTrait
+        with: { creature: actor, trait: "'largeForm'" }
+      - let: { spots: growsAt(actor) }
+      - if: "spots.size() > 0"
+        then:
+          - set: { actor.pos: "spots[0]" }
+      - create: { kind: effect, as: grown, fields: { source: actor, large: true, speedBonus: 10, timeLeft: 600 } }
+      - link: { rel: affects, from: grown, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  endTrait:
+    doc: Retract its wings or end its Large Form, which takes no action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded"
+    params:
+      which:
+        type: string
+        in: >-
+          (reports.traits.exists(r, r.fields.winged) ? ['wings'] : []) + (reports.traits.exists(r, r.fields.large) ? ['large'] : [])
+    effects:
+      - each: gone
+        in: "actor.effects.filter(e, which == 'wings' ? e.wings : e.large)"
+        do:
+          - destroy: gone
+      - call: refresh
+        with: { who: actor }
+
+  stonecunning:
+    doc: A Bonus Action on stone for 60 feet of Tremorsense for 10 minutes.
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.traits.exists(r, r.fields.stonecunning > 0 && r.fields.stone)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendTrait
+        with: { creature: actor, trait: "'stonecunning'" }
+      - create: { kind: effect, as: sense, fields: { source: actor, tremor: 60, timeLeft: 600 } }
+      - link: { rel: affects, from: sense, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  adrenalineRush:
+    doc: Dash as a Bonus Action, with Temporary Hit Points equal to its Proficiency Bonus.
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.traits.exists(r, r.fields.adrenaline > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
+      - call: spendTrait
+        with: { creature: actor, trait: "'adrenaline'" }
+      - call: grantTemp
+        with: { creature: actor, amount: actor.pb }
+      - call: refresh
+        with: { who: actor }
+
+  cloudJaunt:
+    doc: A Bonus Action to teleport up to 30 feet to an empty space it can see.
+    actor: creature
+    params:
+      to:
+        type: cell
+        in: >-
+          reports.gait.filter(g, g.key == 'self').size() == 0 || !reports.traits.exists(r, r.fields.giant > 0) ? []
+            : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cellsWithin(g.pos, 30).filter(p, p != g.pos
+              && fits(p, g.squares, g.digs) && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
+    gate: >-
+      !reports.me[0].fields.crowded && reports.me[0].fields.able && !reports.me[0].fields.blinded && reports.me[0].fields.bonus > 0
+        && reports.known.size() > 0 && lineOfSight(reports.me[0].fields.pos, to)
+    effects:
+      - if: "actor.lineage == 'cloud'"
+        then:
+          - set: { actor.bonus: "actor.bonus - 1" }
+          - call: spendTrait
+            with: { creature: actor, trait: "'giant'" }
+          - call: arrive
+            with: { who: actor, to: to }
+      - call: refresh
+        with: { who: actor }
+
+  swapCantrip:
+    actor: creature
+    returns: { picked: string }
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id in reports.spellPick[0].fields.from)" }
+    effects:
+      - let: { picked: spell.id }
+
+  quickAcolyte:
+    doc: "A Human acolyte, Alert, with Magic Initiate (Cleric) cast with Wisdom."
+    actor: creature
+    returns: { preset: bool }
+    effects:
+      - call: preset
+        with:
+          { creature: actor, species: "'human'", size: "['medium']", lineage: "[]", casting: "[]", skills: "['perception']",
+            feats: "['alert']", languages: "['elvish', 'dwarvish']", background: "'acolyte'", raises: "['int', 'wis', 'cha']",
+            spells: "['sacred-flame', 'light', 'bless']", featCasting: "['wis']", tools: "[]" }
+      - let: { preset: true }
+
+  quickCriminal:
+    doc: A Halfling criminal.
+    actor: creature
+    returns: { preset: bool }
+    effects:
+      - call: preset
+        with:
+          { creature: actor, species: "'halfling'", size: "[]", lineage: "[]", casting: "[]", skills: "[]", feats: "[]",
+            languages: "['halfling', 'goblin']", background: "'criminal'", raises: "['dex', 'con', 'int']", spells: "[]",
+            featCasting: "[]", tools: "[]" }
+      - let: { preset: true }
+
+  quickSage:
+    doc: "A High Elf sage with Magic Initiate (Wizard), cast with Intelligence."
+    actor: creature
+    returns: { preset: bool }
+    effects:
+      - call: preset
+        with:
+          { creature: actor, species: "'elf'", size: "[]", lineage: "['highElf']", casting: "['int']", skills: "['perception']",
+            feats: "[]", languages: "['elvish', 'draconic']", background: "'sage'", raises: "['con', 'int', 'wis']",
+            spells: "['fire-bolt', 'ray-of-frost', 'magic-missile']", featCasting: "['int']", tools: "[]" }
+      - let: { preset: true }
+
+  quickSoldier:
+    doc: A Dwarf soldier who plays dice.
+    actor: creature
+    returns: { preset: bool }
+    effects:
+      - call: preset
+        with:
+          { creature: actor, species: "'dwarf'", size: "[]", lineage: "[]", casting: "[]", skills: "[]", feats: "[]",
+            languages: "['dwarvish', 'giant']", background: "'soldier'", raises: "['str', 'dex', 'con']", spells: "[]",
+            featCasting: "[]", tools: "['dice']" }
+      - let: { preset: true }
+
+menus:
+  originStart: [quickAcolyte, quickCriminal, quickSage, quickSoldier]
+  turn: [breathWeapon, draconicFlight, largeForm, endTrait, stonecunning, adrenalineRush, cloudJaunt]
+  giantStriking: [useGiant, holdGiant]
+  swappingCantrip: [keepCantrip, swapCantrip]
+  kitChoosing: [takeKit, takeCoins]
+  outfitting: [doneOutfitting, buyKitWeapon, buyKitItem]

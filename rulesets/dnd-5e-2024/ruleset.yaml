@@ -36,6 +36,8 @@ modules:
   - wards
   - spellcraft
   - senses
+  - feats
+  - origins
 
   - spells-1
   - spells-1-areas
@@ -47,6 +49,8 @@ modules:
   - spells-3
 
   - spells-4
+  - spells-4-places
+  - spells-4-beings
 
   - spells-5
 

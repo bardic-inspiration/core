@@ -259,6 +259,8 @@ intents:
           - each: foe
             in: "targets(victim).filter(c, !c.defeated)"
             do:
+              - call: shapeCasting
+                with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[foe.id]" }
               - call: rollDamage
                 with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
                 as: { total: total, second: more }
@@ -393,7 +395,7 @@ intents:
           - let:
               found: >-
                 all.creature.filter(c, !c.defeated && c.id != actor.id && !c.hiddenFromDivination
-                  && (spell.seeks == '' ? c.id == name : string(c.creatureType) == name)
+                  && (spell.seeks == '' ? c.id == name : string(c.magicType) == name)
                   && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= spell.range && sensedThrough(actor.pos, c.pos))
           - if: "found.size() > 0"
             then:

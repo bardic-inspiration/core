@@ -28,7 +28,7 @@ enums:
   material: [cloth, paper, rope, crystal, glass, ice, wood, stone, iron, steel, mithral, adamantine]
   restKind: [none, short, long]
   hitDie: [d4, d6, d8, d10, d12, d20]
-  shapeKind: [wildShape, polymorph]
+  shapeKind: [wildShape, polymorph, shapechange]
   sense: [none, sight, hearing]
   # When a lasting effect ends by itself.
   expiry: [never, sourceTurnStart, saveAtTurnEnd]
@@ -95,8 +95,13 @@ globals:
   # Which sense the check the GM calls for needs, so that a creature without it fails.
   sense: { type: sense, default: none }
   # The condition the saving throw being made is to avoid or end, so that what helps against it can tell.
+  # Whoever calls for a saving throw sets these first, and `savingThrow` puts them back.
   saveAgainst: { type: condition, default: none }
+  saveAlso: { type: condition, default: none, doc: A second condition the saving throw being made is to avoid or end. }
+  saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
+  saveBy: { type: string, default: "", doc: "The id of the creature that forces the saving throw being made, or '' for none." }
   saveEdge: { type: int, default: 0, doc: Advantage (above 0) or Disadvantage on the saving throw being rolled. }
+  saveHindered: { type: bool, default: false, doc: "Disadvantage on it besides, which cancels an Advantage in `saveEdge`." }
   # Seconds since the match began.
   time: { type: int, default: 0 }
   # Whether the damage being dealt is a melee attack's, which may knock out.
@@ -108,6 +113,8 @@ globals:
   # A blow with a second damage type is two calls of `harm`: the caller says before the first that another follows, and
   # `blow` carries what has been dealt until the last.
   anotherType: { type: bool, default: false }
+  # Whether it ignores Resistance and Immunity.
+  unresisted: { type: bool, default: false }
   blow: { type: int, default: 0 }
 
 functions:
@@ -121,6 +128,20 @@ functions:
     params: { one: creature, other: creature }
     type: bool
     value: "one.id != other.id && !allied(one, other)"
+  savesAgainst:
+    doc: Whether the saving throw being made is to avoid or end a condition.
+    params: { condition: condition }
+    type: bool
+    value: "game.saveAgainst == condition || game.saveAlso == condition"
+  afterSave:
+    doc: >-
+      What a creature takes of `amount` damage once it has saved or not, where a success halves it (`half`) or leaves
+      nothing. Whatever deals damage by a saving throw asks this.
+    params: { target: creature, ability: ability, saved: bool, half: bool, amount: int }
+    type: int
+    value: >-
+      half && target.evades[ability] && !target.incapacitated ? (saved ? 0 : floorDiv(amount, 2))
+        : !saved ? amount : half ? floorDiv(amount, 2) : 0
 
 kinds:
   statBlock:
@@ -245,8 +266,13 @@ kinds:
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
       # Its current numbers: a form's while it is in one, as the form's kind says, and its own otherwise.
       shaped: { type: bool, value: "self.wears.size() > 0" }
+      formMute: { type: bool, value: "self.wears.size() > 0 && self.wears[0].keeps != 'shapechange'", doc: A new form that cannot cast spells. }
       polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
-      curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.ownSize" }
+      curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.enlarged ? 'large' : self.ownSize" }
+      enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
+      sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
+      dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "It can drop to 1 Hit Point in place of 0. A module adds a source, and hears `drop.warded`." }
+      overcomes: { type: bool, combine: any, sources: { none: "false" }, doc: "The Bludgeoning, Piercing and Slashing damage it deals ignores Resistance." }
       naturalAbility:
         type: "map<ability,int>"
         each: a
@@ -364,6 +390,16 @@ kinds:
             : cel.bind(f, self.wears[0].form,
               cel.bind(there, floorDiv(f.ability[a] - 10, 2) + (a in f.saves ? tables.proficiencyByCr[f.cr] : 0),
                 self.polymorphed ? there : max(there, self.mod[a] + (a in self.ownSaves ? self.pb : 0))))
+      evades:
+        type: "map<ability,bool>"
+        each: a
+        combine: any
+        doc: >-
+          Where a save with the ability halves damage, it takes none on a success and half on a failure, unless it is
+          Incapacitated. A module that gives it Evasion adds a source.
+        sources: { none: "false" }
+      magicResistant: { type: bool, combine: any, sources: { none: "false" }, doc: "It has Advantage on saving throws against spells and other magical effects." }
+      swaysSaves: { type: bool, combine: any, sources: { none: "false" }, doc: "It can change a saving throw that failed, its own or another's, so `save.failing` is emitted." }
       # A condition it is immune to has no effect on it, and one is there or not however many effects give it.
       felt:
         type: list<string>
@@ -473,6 +509,7 @@ kinds:
       condition: { type: condition, default: none, carry: true }
       also: { type: condition, default: none, carry: true, doc: A second condition it gives while it lasts. }
       suppressedFor: { type: int, default: 0, carry: true, doc: Seconds during which it has no effect. }
+      saveEdge: { type: int, default: 0, carry: true, doc: "Advantage (above 0) or Disadvantage on the saves that end it." }
       source: creature
       ends: { type: expiry, default: never }
       save: { type: ability, default: wis, doc: "The save that ends it, for an effect a save ends." }
@@ -485,6 +522,8 @@ kinds:
       atZero: { type: bool, default: false, doc: "The unconsciousness of 0 Hit Points, which ends when it regains any." }
       hazard: { type: hazard, default: none }
       urged: { type: string, default: "", doc: "A creature and skill it failed to Influence, for as long as this lasts." }
+    derived:
+      magical: { type: bool, combine: any, sources: { none: "false" }, doc: "A spell or other magic gives it. A module whose magic does adds a source." }
 
   shape:
     doc: A form a creature is in. It holds what the form keeps and when it ends.
@@ -568,6 +607,7 @@ signals:
     params: { thing: thing }
     doc: An object is about to be destroyed by damage.
   creature.died: { params: { creature: creature } }
+  drop.warded: { params: { target: creature }, doc: A creature has dropped to 1 Hit Point in place of 0. }
   build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
   form.taking:
     params: { creature: creature, form: statBlock }
@@ -593,7 +633,17 @@ signals:
       The dice are down and the result is not yet read. `second` is 0 when one die was rolled. A reaction may replace
       one die, never both, or change the bonus. `total` is what the dice made as first rolled.
   check.rolled: { params: { creature: creature, total: int, dc: int, success: bool } }
-  save.rolled: { params: { creature: creature, ability: ability, dc: int, saved: bool } }
+  save.failing:
+    params: { creature: creature, by: string, ability: ability, dc: int, total: int }
+    returns: { saved: bool, again: bool, bonus: int, edge: int }
+    doc: >-
+      A saving throw has failed, while some creature `swaysSaves`. A reaction may make it a success, or have it rolled
+      `again` with a `bonus` and with Advantage (`edge` above 0) or Disadvantage. If the new roll fails, this is emitted
+      again. `game.saveAgainst`, `game.saveMagic` and the rest still say what it is against, and `total` is 0 for one
+      that failed without a roll, which no new roll changes.
+  save.rolled:
+    params: { creature: creature, ability: ability, dc: int, saved: bool, by: string }
+    doc: "A saving throw is settled. `by` is the id of the creature that forced it, or ''."
   wound.incoming:
     params: { by: creature, target: creature, damageType: damageType }
     returns: { amount: int }
@@ -690,6 +740,11 @@ reactions:
         do:
           - let: { advantage: true }
           - destroy: aid
+  - on: d20.prepare
+    doc: Magic Resistance.
+    when: "test == 'save' && game.saveMagic && roller.magicResistant"
+    do:
+      - let: { advantage: true }
   - on: d20.rolled
     doc: Heroic Inspiration rerolls one of the dice, and the new roll stands.
     when: "roller.inspiration && !roller.defeated"
@@ -849,14 +904,14 @@ procedures:
     do:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
-      - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0" }
-      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0 }
+      - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
+      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
       - emit: wound.incoming
         with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
-      - let: { dealt: "target.immuneTo[damageType] || by.plane != target.plane ? 0 : max(0, adjusted)" }
-      - let: { halved: "dealt > 0 && (target.petrified || target.resisting[damageType])" }
-      - if: halved
+      - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane ? 0 : max(0, adjusted)" }
+      - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
+      - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
           - observe: { to: by, report: resist, key: "target.id + '/' + string(damageType)", with: { damageType: string(damageType) } }
@@ -870,7 +925,9 @@ procedures:
       - if: "absorbed > 0"
         then:
           - set: { target.tempHp: "target.tempHp - absorbed" }
-      - if: "close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
+      # One that would drop it, and doesn't kill it outright, may leave it at 1 Hit Point.
+      - let: { warded: "target.hp > 0 && dealt - absorbed >= target.hp && target.dropWard && dealt - absorbed - target.hp < target.hpMax" }
+      - if: "!warded && close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
         then:
           - prompt:
               agent: by
@@ -879,7 +936,11 @@ procedures:
               default: { spare: false }
           - let: { spare: chose }
       - emit: hp.lose
-        with: { target: target, amount: "spare ? target.hp - 1 : dealt - absorbed" }
+        with: { target: target, amount: "spare || warded ? target.hp - 1 : dealt - absorbed" }
+      - if: warded
+        then:
+          - emit: drop.warded
+            with: { target: target }
       - emit: wound.taken
         with: { target: target, amount: dealt, damageType: damageType }
       # An attack's hit holds its total open until everything the hit sets off has dealt its damage.
@@ -897,7 +958,7 @@ procedures:
                     with: { by: by, target: target, amount: "before + dealt" }
       # A character at 0 Hit Points fails a Death Saving Throw, two for a Critical Hit, and dies outright of damage
       # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it.
-      - if: "target.character && !target.dead && dealt > 0 && !spare"
+      - if: "target.character && !target.dead && dealt > 0 && !spare && !warded"
         then:
           - if: "was == 0"
             then:
@@ -1058,7 +1119,7 @@ procedures:
       - each: old
         in: creature.wears
         do:
-          - if: "old.keeps == 'polymorph'"
+          - if: "old.keeps in ['polymorph', 'shapechange']"
             then:
               - set: { creature.tempHp: 0 }
           - destroy: old
@@ -1071,8 +1132,8 @@ procedures:
     do:
       - if: "creature.hp >= 1 && creature.resting == 'none' && (kind == 'short' || (kind == 'long' && creature.longRestWait == 0))"
         then:
-          - set: { creature.resting: kind, creature.restLeft: "kind == 'long' ? 28800 : 3600", creature.restDone: 0 }
-          - if: "kind == 'long'"
+          - set: { creature.resting: kind, creature.restLeft: "kind == 'long' ? (creature.sleepless ? 14400 : 28800) : 3600", creature.restDone: 0 }
+          - if: "kind == 'long' && !creature.sleepless"
             then:
               - call: impose
                 with: { target: creature, condition: "'unconscious'", source: creature, ends: "'never'", lasts: 0, knockedOut: false, asleep: true }
@@ -1325,12 +1386,14 @@ procedures:
   savingThrow:
     doc: >-
       A saving throw against a DC, which the effect that calls for it sets. The creature may fail it without rolling. A
-      Paralyzed, Petrified, Stunned or Unconscious one fails Strength and Dexterity saves.
+      Paralyzed, Petrified, Stunned or Unconscious one fails Strength and Dexterity saves. What the caller said of it
+      (`saveAgainst`, `saveBy` and the rest) is used up.
     params: { creature: creature, ability: ability, dc: int }
     returns: { saved: bool, margin: int }
     do:
-      - let: { saved: false, gaveUp: false, margin: 0 }
-      - if: "!(creature.failsPhysicalSaves && (ability == 'str' || ability == 'dex'))"
+      - let: { saved: false, gaveUp: false, margin: 0, reached: 0, by: game.saveBy }
+      - let: { doomed: "creature.failsPhysicalSaves && (ability == 'str' || ability == 'dex')" }
+      - if: "!doomed"
         then:
           - prompt:
               agent: creature
@@ -1338,7 +1401,10 @@ procedures:
               as: { chose: fails }
               default: { fails: false }
           - let: { gaveUp: chose }
-          - if: "!gaveUp"
+      - let: { open: "!gaveUp", rolls: "!doomed", added: 0, tilt: 0 }
+      - while: open
+        do:
+          - if: rolls
             then:
               - call: d20Test
                 with:
@@ -1346,14 +1412,40 @@ procedures:
                   test: "'save'"
                   ability: ability
                   skills: "[]"
-                  bonus: "creature.save[ability]"
-                  advantage: "game.saveEdge > 0"
-                  disadvantage: "game.saveEdge < 0"
+                  bonus: "creature.save[ability] + added"
+                  advantage: "game.saveEdge > 0 || tilt > 0"
+                  disadvantage: "game.saveEdge < 0 || game.saveHindered || tilt < 0"
                   dc: dc
                 as: { success: success, total: total }
-              - let: { saved: success, margin: "dc - total" }
+              - let: { saved: success, margin: "dc - total", reached: total }
+          - let: { open: false }
+          - if: "!saved && all.creature.exists(c, c.swaysSaves)"
+            then:
+              - emit: save.failing
+                with: { creature: creature, by: by, ability: ability, dc: dc, total: reached, saved: false, again: false, bonus: 0, edge: 0 }
+                as: { turned: saved, retry: again, more: bonus, lean: edge }
+              - let: { saved: turned, open: "!turned && retry && !doomed", added: more, tilt: lean }
+              - if: turned
+                then:
+                  - let: { margin: 0 }
+      - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveBy: "''", game.saveEdge: 0, game.saveHindered: false }
       - emit: save.rolled
-        with: { creature: creature, ability: ability, dc: dc, saved: saved }
+        with: { creature: creature, ability: ability, dc: dc, saved: saved, by: by }
+
+  resave:
+    doc: The saving throw that may end an effect, made as the first one was - against the same condition, magic and creature.
+    params: { target: creature, held: effect }
+    returns: { saved: bool }
+    do:
+      - set:
+          game.saveAgainst: held.condition
+          game.saveAlso: held.also
+          game.saveMagic: held.magical
+          game.saveBy: "held.source == target ? '' : held.source.id"
+          game.saveEdge: held.saveEdge
+      - call: savingThrow
+        with: { creature: target, ability: held.save, dc: held.dc }
+        as: { saved: saved }
 
 intents:
   rollSave:

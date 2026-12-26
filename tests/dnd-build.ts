@@ -8,7 +8,7 @@ import { readProject } from '../src/node.ts';
 
 const NAME = 'dnd-5e-2024';
 const FIXTURES = 'tests/fixtures/dnd-classes';
-export const CLASSES = ['origin', 'adept', 'sentry', 'binder'];
+export const CLASSES = ['adept', 'sentry', 'binder'];
 
 /** A module by name: a test fixture, or else a module of the ruleset. */
 const moduleDoc = (name: string) => {
@@ -77,7 +77,7 @@ export type Pick = [string, Record<string, unknown>?];
 
 /**
  * Plays a building match to its end. Each decision takes the first of `picks` that it offers, which is then used up.
- * With none, it stops shopping or takes fixed Hit Points, or else takes the option `otherwise` gives the index of, the first unless said.
+ * With none, it is an Orc acolyte, stops shopping and takes fixed Hit Points, or else takes the option `otherwise` gives the index of, the first unless said.
  */
 export function build(match: Match, picks: Pick[] = [], otherwise?: (count: number) => number): Match {
   const left = [...picks];
@@ -86,7 +86,9 @@ export function build(match: Match, picks: Pick[] = [], otherwise?: (count: numb
       option.intent === intent && Object.entries(params).every(([name, value]) => option.params[name] === value);
     const at = left.findIndex((pick) => decision.options.some((option) => wanted(option, pick)));
     // What a player in no hurry does: stop shopping, and take the fixed Hit Points.
-    const done = decision.options.findIndex((option) => option.intent === 'doneShopping' || option.intent === 'fixedHitPoints');
+    // An Orc acolyte changes little of what a class gives: neither has a die or a Hit Point of its own to add.
+    const done = decision.options.findIndex((option) => option.intent === 'doneShopping' || option.intent === 'fixedHitPoints'
+      || option.params.species === 'orc' || option.params.background === 'acolyte');
     const index = at >= 0 ? decision.options.findIndex((option) => wanted(option, left[at]))
       : otherwise ? otherwise(decision.options.length) : Math.max(done, 0);
     if (at >= 0) left.splice(at, 1);
