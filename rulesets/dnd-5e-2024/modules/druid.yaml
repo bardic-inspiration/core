@@ -1,5 +1,1004 @@
-# Empty: #236 fills it.
+# The Druid and its Circle of the Land (SRD 5.2.1, pages 41 to 47). docs/rulesets/dnd-5e-2024/druid.md says how each is played.
 format: 4
 module: { id: druid, title: Druid }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, characters, summons, spells-2]
+
+enums:
+  className: [druid]
+  # The circle spells are a source of their own that counts as the class, so that a Long Rest may change them.
+  spellSource: [druid, druidLand]
+  classFeature: [wildShape, wildResurgence, natureMagician, naturalRecovery, naturalRecoverySlots]
+  druidOrderKind: [none, magician, warden]
+  druidFuryKind: [none, spellcasting, strike]
+  druidPathKind: [none, land]
+  druidLandKind: [none, arid, polar, temperate, tropical]
+  druidKit: [gear, coins]
+  druidStrikeKind: [none, cold, fire, lightning, thunder]
+
+tables:
+  druidCantrips: { "0": 0, "1": 2, "2": 2, "3": 2, "4": 3, "5": 3, "6": 3, "7": 3, "8": 3, "9": 3, "10": 4, "11": 4, "12": 4, "13": 4, "14": 4, "15": 4, "16": 4, "17": 4, "18": 4, "19": 4, "20": 4 }
+  druidPrepared: { "0": 0, "1": 4, "2": 5, "3": 6, "4": 7, "5": 9, "6": 10, "7": 11, "8": 12, "9": 14, "10": 15, "11": 16, "12": 16, "13": 17, "14": 17, "15": 18, "16": 18, "17": 19, "18": 20, "19": 21, "20": 22 }
+  druidSkills: { all: [animalHandling, arcana, insight, medicine, nature, perception, religion, survival] }
+  # Challenge Ratings a form may have, ranked.
+  druidCr: { "0": 0, "1/8": 1, "1/4": 2, "1/2": 3, "1": 4 }
+  # Stat blocks that are a spell's creature and no animal to learn.
+  druidNoForm: { all: [phantom-steed-stats] }
+  druidCircle3: { none: [none], arid: [blur, burning-hands, fire-bolt], polar: [fog-cloud, hold-person, ray-of-frost], temperate: [misty-step, shocking-grasp, sleep], tropical: [acid-splash, ray-of-sickness, web] }
+  druidCircle5: { none: [none], arid: [fireball], polar: [sleet-storm], temperate: [lightning-bolt], tropical: [stinking-cloud] }
+  druidCircle7: { none: [none], arid: [blight], polar: [ice-storm], temperate: [freedom-of-movement], tropical: [polymorph] }
+  druidCircle9: { none: [none], arid: [wall-of-stone], polar: [cone-of-cold], temperate: [tree-stride], tropical: [insect-plague] }
+  druidWard: { none: [none], arid: [fire], polar: [cold], temperate: [lightning], tropical: [poison] }
+  # What the preset learns, the first it finds at each step.
+  druidPreset:
+    forms: [wolf-stats, familiar-rat, familiar-spider, riding-horse-stats, black-bear-stats, panther-stats, brown-bear-stats, dire-wolf-stats]
+    cantrips: [druidcraft, produce-flame, elementalism, shillelagh, mending, message]
+    spells: [cure-wounds, healing-word, entangle, faerie-fire, thunderwave, ice-knife, fog-cloud, detect-magic, moonbeam, spike-growth, flaming-sphere, call-lightning, dispel-magic, sleet-storm, wall-of-fire, ice-storm, stoneskin, mass-cure-wounds, greater-restoration, heal, sunbeam, fire-storm, sunburst, foresight]
+
+functions:
+  druidCircleIds:
+    doc: The circle spells of a land that a Druid of this level has.
+    params: { land: druidLandKind, level: int }
+    type: list<string>
+    value: >-
+      (level >= 3 ? tables.druidCircle3[string(land)] : []) + (level >= 5 ? tables.druidCircle5[string(land)] : [])
+        + (level >= 7 ? tables.druidCircle7[string(land)] : []) + (level >= 9 ? tables.druidCircle9[string(land)] : [])
+  druidFormRank:
+    doc: The highest rank of Challenge Rating a form may have.
+    params: { level: int }
+    type: int
+    value: "level >= 8 ? 4 : level >= 4 ? 3 : 2"
+  druidFormsMax:
+    params: { level: int }
+    type: int
+    value: "level >= 8 ? 8 : level >= 4 ? 6 : level >= 2 ? 4 : 0"
+  druidBeast:
+    doc: Whether a Druid of this level may learn a stat block's form.
+    params: { block: statBlock, level: int }
+    type: bool
+    value: >-
+      block.creatureType == 'beast' && !(block.id in tables.druidNoForm['all']) && block.cr in tables.druidCr
+        && tables.druidCr[block.cr] <= druidFormRank(level) && (block.fly == 0 || level >= 8)
+  druidInGrove:
+    doc: Whether a creature stands in a Nature's Sanctuary centred on `centre`.
+    params: { who: creature, centre: cell }
+    type: bool
+    value: >-
+      spaceAt(who.pos, who.takes).exists(c, c.x >= centre.x - 1 && c.x <= centre.x + 1 && c.y >= centre.y - 1
+        && c.y <= centre.y + 1 && c.z >= centre.z && c.z <= centre.z + 2)
+  druidInSphere:
+    doc: Whether a creature is in Land's Aid centred on `centre`.
+    params: { who: creature, centre: cell }
+    type: bool
+    value: "spaceAt(who.pos, who.takes).exists(c, distance(centre, c) <= 10 && lineOfSight(centre, c))"
+
+globals:
+  druidGroves: { type: int, default: 0 }
+
+kinds:
+  creature:
+    fields:
+      druidLevel: { type: int, default: 0 }
+      druidOrder: { type: druidOrderKind, default: none }
+      druidFury: { type: druidFuryKind, default: none }
+      druidPath: { type: druidPathKind, default: none }
+      druidLand: { type: druidLandKind, default: none, carry: true, doc: The land chosen after its last Long Rest. }
+      knownForms: { type: list<string>, default: [], carry: true, doc: The stat blocks it has learned for Wild Shape. }
+      druidPreset: { type: bool, default: false, doc: The level being gained is taken with the preset. }
+      druidResurged: { type: bool, default: false, carry: true, doc: Wild Resurgence gave a use on this turn. }
+      druidStruck: { type: bool, default: false, carry: true, doc: Primal Strike is used this turn. }
+      druidCompanion: { type: bool, default: false, carry: true, doc: The Find Familiar being cast is Wild Companion. }
+      druidBound: { type: bool, default: false, carry: true, doc: "A Wild Companion, which its caster's Long Rest ends." }
+      druidGrove: { type: list<cell>, default: [], carry: true, doc: The centre of its Nature's Sanctuary. }
+      druidGroveLeft: { type: int, default: 0, carry: true }
+    derived:
+      classLevels: { sources: { druid: "c == 'druid' ? self.druidLevel : 0" } }
+      classHitDie: { sources: { druid: "c == 'druid' ? 8 : 0" } }
+      classPrimary: { sources: { druid: "c == 'druid' && self.ability['wis'] >= 13" } }
+      casterLevel: { sources: { druid: self.druidLevel } }
+      prepareLevel:
+        sources:
+          druid: >-
+            s == 'druid' || (s == 'druidLand' && self.druidPath == 'land') ? min(9, ceilDiv(self.druidLevel, 2)) : 0
+      prepareMax:
+        sources:
+          druid: >-
+            s == 'druid' ? tables.druidPrepared[string(self.druidLevel)]
+              : s == 'druidLand' && self.druidPath == 'land'
+                ? all.spell.filter(sp, sp.level > 0 && sp.id in druidCircleIds(self.druidLand, self.druidLevel)).size() : 0
+      cantripMax:
+        sources:
+          druid: >-
+            s == 'druid' && self.druidLevel > 0 ? tables.druidCantrips[string(self.druidLevel)] + (self.druidOrder == 'magician' ? 1 : 0)
+              : s == 'druidLand' && self.druidPath == 'land'
+                ? all.spell.filter(sp, sp.level == 0 && sp.id in druidCircleIds(self.druidLand, self.druidLevel)).size() : 0
+      longSwaps: { sources: { druid: "s == 'druid' && self.druidLevel > 0 ? 99 : 0" } }
+      # Potent Spellcasting's range from level 15.
+      fitsSpells: { sources: { druid: "self.druidFury == 'spellcasting' && self.druidLevel >= 15" } }
+      cantripsReach:
+        sources:
+          druid: "(s == 'druid' || s == 'druidLand') && self.druidFury == 'spellcasting' && self.druidLevel >= 15 ? 300 : 0"
+      shapesSpells: { sources: { druid: "self.druidFury == 'spellcasting'" } }
+      castsShaped:
+        sources:
+          druid: "self.druidLevel >= 18 && self.wears.exists(f, f.keeps == 'wildShape')"
+      isLent: { sources: { druid: "self.druidLevel >= 2" } }
+      featureUses:
+        sources:
+          druid: >-
+            f == 'wildShape' ? (self.druidLevel >= 17 ? 4 : self.druidLevel >= 6 ? 3 : self.druidLevel >= 2 ? 2 : 0)
+              : f == 'wildResurgence' ? (self.druidLevel >= 5 ? 1 : 0)
+              : f == 'natureMagician' ? (self.druidLevel >= 20 ? 1 : 0)
+              : f in ['naturalRecovery', 'naturalRecoverySlots'] ? (self.druidPath == 'land' && self.druidLevel >= 6 ? 1 : 0) : 0
+      shortRestUses: { sources: { druid: "f == 'wildShape' && self.druidLevel >= 2 ? 1 : 0" } }
+      immuneToCondition: { sources: { druid: "c == 'poisoned' && self.druidPath == 'land' && self.druidLevel >= 10" } }
+      resisting:
+        sources:
+          druid: >-
+            self.druidPath == 'land' && self.druidLevel >= 10 && string(t) in tables.druidWard[string(self.druidLand)]
+          grove: >-
+            game.druidGroves > 0 && all.creature.exists(d, d.druidGrove.size() > 0 && d.side == self.side
+              && druidInGrove(self, d.druidGrove[0]) && string(t) in tables.druidWard[string(d.druidLand)])
+      swaysAttacks: { sources: { druid: "game.druidGroves > 0" } }
+    checks:
+      - { that: "self.knownForms.size() <= druidFormsMax(self.druidLevel)", message: a Druid knows no more forms than its level gives }
+      - that: "all.statBlock.filter(b, b.id in self.knownForms).all(b, druidBeast(b, self.druidLevel))"
+        message: a form is a Beast within the Challenge Rating of its level, with no Fly Speed before level 8
+
+reports:
+  # The forms it may take, told while it has Wild Shape.
+  druidForms:
+    recall: false
+    fields: { forms: "list<string>", wild: bool }
+  # What a turn of its features has come to.
+  druidState:
+    recall: false
+    fields: { resurged: bool, grove: bool, standing: "list<cell>" }
+  # A list to choose one of: forms to learn or forget, slot levels, or creatures.
+  druidPick:
+    recall: false
+    fields: { from: "list<string>", levels: "list<int>" }
+
+reactions:
+  - on: class.gained
+    doc: A level of Druid.
+    when: "cls == 'druid'"
+    do:
+      - set: { creature.druidLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'druid'", ability: "'wis'", cls: "'druid'" }
+          - call: grantLanguage
+            with: { creature: creature, language: "'druidic'" }
+          - call: learnSpell
+            with: { creature: creature, source: "'druid'", id: "'speak-with-animals'", how: "'always'" }
+          - if: creature.druidPreset
+            then:
+              - call: druidTakeOrder
+                with: { creature: creature, order: "'warden'" }
+            else:
+              - prompt: { agent: creature, offer: [druidChooseOrder] }
+          - if: first
+            then:
+              - call: grantSaves
+                with: { creature: creature, saves: "['int', 'wis']" }
+              - call: grantWeaponTraining
+                with: { creature: creature, categories: "['simple']" }
+              - call: grantTools
+                with: { creature: creature, tools: "['herbalism']" }
+              - call: grantArmorTraining
+                with: { creature: creature, categories: "['light', 'shield']" }
+              - if: creature.druidPreset
+                then:
+                  - let: { taken: 0 }
+                  - each: skill
+                    in: "['perception', 'nature', 'insight', 'survival']"
+                    do:
+                      - if: "taken < 2 && !(skill in creature.skills)"
+                        then:
+                          - set: { creature.skills: "creature.skills + [skill]" }
+                          - let: { taken: "taken + 1" }
+                  - call: druidOutfit
+                    with: { creature: creature, kit: "'gear'" }
+                else:
+                  - call: chooseSkills
+                    with: { creature: creature, from: "tables.druidSkills['all']", count: 2 }
+                  - prompt: { agent: creature, offer: [druidTakeKit] }
+              - call: shop
+                with: { creature: creature }
+            else:
+              - call: grantArmorTraining
+                with: { creature: creature, categories: "['light', 'shield']" }
+      - if: "level == 3"
+        then:
+          - if: creature.druidPreset
+            then:
+              - call: druidTakePath
+                with: { creature: creature }
+            else:
+              - prompt: { agent: creature, offer: [druidChoosePath] }
+      # Known Forms.
+      - if: "level in [2, 4, 8]"
+        then:
+          - call: druidLearnForms
+            with: { creature: creature }
+      - if: "level == 7"
+        then:
+          - if: creature.druidPreset
+            then:
+              - set: { creature.druidFury: "'strike'" }
+            else:
+              - prompt: { agent: creature, offer: [druidChooseFury] }
+      # Cantrips and prepared spells.
+      - if: "level > 1 && !creature.druidPreset"
+        then:
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'druid'"
+              out: "all.spell.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'druid')).map(s, s.id)"
+              into: "all.spell.filter(s, 'druid' in s.classes && s.level == 0).map(s, s.id)"
+              how: "'known'"
+              sameLevel: false
+      - if: creature.druidPreset
+        then:
+          - call: druidPrefer
+            with: { creature: creature }
+      - call: fillSpells
+        with:
+          creature: creature
+          source: "'druid'"
+          from: >-
+            all.spell.filter(s, 'druid' in s.classes && s.level <= creature.prepareLevel['druid']
+              && !(s.id in ['mirage-arcane-hinder', 'mirage-arcane-smooth'])).map(s, s.id)
+      - call: druidTend
+        with: { creature: creature }
+      - set: { creature.druidPreset: false }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+
+  - on: creature.told
+    doc: The forms it may take.
+    when: "who.druidLevel >= 2"
+    do:
+      - observe:
+          to: who
+          report: druidForms
+          key: "'forms'"
+          with:
+            forms: "all.statBlock.filter(b, b.id in who.knownForms).map(b, b.id)"
+            wild: "who.wears.exists(f, f.keeps == 'wildShape')"
+      - observe:
+          to: who
+          report: druidState
+          key: "'state'"
+          with:
+            resurged: who.druidResurged
+            grove: "who.druidPath == 'land' && who.druidLevel >= 14"
+            standing: who.druidGrove
+      # Wild Companion's forms, which Find Familiar tells only to one that knows it.
+      - observe:
+          to: who
+          report: beasts
+          key: "'beasts'"
+          with: { forms: "all.statBlock.filter(b, b.creatureType == 'beast' && b.cr == '0').map(b, b.id)" }
+
+  - on: turn.start
+    when: "actor.druidLevel > 0"
+    do:
+      - set: { actor.druidResurged: false, actor.druidStruck: false }
+
+  - on: initiative.set
+    doc: Evergreen Wild Shape.
+    when: "all.creature.exists(c, c.druidLevel >= 20)"
+    do:
+      - each: druid
+        in: "all.creature.filter(c, c.druidLevel >= 20)"
+        do:
+          - if: "druid.featureUses['wildShape'] - ('wildShape' in druid.usesSpent ? druid.usesSpent['wildShape'] : 0) <= 0"
+            then:
+              - call: druidRegainShape
+                with: { creature: druid }
+
+  # Wild Companion.
+  - on: spell.lending
+    when: "who.druidLevel >= 2"
+    do:
+      - each: familiar
+        in: "all.spell.filter(s, s.id == 'find-familiar')"
+        do:
+          - if: "who.featureUses['wildShape'] > ('wildShape' in who.usesSpent ? who.usesSpent['wildShape'] : 0)"
+            then:
+              - call: offerSpell
+                with:
+                  who: who
+                  via: "'wildCompanionShape'"
+                  from: "'druid'"
+                  spell: familiar
+                  levels: "[1]"
+                  time: "'action'"
+                  alone: false
+                  needs: "'immaterial'"
+                  told: told
+                as: { told: keys }
+          - if: "!who.slotSpent"
+            then:
+              - call: offerSpell
+                with:
+                  who: who
+                  via: "'wildCompanionSlot'"
+                  from: "'druid'"
+                  spell: familiar
+                  levels: "range(10).filter(l, l > 0 && (who.slotsLeft[l] > 0 || (who.pactLeft > 0 && l == who.pactAt)))"
+                  time: "'action'"
+                  alone: false
+                  needs: "'immaterial'"
+                  told: told
+                as: { told: keys }
+  - on: spell.drawn
+    when: "via in ['wildCompanionShape', 'wildCompanionSlot']"
+    do:
+      - set: { caster.druidCompanion: true }
+      - if: "via == 'wildCompanionShape'"
+        then:
+          - call: spendFeature
+            with: { creature: caster, feature: "'wildShape'" }
+        else:
+          - call: spendSlot
+            with: { who: caster, pool: "caster.slotsLeft[level] > 0 ? 'slot' : 'pact'", level: level }
+          - set: { caster.slotSpent: true }
+  - on: creature.summoned
+    when: "work.spell.id == 'find-familiar' && work.caster.druidCompanion"
+    do:
+      - set: { creature.turned: "['fey']", creature.druidBound: true }
+      - each: caller
+        in: "all.creature.filter(c, c.id == work.caster.id)"
+        do:
+          - set: { caller.druidCompanion: false }
+
+  # Elemental Fury.
+  - on: spell.rolled
+    doc: Potent Spellcasting.
+    when: >-
+      caster.druidFury == 'spellcasting' && !heals && spell.level == 0 && dice.size() > 0
+        && caster.castFrom in ['druid', 'druidLand']
+    do:
+      - let: { bonus: "bonus + max(0, caster.mod['wis'])" }
+  - on: blow.landed
+    doc: Primal Strike.
+    when: >-
+      attacker.druidFury == 'strike' && attacker.acting && !attacker.druidStruck && !target.defeated
+        && (form == 'weapon' || (form == 'statBlock' && attacker.wears.exists(f, f.keeps == 'wildShape')))
+    do:
+      - prompt:
+          agent: attacker
+          offer: [primalStrike]
+          as: { chose: kind }
+          default: { kind: "'none'" }
+      - if: "chose != 'none'"
+        then:
+          - set: { attacker.druidStruck: true }
+          - roll: { as: strike, n: "(critical ? 2 : 1) * (attacker.druidLevel >= 15 ? 2 : 1)", d: 8 }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: strike, damageType: chose }
+          - set: { game.sameHit: "false" }
+
+  # Primal Order: the Magician's checks.
+  - on: d20.prepare
+    when: "roller.druidOrder == 'magician' && test == 'check' && ability == 'int' && skills.exists(s, s in ['arcana', 'nature'])"
+    do:
+      - let: { bonus: "bonus + max(1, roller.mod['wis'])" }
+
+  # Nature's Sanctuary: Half Cover in the Cube.
+  - on: attack.prepare
+    when: >-
+      game.druidGroves > 0 && all.creature.exists(d, d.druidGrove.size() > 0 && d.side == target.side
+        && druidInGrove(target, d.druidGrove[0]))
+    do:
+      - let: { cover: "max(cover, 1)" }
+  - on: d20.prepare
+    when: >-
+      game.druidGroves > 0 && test == 'save' && ability == 'dex' && game.saveCover < 2 && all.creature.exists(d,
+        d.druidGrove.size() > 0 && d.side == roller.side && druidInGrove(roller, d.druidGrove[0]))
+    do:
+      - let: { bonus: "bonus + 2 - game.saveCover" }
+  - on: time.passed
+    when: "game.druidGroves > 0"
+    do:
+      - each: druid
+        in: "all.creature.filter(c, c.druidGrove.size() > 0)"
+        do:
+          - if: "druid.druidGroveLeft <= seconds"
+            then:
+              - call: druidEndGrove
+                with: { creature: druid }
+            else:
+              - set: { druid.druidGroveLeft: "druid.druidGroveLeft - seconds" }
+  - on: condition.gained
+    when: "target.druidGrove.size() > 0 && target.incapacitated"
+    do:
+      - call: druidEndGrove
+        with: { creature: target }
+  - on: creature.died
+    when: "creature.druidGrove.size() > 0"
+    do:
+      - call: druidEndGrove
+        with: { creature: creature }
+
+  - on: rest.finished
+    doc: A Short Rest lets the Circle of the Land recover slots, once a Long Rest.
+    when: >-
+      !long && creature.druidPath == 'land' && creature.druidLevel >= 6
+        && !('naturalRecoverySlots' in creature.usesSpent && creature.usesSpent['naturalRecoverySlots'] > 0)
+    do:
+      - let: { budget: "ceilDiv(creature.druidLevel, 2)", more: true, spent: false }
+      - while: more
+        do:
+          - let:
+              open: >-
+                range(6).filter(l, l > 0 && l <= budget && string(l) in creature.slotsSpent && creature.slotsSpent[string(l)] > 0)
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - observe: { to: creature, report: druidPick, key: "'pick'", with: { from: "[]", levels: open } }
+              - prompt:
+                  agent: creature
+                  offer: [druidRecover, druidStopRecovering]
+                  as: { took: took }
+                  default: { took: "0" }
+              - withdraw: { to: creature, report: druidPick, key: "'pick'" }
+              - if: "took > 0"
+                then:
+                  - call: regainSlot
+                    with: { who: creature, pool: "'slot'", level: took }
+                  - let: { budget: "budget - took", spent: true }
+                else:
+                  - let: { more: false }
+      - if: spent
+        then:
+          - call: spendFeature
+            with: { creature: creature, feature: "'naturalRecoverySlots'" }
+
+  - on: rest.finished
+    doc: A Long Rest lets one known form be replaced and the land be chosen, and ends a Wild Companion.
+    when: "long && creature.druidLevel > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.caster == creature && w.spell.id == 'find-familiar'
+            && w.raises.exists(r, r.druidBound))
+        do:
+          - call: endSpell
+            with: { work: work }
+      - if: "creature.druidPath == 'land'"
+        then:
+          - call: druidChooseLand
+            with: { creature: creature }
+      - if: "creature.druidLevel >= 2 && creature.knownForms.size() > 0"
+        then:
+          - call: druidSwapForm
+            with: { creature: creature }
+
+  # Natural Recovery: one circle spell with no slot, once a Long Rest.
+  - on: spell.lending
+    when: >-
+      who.druidPath == 'land' && who.druidLevel >= 6
+        && !('naturalRecovery' in who.usesSpent && who.usesSpent['naturalRecovery'] > 0)
+    do:
+      - each: circle
+        in: "all.spell.filter(s, s.level > 0 && s.id in idsOf(who.preparedBy, 'druidLand'))"
+        do:
+          - call: offerSpell
+            with:
+              who: who
+              via: "'naturalRecovery'"
+              from: "'druidLand'"
+              spell: circle
+              levels: "[circle.level]"
+              time: circle.time
+              alone: false
+              needs: "'all'"
+              told: told
+            as: { told: keys }
+  - on: spell.drawn
+    when: "via == 'naturalRecovery' && !countered"
+    do:
+      - call: spendFeature
+        with: { creature: caster, feature: "'naturalRecovery'" }
+
+procedures:
+  druidOutfit:
+    doc: Starting equipment or coins.
+    params: { creature: creature, kit: druidKit }
+    do:
+      - if: "kit == 'gear'"
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "['sickle', 'quarterstaff']", armor: "['leather', 'shield-armor']", gold: 9 }
+          - call: grantItems
+            with: { creature: creature, items: "['druidic-focus-staff', 'herbalism-kit']" }
+        else:
+          - call: grantGear
+            with: { creature: creature, weapons: "[]", armor: "[]", gold: 50 }
+
+  druidTakeOrder:
+    params: { creature: creature, order: druidOrderKind }
+    do:
+      - set: { creature.druidOrder: order }
+      - if: "order == 'warden'"
+        then:
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['martial']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['medium']" }
+
+  druidTakePath:
+    doc: The Circle of the Land, with every circle spell it may ever have to choose among.
+    params: { creature: creature }
+    do:
+      - set: { creature.druidPath: "'land'" }
+      - call: grantCasting
+        with: { creature: creature, source: "'druidLand'", ability: "'wis'", cls: "'druid'" }
+      - each: land
+        in: "['arid', 'polar', 'temperate', 'tropical']"
+        do:
+          - call: learnSpells
+            with:
+              creature: creature
+              source: "'druidLand'"
+              ids: "druidCircleIds(land, 20)"
+              how: "'spellbook'"
+      - call: druidChooseLand
+        with: { creature: creature }
+
+  druidChooseLand:
+    params: { creature: creature }
+    do:
+      - if: creature.druidPreset
+        then:
+          - set: { creature.druidLand: "'temperate'" }
+        else:
+          - prompt:
+              agent: creature
+              offer: [druidPickLand]
+              as: { chose: land }
+              default: { land: "'temperate'" }
+          - set: { creature.druidLand: chose }
+      - call: druidTend
+        with: { creature: creature }
+
+  druidTend:
+    doc: Prepares the circle spells of its land and level, and gives up the rest.
+    params: { creature: creature }
+    do:
+      - if: "creature.druidPath == 'land'"
+        then:
+          - let: { has: "druidCircleIds(creature.druidLand, creature.druidLevel)" }
+          - each: spell
+            in: "all.spell.filter(s, s.id in idsOf(creature.preparedBy, 'druidLand') && !(s.id in has))"
+            do:
+              - call: unprepare
+                with: { who: creature, source: "'druidLand'", spell: spell }
+          - each: spell
+            in: "all.spell.filter(s, s.id in has)"
+            do:
+              - call: prepare
+                with: { who: creature, source: "'druidLand'", spell: spell }
+
+  druidPrefer:
+    doc: Prepares what the preset prefers, while there is room.
+    params: { creature: creature }
+    do:
+      - each: id
+        in: "tables.druidPreset['cantrips']"
+        do:
+          - each: spell
+            in: "all.spell.filter(s, s.id == id && !(s.id in idsOf(creature.preparedBy, 'druid')))"
+            do:
+              - if: "all.spell.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.cantripMax['druid']"
+                then:
+                  - call: learnSpell
+                    with: { creature: creature, source: "'druid'", id: spell.id, how: "'known'" }
+      - each: id
+        in: "tables.druidPreset['spells']"
+        do:
+          - each: spell
+            in: >-
+              all.spell.filter(s, s.id == id && s.level <= creature.prepareLevel['druid']
+                && !(s.id in idsOf(creature.preparedBy, 'druid')) && !(s.id in idsOf(creature.alwaysBy, 'druid')))
+            do:
+              - if: "all.spell.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.prepareMax['druid']"
+                then:
+                  - call: learnSpell
+                    with: { creature: creature, source: "'druid'", id: spell.id, how: "'known'" }
+
+  druidLearnForms:
+    doc: Learns forms until it has as many as its level gives, or there are no more in the match.
+    params: { creature: creature }
+    do:
+      - let: { more: true }
+      - while: "more && creature.knownForms.size() < druidFormsMax(creature.druidLevel)"
+        do:
+          - let:
+              open: >-
+                all.statBlock.filter(b, druidBeast(b, creature.druidLevel) && !(b.id in creature.knownForms)).map(b, b.id)
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - if: creature.druidPreset
+                then:
+                  - let: { pick: "tables.druidPreset['forms'].filter(i, i in open)" }
+                  - set: { creature.knownForms: "creature.knownForms + [pick.size() > 0 ? pick[0] : open[0]]" }
+                else:
+                  - observe: { to: creature, report: druidPick, key: "'pick'", with: { from: open, levels: "[]" } }
+                  - prompt:
+                      agent: creature
+                      offer: [druidLearnForm]
+                      as: { chose: picked }
+                      default: { picked: "open[0]" }
+                  - withdraw: { to: creature, report: druidPick, key: "'pick'" }
+                  - set: { creature.knownForms: "creature.knownForms + [chose]" }
+
+  druidSwapForm:
+    params: { creature: creature }
+    do:
+      - let:
+          open: >-
+            all.statBlock.filter(b, druidBeast(b, creature.druidLevel) && !(b.id in creature.knownForms)).map(b, b.id)
+      - if: "open.size() > 0"
+        then:
+          - observe: { to: creature, report: druidPick, key: "'pick'", with: { from: creature.knownForms, levels: "[]" } }
+          - prompt:
+              agent: creature
+              offer: [druidKeepForms, druidForgetForm]
+              as: { old: picked }
+              default: { picked: "''" }
+          - if: "old != ''"
+            then:
+              - observe: { to: creature, report: druidPick, key: "'pick'", with: { from: open, levels: "[]" } }
+              - prompt:
+                  agent: creature
+                  offer: [druidLearnForm]
+                  as: { chose: picked }
+                  default: { picked: "open[0]" }
+              - set: { creature.knownForms: "creature.knownForms.filter(i, i != old) + [chose]" }
+          - withdraw: { to: creature, report: druidPick, key: "'pick'" }
+
+  druidRegainShape:
+    doc: Gives back one use of Wild Shape.
+    params: { creature: creature }
+    do:
+      - set: { "creature.usesSpent['wildShape']": "max(0, ('wildShape' in creature.usesSpent ? creature.usesSpent['wildShape'] : 0) - 1)" }
+      - call: tellUses
+        with: { creature: creature }
+
+  druidEndGrove:
+    params: { creature: creature }
+    do:
+      - set: { creature.druidGrove: "[]", creature.druidGroveLeft: 0 }
+      - set: { game.druidGroves: "max(0, game.druidGroves - 1)" }
+
+intents:
+  quickDruid:
+    doc: The next Druid level with its choices made, for a Warden of the temperate Circle of the Land.
+    actor: creature
+    params: {}
+    gate: "reports.classOption.exists(r, r.fields.cls == 'druid')"
+    effects:
+      - set: { actor.druidPreset: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'druid'" }
+
+  druidTakeKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: druidKit, in: "['gear', 'coins']" }
+    effects:
+      - call: druidOutfit
+        with: { creature: actor, kit: kit }
+
+  druidChooseOrder:
+    actor: creature
+    params:
+      order: { type: druidOrderKind, in: "['magician', 'warden']" }
+    effects:
+      - call: druidTakeOrder
+        with: { creature: actor, order: order }
+
+  druidChoosePath:
+    actor: creature
+    params:
+      path: { type: druidPathKind, in: "['land']" }
+    effects:
+      - call: druidTakePath
+        with: { creature: actor }
+
+  druidChooseFury:
+    actor: creature
+    params:
+      fury: { type: druidFuryKind, in: "['spellcasting', 'strike']" }
+    effects:
+      - set: { actor.druidFury: fury }
+
+  druidPickLand:
+    actor: creature
+    returns: { land: druidLandKind }
+    params:
+      which: { type: druidLandKind, in: "['arid', 'polar', 'temperate', 'tropical']" }
+    effects:
+      - let: { land: which }
+
+  druidLearnForm:
+    actor: creature
+    returns: { picked: string }
+    params:
+      form: { type: string, in: "reports.druidPick[0].fields.from" }
+    effects:
+      - let: { picked: form }
+
+  druidForgetForm:
+    actor: creature
+    returns: { picked: string }
+    params:
+      form: { type: string, in: "reports.druidPick[0].fields.from" }
+    effects:
+      - let: { picked: form }
+
+  druidKeepForms:
+    actor: creature
+    returns: { picked: string }
+    effects:
+      - let: { picked: "''" }
+
+  druidRecover:
+    doc: Natural Recovery takes back one slot of this level.
+    actor: creature
+    returns: { took: int }
+    params:
+      level: { type: int, in: "reports.druidPick[0].fields.levels" }
+    effects:
+      - let: { took: level }
+
+  druidStopRecovering:
+    actor: creature
+    returns: { took: int }
+    effects:
+      - let: { took: 0 }
+
+  wildShape:
+    doc: A Bonus Action and a use take a known Beast form.
+    actor: creature
+    params:
+      form: { type: string, in: "reports.druidForms.size() > 0 ? reports.druidForms[0].fields.forms : []" }
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'wildShape'" }
+      - each: block
+        in: "all.statBlock.filter(b, b.id == form)"
+        do:
+          - call: takeShape
+            with: { creature: actor, form: block, keeps: "'wildShape'", temporary: actor.druidLevel, lasts: "actor.druidLevel * 1800" }
+          - call: dressForm
+            with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+
+  leaveShape:
+    doc: A Bonus Action leaves a Wild Shape form early.
+    actor: creature
+    params: {}
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.druidForms.exists(r, r.fields.wild)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: endShape
+        with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+
+  wildResurgence:
+    doc: With no use of Wild Shape left, once a turn, a spell slot gives one.
+    actor: creature
+    params:
+      level: { type: int, in: "reports.magicState.size() > 0 ? reports.magicState[0].fields.slotLevels : []" }
+    gate: >-
+      reports.me[0].fields.able && !reports.druidState[0].fields.resurged
+        && reports.featureLeft.exists(r, r.key == 'wildResurgence')
+        && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left == 0)
+    effects:
+      - call: spendSlot
+        with: { who: actor, pool: "actor.slotsLeft[level] > 0 ? 'slot' : 'pact'", level: level }
+      - set: { actor.druidResurged: true }
+      - call: druidRegainShape
+        with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+
+  resurgenceSlot:
+    doc: A use of Wild Shape gives a level 1 spell slot, once a Long Rest.
+    actor: creature
+    params: {}
+    gate: >-
+      reports.me[0].fields.able && reports.featureLeft.exists(r, r.key == 'wildResurgence' && r.fields.left > 0)
+        && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left > 0)
+    effects:
+      - call: spendFeature
+        with: { creature: actor, feature: "'wildShape'" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'wildResurgence'" }
+      - set: { "actor.slotsMade['1']": "1 + ('1' in actor.slotsMade ? actor.slotsMade['1'] : 0)" }
+      - call: refresh
+        with: { who: actor }
+
+  natureMagician:
+    doc: Uses of Wild Shape become one spell slot, two levels each, once a Long Rest.
+    actor: creature
+    params:
+      uses: { type: int, in: "[1, 2, 3, 4]" }
+    gate: >-
+      reports.me[0].fields.able && reports.featureLeft.exists(r, r.key == 'natureMagician' && r.fields.left > 0)
+        && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left >= uses)
+    effects:
+      - call: spendFeature
+        with: { creature: actor, feature: "'natureMagician'" }
+      - each: n
+        in: range(uses)
+        do:
+          - call: spendFeature
+            with: { creature: actor, feature: "'wildShape'" }
+      - set: { "actor.slotsMade[string(2 * uses)]": "1 + (string(2 * uses) in actor.slotsMade ? actor.slotsMade[string(2 * uses)] : 0)" }
+      - call: refresh
+        with: { who: actor }
+
+  primalStrike:
+    doc: Primal Strike's extra damage on this hit, or none.
+    actor: creature
+    returns: { kind: druidStrikeKind }
+    params:
+      damage: { type: druidStrikeKind, in: "['none', 'cold', 'fire', 'lightning', 'thunder']" }
+    effects:
+      - let: { kind: damage }
+
+  landsAid:
+    doc: A Magic action and a use of Wild Shape hurt the creatures chosen in a 10-foot Sphere and heal one.
+    actor: creature
+    params:
+      mark: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && me.action > 0
+        && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left > 0)
+        && (mark == reports.known[0].fields.self || reports.contact.exists(c, c.key == mark && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 60)))
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'wildShape'" }
+      - each: there
+        in: "all.creature.filter(c, c.id == mark)"
+        do:
+          - let: { centre: there.pos, n: "actor.druidLevel >= 14 ? 4 : actor.druidLevel >= 10 ? 3 : 2" }
+          - let: { within: "all.creature.filter(c, !c.dead && c.plane == actor.plane && druidInSphere(c, centre) && (c.id == actor.id || actor.sees.exists(s, s.id == c.id))).map(c, c.id)" }
+          - let: { open: "within", chosen: "range(0).map(i, '')", choosing: true }
+          - while: "choosing && open.size() > 0"
+            do:
+              - observe: { to: actor, report: druidPick, key: "'pick'", with: { from: open, levels: "[]" } }
+              - prompt:
+                  agent: actor
+                  offer: [aidHarm, aidNoMore]
+                  as: { chose: picked }
+                  default: { picked: "''" }
+              - if: "chose == ''"
+                then:
+                  - let: { choosing: false }
+                else:
+                  - let: { chosen: "chosen + [chose]", open: "open.filter(i, i != chose)" }
+          - let: { healed: "''" }
+          - if: "within.size() > 0"
+            then:
+              - observe: { to: actor, report: druidPick, key: "'pick'", with: { from: within, levels: "[]" } }
+              - prompt:
+                  agent: actor
+                  offer: [aidHeal, aidNoMore]
+                  as: { mended: picked }
+                  default: { picked: "''" }
+              - let: { healed: mended }
+          - withdraw: { to: actor, report: druidPick, key: "'pick'" }
+          - if: "chosen.size() > 0"
+            then:
+              - roll: { as: hurt, n: n, d: 6 }
+              - each: target
+                in: "all.creature.filter(c, c.id in chosen)"
+                do:
+                  - set: { game.saveBy: "actor.id", game.saveMagic: "true" }
+                  - call: savingThrow
+                    with: { creature: target, ability: "'con'", dc: "dcOf(actor, 'druid')" }
+                    as: { saved: saved }
+                  - call: harm
+                    with: { by: actor, target: target, amount: "saved ? floorDiv(hurt, 2) : hurt", damageType: "'necrotic'" }
+          - each: patient
+            in: "all.creature.filter(c, c.id == healed)"
+            do:
+              - roll: { as: mend, n: n, d: 6 }
+              - call: heal
+                with: { target: patient, amount: mend }
+      - call: refresh
+        with: { who: actor }
+
+  aidHarm:
+    actor: creature
+    returns: { picked: string }
+    params:
+      target: { type: string, in: "reports.druidPick[0].fields.from" }
+    effects:
+      - let: { picked: target }
+
+  aidHeal:
+    actor: creature
+    returns: { picked: string }
+    params:
+      target: { type: string, in: "reports.druidPick[0].fields.from" }
+    effects:
+      - let: { picked: target }
+
+  aidNoMore:
+    actor: creature
+    returns: { picked: string }
+    effects:
+      - let: { picked: "''" }
+
+  natureSanctuary:
+    doc: A Magic action and a use of Wild Shape raise a 15-foot Cube of spectral trees about a creature on the ground.
+    actor: creature
+    params:
+      mark: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && me.action > 0 && reports.druidState.exists(r, r.fields.grove)
+        && reports.featureLeft.exists(r, r.key == 'wildShape' && r.fields.left > 0)
+        && (mark == reports.known[0].fields.self || reports.contact.exists(c, c.key == mark && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 120)))
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'wildShape'" }
+      - if: "actor.druidGrove.size() > 0"
+        then:
+          - call: druidEndGrove
+            with: { creature: actor }
+      - each: there
+        in: "all.creature.filter(c, c.id == mark)"
+        do:
+          - set: { actor.druidGrove: "[there.pos]", actor.druidGroveLeft: 60 }
+          - set: { game.druidGroves: "game.druidGroves + 1" }
+      - call: refresh
+        with: { who: actor }
+
+  moveSanctuary:
+    doc: A Bonus Action moves the Cube up to 60 feet, to ground within 120 feet.
+    actor: creature
+    params:
+      mark: { type: string, contact: contact, in: "reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && me.bonus > 0 && reports.druidState.exists(r, r.fields.standing.size() > 0
+        && (mark == reports.known[0].fields.self ? distance(r.fields.standing[0], me.pos) <= 60
+          : reports.contact.exists(c, c.key == mark && distance(r.fields.standing[0], c.fields.pos) <= 60
+              && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= 120))))
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: there
+        in: "all.creature.filter(c, c.id == mark)"
+        do:
+          - set: { actor.druidGrove: "[there.pos]" }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [wildShape, leaveShape, wildResurgence, resurgenceSlot, natureMagician, landsAid, natureSanctuary, moveSanctuary]
+  levelStart: [quickDruid]
