@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, rule, table, value, type Who } from './dnd-table.ts';
+import { fields, offers, rule, table, value, type Who } from './dnd-table.ts';
 
 const spell = (more: Record<string, unknown> = {}) =>
   ({ id: 'raise', kind: 'spell', fields: { name: 'raise', level: 1, form: 'revive', reach: 'touch', reviveHp: 1, deadWithin: 60, ...more } });
@@ -82,5 +82,25 @@ describe('bringing back the dead', () => {
     expect(fields(match, 'b').ordeal).toBe(4);
     rule(match, 'b', 'longRest');
     expect(fields(match, 'b').ordeal).toBe(3);
+  });
+});
+
+describe('what a revival reaches', () => {
+  it('neutralizes a dose of poison that has not taken effect', () => {
+    const dose = { id: 'dose', kind: 'effect', fields: { source: 'b', toxin: ['midnight-tears'], dormant: true } };
+    const match = table([
+      { id: 'a', at: [1, 2], knows: ['raise'], fields: { castsAs: 5 } },
+      { id: 'b', at: [2, 2], side: 'a', fields: { dead: true, defeated: true, hp: 0 } },
+    ], { entities: [spell({ neutralizesPoison: true }), { from: 'midnight-tears' }, dose], links: [{ rel: 'affects', from: 'dose', to: 'b' }] });
+    revive(match);
+    expect(value(match, 'b', 'effects.size()')).toBe(0);
+  });
+
+  it('offers a Large corpse that stands beside its caster to a touch spell', () => {
+    const match = table([
+      { id: 'a', at: [3, 2], knows: ['raise'], fields: { castsAs: 5 } },
+      { id: 'b', at: [1, 2], side: 'a', fields: { size: 'large', dead: true, defeated: true, hp: 0 } },
+    ], { entities: [spell()] });
+    expect(offers(match)).toContain('castRevive');
   });
 });
