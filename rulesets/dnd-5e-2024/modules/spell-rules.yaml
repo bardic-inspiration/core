@@ -163,7 +163,7 @@ reactions:
 
   - on: blow.landed
     doc: A spell that is cast on a hit is offered to its caster.
-    when: "weapon && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
+    when: "weapon && attacker.acting && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
     do:
       - if: "!target.defeated"
         then:
@@ -342,9 +342,10 @@ intents:
     actor: creature
     params:
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'study'" }
       - call: abilityTest
         with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: 15, advantage: false, disadvantage: false }
         as: { known: success }
