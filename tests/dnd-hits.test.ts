@@ -58,6 +58,17 @@ describe('the effects of one spell cast twice', () => {
     act(match, 'c', 'castResize', { spell: 'enlarge-reduce', option: 'enlarge-reduce-reduce', target: 'b' });
     expect(value(match, 'b', 'boons.map(b, b.id)')).toEqual(['enlarge-reduce-reduce']);
   });
+  it('are one spell’s by its forms too: two Enhance Abilities help with the later ability alone', () => {
+    const match = twice(['enhance-ability', 'enhance-ability-str', 'enhance-ability-dex'], [], { side: 'red', at: [2, 3] }, {
+      links: [['enhance-ability', 'enhance-ability-str'], ['enhance-ability', 'enhance-ability-dex']].map(([from, to]) => ({ rel: 'forms', from, to })),
+    });
+    for (const [id, ability] of [['a', 'str'], ['c', 'dex']]) {
+      act(match, id, 'cast', { spell: 'enhance-ability', target: 'b' });
+      act(match, id, 'pickAbility', { ability });
+      passTurn(match, id);
+    }
+    expect(value(match, 'b', "boons.filter(s, 'check' in s.advantageOn).map(s, s.abilities[0])")).toEqual(['dex']);
+  });
   it('hurt once a turn where two Moonbeams shine', () => {
     const match = twice(['moonbeam'], [5, 5, 1, 5, 5, 1]);
     act(match, 'a', 'castAt', { spell: 'moonbeam', slot: 2, mark: 'b' });

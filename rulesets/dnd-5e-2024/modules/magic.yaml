@@ -76,10 +76,12 @@ functions:
     type: bool
     value: "spell.concentration && (spell.freeAt == 0 || level < spell.freeAt)"
   sameSpell:
-    doc: Whether two spells are one spell, whichever of its options each is.
+    doc: Whether two spells are one spell, whichever of its options or forms each is.
     params: { a: spell, b: spell }
     type: bool
-    value: "a.id == b.id || a.name == b.name || all.spell.exists(s, a.id in s.options && b.id in s.options)"
+    value: >-
+      a.id == b.id || a.name == b.name || all.spell.exists(s, (a.id in s.options && b.id in s.options)
+        || (s.forms.size() > 1 && s.forms.exists(f, f.id == a.id) && s.forms.exists(f, f.id == b.id)))
   outdoes:
     doc: >-
       Whether an effect on a creature is all that counts of a spell that another effect on it comes from too, by another
