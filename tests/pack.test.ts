@@ -174,16 +174,17 @@ describe('behaviors', () => {
   it('has the medic heal a bloodied ally before anything else', () => {
     const match = new Match(registry, shipped, 1);
     turnOf(match, 'acolyte');
-    expect(best(match, 'medic').option.intent).not.toBe('cast');
+    // It may bless or ward an ally with its Divine Aid, but heals nobody who isn't hurt.
+    expect(best(match, 'medic').option.params.spell).not.toBe('healing-word');
     // A creature scores on what it has been told, so the ally is bloodied from the start.
     const hurt = new Match(registry, arranged({}, (doc) => { doc.entities.find((entity: any) => entity.id === 'tough').fields.hp = 5; }), 1);
     turnOf(hurt, 'acolyte');
-    expect(best(hurt, 'medic').option).toEqual({ intent: 'cast', params: { spell: 'healing-word', via: '', slot: 1, pool: 'slot', target: 'tough' } });
+    expect(best(hurt, 'medic').option).toEqual({ intent: 'cast', params: { spell: 'healing-word', via: 'monster', slot: 1, pool: 'item', target: 'tough' } });
     take(hurt, 'cast', { spell: 'healing-word', target: 'tough' });
     hurt.advance();
-    // 2d4 + 2, as a Bonus Action: the action is still there for Sacred Flame.
+    // 2d4 + 2, as a Bonus Action and its one Divine Aid of the day: the action is still there to attack with.
     expect(hurt.state.entities.tough.fields.hp).toBeGreaterThanOrEqual(9);
-    expect(hurt.state.entities.acolyte.fields).toMatchObject({ bonus: 0, action: 1, slotsSpent: { 1: 1 } });
+    expect(hurt.state.entities.acolyte.fields).toMatchObject({ bonus: 0, action: 1, usesSpent: { divineAid: 1 } });
   });
 
   it('has the defender advance, but not far from the ally it guards', () => {
