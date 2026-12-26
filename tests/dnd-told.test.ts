@@ -116,6 +116,25 @@ describe('an unseen wall', () => {
     expect([value(cast, 'b', 'action'), told(cast, 'force').length]).toEqual([0, 1]);
   });
 
+  it('is gone round by one that is made to flee, once it has met it', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 2], knows: ['low-force', 'flee'], fields: { castsAs: 9 } },
+      { id: 'b', side: 'blue', at: [7, 2], fields: { speed: 60 } },
+    ], {
+      initiative: [20, 1],
+      rolls: [1],
+      entities: [
+        spell('low-force', { form: 'wall', barrier: true, length: 15, tall: 20 }),
+        { id: 'flee', kind: 'spell', fields: { name: 'flee', level: 0, form: 'save', range: 120, save: 'wis', compels: 'away', compelsAt: 'now', time: 'bonus' } },
+      ],
+    });
+    act(match, 'a', 'castWall', { spell: 'low-force', at: cell(9), up: 0 });
+    act(match, 'a', 'runWall', { run: 'south', side: 1 });
+    act(match, 'a', 'cast', { spell: 'flee', target: 'b' });
+    expect(value(match, 'b', 'feels').length).toBeGreaterThan(0);
+    expect(value(match, 'b', 'pos.x')).toBeGreaterThan(9);
+  });
+
   it('hides no one, as it is seen through', () => {
     const match = wall(pair(), 'force');
     driver(match);

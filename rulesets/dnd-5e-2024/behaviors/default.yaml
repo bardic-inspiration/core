@@ -22,8 +22,7 @@ helpers:
     value: >-
       cel.bind(me, reports.me[0].fields,
         reports.solid.exists(r, spaceAt(to, me.takes).exists(c, c in r.fields.cells))
-          || reports.force.exists(r, [to, cell(to.x, me.pos.y, to.z), cell(me.pos.x, to.y, to.z)].exists(p,
-            spaceAt(p, me.takes).exists(c, !within(c, me.pos, me.takes) && c in r.fields.cells))))
+          || reports.force.exists(r, stepMeets(r.fields.cells, me.pos, to, me.takes)))
   behindForce:
     doc: Whether force the creature knows of lies between it and another.
     params: { target: string }
