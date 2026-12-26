@@ -67,19 +67,23 @@ functions:
 procedures:
   # ---- Symbol ----
   strikeSymbol:
-    doc: A triggered glyph affects a creature.
-    params: { work: ongoing, target: creature }
+    doc: A triggered glyph affects those in its sphere, with one roll of its damage.
+    params: { work: ongoing, targets: "list<string>" }
     do:
       - let: { spell: work.spell, caster: work.caster, level: work.level }
-      - set: { work.hit: "work.hit + [target.id]" }
+      - let: { from: work.origin, damageType: work.damageType }
+      - set: { work.hit: "work.hit + targets" }
       - call: rollDamage
         with: { caster: caster, spell: spell, level: level, times: 1 }
         as: { total: total, more: more }
-      - call: strikeSave
-        with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
-        as: { saved: saved }
-      - emit: spell.aimed
-        with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
+      - each: target
+        in: "all.creature.filter(c, c.id in targets && !c.defeated)"
+        do:
+          - call: strikeSave
+            with: { caster: caster, spell: spell, target: target, from: from, side: 1, total: total, more: more, damageType: damageType }
+            as: { saved: saved }
+          - emit: spell.aimed
+            with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
 
   flee:
     doc: Moves a creature a step at a time away from a point, up to `feet` from it.
@@ -116,18 +120,17 @@ procedures:
       - if: "turn == 2"
         then:
           - let: { things: "all.thing.filter(t, !t.held && t.lies.exists(p, under(work, p))).map(t, t.id)" }
+          - roll: { as: acid, n: 4, d: 6 }
           - each: who
             in: below
             do:
-              - roll: { as: acid, n: 4, d: 6 }
               - call: harm
                 with: { by: caster, target: who, amount: acid, damageType: "'acid'" }
           - each: thing
             in: "all.thing.filter(t, t.id in things)"
             do:
-              - roll: { as: melt, n: 4, d: 6 }
               - call: harmThing
-                with: { thing: thing, amount: melt, damageType: "'acid'" }
+                with: { thing: thing, amount: acid, damageType: "'acid'" }
       - if: "turn == 3"
         then:
           - let: { struck: "[work.id].filter(x, false)", bolts: 0 }
@@ -141,6 +144,7 @@ procedures:
                   - let: { bolts: 6 }
                 else:
                   - let: { struck: "struck + [next]", bolts: "bolts + 1" }
+          - roll: { as: bolt, n: 10, d: 6 }
           - each: still
             in: "[work]"
             do:
@@ -151,15 +155,14 @@ procedures:
                   - call: savingThrow
                     with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
-                  - roll: { as: bolt, n: 10, d: 6 }
                   - call: harm
                     with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
       - if: "turn == 4"
         then:
+          - roll: { as: hail, n: 2, d: 6 }
           - each: who
             in: below
             do:
-              - roll: { as: hail, n: 2, d: 6 }
               - call: harm
                 with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
       - if: "all.ongoing.exists(w, w.id == work.id) && turn == 5"
@@ -168,10 +171,10 @@ procedures:
             with: { work: work }
       - if: "turn >= 5 && turn <= 10"
         then:
+          - roll: { as: chill, d: 6 }
           - each: who
             in: below
             do:
-              - roll: { as: chill, d: 6 }
               - call: harm
                 with: { by: caster, target: who, amount: chill, damageType: "'cold'" }
 
@@ -210,6 +213,7 @@ procedures:
                   - set: { who.pos: to }
                   - emit: creature.entered
                     with: { creature: who, from: before }
+      - roll: { as: crush, n: 5, d: 10 }
       - each: who
         in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
         do:
@@ -219,7 +223,6 @@ procedures:
             as: { saved: saved }
           - if: "!saved"
             then:
-              - roll: { as: crush, n: 5, d: 10 }
               - call: harm
                 with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
       # Its own wave may have struck its caster hard enough to end it.
@@ -260,14 +263,8 @@ reactions:
           kind: glow
           as: light
           fields: { pos: work.aim, reach: 60 }
-      - each: caught
-        in: "all.creature.filter(c, !c.defeated && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
-        do:
-          - each: still
-            in: "[work]"
-            do:
-              - call: strikeSymbol
-                with: { work: still, target: caught }
+      - call: strikeSymbol
+        with: { work: work, targets: "all.creature.filter(c, !c.defeated && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)).map(c, c.id)" }
   - on: spell.ended
     when: "spell.symbol"
     do:
@@ -646,6 +643,7 @@ intents:
                       work.front: cells
                       work.surge: 300
                       work.washes: 6
+                  - roll: { as: crash, n: 6, d: 10 }
                   - each: who
                     in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge))"
                     do:
@@ -653,7 +651,6 @@ intents:
                       - call: savingThrow
                         with: { creature: who, ability: "'str'", dc: actor.spellDc }
                         as: { saved: saved }
-                      - roll: { as: crash, n: 6, d: 10 }
                       - call: harm
                         with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
                   - call: soak
