@@ -588,8 +588,9 @@ describe('changing shape', () => {
   });
 
   it('is no higher in Challenge Rating than the creature, where the spell limits it', () => {
-    const low = shift({ crLimit: true }, 'c', [], { c: { at: [2, 2], fields: { cr: '1/8' } } });
-    expect([value(low, 'c', 'shaped'), works(low)]).toEqual([false, []]);
+    const low = party([spell('s', { form: 'shape', concentration: true, save: 'wis', crLimit: true })], { c: { at: [2, 2], fields: { cr: '1/8' } } }, called('s'));
+    act(low, 'a', 'castShape', { spell: 's', target: 'c' });
+    expect([value(low, 'c', 'shaped'), works(low), low.request().options.some((option) => option.intent === 'pickShape')]).toEqual([false, [], false]);
   });
 
   it('ends with the spell, when the creature gets back its own shape and loses the Temporary Hit Points', () => {
@@ -749,7 +750,7 @@ describe('the spells in content', () => {
     act(aura, 'a', 'include', { take: false });
     act(aura, 'a', 'include', { take: true });
     expect(fields(aura, 'b').hp).toBe((value(aura, 'b', 'hpMax') as number) - 6);
-    const wolf = knowing('polymorph', ['wolf-stats', 'wolf-bite'], { c: { at: [2, 2], fields: { cr: '1' } } });
+    const wolf = knowing('polymorph', ['deer-stats', 'deer-ram', 'wolf-stats', 'wolf-bite', 'lion-roar', 'lion-stats', 'lion-rend', 'croc-held', 'giant-crocodile-stats', 'croc-bite', 'croc-tail'], { c: { at: [2, 2], fields: { cr: '1' } } });
     act(wolf, 'a', 'castShape', { spell: 'polymorph', slot: 4, target: 'c' });
     act(wolf, 'a', 'pickShape', { form: 'wolf-stats' });
     expect([value(wolf, 'c', 'curSpeed'), fields(wolf, 'c').tempHp]).toEqual([40, 11]);

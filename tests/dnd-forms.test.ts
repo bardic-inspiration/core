@@ -38,10 +38,10 @@ describe('the forms a spell offers', () => {
   };
 
   it('are for Polymorph every Beast of the match up to the target’s Challenge Rating, or its level', () => {
-    expect(forms(cast('polymorph', 'b'))).toEqual(['brown-bear-stats', 'familiar-rat', 'lion-stats', 'wolf-stats']);
-    expect(forms(cast('polymorph', 'b', { b: { fields: { cr: '1/4' } } }))).toEqual(['familiar-rat', 'wolf-stats']);
+    expect(forms(cast('polymorph', 'b'))).toEqual(['deer-stats', 'familiar-rat', 'lion-stats', 'wolf-stats']);
+    expect(forms(cast('polymorph', 'b', { b: { fields: { cr: '1/4' } } }))).toEqual(['deer-stats', 'familiar-rat', 'wolf-stats']);
     const leveled = { b: { fields: { cr: '0', ownFighterLevel: 5, classOrder: ['fighter'], hpBase: 40, hitDice: 5 } } };
-    expect(forms(cast('polymorph', 'b', leveled))).toEqual(['brown-bear-stats', 'familiar-rat', 'giant-crocodile-stats', 'lion-stats', 'wolf-stats']);
+    expect(forms(cast('polymorph', 'b', leveled))).toEqual(['deer-stats', 'familiar-rat', 'giant-crocodile-stats', 'lion-stats', 'wolf-stats']);
   });
 
   it('are for True Polymorph any kind of creature, and an object', () => {
@@ -65,14 +65,14 @@ describe('the forms a spell offers', () => {
     const match = scene(['polymorph', 'phantom-steed'], []);
     act(match, 'a', 'castShape', { spell: 'polymorph', target: 'b' });
     expect(match.state.entities['phantom-steed-stats']).toBeDefined();
-    expect(forms(match)).toEqual(['brown-bear-stats', 'familiar-rat', 'wolf-stats']);
+    expect(forms(match)).toEqual(['deer-stats', 'lion-stats', 'wolf-stats']);
   });
 
   it('leave out one with no room where the target stands', () => {
     const hall = { space: { width: 12, height: 1, levels: 4 }, a: { at: [1, 0] as [number, number] }, b: { at: [5, 0] as [number, number] } };
     const match = scene(['polymorph'], BLOCKS, hall);
     act(match, 'a', 'castShape', { spell: 'polymorph', target: 'b' });
-    expect(forms(match)).toEqual(['familiar-rat', 'wolf-stats']);
+    expect(forms(match)).toEqual(['deer-stats', 'familiar-rat', 'wolf-stats']);
   });
 
   it('are told to the caster while it is asked, and no longer', () => {

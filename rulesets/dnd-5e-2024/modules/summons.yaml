@@ -469,17 +469,26 @@ procedures:
             with: { caster: caster, spell: spell, variant: variant, target: target }
 
   wearShape:
-    doc: Puts a creature in a form that a casting keeps up. `taken` is false where the change doesn't happen.
+    doc: Puts a creature in a form that a casting keeps up, and that doesn't stay if the casting ends meanwhile. `taken` is false where the change doesn't happen.
     params: { target: creature, work: ongoing, form: statBlock, temporary: int }
     returns: { taken: bool }
     do:
+      - let: { casting: work.id, kept: false }
       - call: takeShape
         with: { creature: target, form: form, keeps: work.spell.shapeKeeps, temporary: temporary, lasts: 0 }
         as: { took: taken }
-      - if: took
+      - if: "took && target.shaped"
         then:
-          - link: { rel: changes, from: work, to: "target.wears[0]" }
-      - let: { taken: took }
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting)"
+            do:
+              - link: { rel: changes, from: held, to: "target.wears[0]" }
+              - let: { kept: true }
+          - if: "!kept"
+            then:
+              - call: endShape
+                with: { creature: target }
+      - let: { taken: kept }
 
   reshape:
     doc: Gives a creature a spell's new shape, unless it saves against it or the shape is beyond it.

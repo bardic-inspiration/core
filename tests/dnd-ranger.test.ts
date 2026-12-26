@@ -530,7 +530,7 @@ describe('a Ranger being built', () => {
     const picks: Pick[] = [['rangerDruidicWarrior'], ['pickSpell', { spell: 'druid-a' }], ['pickSpell', { spell: 'druid-b' }]];
     const two = levels(2, picks);
     expect([hero(two).rangerDruidic, known(two, 'always').filter((id) => id.startsWith('druid')).sort()]).toEqual([true, ['druid-a', 'druid-b']]);
-    expect(hero(two).ownFeats).toEqual(hero(levels(1)).feats);
+    expect(hero(two).ownFeats).toEqual(hero(levels(1)).ownFeats);
     const three = levels(3, [...picks, ['forgetSpell', { spell: 'druid-a' }], ['pickSpell', { spell: 'druid-c' }]]);
     expect(known(three, 'always').filter((id) => id.startsWith('druid')).sort()).toEqual(['druid-b', 'druid-c']);
   });

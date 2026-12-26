@@ -109,9 +109,9 @@ entries:
         concentration: true, lasts: 3600 }
     # Whatever else the match holds, there is a Beast of low and of middling Challenge Rating to choose.
     links:
-      - { rel: calls, to: familiar-rat }
+      - { rel: calls, to: deer-stats }
       - { rel: calls, to: wolf-stats }
-      - { rel: calls, to: brown-bear-stats }
+      - { rel: calls, to: lion-stats }
       - { rel: calls, to: giant-crocodile-stats }
   wall-of-stone:
     kind: spell

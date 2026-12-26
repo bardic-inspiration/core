@@ -158,21 +158,25 @@ procedures:
     doc: Has the caster of Animal Shapes pick a Beast for one creature. Only the first form gives Temporary Hit Points.
     params: { caster: creature, work: ongoing, target: creature, first: bool }
     do:
+      - let: { casting: work.id }
       - call: askShape
         with: { caster: caster, spell: work.spell, target: target }
         as: { beast: shape }
       - each: block
         in: "all.statBlock.filter(b, b.id == beast)"
         do:
-          - call: wearShape
-            with: { target: target, work: work, form: block, temporary: "first ? blockHp(block) : 0" }
-            as: { taken: taken }
-          - if: taken
-            then:
-              - if: "!(target.id in work.plainShaped)"
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting)"
+            do:
+              - call: wearShape
+                with: { target: target, work: held, form: block, temporary: "first ? blockHp(block) : 0" }
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting && w.changes.exists(f, f in target.wears))"
+            do:
+              - if: "!(target.id in held.plainShaped)"
                 then:
-                  - set: { work.plainShaped: "work.plainShaped + [target.id]" }
-              - observe: { to: target, report: beastForm, key: work.id, with: { work: work.id } }
+                  - set: { held.plainShaped: "held.plainShaped + [target.id]" }
+              - observe: { to: target, report: beastForm, key: casting, with: { work: casting } }
 
 intents:
   swordStrike:
@@ -234,8 +238,11 @@ intents:
           - each: who
             in: "all.creature.filter(c, c.id in work.plainShaped && !c.defeated && c.shaped)"
             do:
-              - call: beastShape
-                with: { caster: actor, work: work, target: who, first: false }
+              - each: held
+                in: "all.ongoing.filter(w, w.id == which)"
+                do:
+                  - call: beastShape
+                    with: { caster: actor, work: held, target: who, first: false }
       - call: refresh
         with: { who: actor }
 
