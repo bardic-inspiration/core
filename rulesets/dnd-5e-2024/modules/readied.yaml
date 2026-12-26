@@ -129,5 +129,5 @@ intents:
                       - call: resolveSpell
                         with: { caster: actor, spell: spell, level: level, target: victim }
               - call: lapse
-          - call: takeNumbers
-            with: { caster: actor, from: was, numbers: had }
+          - call: finish
+            with: { caster: actor, via: "''", was: was, had: had }

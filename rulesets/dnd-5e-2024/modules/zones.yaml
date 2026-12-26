@@ -120,13 +120,13 @@ reactions:
               - set: { work.origin: creature.pos, work.aim: creature.pos }
               - if: "'moved' in work.spell.triggers"
                 then:
-                  - each: other
-                    in: >-
-                      all.creature.filter(c, c.id != creature.id && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)
-                        && !zoneHolds(work, before, before, c.pos, c.takes))
-                    do:
-                      - call: affectArea
-                        with: { work: work, target: other, when: "'moved'" }
+                  - call: affectAll
+                    with:
+                      work: work
+                      targets: >-
+                        all.creature.filter(c, c.id != creature.id && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)
+                          && !zoneHolds(work, before, before, c.pos, c.takes)).map(c, c.id)
+                      when: "'moved'"
             else:
               - let:
                   now: "zoneHolds(work, work.origin, work.aim, creature.pos, creature.takes)"
@@ -181,32 +181,46 @@ procedures:
     doc: A lasting area affects a creature, once a turn at most.
     params: { work: ongoing, target: creature, when: areaWhen }
     do:
-      - if: "!(target.id in work.hit) && !target.defeated && !spares(work, target)"
-        then:
-          - set: { work.hit: "work.hit + [target.id]" }
-          - let: { spell: work.spell, caster: work.caster }
-          # It saves and hurts with the numbers it was cast with, an item's among them.
-          - call: takeNumbers
-            with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
-            as: { was: was, had: had }
-          - emit: spell.area
-            with: { work: work, target: target, when: when }
-          - if: "spell.dice > 0 || spell.flat > 0 || spell.applies != 'none'"
+      - call: affectAll
+        with: { work: work, targets: "[target.id]", when: when }
+
+  affectAll:
+    doc: A lasting area affects several creatures at once, each once a turn at most, with one roll of its damage.
+    params: { work: ongoing, targets: "list<string>", when: areaWhen }
+    do:
+      - let: { spell: work.spell, caster: work.caster, rolled: false, total: 0, more: 0, sprung: false }
+      - each: target
+        in: "all.creature.filter(c, c.id in targets)"
+        do:
+          - if: "!sprung && !(target.id in work.hit) && !target.defeated && !spares(work, target)"
             then:
-              - call: rollDamage
-                with: { caster: caster, spell: spell, level: work.level, times: 1 }
-                as: { total: total, more: more }
-              - call: strikeSave
-                with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
-                as: { saved: saved }
-              - emit: spell.aimed
-                with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
-          - call: takeNumbers
-            with: { caster: caster, from: was, numbers: had }
-          - if: spell.springs
-            then:
-              - call: endSpell
+              - set: { work.hit: "work.hit + [target.id]" }
+              # It saves and hurts with the numbers it was cast with, an item's among them.
+              - call: takeCasting
                 with: { work: work }
+                as: { was: was, had: had }
+              - emit: spell.area
+                with: { work: work, target: target, when: when }
+              - if: "spell.dice > 0 || spell.flat > 0 || spell.applies != 'none'"
+                then:
+                  - if: "!rolled"
+                    then:
+                      - call: rollDamage
+                        with: { caster: caster, spell: spell, level: work.level, times: 1 }
+                        as: { one: total, second: more }
+                      - let: { rolled: true, total: one, more: second }
+                  - call: strikeSave
+                    with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
+                    as: { saved: saved }
+                  - emit: spell.aimed
+                    with: { caster: caster, spell: spell, level: work.level, target: target, hit: "!saved" }
+              - call: takeNumbers
+                with: { caster: caster, from: was, numbers: had }
+              - let: { sprung: spell.springs }
+      - if: sprung
+        then:
+          - call: endSpell
+            with: { work: work }
 
   layArea:
     doc: Writes what an area does to the ground, keeping what was there.
@@ -329,11 +343,11 @@ procedures:
         with: { work: work }
       - if: "'moved' in work.spell.triggers"
         then:
-          - each: other
-            in: "all.creature.filter(c, !(c.id in before) && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
-            do:
-              - call: affectArea
-                with: { work: work, target: other, when: "'moved'" }
+          - call: affectAll
+            with:
+              work: work
+              targets: "all.creature.filter(c, !(c.id in before) && zoneHolds(work, work.origin, work.aim, c.pos, c.takes)).map(c, c.id)"
+              when: "'moved'"
 
 intents:
   moveSpell:

@@ -168,11 +168,16 @@ functions:
     value: >-
       8 + who.pb + (source in who.castingAs ? who.mod[who.castingAs[source]] + who.spellDcBonus[source] : who.mod[who.ownCastingAbility])
 
+  turned:
+    doc: "The type of a spell's damage once its caster has `turns`, the type one replaces and the one that replaces it, or none."
+    params: { turns: "list<damageType>", deals: damageType }
+    type: damageType
+    value: "turns.size() == 2 && turns[0] == deals ? turns[1] : deals"
+
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
-  saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
 
 kinds:
   statBlock:
@@ -201,7 +206,15 @@ kinds:
       castMod: { type: int, default: -99, carry: true, doc: "The spellcasting modifier of the casting under way, or -99 for its own." }
       castTier: { type: int, default: 0, carry: true, doc: "The cantrip tier of the casting under way, or 0 for its own." }
       castFrom: { type: string, default: "", carry: true, doc: "The source of the casting under way, whose ability it uses." }
+      # What its features have made of the casting under way, for one that `shapesSpells`.
+      castSlot: { type: int, default: -1, carry: true, doc: "The level of the slot the casting under way has spent, 0 for none, or -1 outside one." }
+      castSpares: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures that succeed on their saves against it, and take no damage then." }
+      castHinders: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures with Disadvantage on their saves against it." }
+      castTurns: { type: list<damageType>, default: [], carry: true, doc: "A damage type of it and the one it deals in its place, or none." }
+      castPicked: { type: list<damageType>, default: [], carry: true, doc: "The damage type chosen for it, where the spell leaves one to choose." }
     derived:
+      shapesSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change what its spells do, so `spell.shaping`, `spell.rolled`, `spell.healing` and `spell.finished` are emitted for it." }
+      cantripsGraze: { type: bool, combine: any, sources: { none: "false" }, doc: "Its cantrips deal half their damage on a miss or a successful save." }
       recalls: { type: bool, combine: any, sources: { none: "false" }, doc: "A level 1 to 4 slot is kept on a 1d4 that matches its level." }
       muted: { type: bool, combine: any, sources: { none: "false" }, doc: It can't cast spells. A module that stops it adds a source. }
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0 || self.castingAs.size() > 0" } }
@@ -350,7 +363,7 @@ kinds:
         type: bool
         doc: Could answer a hit with a warding spell such as Shield.
         value: >-
-          self.able && !self.untrainedArmor && self.reaction > 0 && !self.shaped && !self.shielded && !self.muted
+          self.able && !self.untrainedArmor && self.reaction > 0 && !self.formMute && !self.shielded && !self.muted
             && (self.itemWard || (self.prepared.size() > 0 && self.prepared.exists(s, s.form == 'ward' && s.id in self.castable
               && slotsFor(self.slotsLeft, self.pactLeft, self.pactAt, self.slotSpent, self.freeCasts, s.id, s.level).size() > 0)))
     checks:
@@ -396,6 +409,7 @@ kinds:
       leaves: { type: terrain, default: open, public: true, doc: The terrain a ground spell turns open squares into. }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }
+      magical: { type: bool, default: true, public: true, doc: "Its save is against magic. An entry that stands for a breath weapon or the like says `false`." }
       autoSaves: { type: list<creatureType>, default: [], public: true }
       autoFails: { type: list<creatureType>, default: [], public: true }
       disadvantaged: { type: list<creatureType>, default: [], public: true, doc: Creature types that save with Disadvantage. }
@@ -438,6 +452,12 @@ kinds:
       - { that: "self.form == 'ground' ? self.leaves != 'open' : self.leaves == 'open' || (self.form in ['area', 'wall'] && self.lasts > 0)", message: a ground spell or a lasting area leaves a terrain behind }
       - { that: "!self.component || self.material", message: a component with a cost is a Material component }
 
+  effect:
+    fields:
+      turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
+    derived:
+      magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
+
   item:
     fields:
       spellBonus: { type: int, default: 0, doc: "Added to its bearer's spell attack rolls, with its own numbers." }
@@ -472,7 +492,12 @@ kinds:
       origin: { type: cell, default: [0, 0], doc: "The point its area comes from, or its caster's cell." }
       aim: { type: cell, default: [0, 0] }
       damageType: { type: damageType, default: force, doc: The damage type chosen at the casting. }
+      castSpares: { type: list<string>, default: [], carry: true, doc: What its caster's features made of it. }
+      castHinders: { type: list<string>, default: [], carry: true }
+      castTurns: { type: list<damageType>, default: [], carry: true }
     derived:
+      steady: { type: bool, combine: any, sources: { none: "false" }, doc: "Damage can't break its caster's Concentration on it." }
+      eased: { type: bool, combine: any, sources: { none: "false" }, doc: "Its caster has Advantage on saves to keep its Concentration on it." }
       spellAttack:
         type: int
         doc: The spell attack bonus it was cast with.
@@ -547,6 +572,10 @@ reports:
   aiming:
     recall: false
     fields: { spell: string, chosen: "list<string>", distinct: bool }
+  # The creatures a feature lets it pick some of for a spell, told before each is asked for. `why` is `spare` or `hinder`.
+  naming:
+    recall: false
+    fields: { spell: string, why: string, among: "list<string>", chosen: "list<string>" }
   # What the caster learns of a target its spell could do nothing to.
   nothing:
     fields: { target: string }
@@ -566,6 +595,26 @@ signals:
     doc: >-
       A spell is about to affect a target, `only` when it targets that creature alone and makes no area. A reaction may
       stop it, or turn it back on its caster.
+  spell.shaping:
+    params: { caster: creature, spell: spell, level: int, damageType: damageType, targets: "list<string>" }
+    returns: { spares: "list<string>", hinders: "list<string>", turns: "list<damageType>" }
+    doc: >-
+      A casting of one that `shapesSpells` is about to take effect on the creatures in `targets`, by their ids. A reaction
+      names those it `spares` and `hinders`, and the damage type it `turns` into another. A spell in several parts emits
+      it for each, with what was returned before.
+  spell.rolled:
+    params: { caster: creature, spell: spell, level: int, damageType: damageType, heals: bool }
+    returns: { dice: "list<int>", moreDice: "list<int>", bonus: int, moreBonus: int }
+    doc: >-
+      One that `shapesSpells` has rolled a spell's damage or healing (`heals`). `dice` are what each die came to, and
+      `moreDice` those of its second damage type. A reaction may change any, and add to the roll.
+  spell.healing:
+    params: { caster: creature, spell: spell, level: int, target: creature }
+    returns: { amount: int }
+    doc: A spell of one that `shapesSpells` is about to restore Hit Points to a creature. A reaction may change the amount.
+  spell.finished:
+    params: { caster: creature }
+    doc: "A casting of one that `shapesSpells` has done all it does at once. `castSlot` still tells the slot it took."
   spell.choosing:
     params: { caster: creature, spell: spell }
     returns: { chosen: spell }
@@ -646,13 +695,17 @@ reactions:
     doc: Damage can break Concentration, one save for one blow.
     when: "!target.defeated && target.concentrating"
     do:
-      - call: savingThrow
-        with: { creature: target, ability: "'con'", dc: "min(30, max(10, floorDiv(amount, 2)))" }
-        as: { held: saved }
-      - if: "!held"
+      - let: { on: "all.ongoing.filter(w, w.concentration && w.caster == target)[0]" }
+      - if: "!on.steady"
         then:
-          - call: breakConcentration
-            with: { who: target }
+          - set: { game.saveEdge: "on.eased ? 1 : 0" }
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: "min(30, max(10, floorDiv(amount, 2)))" }
+            as: { held: saved }
+          - if: "!held"
+            then:
+              - call: breakConcentration
+                with: { who: target }
   - on: time.passed
     doc: A lasting spell runs out, and a long casting goes on.
     do:
@@ -796,7 +849,7 @@ reactions:
       - each: foe
         in: >-
           all.creature.filter(c, shown && c.side != caster.side && c.able && !c.untrainedArmor && c.reaction > 0 && (c.prepared.size() > 0 || c.itemCounter)
-            && !c.blinded && !c.shaped && (!caster.invisible || c.seesInvisible)
+            && !c.blinded && !c.formMute && (!caster.invisible || c.seesInvisible)
             && clearLine(c.pos, c.takes, caster.pos, caster.takes)
             && (c.itemCounter || c.prepared.exists(s, s.form == 'counter' && atFeet(c, caster, s.range) && s.id in c.castable
               && slotsFor(c.slotsLeft, c.pactLeft, c.pactAt, c.slotSpent, c.freeCasts, s.id, s.level).size() > 0)))
@@ -837,6 +890,9 @@ procedures:
             with: { caster: caster, via: via, spell: spell, level: level, countered: stopped, failed: false }
             as: { lost: failed }
           - let: { works: "works && !lost" }
+      - if: "works && caster.shapesSpells"
+        then:
+          - set: { caster.castSlot: "slotted ? level : 0" }
       - if: "!works && slotted"
         then:
           - set: { caster.slotSpent: false }
@@ -918,6 +974,10 @@ procedures:
     doc: Ends a casting that `source` began. One made within another, as a Counterspell may be, gives the other its numbers back.
     params: { caster: creature, via: string, was: string, had: "list<int>" }
     do:
+      - if: "caster.castSlot >= 0"
+        then:
+          - emit: spell.finished
+            with: { caster: caster }
       - if: "via != '' && !(via in caster.castingAs)"
         then:
           - emit: spell.done
@@ -928,17 +988,127 @@ procedures:
   takeNumbers:
     doc: >-
       Has a creature cast with the ability of a source (`from`), and with `numbers`: the save DC, attack bonus, modifier
-      and cantrip tier of something else. It returns those it had.
+      and cantrip tier of something else, then `castSlot` where it isn't -1. It returns those it had. What its features
+      made of the casting before is gone, and `holdShape` puts it back.
     params: { caster: creature, from: string, numbers: "list<int>" }
     returns: { was: string, had: "list<int>" }
     do:
-      - let: { was: caster.castFrom, had: "[caster.castDc, caster.castAttack, caster.castMod, caster.castTier]" }
-      - if: "was != from"
+      - let: { was: caster.castFrom, had: "[caster.castDc, caster.castAttack, caster.castMod, caster.castTier, caster.castSlot]" }
+      - set:
+          caster.castFrom: from
+          caster.castDc: "numbers[0]"
+          caster.castAttack: "numbers[1]"
+          caster.castMod: "numbers[2]"
+          caster.castTier: "numbers[3]"
+          caster.castSlot: "numbers.size() > 4 ? numbers[4] : -1"
+          caster.castSpares: "[]"
+          caster.castHinders: "[]"
+          caster.castTurns: "[]"
+          caster.castPicked: "[]"
+
+  takeCasting:
+    doc: >-
+      Has a caster take up a lasting spell again, with the numbers it was cast with and what the caster's features made of
+      it. It returns what `takeNumbers` is to give back.
+    params: { work: ongoing }
+    returns: { was: string, had: "list<int>" }
+    do:
+      - let: { caster: work.caster }
+      - call: takeNumbers
+        with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+        as: { before: was, held: had }
+      - let: { was: before, had: held }
+      - if: caster.shapesSpells
         then:
-          - set: { caster.castFrom: from }
-      - if: "had != numbers"
+          - call: holdShape
+            with: { caster: caster, spares: work.castSpares, hinders: work.castHinders, turns: work.castTurns, picked: "[work.damageType]" }
+
+  holdShape:
+    doc: Sets what a caster's features have made of the casting under way, which a casting within it clears.
+    params: { caster: creature, spares: "list<string>", hinders: "list<string>", turns: "list<damageType>", picked: "list<damageType>" }
+    do:
+      - set: { caster.castSpares: spares, caster.castHinders: hinders, caster.castTurns: turns, caster.castPicked: picked }
+
+  shapeCasting:
+    doc: >-
+      Asks a caster's features what they make of the casting under way, as it is about to take effect on `targets`. It is
+      called once the targets are known and before any of them saves. A lasting spell keeps the answer.
+    params: { caster: creature, spell: spell, level: int, damageType: damageType, targets: "list<string>" }
+    do:
+      - if: "caster.shapesSpells && caster.castSlot >= 0"
         then:
-          - set: { caster.castDc: "numbers[0]", caster.castAttack: "numbers[1]", caster.castMod: "numbers[2]", caster.castTier: "numbers[3]" }
+          - emit: spell.shaping
+            with:
+              caster: caster
+              spell: spell
+              level: level
+              damageType: damageType
+              targets: targets
+              spares: caster.castSpares
+              hinders: caster.castHinders
+              turns: caster.castTurns
+            as: { spared: spares, hindered: hinders, changes: turns }
+          - set: { caster.castSpares: spared, caster.castHinders: hindered, caster.castTurns: changes }
+          - let: { works: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
+          - if: "works.size() > 0"
+            then:
+              - let: { work: "works[works.size() - 1]" }
+              - set: { work.castSpares: spared, work.castHinders: hindered, work.castTurns: changes }
+
+  saveAgainstSpell:
+    doc: The saving throw a spell calls for. One its caster spares succeeds without a roll.
+    params: { caster: creature, spell: spell, target: creature }
+    returns: { saved: bool }
+    do:
+      - let: { saved: "target.id in caster.castSpares" }
+      - if: "!saved"
+        then:
+          - set:
+              game.saveAgainst: spell.applies
+              game.saveMagic: spell.magical
+              game.saveBy: caster.id
+              game.saveEdge: "spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0"
+              game.saveHindered: "target.ownCreatureType in spell.disadvantaged || target.id in caster.castHinders"
+          - call: savingThrow
+            with: { creature: target, ability: spell.save, dc: caster.spellDc }
+            as: { made: saved }
+          - let: { saved: made }
+
+  healBySpell:
+    doc: Restores the Hit Points a spell gives a creature.
+    params: { caster: creature, spell: spell, level: int, target: creature, amount: int }
+    do:
+      - let: { restores: amount }
+      - if: caster.shapesSpells
+        then:
+          - emit: spell.healing
+            with: { caster: caster, spell: spell, level: level, target: target, amount: amount }
+            as: { changed: amount }
+          - let: { restores: changed }
+      - call: heal
+        with: { target: target, amount: restores }
+
+  nameSome:
+    doc: >-
+      Has a creature pick up to `most` of the creatures in `among` for a spell, to `spare` or to `hinder` as `why` says. It
+      is asked only about others, and those it knows of, so the question gives no one away.
+    params: { who: creature, spell: spell, why: string, among: "list<string>", most: int }
+    returns: { chosen: "list<string>" }
+    do:
+      - let: { chosen: "among.filter(i, false)", open: "among.filter(i, i != who.id && recallOf(who).contact.exists(c, c.key == i))", more: true }
+      - while: "more && chosen.size() < most && chosen.size() < open.size()"
+        do:
+          - observe: { to: who, report: naming, key: "'naming'", with: { spell: spell.id, why: why, among: open, chosen: chosen } }
+          - prompt:
+              agent: who
+              offer: [singleOut, singleNoMore]
+              as: { one: named }
+              default: { named: "''" }
+          - withdraw: { to: who, report: naming, key: "'naming'" }
+          - let: { more: "one != ''" }
+          - if: more
+            then:
+              - let: { chosen: "chosen + [one]" }
 
   spend:
     doc: Pays a spell's casting time.
@@ -975,6 +1145,9 @@ procedures:
     params: { caster: creature, spell: spell, mark: effect }
     do:
       - link: { rel: gives, from: mark, to: spell }
+      - if: "caster.castTurns.size() > 0"
+        then:
+          - set: { mark.turns: caster.castTurns }
       - let: { works: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)" }
       - if: "works.size() > 0"
         then:
@@ -1040,6 +1213,7 @@ procedures:
                 ends: spell.ends
                 speedBonus: "-spell.slow"
                 save: spell.save
+                saveEdge: "target.id in caster.castHinders ? -1 : 0"
                 dc: caster.spellDc
           - call: uphold
             with: { caster: caster, spell: spell, mark: mark }
@@ -1059,14 +1233,41 @@ procedures:
             (spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice)
               + spell.dicePerLevel * max(0, level - spell.level)
       - let: { total: 0, more: 0 }
-      - if: "n > 0"
+      - if: "n > 0 && !caster.shapesSpells"
         then:
           - roll: { as: first, n: "n * times", d: spell.die }
           - let: { total: first }
-      - if: "spell.moreDice > 0"
+      - if: "spell.moreDice > 0 && !caster.shapesSpells"
         then:
           - roll: { as: second, n: "spell.moreDice * times", d: spell.moreDie }
           - let: { more: second }
+      # One whose features may change the roll has each die apart.
+      - if: "caster.shapesSpells && (n > 0 || spell.moreDice > 0)"
+        then:
+          - let: { faces: "range(0)", others: "range(0)" }
+          - each: i
+            in: "range(n * times)"
+            do:
+              - roll: { as: face, d: spell.die }
+              - let: { faces: "faces + [face]" }
+          - each: i
+            in: "range(spell.moreDice * times)"
+            do:
+              - roll: { as: face, d: spell.moreDie }
+              - let: { others: "others + [face]" }
+          - emit: spell.rolled
+            with:
+              caster: caster
+              spell: spell
+              level: level
+              damageType: "turned(caster.castTurns, caster.castPicked.size() > 0 ? caster.castPicked[0] : spell.damageType)"
+              heals: "spell.form in ['heal', 'temporary']"
+              dice: faces
+              moreDice: others
+              bonus: 0
+              moreBonus: 0
+            as: { kept: dice, besides: moreDice, added: bonus, extra: moreBonus }
+          - let: { total: "([added] + kept).sum()", more: "([extra] + besides).sum()" }
 
   wound:
     doc: Deals a spell's damage to one creature, its two types as two amounts.
@@ -1078,12 +1279,12 @@ procedures:
         then:
           - set: { game.anotherType: "spell.moreDice > 0" }
           - call: harm
-            with: { by: caster, target: target, amount: amount, damageType: damageType }
+            with: { by: caster, target: target, amount: amount, damageType: "turned(caster.castTurns, damageType)" }
       - if: "spell.moreDice > 0 && !target.defeated"
         then:
           - set: { game.critical: crit, game.sameHit: first }
           - call: harm
-            with: { by: caster, target: target, amount: more, damageType: spell.moreType }
+            with: { by: caster, target: target, amount: more, damageType: "turned(caster.castTurns, spell.moreType)" }
 
   strikeAttack:
     doc: The attack part. One spell attack roll, its damage and its effect.
@@ -1115,6 +1316,15 @@ procedures:
                 with: { attacker: caster, target: target, ranged: "spell.reach == 'feet' && spell.range > 5", critical: critical, weapon: false }
           - call: closeBlow
             with: { by: caster, target: target, opened: opened, held: held, before: before }
+        else:
+          # One that never came to a roll, as a ward may have it, did not miss.
+          - if: "spell.level == 0 && caster.cantripsGraze && natural > 0"
+            then:
+              - call: rollDamage
+                with: { caster: caster, spell: spell, level: level, times: 1 }
+                as: { total: total, more: more }
+              - call: wound
+                with: { caster: caster, spell: spell, target: target, amount: "floorDiv(total + spell.flat, 2)", more: "floorDiv(more, 2)", damageType: damageType }
 
   strikeSave:
     doc: >-
@@ -1123,38 +1333,36 @@ procedures:
     params: { caster: creature, spell: spell, target: creature, from: cell, side: int, total: int, more: int, damageType: damageType }
     returns: { saved: bool }
     do:
-      - let: { saved: false }
-      - if: "target.creatureType in spell.autoSaves"
+      - let: { saved: "target.id in caster.castSpares" }
+      - if: "saved || target.ownCreatureType in spell.autoSaves"
         then:
           - let: { saved: true }
         else:
           - if: "spell.school == 'illusion' && target.curTruesight >= feetBetween(caster.pos, caster.takes, target.pos, target.takes)"
             then:
               - let: { saved: true }
-          - if: "!saved && !(target.creatureType in spell.autoFails) && !game.saveFailed"
+          - if: "!saved && !(target.ownCreatureType in spell.autoFails) && !game.saveFailed"
             then:
-              - set: { game.saveAgainst: spell.applies, game.saveMagic: true }
-              - set:
-                  game.saveEdge: >-
-                    (spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0)
-                      - (target.creatureType in spell.disadvantaged ? 1 : 0)
               - if: "!spell.noCover"
                 then:
                   - call: shelter
                     with: { from: from, side: side, target: target }
-              - call: savingThrow
-                with: { creature: target, ability: spell.save, dc: caster.spellDc }
+              - call: saveAgainstSpell
+                with: { caster: caster, spell: spell, target: target }
                 as: { made: saved }
               - let: { saved: made }
-              - set: { game.saveCover: 0, game.saveEdge: 0 }
-              - set: { game.saveAgainst: "'none'", game.saveMagic: false }
+              - set: { game.saveCover: 0 }
+      # One that is spared, or that a spell does nothing to once it saves, takes nothing even where the rest take half.
+      - let:
+          half: "spell.half || (spell.level == 0 && caster.cantripsGraze)"
+          clear: "saved && ((target.unharmedOnSave && spell.magical) || target.id in caster.castSpares)"
       - call: wound
         with:
           caster: caster
           spell: spell
           target: target
-          amount: "saved ? (spell.half && !target.unharmedOnSave ? floorDiv(total + spell.flat, 2) : 0) : total + spell.flat"
-          more: "saved ? (spell.half && !target.unharmedOnSave ? floorDiv(more, 2) : 0) : more"
+          amount: "clear ? 0 : afterSave(target, spell.save, saved, half, total + spell.flat)"
+          more: "clear ? 0 : afterSave(target, spell.save, saved, half, more)"
           damageType: damageType
       - if: "!saved"
         then:
@@ -1180,6 +1388,14 @@ procedures:
           - set: { work.placed: true, work.origin: from, work.aim: aim, work.damageType: damageType }
           - emit: spell.placed
             with: { work: work, caster: caster, spell: spell, level: level }
+      - let:
+          inside: >-
+            all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
+              && (!all.ongoing.exists(w, w.spell.barrier) || coverFrom(spot, side, c.pos, c.takes, [], []) < 3)
+              && (!spell.seenOnly || (!c.blinded && !c.unconscious && lineOfSight(c.pos, origin))))
+      - call: shapeCasting
+        with: { caster: caster, spell: spell, level: level, damageType: damageType, targets: "inside.map(c, c.id)" }
+      - let: { spares: caster.castSpares, hinders: caster.castHinders, turns: caster.castTurns, picks: caster.castPicked }
       - let: { total: 0, more: 0 }
       - if: strikes
         then:
@@ -1188,10 +1404,7 @@ procedures:
             as: { rolled: total, second: more }
           - let: { total: rolled, more: second }
       - each: caught
-        in: >-
-          all.creature.filter(c, strikes && !c.defeated && c.plane == caster.plane && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
-            && (!all.ongoing.exists(w, w.spell.barrier) || coverFrom(spot, side, c.pos, c.takes, [], []) < 3)
-            && (!spell.seenOnly || (!c.blinded && !c.unconscious && lineOfSight(c.pos, origin))))
+        in: "inside.filter(c, strikes && !c.defeated)"
         do:
           - let: { take: true }
           - if: "all.ongoing.exists(w, screenOf(w) >= level)"
@@ -1213,6 +1426,10 @@ procedures:
               - let: { take: chose }
           - if: take
             then:
+              - if: caster.shapesSpells
+                then:
+                  - call: holdShape
+                    with: { caster: caster, spares: spares, hinders: hinders, turns: turns, picked: picks }
               - call: strikeSave
                 with: { caster: caster, spell: spell, target: caught, from: spot, side: side, total: total, more: more, damageType: damageType }
                 as: { saved: saved }
@@ -1221,7 +1438,7 @@ procedures:
               - emit: spell.caught
                 with: { caster: caster, spell: spell, target: caught }
       - emit: spell.swept
-        with: { caster: caster, spell: spell, level: level, origin: origin, aim: aim, size: size, extra: extra, total: total, more: more, damageType: damageType }
+        with: { caster: caster, spell: spell, level: level, origin: origin, aim: aim, size: size, extra: extra, total: total, more: more, damageType: "turned(turns, damageType)" }
 
   choose:
     doc: The effect of a spell that leaves one of several to its caster, or the spell itself.
@@ -1286,6 +1503,9 @@ procedures:
               default: { picked: "spell.damageTypes[0]" }
           - withdraw: { to: caster, report: aiming, key: "'aiming'" }
           - let: { chosen: chose }
+          - if: caster.shapesSpells
+            then:
+              - set: { caster.castPicked: "[chosen]" }
 
   pickMore:
     doc: Asks the caster for one more target, '' when it takes none. It may be one already chosen unless they are to differ.
@@ -1323,6 +1543,9 @@ procedures:
           - let: { shots: "spell.targets + spell.targetsPerLevel * extra" }
       - if: "spell.form == 'attack'"
         then:
+          - call: shapeCasting
+            with: { caster: caster, spell: spell, level: level, damageType: damageType, targets: aimed }
+          - let: { spares: caster.castSpares, hinders: caster.castHinders, turns: caster.castTurns, picks: caster.castPicked }
           - let: { last: "target.id", shot: 0, done: false }
           - while: "shot < shots"
             do:
@@ -1346,6 +1569,10 @@ procedures:
                     as: { aimedAt: struck, stopped: stopped }
                   - if: "!stopped"
                     then:
+                      - if: caster.shapesSpells
+                        then:
+                          - call: holdShape
+                            with: { caster: caster, spares: spares, hinders: hinders, turns: turns, picked: picks }
                       - call: strikeAttack
                         with: { caster: caster, spell: spell, level: level, target: aimedAt, damageType: damageType }
                         as: { hit: hit }
@@ -1364,13 +1591,18 @@ procedures:
                   - let: { aimed: "aimed + [more]" }
                 else:
                   - let: { shot: shots }
+          - call: shapeCasting
+            with: { caster: caster, spell: spell, level: level, damageType: damageType, targets: aimed }
+          - let: { spares: caster.castSpares, hinders: caster.castHinders, turns: caster.castTurns, picks: caster.castPicked }
+          # One roll of the damage does for every creature that saves, made when the first does.
+          - let: { thrown: false, rolled: 0, rolledMore: 0 }
           - each: named
             in: "all.creature.filter(c, c.id in aimed && !c.defeated)"
             do:
               - call: reach
                 with: { caster: caster, spell: spell, level: level, target: named, only: "aimed.size() == 1" }
                 as: { victim: struck, stopped: stopped }
-              - if: "!stopped && spell.types.size() > 0 && !(victim.creatureType in spell.types)"
+              - if: "!stopped && spell.types.size() > 0 && !(victim.ownCreatureType in spell.types)"
                 then:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
                   - if: "spell.form != 'save'"
@@ -1380,13 +1612,20 @@ procedures:
                   - if: "!stopped"
                     then:
                       - let: { landed: true }
+                      - if: caster.shapesSpells
+                        then:
+                          - call: holdShape
+                            with: { caster: caster, spares: spares, hinders: hinders, turns: turns, picked: picks }
                       - if: "spell.form == 'save'"
                         then:
-                          - call: rollDamage
-                            with: { caster: caster, spell: spell, level: level, times: 1 }
-                            as: { total: total, second: more }
+                          - if: "!thrown"
+                            then:
+                              - call: rollDamage
+                                with: { caster: caster, spell: spell, level: level, times: 1 }
+                                as: { first: total, second: more }
+                              - let: { thrown: true, rolled: first, rolledMore: second }
                           - call: strikeSave
-                            with: { caster: caster, spell: spell, target: victim, from: caster.pos, side: caster.takes, total: total, more: second, damageType: damageType }
+                            with: { caster: caster, spell: spell, target: victim, from: caster.pos, side: caster.takes, total: rolled, more: rolledMore, damageType: damageType }
                             as: { saved: saved }
                           - let: { landed: "!saved" }
                       - if: "spell.form == 'darts'"
@@ -1412,8 +1651,8 @@ procedures:
                           - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
                           - if: "spell.form == 'heal'"
                             then:
-                              - call: heal
-                                with: { target: victim, amount: amount }
+                              - call: healBySpell
+                                with: { caster: caster, spell: spell, level: level, target: victim, amount: amount }
                             else:
                               - call: grantTemp
                                 with: { creature: victim, amount: amount }
@@ -1422,8 +1661,8 @@ procedures:
                           # One that is not willing may save against it.
                           - if: "spell.unwillingSave && victim.side != caster.side"
                             then:
-                              - call: savingThrow
-                                with: { creature: victim, ability: spell.save, dc: caster.spellDc }
+                              - call: saveAgainstSpell
+                                with: { caster: caster, spell: spell, target: victim }
                                 as: { resisted: saved }
                               - let: { landed: "!resisted" }
                           - if: landed
@@ -1542,7 +1781,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped && me.action > 0
+            all.spell.filter(s, s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.formMute && me.action > 0
               && (s.castSeconds > 0 || s.ritual) && !(s.id in reports.magicState[0].fields.ready)))
       via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
       rite:
@@ -1627,7 +1866,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute
               && (s.form in ['attack', 'special'] || (s.form in ['save', 'darts', 'heal', 'temporary', 'bestow'] && (s.reach != 'feet' || !me.blinded)))))
       via:
         type: string
@@ -1696,7 +1935,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute
               && s.form == 'area'))
       via:
         type: string
@@ -1771,7 +2010,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'ground'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'ground'))
       via:
         type: string
         in: >-
@@ -1827,7 +2066,7 @@ intents:
         type: spell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.shaped && !me.blinded && s.form == 'step'))
+            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'step'))
       via:
         type: string
         in: >-
@@ -1889,7 +2128,7 @@ intents:
       `incoming` report. It takes the lowest slot that will do.
     actor: creature
     params:
-      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && !reports.me[0].fields.shaped && s.form == 'ward')" }
+      spell: { type: spell, in: "all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && !reports.me[0].fields.formMute && s.form == 'ward')" }
       via:
         type: string
         in: >-
@@ -1969,11 +2208,11 @@ intents:
           - each: victim
             in: "targets(caster)"
             do:
-              - set: { game.saveMagic: true }
-              - call: savingThrow
-                with: { creature: victim, ability: spell.save, dc: actor.spellDc }
+              - call: shapeCasting
+                with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[victim.id]" }
+              - call: saveAgainstSpell
+                with: { caster: actor, spell: spell, target: victim }
                 as: { saved: saved }
-              - set: { game.saveMagic: false }
               - if: "!saved"
                 then:
                   - let: { countered: true }
@@ -2009,6 +2248,22 @@ intents:
     returns: { next: string }
     effects:
       - let: { next: "''" }
+
+  singleOut:
+    doc: Pick a creature in `naming` for a feature to spare from its spell, or to hinder.
+    actor: creature
+    returns: { named: string }
+    params:
+      target: { type: string, contact: contact, in: "reports.naming.size() == 0 ? [] : reports.naming[0].fields.among.filter(i, !(i in reports.naming[0].fields.chosen))" }
+    effects:
+      - let: { named: target }
+
+  singleNoMore:
+    doc: Pick no more creatures.
+    actor: creature
+    returns: { named: string }
+    effects:
+      - let: { named: "''" }
 
   include:
     doc: Whether an area that spares whom the caster chooses affects the creature in `aiming`.
