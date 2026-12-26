@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
-import { choose, fixture, rollSaves } from './helpers.ts';
+import { choose, fixture, read, rollSaves } from './helpers.ts';
 import { fields, inflict, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const reg = withModule(fixture('dnd-body-hooks'));
@@ -122,6 +122,23 @@ describe('a form that Shape-Shift gives', () => {
     act(match, 'shapeShift', { into: 'rat' });
     rule(match, 'a', 'assumeShape', { form: 'wolf', keeps: 'polymorph', temporary: 5, lasts: 0 });
     expect([value(match, 'a', 'curSize'), value(match, 'a', 'curSpeed')]).toEqual(['medium', 40]);
+  });
+});
+
+describe('magical Darkness', () => {
+  it('stops the Darkvision of a goblin, and not that of a devil as far as it reaches', () => {
+    // The area is 5 feet about (7, 2), and `b` stands in it.
+    const dark = { id: 'dark', kind: 'spell', fields: { name: 'dark', level: 2, form: 'area', shape: 'sphere', size: 5, range: 60, gloom: true, darkens: true, onAppear: false, lasts: 600 } };
+    const seen = (darkvision: number, gifts: string[], cast = true) => {
+      const match = pair({ knows: ['dark'], at: [1, 2], fields: { castsAs: 5, darkvision, gifts } }, { at: [7, 2] }, { entities: [dark] });
+      if (cast) act(match, 'castAt', { spell: 'dark', mark: 'b' });
+      const sees = read(match.registry, match.scenario, match.state, "all.creature.filter(c, c.id == 'a').map(a, all.creature.filter(c, c.id == 'b').map(b, [sees(a, b), spots(a, b.pos)]))");
+      return (sees as boolean[][][])[0][0];
+    };
+    expect(seen(120, [], false)).toEqual([true, true]);
+    expect(seen(120, [])).toEqual([false, false]);
+    expect(seen(120, ['devil'])).toEqual([true, true]);
+    expect(seen(15, ['devil'])).toEqual([false, false]);
   });
 });
 

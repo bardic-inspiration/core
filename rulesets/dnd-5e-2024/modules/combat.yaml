@@ -462,7 +462,7 @@ functions:
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
         || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal))
   inGloom:
-    doc: Whether magical darkness, which Darkvision doesn't see through, lies on the line between two creatures.
+    doc: Whether magical darkness, which Darkvision alone doesn't see through, lies on the line between two creatures.
     params: { watcher: creature, target: creature }
     type: bool
     value: >-
@@ -485,7 +485,7 @@ functions:
           && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
             || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden) || watcher.id in target.exposedTo)
               && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target))
-              && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
+              && (game.glooms == 0 || watcher.curTruesight >= feet || watcher.gloomSight >= feet || !inGloom(watcher, target)))
             || (game.sensing > 0 && !target.invisible
               && (watcher.watches.exists(w, w.id != watcher.id && clearLine(w.pos, w.takes, target.pos, target.takes))
                 || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes)))))))
@@ -505,7 +505,7 @@ functions:
         && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, c, 1), (watcher.plane == 'material' || feet <= 60)
           && (watcher.curBlindsight >= feet || (!watcher.blinded && !fogged(watcher.pos, c) && (watcher.curTruesight >= feet
             || ((cellAt(c).light == 'bright' || watcher.curDarkvision >= feet || lightOn(c) > 0)
-              && (game.glooms == 0 || !([watcher.pos, c] + lineCells(watcher.pos, c)).exists(x, onMap(x) && cellAt(x).gloom))
+              && (game.glooms == 0 || watcher.gloomSight >= feet || !([watcher.pos, c] + lineCells(watcher.pos, c)).exists(x, onMap(x) && cellAt(x).gloom))
               && (game.illusions == 0 || !lineCells(watcher.pos, c).exists(x, fools(watcher, x))))))))
   knowsOf:
     doc: Whether a creature knows where another is, by sight or without it.
@@ -942,6 +942,7 @@ kinds:
         combine: any
         doc: The ways of moving that provoke no Opportunity Attack from it. A module that has such a trait adds a source.
         sources: { none: "false" }
+      gloomSight: { type: int, combine: max, sources: { none: "0" }, doc: "Feet within which magical darkness doesn't stop its Darkvision. A module that has it so adds a source. Read only while there is any." }
       noOpportunity: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't make Opportunity Attacks. A module that stops it adds a source." }
       surfaceWalker: { type: bool, combine: any, sources: { none: "false" }, doc: "It stands on a liquid's surface and so is not in it. A module adds a source." }
       underwater: { type: bool, value: "!self.surfaceWalker && submerged(self.pos, self.takes)" }

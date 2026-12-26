@@ -10,6 +10,8 @@ kinds:
     derived:
       # Flyby
       quietBy: { sources: { flyby: "m == 'fly' && 'flyby' in self.gifts" } }
+      # Darkvision unimpeded by magical Darkness
+      gloomSight: { sources: { devil: "'devil' in self.gifts ? self.curDarkvision : 0" } }
       # A Swarm
       barsTempHp: { sources: { swarm: "'swarm' in self.gifts" } }
       # Self-Restoration
