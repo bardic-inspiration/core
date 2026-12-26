@@ -622,8 +622,13 @@ describe('Hallow', () => {
     const match = duel(['hallow'], { at: [4, 2] }, { at: [9, 2], knows: ['dark'], fields: { castsAs: 5 } }, { space: { width: 50, height: 5, levels: 2 }, entities: [dark] });
     lay(match, 'hallow', 'hallow-daylight', 'a', '');
     endTurn(match, 'a');
+    const under = () => read(match.registry, match.scenario, match.state, 'cellAt(cell(4, 2, 0)).underLight');
+    const before = under();
     act(match, 'b', 'castAt', { spell: 'dark', mark: 'a' });
     expect(read(match.registry, match.scenario, match.state, 'cellAt(cell(4, 2, 0)).light')).toBe('bright');
+    expect(read(match.registry, match.scenario, match.state, 'cellAt(cell(4, 2, 0)).gloom')).toBe(false);
+    // Held off by the casting itself, so nothing is written under the areas.
+    expect(under()).toEqual(before);
   });
   it('keeps those buried in it from being raised as Undead', () => {
     const match = hallow('hallow-peaceful-rest');

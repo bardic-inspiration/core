@@ -24,7 +24,6 @@ kinds:
       consecrates: { type: bool, default: false, public: true, doc: No two overlap. }
       inside: { type: string, default: "", public: true, doc: "What it does besides to those inside: `courage`, `fear`, `silence`, `resistance` or `vulnerability`." }
       peaceful: { type: bool, default: false, public: true, doc: The dead inside it can't be made Undead. }
-      daylight: { type: bool, default: false, public: true, doc: Its light no magical darkness of a lower level puts out. }
       guardDamage: { type: int, default: 0, public: true, doc: "Damage a spectral guardian deals to one who fails the save, half on a success." }
       guardPool: { type: int, default: 0, public: true, doc: The damage after which the guardian is gone. }
       gusts: { type: bool, default: false, public: true, doc: "Wind that pushes, slows who walks into it and puts out flames." }
@@ -311,19 +310,6 @@ reactions:
             && !(damageType in target.curVulnerable)
         then:
           - let: { amount: "amount * 2" }
-  - on: spell.placed
-    doc: A magical darkness of a lower level doesn't put out hallowed daylight.
-    when: "game.wardings > 0 && (spell.darkens || spell.gloom || spell.daylight)"
-    do:
-      - each: lit
-        in: "all.ongoing.filter(w, w.placed && w.spell.daylight && (spell.daylight || w.level > level))"
-        do:
-          - each: square
-            in: lit.laid
-            do:
-              - at: square
-                set: { light: "'bright'", gloom: "false" }
-
   # Globe of Invulnerability: an immobile Emanation, with what stands at its origin inside it.
   - on: spell.placed
     when: "spell.screens >= 0 && spell.shape == 'emanation'"
