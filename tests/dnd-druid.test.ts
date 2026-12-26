@@ -486,7 +486,16 @@ describe('building a Druid', () => {
     for (const seed of [1, 2, 3]) {
       const match = made(20, [['takeClass', { cls: 'druid' }]], random(seed), seed);
       expect([at(match, 'characterLevel'), hero(match).druidLevel > 0]).toEqual([20, true]);
-      if (seed === 1) expect(exportEntities(match, ['hero'])).toBeDefined();
+      if (seed === 1) {
+        const playing = {
+          format: 4, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+          space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 10 },
+          entities: [{ id: 'all', from: 'everything' }, { id: 'beasts', from: 'druid-beasts' }],
+          slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
+        };
+        const back = loadScenario(registry, playing as never, { content: library, entrants: { hero: exportEntities(match, ['hero']) } });
+        expect(new Match(registry, back, 1).state.entities.hero.fields).toMatchObject({ druidLevel: hero(match).druidLevel, knownForms: hero(match).knownForms });
+      }
     }
   });
 });
