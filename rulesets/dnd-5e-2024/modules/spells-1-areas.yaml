@@ -11,6 +11,13 @@ globals:
   bars: { type: int, default: 0, doc: How many Antilife Shells are up. }
   bladeWalls: { type: int, default: 0, doc: How many walls that give cover are up. }
 
+functions:
+  nullsAt:
+    doc: Whether an area is an Antimagic Field that takes in a creature, were its space `side` squares.
+    params: { work: ongoing, who: creature, side: int }
+    type: bool
+    value: "work.spell.nullifies && (work.caster == who || (areaPlane(work) == who.plane && zoneHolds(work, work.origin, work.aim, who.pos, side)))"
+
 kinds:
   spell:
     fields:
@@ -26,10 +33,11 @@ kinds:
       contingent: { type: string, default: "", carry: true, doc: The id of the spell a Contingency holds for it. }
       contingentLevel: { type: int, default: 0, carry: true }
     derived:
-      inNull: { type: bool, doc: "An Antimagic Field takes it in.", value: "game.nulls > 0 && all.ongoing.exists(w, w.placed && w.spell.nullifies && (w.caster == self || (areaPlane(w) == self.plane && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))))" }
+      inNull: { type: bool, doc: "An Antimagic Field takes it in.", value: "game.nulls > 0 && all.ongoing.exists(w, w.placed && nullsAt(w, self, self.takes))" }
       muted: { sources: { antimagic: "self.inNull" } }
       barsMagic: { sources: { antimagic: "self.inNull" } }
       itemsNulled: { sources: { antimagic: "self.inNull" } }
+      gripNulled: { sources: { antimagic: "game.nulls > 0 && all.ongoing.exists(w, w.placed && nullsAt(w, self, self.squares))" } }
       inLifeAura: { type: bool, value: "game.lifeAuras > 0 && all.ongoing.exists(w, w.placed && w.spell.lifeAura && allied(w.caster, self) && (w.caster == self || takesIn(w, self)))" }
       resisting: { sources: { lifeAura: "t == 'necrotic' && self.inLifeAura" } }
       drainProof: { sources: { lifeAura: "self.inLifeAura" } }
