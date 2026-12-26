@@ -59,7 +59,7 @@ kinds:
       haulsFreely: { sources: { grappler: "'grappler' in self.feats" } }
       grabsOnHit: { sources: { grappler: "'grappler' in self.feats && !self.grabSpent" } }
       actsTold: { sources: { blink: "'boonDimensionalTravel' in self.feats" } }
-      curTruesight: { sources: { boon: "'boonTruesight' in self.feats ? 60 : 0" } }
+      ownTruesight: { sources: { boon: "'boonTruesight' in self.feats ? 60 : 0" } }
       resisting:
         sources:
           nightSpirit: >-

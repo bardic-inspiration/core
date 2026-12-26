@@ -284,12 +284,36 @@ describe('Gaze of Two Minds', () => {
     expect([fields(match, 'a').bonus, fields(match, 'a').gazeOn, value(match, 'a', 'curDarkvision')]).toEqual([0, 'c', 60]);
   });
 
-  it('has the senses of a creature that itself perceives through another', () => {
-    const gazer: Who = { ...friend, fields: { ...friend.fields, warlockLevel: 5, invocations: ['gazeOfTwoMinds'], gazeOn: 'd' } };
-    const match = duel(5, ['gazeOfTwoMinds'], [], { others: [gazer, { id: 'd', at: [1, 4], side: 'a', fields: { hitDice: 20, darkvision: 30, blindsight: 10 } }] });
+  const SENSES = ['curDarkvision', 'curBlindsight', 'curTremorsense', 'curTruesight'];
+  const senses = (match: Match, ids: string[]) => ids.map((id) => SENSES.map((sense) => value(match, id, sense)));
+  const gazer = (more: Partial<Who> = {}, sight: Record<string, unknown> = {}): Who =>
+    ({ ...friend, ...more, fields: { ...friend.fields, warlockLevel: 5, invocations: ['gazeOfTwoMinds'], ...sight } });
+
+  it('gives only the other’s own senses, and none that it borrows', () => {
+    const match = duel(5, ['gazeOfTwoMinds'], [], { others: [gazer({}, { gazeOn: 'd' }), { id: 'd', at: [1, 4], side: 'a', fields: { hitDice: 20, darkvision: 30, blindsight: 10, truesight: 5 } }] });
     act(match, 'a', 'gazeConnect', { other: 'c' });
-    expect(['curDarkvision', 'curBlindsight'].map((sense) => value(match, 'a', sense))).toEqual([60, 10]);
-    expect(['curDarkvision', 'curBlindsight'].map((sense) => value(match, 'c', sense))).toEqual([60, 10]);
+    expect(senses(match, ['a', 'c'])).toEqual([[60, 0, 0, 0], [60, 10, 0, 5]]);
+  });
+
+  it('lets two Warlocks gaze through each other', () => {
+    const match = duel(5, ['gazeOfTwoMinds'], [], { a: { fields: { tremorsense: 15 } }, others: [gazer({}, { truesight: 10, gazeOn: 'a' })] });
+    act(match, 'a', 'gazeConnect', { other: 'c' });
+    expect(senses(match, ['a', 'c'])).toEqual([[60, 0, 15, 10], [60, 0, 15, 10]]);
+  });
+
+  it('lets three gaze in a circle, each with the better of its own and the next one’s', () => {
+    const match = duel(5, ['gazeOfTwoMinds'], [], { a: { fields: { blindsight: 30 } }, others: [gazer({}, { gazeOn: 'd' }), gazer({ id: 'd', at: [1, 1] }, { darkvision: 0, truesight: 10, gazeOn: 'a' })] });
+    act(match, 'a', 'gazeConnect', { other: 'c' });
+    expect(senses(match, ['a', 'c', 'd'])).toEqual([[60, 30, 0, 0], [60, 0, 0, 10], [0, 30, 0, 10]]);
+  });
+
+  it('keeps what a creature senses of itself apart from what it borrows', () => {
+    // A source added to the whole sense would be lost to a gazer, and one that borrows could run in a circle.
+    const modules = Object.values(readProject(`rulesets/${NAME}`).modules) as { module: { id: string }; kinds?: Record<string, { derived?: Record<string, { sources?: object }> }> }[];
+    for (const sense of SENSES) {
+      const found = modules.flatMap((doc) => Object.keys(doc.kinds?.creature?.derived?.[sense]?.sources ?? {}).map((source) => `${doc.module.id}.${source}`));
+      expect(found.sort(), sense).toEqual(['core.own', 'warlock.gaze']);
+    }
   });
 
   it('lasts to the end of the next turn, and longer only if held', () => {
