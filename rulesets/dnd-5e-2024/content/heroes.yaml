@@ -1,8 +1,9 @@
 # Twelve characters of level 5, one of each class, for the scenarios: each is what the class's preset makes of a
 # Human Soldier, with ability scores that suit the class and only the spells it would cast in a fight. See docs/rulesets/dnd-5e-2024.md.
 #
-# This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC,
-# available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under CC-BY-4.0.
+# This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC,
+# available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0
+# International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
 format: 4
 content: { id: heroes, version: 0.22.0, title: Pregenerated characters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }

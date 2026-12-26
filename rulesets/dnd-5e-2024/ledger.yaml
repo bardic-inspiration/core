@@ -1,8 +1,9 @@
 # Every rule unit of the SRD 5.2.1, and whether dnd-5e-2024 models it. `npm run check` holds it to what it says
 # (docs/rulesets/dnd-5e-2024.md "Coverage ledger"). `page` is the page of the SRD's PDF.
 #
-# This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC,
-# available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under CC-BY-4.0.
+# This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC,
+# available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0
+# International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
 format: 4
 ruleset: { id: dnd-5e-2024 }
 # Modules the spec names that ruleset.yaml does not list yet.
