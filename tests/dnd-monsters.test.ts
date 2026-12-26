@@ -1780,3 +1780,16 @@ describe('the parts played', () => {
     }
   });
 });
+
+describe('what is told of the conditions of those a creature sees (INV-6)', () => {
+  // `acts.open` lists to a monster whom it may aim at by their conditions, so every creature is told those of a contact,
+  // a player's character of a monster as a monster of a character.
+  it.each(['frightened', 'grappled', 'restrained'])('tells a monster and a character alike that the other is %s', (condition) => {
+    const match = table([{ id: 'a', at: [3, 2] }, { id: 'b', at: [6, 2], fields: { statBlock: ['guard-stats'] } }], { blocks: [{ from: 'guard-stats' }] });
+    const told = (who: string, of: string) => (match.experience(who).reports.contact as any[]).find((one) => one.key === of).fields[condition];
+    rule(match, 'a', 'inflict', { condition, by: 'b', lasts: 0 });
+    rule(match, 'b', 'inflict', { condition, by: 'a', lasts: 0 });
+    turn(match, 'a', 'b');
+    expect([told('a', 'b'), told('b', 'a')]).toEqual([true, true]);
+  });
+});
