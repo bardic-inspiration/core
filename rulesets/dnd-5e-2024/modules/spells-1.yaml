@@ -586,9 +586,9 @@ reactions:
               - call: lashOut
                 with: { who: actor }
 
-  # Contact Other Plane: a failed save breaks the mind.
+  # Contact Other Plane: a failed save breaks the mind. A feature that spares its caster has it succeed.
   - on: spell.aimed
-    when: "spell.id == 'contact-other-plane'"
+    when: "spell.id == 'contact-other-plane' && !(caster.id in caster.castSpares)"
     do:
       - call: savingThrow
         with: { creature: caster, ability: "'int'", dc: 15 }

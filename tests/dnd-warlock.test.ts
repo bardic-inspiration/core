@@ -7,7 +7,7 @@ import { readProject } from '../src/node.ts';
 import { readYaml } from '../src/load.ts';
 import { build, classRegistry, hero, links, random, type Pick } from './dnd-build.ts';
 import { choose, read, rollSaves } from './helpers.ts';
-import { fields, NAME, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { signals, fields, NAME, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const entries = (readYaml(`rulesets/${NAME}/content/warlock.yaml`) as { entries: Record<string, { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] }> }).entries;
 /** Entries of the content as entities of a table, with their links. */
@@ -65,7 +65,7 @@ const documents = Object.values(readProject(`rulesets/${NAME}`).content) as Reco
 const idsOfKind = (kind: string) => documents.flatMap((doc) => Object.entries(doc.entries ?? {}).filter(([, one]) => (one as any).kind === kind).map(([id]) => id));
 const EXTRA = Object.fromEntries([
   ...[6, 7, 8, 9].map((level) => [`arcane-${level}`, level] as const),
-  ['contact-other-plane', 5] as const, ['hex', 1] as const,
+  ['hex', 1] as const,
 ].map(([id, level]) => [id, { kind: 'spell', fields: spell(id, { level }).fields }]));
 const everything = {
   format: 4, content: { id: 'warlock-tests', version: registry.version, title: 'Warlock tests' }, ruleset: { id: NAME, version: registry.version },
@@ -458,9 +458,11 @@ describe('the Fiend', () => {
 
 describe('Contact Patron and Mystic Arcanum', () => {
   it('casts Contact Other Plane once a Long Rest with no slot, and saves', () => {
-    const contact = spell('contact-other-plane', { level: 5, form: 'save', reach: 'self', save: 'int', damageType: 'psychic', dice: 6 });
-    const match = duel(9, [], [1], { more: { entities: [contact] } });
+    const shipped = (readYaml(`rulesets/${NAME}/content/spells-1.yaml`) as any).entries['contact-other-plane'];
+    const contact = spell('contact-other-plane', shipped.fields);
+    const match = duel(9, [], [1, 1, 1, 1, 1, 1, 1], { more: { entities: [contact] } });
     act(match, 'a', 'cast', { spell: 'contact-other-plane' });
+    expect(signals(match, 'd20.prepare').filter((d20) => d20.test === 'save')).toEqual([]);
     expect([lost(match, 'a'), fields(match, 'a').pactSpent, fields(match, 'a').usesSpent.contactPatron]).toEqual([0, 0, 1]);
   });
 
