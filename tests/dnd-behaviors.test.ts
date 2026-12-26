@@ -3,7 +3,7 @@
 // (docs/rulesets/dnd-5e-2024.md "How its creatures play").
 
 import { describe, expect, it } from 'vitest';
-import { analyzeMatches, bindSeats, Match, UtilitySeat, type AnalyzedMatch, type Scenario } from '../src/index.ts';
+import { bindSeats, Match, UtilitySeat, type Scenario } from '../src/index.ts';
 import { readProject } from '../src/node.ts';
 import { behaviorsFor, loadScenario } from './helpers.ts';
 import { loadScenarioFile, readContent } from '../src/load.ts';
@@ -243,5 +243,34 @@ describe('in a fight', () => {
   });
 });
 
-const unused: [typeof analyzeMatches, AnalyzedMatch[]] = [analyzeMatches, []];
-void unused;
+describe('a dragon', () => {
+  it('breathes on as many as it can, comes down to bite, and strikes between its turns', () => {
+    const scenario = loadScenario(registry, {
+      format: 4, scenario: { id: 'lair' }, ruleset: { id: NAME, version: registry.version }, space: { width: 24, height: 14, levels: 8 },
+      seats: { dragon: { behavior: 'dragon' }, heroes: { behavior: 'defender' } },
+      entities: [
+        { id: 'dragon', from: 'adult-black-dragon', fields: { seat: 'dragon', side: 'dragon', pos: [18, 7, 0] } },
+        ...[['fighter', 4, 6], ['paladin', 5, 9], ['cleric', 2, 5], ['barbarian', 6, 4]].map(([id, x, y]) =>
+          ({ id, from: `hero-${id}`, fields: { seat: 'heroes', side: 'heroes', pos: [x, y, 0] } })),
+      ],
+      end: [
+        { when: '!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))', outcome: { result: "'win'" } },
+        { at: 'round', when: 'game.round > 3', outcome: { result: "'draw'" } },
+      ],
+    }, { content: readContent(registry, NAME) });
+    const breaths: number[] = [];
+    const did = new Map<string, number>();
+    const { log } = new Match(registry, scenario, 2).run(bindSeats(scenario, behaviors));
+    for (const [at, event] of log.entries()) {
+      if (event.t !== 'intent' || event.agent !== 'dragon') continue;
+      const { intent, params } = event as unknown as { intent: string; params: Record<string, unknown> };
+      const what = intent === 'legendaryAct' ? `${params.action}` : intent;
+      did.set(what, (did.get(what) ?? 0) + 1);
+      if (intent !== 'castAt') continue;
+      const next = log.slice(at + 1).findIndex((later) => later.t === 'intent' && later.agent === 'dragon');
+      breaths.push(log.slice(at, next < 0 ? undefined : at + 1 + next).filter((later) => later.t === 'signal' && later.name === 'save.rolled').length);
+    }
+    expect(Math.max(...breaths)).toBeGreaterThanOrEqual(2);
+    for (const what of ['useAttack', 'black-cloud', 'black-pounce']) expect(did.get(what), what).toBeGreaterThanOrEqual(2);
+  });
+});

@@ -47,7 +47,9 @@ behaviors:
 
       # ── What a spell in force lets it do ──
       castRevive: 870
-      wishHealth: "mates().filter(m, bloodied(m)).size() >= 3 ? 500 : -1"
+      # A Wish is for a whole party that is Bloodied. What else to wish for takes a person.
+      castWish: &wish "mates().filter(m, bloodied(m)).size() >= 3 ? 500 : -1"
+      wishHealth: *wish
       castSwarm: >-
         cel.bind(about, recall.contact.filter(c, c.key == target).map(c, c.fields.pos), about.size() == 0 ? -1 : crowd(about[0], 40) > 0 ? 300 + 60 * crowd(about[0], 40) : -1)
       callBolt: "friend(target) ? -5 : 140"
@@ -105,7 +107,6 @@ behaviors:
       raiseHut: -1
       hutLight: -1
       stepThrough: -1
-      castWish: -1
       wishSpell: -1
       wishPlace: -1
       wishResist: -1
