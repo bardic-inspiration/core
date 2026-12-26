@@ -81,6 +81,8 @@ modules:
 
   - monsters
 
+  - wonders
+
 # What homebrew may change. `x.+` allows additions directly under x and
 # nothing else, so homebrew can add kinds, fields, intents, signals, tables,
 # menu entries, and reactions. The rules themselves (derived values, existing
