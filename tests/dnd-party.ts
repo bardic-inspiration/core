@@ -37,7 +37,7 @@ export function libraryFor(classes: Cls[], level: number) {
 }
 export type Library = ReturnType<typeof libraryFor>;
 
-export const catalogues = ['armory', 'shelf', 'bard-supplies', 'ranger-supplies', 'rogue-kit', 'warlock-supplies', 'wizard-supplies', 'druid-beasts']
+export const catalogues = ['armory', 'shelf', 'monk-supplies', 'bard-supplies', 'ranger-supplies', 'rogue-kit', 'warlock-supplies', 'wizard-supplies', 'druid-beasts']
   .map((id) => ({ id, from: id }));
 export const scenario = (extra: Record<string, unknown>) => ({
   format: 4, scenario: { id: 'together' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },

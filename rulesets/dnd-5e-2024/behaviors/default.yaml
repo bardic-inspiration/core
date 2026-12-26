@@ -562,6 +562,9 @@ behaviors:
       opportunityStrike: 80
       opportunityPunch: 8
       readyAttack: "60 + floorDiv(blow(weapon), 10)"
+      readyUnarmed: 40
+      readyGrapple: 30
+      readyShove: 20
       readyStrike: 80
       readyDodge: 1
       readyMove: -1

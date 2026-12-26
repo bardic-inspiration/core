@@ -237,10 +237,14 @@ reactions:
       - set: { creature.overchanneled: 0 }
       - if: "creature.wizardLevel >= 18"
         then:
+          # One of the two, or neither.
           - call: wizardMaster
             with: { creature: creature, level: 1 }
-          - call: wizardMaster
-            with: { creature: creature, level: 2 }
+            as: { changed: changed }
+          - if: "!changed"
+            then:
+              - call: wizardMaster
+                with: { creature: creature, level: 2 }
           # What was given up may be prepared again, and what was taken leaves room.
           - call: study
             with: { who: creature, source: "'wizard'", swaps: 0, cantripSwaps: 0 }
@@ -292,7 +296,9 @@ reactions:
 
   - on: spell.shaping
     doc: Sculpt Spells. Creatures it sees succeed against its evocations, and take nothing where a success halves.
-    when: "caster.wizardPath == 'evoker' && caster.wizardLevel >= 6 && spell.school == 'evocation'"
+    when: >-
+      caster.wizardPath == 'evoker' && caster.wizardLevel >= 6 && spell.school == 'evocation'
+        && (spell.form in ['save', 'area', 'wall'] || spell.unwillingSave)
     do:
       - let: { seen: "targets.filter(i, i != caster.id && caster.sees.exists(s, s.id == i))" }
       - if: "seen.size() > 0"
@@ -426,8 +432,10 @@ procedures:
   wizardMaster:
     doc: Asks which spell of a level it masters, or whether it keeps the one it has.
     params: { creature: creature, level: int }
+    returns: { changed: bool }
     do:
       - let:
+          changed: false
           open: >-
             all.spell.filter(s, s.level == level && s.id in idsOf(creature.learnedBy, 'wizardMastery')
               && !(s.id in idsOf(creature.preparedBy, 'wizardMastery'))).map(s, s.id)
@@ -441,6 +449,7 @@ procedures:
               default: { picked: "''" }
           - let: { id: chose }
           - withdraw: { to: creature, report: wizardChoice, key: "'choice'" }
+          - let: { changed: "id != ''" }
           - each: fresh
             in: "all.spell.filter(s, s.id == id)"
             do:

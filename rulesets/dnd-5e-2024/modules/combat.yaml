@@ -2375,6 +2375,24 @@ procedures:
       - call: payAttack
         with: { who: who, parts: "['swap']" }
 
+  shoveAway:
+    doc: The Shove option of an Unarmed Strike. The target saves with Strength or Dexterity, or is pushed 5 feet or knocked Prone.
+    params: { by: creature, target: creature, outcome: string }
+    do:
+      - set: { game.saveBy: by.id }
+      - call: resist
+        with: { target: target, dc: by.unarmedDc }
+        as: { saved: saved }
+      - if: "!saved"
+        then:
+          - if: "outcome == 'push'"
+            then:
+              - call: thrust
+                with: { by: by, target: target, feet: 5 }
+            else:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
   unarmedStrike:
     doc: An Unarmed Strike's attack roll, Strength and Proficiency Bonus, for 1 + Strength modifier Bludgeoning.
     params: { attacker: creature, target: creature }
@@ -2412,7 +2430,7 @@ procedures:
           - if: "n > 0"
             then:
               - call: weaponDice
-                with: { attacker: attacker, dice: "n * (critical ? 2 : 1)", die: die, floor: 0 }
+                with: { attacker: attacker, dice: "n * (critical ? 2 : 1)", die: die, floor: 0, weapon: false }
                 as: { thrown: total }
               - let: { rolled: thrown }
           - call: tallyHit
@@ -3213,7 +3231,7 @@ procedures:
 
   weaponDice:
     doc: A weapon's damage dice, each at least `floor`.
-    params: { attacker: creature, dice: int, die: int, floor: int }
+    params: { attacker: creature, dice: int, die: int, floor: int, weapon: bool }
     returns: { total: int }
     do:
       - let: { total: 0 }
@@ -3232,7 +3250,7 @@ procedures:
         else:
           - roll: { as: sum, n: dice, d: die }
           - let: { total: sum }
-      - if: attacker.rerolls
+      - if: "weapon && attacker.rerolls"
         then:
           - emit: damage.rolled
             with: { attacker: attacker, dice: dice, die: die, floor: floor, rolled: total, total: total }
@@ -3329,6 +3347,7 @@ procedures:
                   attacker: attacker
                   dice: "count * (critical ? 2 : 1)"
                   die: die
+                  weapon: true
                   floor: >-
                     attacker.dieFloor > 0 && !ranged && ('twoHanded' in weapon.properties
                       || ('versatile' in weapon.properties && die == weapon.versatileDie)) ? attacker.dieFloor : 0
@@ -3969,7 +3988,8 @@ intents:
           - call: unarmedStrike
             with: { attacker: actor, target: victim }
             as: { hit: landed }
-          - if: "hit && actor.grabsOnHit && !victim.defeated"
+          # Punch and Grab is the Attack action's: not a strike that something else gave.
+          - if: "hit && actor.grabsOnHit && actor.attackFrom == '' && !victim.defeated"
             then:
               - emit: punch.landed
                 with: { attacker: actor, target: victim }
@@ -4024,19 +4044,8 @@ intents:
       - each: victim
         in: "targets(target)"
         do:
-          - set: { game.saveBy: actor.id }
-          - call: resist
-            with: { target: victim, dc: actor.unarmedDc }
-            as: { saved: saved }
-          - if: "!saved"
-            then:
-              - if: "outcome == 'push'"
-                then:
-                  - call: thrust
-                    with: { by: actor, target: victim, feet: 5 }
-                else:
-                  - call: impose
-                    with: { target: victim, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+          - call: shoveAway
+            with: { by: actor, target: victim, outcome: outcome }
       - if: "actor.attackFrom != ''"
         then:
           - set: { actor.attackFrom: "''" }
@@ -4477,6 +4486,63 @@ intents:
         do:
           - call: strike
             with: { attacker: actor, weapon: weapon, target: victim, bare: false }
+
+  readyUnarmed:
+    doc: A readied Unarmed Strike that damages the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: &left "reports.leaving.map(r, r.fields.who)" }
+    gate:
+      - &readyFist >-
+        reports.me[0].fields.able && reports.me[0].fields.readyDo == 'attack' && reports.me[0].fields.reaction > 0
+          && !(target in reports.me[0].fields.charmers)
+          && reports.contact.exists(c, c.key == target
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: unarmedStrike
+            with: { attacker: actor, target: victim }
+            as: { hit: landed }
+
+  readyGrapple:
+    doc: A readied Unarmed Strike that grabs, with a free hand, the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: *left }
+    gate:
+      - *readyFist
+      - >-
+        reports.me[0].fields.hands + (reports.me[0].fields.shield ? 1 : 0) < 2 && !(target in reports.me[0].fields.holding)
+          && reports.contact.exists(c, c.key == target && c.fields.rank <= reports.known[0].fields.rank + 1)
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: seize
+            with: { by: actor, target: victim }
+
+  readyShove:
+    doc: A readied Unarmed Strike that shoves the creature that set it off.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: *left }
+      outcome: { type: string, in: "['push', 'prone']" }
+    gate:
+      - *readyFist
+      - >-
+        reports.contact.exists(c, c.key == target && c.fields.rank <= reports.known[0].fields.rank + 1
+          && (outcome == 'push' || !c.fields.prone))
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1", actor.readyOn: "''" }
+      - each: victim
+        in: "targets(target)"
+        do:
+          - call: shoveAway
+            with: { by: actor, target: victim, outcome: outcome }
 
   readyStrike:
     doc: A readied attack of the creature's stat block.

@@ -9,7 +9,7 @@ creature has a feature by its `rogueLevel`, and a Thief's by its `rogueSubclass`
 The class is chosen at a level as any other is (`takeClass`), or by the [preset](../dnd-5e-2024.md#presets)
 `quickRogue`, which takes the level with its choices made: skills Stealth, Sleight of Hand, Perception and Acrobatics
 (Stealth alone for a multiclass), Expertise in the first two and at level 6 the others, the Thief, and the starting
-package. It asks Weapon Mastery and feats as usual.
+package, with Abyssal for the other language of Thieves’ Cant. It asks Weapon Mastery and feats as usual.
 
 Only a character whose first class is Rogue is proficient with Finesse and Light Martial weapons by it.
 

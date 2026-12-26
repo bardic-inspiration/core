@@ -472,6 +472,15 @@ describe('Indomitable Might', () => {
     rollSaves(match);
     expect(signals(match, 'save.rolled')[0].saved).toBe(true);
   });
+
+  it('counts a check that Primal Knowledge made a Strength check', () => {
+    const match = pair(18, [1, 1], { a: { fields: { ability: { str: 20, dex: 14, con: 12, int: 10, wis: 8, cha: 8 } } } });
+    // Dice of 1 come to less than the score.
+    act(match, 'a', 'rage');
+    rule(match, 'a', 'skillCheck', { skill: 'perception', ability: 'wis' });
+    rollSaves(match);
+    expect(signals(match, 'check.rolled')[0].total).toBe(20);
+  });
 });
 
 describe('Retaliation', () => {

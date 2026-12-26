@@ -357,6 +357,14 @@ describe('Savage Attacker', () => {
   });
 });
 
+describe('Savage Attacker and an Unarmed Strike', () => {
+  it('rolls nothing again, since no weapon is used', () => {
+    const match = play([{ id: 'a', at: [2, 2], fields: { feats: ['savageAttacker'], monkLevel: 1, classOrder: ['monk'], statedAc: 0 } }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [15, 2] });
+    punch(match);
+    expect(offered(match, 'savageReroll')).toBe(false);
+  });
+});
+
 describe('Grappler', () => {
   const grappler = { feats: ['grappler'] };
 
@@ -367,6 +375,16 @@ describe('Grappler', () => {
     choose(match, 'b', 'braceStr');
     rollSaves(match);
     expect([lost(match, 'b'), read(match, 'b', 'conditions')]).toEqual([4, ['grappled']]);
+    punch(match);
+    expect(offered(match, 'grabToo')).toBe(false);
+  });
+
+  it('has no Punch and Grab with an Unarmed Strike of a Bonus Action', () => {
+    const match = play([{ id: 'a', at: [2, 2], fields: { ...grappler, monkLevel: 1, classOrder: ['monk'], statedAc: 0 } }, { id: 'b', at: [3, 2], fields: { hitDice: 20 } }], { rolls: [2, 15, 2] });
+    // The Attack action's strike misses, and the Bonus Action's hits.
+    punch(match);
+    match.advance();
+    choose(match, 'a', 'bonusStrike');
     punch(match);
     expect(offered(match, 'grabToo')).toBe(false);
   });

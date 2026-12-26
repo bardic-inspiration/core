@@ -118,6 +118,10 @@ reactions:
             then:
               - call: chooseLanguages
                 with: { creature: creature, count: 1, rare: true }
+            else:
+              # The preset's is a rare one, so it takes none that its player would choose.
+              - call: grantLanguage
+                with: { creature: creature, language: "'abyssal'" }
       - if: "level == 1 && first"
         then:
           - if: "creature.rogueQuick"

@@ -229,6 +229,18 @@ describe('Deflect Attacks', () => {
   });
 });
 
+describe('a readied Unarmed Strike', () => {
+  it('lets a bare-handed Monk strike, grapple or shove what sets it off', () => {
+    const match = table([{ id: 'a', at: [1, 2], fields: monk(1) }, { id: 'b', at: [3, 2], fields: tough }], { rolls: [15, 3] });
+    act(match, 'a', 'ready', { trigger: 'approach', response: 'attack' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 2, y: 2, z: 0 } });
+    expect(offers(match)).toEqual(expect.arrayContaining(['readyUnarmed', 'readyGrapple', 'readyShove']));
+    act(match, 'a', 'readyUnarmed', { target: 'b' });
+    expect([lost(match, 'b'), fields(match, 'a').reaction]).toEqual([3 + 3, 0]);
+  });
+});
+
 describe('Slow Fall', () => {
   it('takes five times the level off a fall’s damage, for the Reaction', () => {
     // 30 feet up: 3d6 = 18, less 5 × 4 = 20.
@@ -476,6 +488,22 @@ describe('building a Monk', () => {
     expect(hero(match).purse.gp).toBeGreaterThanOrEqual(11);
     expect(value(match, 'hero', "weaponTrained['simple']")).toBe(true);
     expect(value(match, 'hero', "martialWith['light']")).toBe(true);
+  });
+
+  it('starts with the tool it chose, or its preset’s', () => {
+    const supplies = loadContent(reg, ['characters', 'weapons', 'armor', 'armory', 'gear', 'monk'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
+    const scene = loadScenario(reg, {
+      format: 4, scenario: { id: 'kit' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+      space: { width: 4, height: 4, levels: 2 }, build: true, end: [], limits: { maxDecisions: 2000 },
+      entities: [{ id: 'armory', from: 'armory' }, { id: 'kit', from: 'monk-supplies' },
+        { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } }],
+    } as never, { content: supplies });
+    const held = (picks: Pick[]) => {
+      const match = build(new Match(reg, scene, 1), picks);
+      return (match.state.links.holds ?? []).filter(([from]) => from === 'hero').map(([, to]) => to.split('/').pop());
+    };
+    expect(held([['quickMonk']])).toContain('woodcarvers-tools');
+    expect(held([['takeClass', { cls: 'monk' }], ['monkKit', { kit: 'arms' }], ['monkTool', { tool: 'smiths' }]])).toContain('smiths-tools');
   });
 
   it('has a preset that makes every choice, the subclass at 3 among them', () => {

@@ -458,6 +458,11 @@ describe('what a Rogue starts with', () => {
       { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } }],
   } as never, { content: library });
 
+  it('has as many languages built by the preset as built by hand', () => {
+    const count = (pick: Pick) => (hero(build(new Match(reg, scene, 1), [pick])).languages as string[]).length;
+    expect(count(['quickRogue'])).toBe(count(['takeClass', { cls: 'rogue' }]));
+  });
+
   it('is Leather Armor, two Daggers, a Shortsword, a Shortbow with 20 Arrows, Thieves’ Tools, a pack and 8 GP', () => {
     const match = build(new Match(reg, scene, 1), [['quickRogue']]);
     const h = hero(match);
