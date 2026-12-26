@@ -44,7 +44,5 @@ ends on any damage, or when the Cleric is Incapacitated or dies.
 
 ## Not covered
 
-- Prayer of Healing and Power Word Heal restore Hit Points by rules of their own, so Disciple of Life, Blessed Healer
-  and Supreme Healing add nothing to them.
 - A passive Arcana or Religion score doesn't include the Thaumaturge's bonus.
 - AI seats never turn Undead, as a creature is not told what type another is.

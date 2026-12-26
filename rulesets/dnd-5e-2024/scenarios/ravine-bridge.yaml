@@ -1,4 +1,4 @@
-# A Fighter, a Ranger, a Druid and a Sorcerer of level 5 meet an Ettin holding the far end of a bridge over a ravine,
+# A Fighter, a Ranger, a Druid and a Sorcerer of level 5 meet an Ettin and a Bugbear holding the far end of a bridge over a ravine,
 # with kobolds on the crags and a Hippogriff above: maps/ravine-bridge.yaml.
 format: 4
 scenario: { id: ravine-bridge, title: The bridge over the ravine }

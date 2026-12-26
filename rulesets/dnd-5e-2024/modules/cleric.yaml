@@ -196,7 +196,7 @@ reactions:
       - let: { bonus: "bonus + caster.mod['wis']" }
       - set: { caster.cantripCast: true }
   - on: spell.rolled
-    when: "heals && spell.form == 'heal' && caster.clericLevel >= 17"
+    when: "heals && caster.clericLevel >= 17"
     do:
       - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
   - on: damage.landed

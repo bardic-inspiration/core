@@ -1,4 +1,4 @@
-# A patrol of four comes into a gatehouse yard held by two goblin archers on the ledge and two wolves below, one of
+# A patrol of three comes into a gatehouse yard held by two goblin archers on the ledge and two wolves below, one of
 # them a worg, which is Large. The yard has a pit, a low wall, rubble, stairs and a ladder: maps/gatehouse.yaml.
 format: 4
 scenario: { id: gatehouse, title: The gatehouse }

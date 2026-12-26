@@ -11,7 +11,7 @@ export const CHAPTERS = [
   'Rules Glossary', 'Gameplay Toolbox', 'Magic Items', 'Monsters', 'Animals',
 ];
 const MODES = ['combat', 'noncombat'];
-/** `unbuilt` says nothing about how a unit ends: no session has reached it. */
+/** `unbuilt` says nothing about how a unit ends: no one has reached it, and the check refuses it. */
 const STATUSES = ['modelled', 'stubbed', 'referee', 'excluded', 'unbuilt'];
 
 export interface Unit {
@@ -67,6 +67,7 @@ export function checkLedger(ledger: Ledger, { modules, root }: { modules: string
     if (!MODES.includes(unit.mode)) fault(`its mode, ${unit.mode}, is not ${MODES.join(' or ')}`);
     if (!known.has(unit.module)) fault(`its module, ${unit.module}, is neither in ruleset.yaml nor planned`);
     if (!STATUSES.includes(unit.status)) fault(`its status, ${unit.status}, is not one of ${STATUSES.join(', ')}`);
+    if (unit.status === 'unbuilt') fault('is unbuilt');
     if (unit.status === 'excluded' && !unit.reason) fault('is excluded with no reason');
     if (unit.status === 'modelled') {
       if (!unit.tests?.length) fault('is modelled and lists no test');
