@@ -362,7 +362,8 @@ describe('a Fighter being built', () => {
 
   // Its background, the builder's acolyte, gives one feat more.
   it('has a feat at 4, 6, 8, 12, 14 and 16, an Epic Boon at 19 and a second Fighting Style at 7', () => {
-    const feats = (level: number) => sheet(made(level)).feats.length;
+    // The class is picked at every level: the ruleset offers others beside it.
+    const feats = (level: number) => sheet(made(level, Array<Pick>(level).fill(first))).feats.length;
     expect([3, 4, 6, 7, 8, 12, 14, 16, 19].map(feats)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
