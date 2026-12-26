@@ -463,11 +463,13 @@ intents:
     actor: creature
     params:
       to: { type: cell, in: "reports.enclosed.size() == 0 ? [] : cellsWithin(reports.me[0].fields.pos, floorDiv(reports.known[0].fields.speed, 2)).filter(p, onMap(p) && p.z == reports.me[0].fields.pos.z)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.enclosed.size() > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may) && reports.enclosed.size() > 0"
     effects:
       - if: "fits(to, actor.takes, false) && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(to, actor.takes, c.pos, c.takes))"
         then:
-          - set: { actor.action: "actor.action - 1", actor.pos: to }
+          - call: takeAction
+            with: { who: actor, kind: "'other'" }
+          - set: { actor.pos: to }
           - call: settle
       - call: refresh
         with: { who: actor }

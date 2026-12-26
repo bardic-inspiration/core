@@ -825,7 +825,7 @@ describe('a path', () => {
 });
 
 describe('a changed form', () => {
-  const bear = { id: 'bear', kind: 'statBlock', fields: { name: 'Bear', ac: 11, size: 'large', cr: '1', hitDice: 4, ability: { str: 16, dex: 10, con: 14, int: 2, wis: 12, cha: 7 }, speed: 30, attacksPerAction: 1 } };
+  const bear = { id: 'bear', kind: 'statBlock', fields: { name: 'Bear', ac: 11, size: 'large', cr: '1', hitDice: 4, ability: { str: 16, dex: 10, con: 14, int: 2, wis: 12, cha: 7 }, speed: 30 } };
   const grow = (space: Record<string, unknown>, where: At) => {
     const match = play([{ id: 'a', at: where }, { id: 'z', at: [7, 0, 0] }], {
       space, entities: [bear, { id: 'beasts', kind: 'catalogue', fields: { name: 'Beasts' } }], links: [{ rel: 'offers', from: 'beasts', to: 'bear' }],
