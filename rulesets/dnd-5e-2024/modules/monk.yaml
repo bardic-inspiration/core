@@ -1,5 +1,756 @@
-# Empty: #238 fills it.
+# The Monk, levels 1 to 20, with the Warrior of the Open Hand. docs/rulesets/dnd-5e-2024/monk.md says what is here.
 format: 4
 module: { id: monk, title: Monk }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, characters]
+
+enums:
+  className: [monk]
+  classFeature: [focus, uncannyMetabolism, wholenessOfBody]
+  monkPath: [none, openHand]
+  monkKit: [arms, coins]
+  openHandEffect: [addle, push, topple]
+
+globals:
+  stunsSpent: { type: int, default: 0, doc: How many Monks have used Stunning Strike in the turn under way. }
+
+tables:
+  # The Monk Features table.
+  martialDie:
+    { "0": 0, "1": 6, "2": 6, "3": 6, "4": 6, "5": 8, "6": 8, "7": 8, "8": 8, "9": 8, "10": 8, "11": 10, "12": 10, "13": 10,
+      "14": 10, "15": 10, "16": 10, "17": 12, "18": 12, "19": 12, "20": 12 }
+  unarmoredMovement:
+    { "0": 0, "1": 0, "2": 10, "3": 10, "4": 10, "5": 10, "6": 15, "7": 15, "8": 15, "9": 15, "10": 20, "11": 20, "12": 20,
+      "13": 20, "14": 25, "15": 25, "16": 25, "17": 25, "18": 30, "19": 30, "20": 30 }
+
+functions:
+  monkWeapon:
+    doc: A Simple Melee weapon, or a Martial one with the Light property.
+    params: { w: weapon }
+    type: bool
+    value: "!w.ranged && (w.category == 'simple' || (w.category == 'martial' && 'light' in w.properties))"
+  focusLeft:
+    params: { who: creature }
+    type: int
+    value: "who.featureUses['focus'] - ('focus' in who.usesSpent ? who.usesSpent['focus'] : 0)"
+  focusDc:
+    params: { who: creature }
+    type: int
+    value: "8 + who.mod['wis'] + who.pb"
+
+kinds:
+  creature:
+    fields:
+      monkLevel: { type: int, default: 0 }
+      monkPath: { type: monkPath, default: none }
+      monkPreset: { type: bool, default: false, doc: Its choices are made for it. }
+      stunSpent: { type: bool, default: false, carry: true }
+      deflecting: { type: damageType, default: bludgeoning, carry: true, doc: The damage type of the attack it is deflecting. }
+      deflects: { type: bool, default: false, carry: true }
+      deflectsFar: { type: bool, default: false, carry: true }
+      rerolledSave: { type: bool, default: false, carry: true }
+      windStepped: { type: bool, default: false, carry: true, doc: Has used Step of the Wind this turn. }
+      windRider: { type: string, default: "", carry: true, doc: Whom Heightened Step of the Wind carries along. }
+    derived:
+      classLevels: { sources: { monk: "c == 'monk' ? self.monkLevel : 0" } }
+      classHitDie: { sources: { monk: "c == 'monk' ? 8 : 0" } }
+      classPrimary: { sources: { monk: "c == 'monk' && self.ability['dex'] >= 13 && self.ability['wis'] >= 13" } }
+      martialWith: { sources: { monk: "self.monkLevel > 0 && p == 'light' && self.classOrder.size() > 0 && self.classOrder[0] == 'monk'" } }
+      # Wearing no armor and wielding no Shield.
+      unburdened: { type: bool, value: "self.monkLevel > 0 && self.bare && !self.shieldHeld" }
+      martialArts: { type: bool, value: "self.unburdened && self.held.all(w, monkWeapon(w))" }
+      martialDie: { type: int, value: "tables.martialDie[string(self.monkLevel)]" }
+      ac: { sources: { monk: "self.unburdened ? 10 + self.mod['dex'] + self.mod['wis'] : 0" } }
+      adaptsStrikes: { sources: { monk: "self.monkLevel > 0" } }
+      unarmedDc: { sources: { monk: "self.monkLevel > 0 && self.martialArts ? 8 + self.mod['dex'] + self.pb : 0" } }
+      speedExtra: { sources: { monk: "self.monkLevel >= 2 && self.unburdened ? tables.unarmoredMovement[string(self.monkLevel)] : 0" } }
+      ownAttacksPerAction: { sources: { monk: "self.monkLevel >= 5 ? 2 : 0" } }
+      bracesHits: { sources: { monk: "self.monkLevel >= 3 && self.reaction > 0" } }
+      featureUses:
+        sources:
+          monk: >-
+            f == 'focus' && self.monkLevel >= 2 ? self.monkLevel
+              : f == 'uncannyMetabolism' && self.monkLevel >= 2 ? 1
+              : f == 'wholenessOfBody' && self.monkLevel >= 6 && self.monkPath == 'openHand' ? max(1, self.mod['wis']) : 0
+      shortRestUses: { sources: { monk: "f == 'focus' && self.monkLevel >= 2 ? self.monkLevel : 0" } }
+      bonusActs: { sources: { monk: "self.monkLevel >= 2" } }
+      bonusTakes: { sources: { monk: "self.monkLevel >= 2 && k == 'disengage'" } }
+      evades: { sources: { monk: "a == 'dex' && self.monkLevel >= 7" } }
+      # Acrobatic Movement holds on its own turn.
+      acrobatic: { type: bool, value: "self.monkLevel >= 9 && self.acting && self.unburdened" }
+      curClimb: { sources: { monk: "self.acrobatic ? self.curSpeed : 0" } }
+      surfaceWalker: { sources: { monk: "self.acrobatic && !terrainIs(self.pos.offset(0, 0, 1), 'water')" } }
+      curSwim: { sources: { monk: "self.acrobatic && self.surfaceWalker ? self.curSpeed : 0" } }
+      swaysSaves: { sources: { monk: "self.monkLevel >= 14" } }
+      abilityCap: { sources: { monk: "self.monkLevel >= 20 && a in ['dex', 'wis'] ? 25 : 20" } }
+      jumpFactor: { sources: { monkWind: "self.effects.size() > 0 && self.effects.exists(e, e.windJump) ? 2 : 1" } }
+      swaysAttacks: { sources: { monkStun: "self.effects.size() > 0 && self.effects.exists(e, e.reeling)" } }
+      noOpportunity: { sources: { monkAddle: "self.effects.size() > 0 && self.effects.exists(e, e.addled)" } }
+      resisting: { sources: { monkDefense: "self.effects.size() > 0 && t != 'force' && self.effects.exists(e, e.fortified)" } }
+
+  effect:
+    fields:
+      reeling: { type: bool, default: false, doc: The next attack roll against the creature has Advantage. }
+      addled: { type: bool, default: false, doc: It can't make Opportunity Attacks. }
+      windJump: { type: bool, default: false, doc: Its jumps are doubled. }
+      fortified: { type: bool, default: false, doc: Superior Defense. }
+      quivering: { type: bool, default: false, doc: Quivering Palm's vibrations. }
+
+reports:
+  # What a Monk knows of what its features allow now.
+  monkState:
+    recall: false
+    fields: { level: int, path: monkPath, martial: bool, bonusLeft: bool, fleet: bool, palm: bool, ailments: "list<string>" }
+  deflected:
+    recall: false
+    fields: { ranged: bool }
+
+reactions:
+  - on: class.gained
+    when: "cls == 'monk'"
+    do:
+      - set: { creature.monkLevel: level }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['str', 'dex']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - if: creature.monkPreset
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: "['acrobatics', 'stealth'].filter(s, !(s in creature.skills))" }
+              - call: grantTools
+                with: { creature: creature, tools: "['woodcarvers']" }
+              - call: monkGear
+                with: { creature: creature }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "['acrobatics', 'athletics', 'history', 'insight', 'religion', 'stealth']", count: 2 }
+              - prompt: { agent: creature, offer: [monkTool] }
+              - prompt: { agent: creature, offer: [monkKit] }
+              - call: shop
+                with: { creature: creature }
+      - if: "level == 3"
+        then:
+          - if: creature.monkPreset
+            then:
+              - set: { creature.monkPath: "'openHand'" }
+            else:
+              - prompt: { agent: creature, offer: [monkPath] }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+      - if: "level == 14"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['str', 'dex', 'con', 'int', 'wis', 'cha']" }
+      - if: "level == 20"
+        then:
+          - set:
+              "creature.ability['dex']": "max(creature.ability['dex'], min(25, creature.ability['dex'] + 4))"
+              "creature.ability['wis']": "max(creature.ability['wis'], min(25, creature.ability['wis'] + 4))"
+
+  - on: creature.told
+    when: "who.monkLevel > 0"
+    do:
+      - observe:
+          to: who
+          report: monkState
+          key: "'monk'"
+          with:
+            level: who.monkLevel
+            path: who.monkPath
+            martial: who.martialArts
+            bonusLeft: "who.bonus > 0"
+            # Fleet Step, after a Bonus Action that was not Step of the Wind.
+            fleet: >-
+              who.monkLevel >= 11 && who.monkPath == 'openHand' && who.acting && who.bonus == 0 && !who.windStepped
+            palm: "who.monkLevel >= 17 && all.effect.exists(e, e.quivering && e.source == who)"
+            ailments: "who.monkLevel >= 10 ? who.conditions.filter(c, c in ['charmed', 'frightened', 'poisoned']) : []"
+
+  # ---- Each turn ----
+  - on: turn.start
+    when: "game.stunsSpent > 0"
+    do:
+      - set: { game.stunsSpent: 0 }
+      - each: one
+        in: "all.creature.filter(c, c.stunSpent)"
+        do:
+          - set: { one.stunSpent: false }
+  - on: turn.start
+    when: "actor.monkLevel >= 10"
+    do:
+      - set: { actor.windStepped: false }
+  - on: turn.start
+    when: "actor.monkLevel >= 18 && !actor.defeated && actor.able && focusLeft(actor) >= 3 && !actor.effects.exists(e, e.fortified)"
+    do:
+      - call: refresh
+        with: { who: actor }
+      - prompt: { agent: actor, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - call: spendFocus
+            with: { who: actor, points: 3 }
+          - create: { kind: effect, as: guard, fields: { source: actor, timeLeft: 60, fortified: true } }
+          - link: { rel: affects, from: guard, to: actor }
+          - call: refresh
+            with: { who: actor }
+  - on: condition.gained
+    when: "target.effects.exists(e, e.fortified) && target.incapacitated"
+    do:
+      - each: guard
+        in: "target.effects.filter(e, e.fortified)"
+        do:
+          - destroy: guard
+  - on: turn.end
+    doc: Acrobatic Movement ends with the turn, so a sheer surface no longer holds it.
+    when: "actor.monkLevel >= 9 && actor.hold == 'climbing' && gripAt(actor.pos, actor.takes, actor.spider) == 'none'"
+    do:
+      - set: { actor.hold: "'ground'" }
+      - call: settle
+  - on: turn.end
+    when: "actor.monkLevel >= 10 && actor.windRider != ''"
+    do:
+      - set: { actor.windRider: "''" }
+  - on: turn.end
+    doc: Self-Restoration.
+    when: >-
+      actor.monkLevel >= 10 && !actor.defeated && actor.conditions.exists(c, c in ['charmed', 'frightened', 'poisoned'])
+    do:
+      - call: refresh
+        with: { who: actor }
+      - prompt: { agent: actor, offer: [monkRestore, holdReaction] }
+
+  # ---- Martial Arts and Empowered Strikes ----
+  - on: weapon.striking
+    when: "attacker.monkLevel > 0"
+    do:
+      - if: "attacker.martialArts && (weapon == '' || all.weapon.exists(w, w.id == weapon && monkWeapon(w)))"
+        then:
+          - if: "attacker.mod['dex'] > attacker.mod['str']"
+            then:
+              - let: { ability: "'dex'" }
+          - if: "weapon == '' || all.weapon.exists(w, w.id == weapon && w.die < attacker.martialDie)"
+            then:
+              - let: { dice: 1, die: attacker.martialDie }
+      - if: "weapon == '' && attacker.monkLevel >= 6"
+        then:
+          - prompt: { agent: attacker, offer: [monkForce, holdReaction], as: { chose: force }, default: { force: false } }
+          - if: chose
+            then:
+              - let: { damageType: "'force'" }
+
+  # ---- Deflect Attacks, and Deflect Energy ----
+  - on: blow.bracing
+    when: >-
+      target.monkLevel >= 3 && target.reaction > 0 && target.able && !target.defeated
+        && (target.monkLevel >= 13 || damageTypes.exists(t, t in ['bludgeoning', 'piercing', 'slashing']))
+    do:
+      - call: refresh
+        with: { who: target }
+      - prompt: { agent: target, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - set: { target.reaction: "target.reaction - 1", target.deflects: true, target.deflecting: damageType, target.deflectsFar: ranged }
+          - roll: { as: turned, d: 10 }
+          - let: { less: "less + max(0, turned + target.mod['dex'] + target.monkLevel)" }
+  - on: blow.braced
+    when: "target.monkLevel >= 3 && target.deflects"
+    do:
+      - set: { target.deflects: false }
+      - if: "left == 0 && !target.defeated && target.able && focusLeft(target) > 0"
+        then:
+          - call: refresh
+            with: { who: target }
+          - observe: { to: target, report: deflected, key: "'deflected'", with: { ranged: target.deflectsFar } }
+          - prompt:
+              agent: target
+              offer: [monkRedirect, holdReaction]
+              as: { chosen: at }
+              default: { at: "''" }
+          - withdraw: { to: target, report: deflected, key: "'deflected'" }
+          - each: victim
+            in: "all.creature.filter(c, c.id == chosen)"
+            do:
+              - call: spendFocus
+                with: { who: target, points: 1 }
+              - set: { game.saveBy: target.id }
+              - call: savingThrow
+                with: { creature: victim, ability: "'dex'", dc: focusDc(target) }
+                as: { saved: saved }
+              - roll: { as: thrown, n: 2, d: target.martialDie }
+              - let: { owed: "afterSave(victim, 'dex', saved, false, max(0, thrown + target.mod['dex']))" }
+              - if: "owed > 0"
+                then:
+                  - call: harm
+                    with: { by: target, target: victim, amount: owed, damageType: target.deflecting }
+
+  # ---- Slow Fall ----
+  - on: creature.falling
+    when: "who.monkLevel >= 4 && who.reaction > 0 && who.able && !who.defeated && !slowed && feet >= 10"
+    do:
+      - call: refresh
+        with: { who: who }
+      - prompt: { agent: who, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - set: { who.reaction: "who.reaction - 1" }
+          - let: { less: "less + 5 * who.monkLevel" }
+
+  # ---- Uncanny Metabolism and Perfect Focus ----
+  - on: initiative.set
+    do:
+      - each: monk
+        in: "all.creature.filter(c, c.monkLevel >= 2 && !c.defeated)"
+        do:
+          - let: { used: false }
+          - if: "!('uncannyMetabolism' in monk.usesSpent && monk.usesSpent['uncannyMetabolism'] > 0) && (focusLeft(monk) < monk.monkLevel || monk.hp < monk.hpMax)"
+            then:
+              - call: refresh
+                with: { who: monk }
+              - prompt: { agent: monk, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+              - if: chose
+                then:
+                  - let: { used: true }
+                  - call: spendFeature
+                    with: { creature: monk, feature: "'uncannyMetabolism'" }
+                  - set: { "monk.usesSpent['focus']": 0 }
+                  - call: tellUses
+                    with: { creature: monk }
+                  - roll: { as: face, d: monk.martialDie }
+                  - call: heal
+                    with: { target: monk, amount: "monk.monkLevel + face" }
+          - if: "!used && monk.monkLevel >= 15 && focusLeft(monk) <= 3"
+            then:
+              - set: { "monk.usesSpent['focus']": "monk.monkLevel - 4" }
+              - call: tellUses
+                with: { creature: monk }
+
+  # ---- What a hit sets off ----
+  - on: blow.landed
+    doc: Stunning Strike, once a turn.
+    when: >-
+      attacker.monkLevel >= 5 && !attacker.stunSpent && !target.defeated && focusLeft(attacker) > 0
+        && (form == 'unarmed' || (form == 'weapon' && all.weapon.exists(w, w.id == using && monkWeapon(w))))
+    do:
+      - call: refresh
+        with: { who: attacker }
+      - prompt: { agent: attacker, offer: [monkStun, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - set: { attacker.stunSpent: true, game.stunsSpent: "game.stunsSpent + 1" }
+          - call: spendFocus
+            with: { who: attacker, points: 1 }
+          - set: { game.saveBy: attacker.id, game.saveAgainst: "'stunned'" }
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: focusDc(attacker) }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - create: { kind: effect, as: slowed, fields: { source: attacker, ends: "'sourceTurnStart'", halvesSpeed: true } }
+              - link: { rel: affects, from: slowed, to: target }
+              - create: { kind: effect, as: opened, fields: { source: attacker, ends: "'sourceTurnStart'", reeling: true } }
+              - link: { rel: affects, from: opened, to: target }
+            else:
+              - call: impose
+                with: { target: target, condition: "'stunned'", source: attacker, ends: "'sourceTurnStart'", lasts: 0, knockedOut: false, asleep: false }
+  - on: attack.prepare
+    when: "target.effects.size() > 0 && target.effects.exists(e, e.reeling)"
+    do:
+      - let: { advantage: true }
+  - on: attack.rolled
+    when: "target.effects.size() > 0 && target.effects.exists(e, e.reeling)"
+    do:
+      - each: opened
+        in: "target.effects.filter(e, e.reeling)"
+        do:
+          - destroy: opened
+
+  - on: blow.landed
+    doc: Open Hand Technique, on what a Flurry of Blows hits.
+    when: "attacker.monkPath == 'openHand' && attacker.attackFrom == 'flurry' && !target.defeated"
+    do:
+      - call: refresh
+        with: { who: attacker }
+      - prompt:
+          agent: attacker
+          offer: [openHand, holdReaction]
+          as: { chosen: chosen, picked: picked }
+          default: { picked: false, chosen: "'addle'" }
+      - if: "picked && chosen == 'addle'"
+        then:
+          - create: { kind: effect, as: dazed, fields: { source: attacker, ends: "'targetTurnStart'", addled: true } }
+          - link: { rel: affects, from: dazed, to: target }
+      - if: "picked && chosen != 'addle'"
+        then:
+          - set: { game.saveBy: attacker.id }
+          - if: "chosen == 'topple'"
+            then:
+              - set: { game.saveAgainst: "'prone'" }
+          - call: savingThrow
+            with: { creature: target, ability: "chosen == 'push' ? 'str' : 'dex'", dc: focusDc(attacker) }
+            as: { saved: saved }
+          - if: "!saved && chosen == 'push'"
+            then:
+              - call: thrust
+                with: { by: attacker, target: target, feet: 15 }
+          - if: "!saved && chosen == 'topple'"
+            then:
+              - call: impose
+                with: { target: target, condition: "'prone'", source: attacker, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
+  - on: blow.landed
+    doc: Quivering Palm.
+    when: >-
+      attacker.monkLevel >= 17 && attacker.monkPath == 'openHand' && form == 'unarmed' && !target.defeated
+        && focusLeft(attacker) >= 4 && !target.effects.exists(e, e.quivering && e.source == attacker)
+    do:
+      - call: refresh
+        with: { who: attacker }
+      - prompt: { agent: attacker, offer: [monkPalm, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - call: spendFocus
+            with: { who: attacker, points: 4 }
+          - each: old
+            in: "all.effect.filter(e, e.quivering && e.source == attacker)"
+            do:
+              - destroy: old
+          - create: { kind: effect, as: palm, fields: { source: attacker, timeLeft: "attacker.monkLevel * 86400", quivering: true } }
+          - link: { rel: affects, from: palm, to: target }
+          - call: refresh
+            with: { who: attacker }
+
+  # ---- Disciplined Survivor ----
+  - on: save.failing
+    when: "!saved && !again && total != 0 && creature.monkLevel >= 14 && !creature.rerolledSave && focusLeft(creature) > 0"
+    do:
+      - call: refresh
+        with: { who: creature }
+      - prompt: { agent: creature, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - set: { creature.rerolledSave: true }
+          - call: spendFocus
+            with: { who: creature, points: 1 }
+          - let: { again: true }
+  - on: save.rolled
+    when: "creature.rerolledSave"
+    do:
+      - set: { creature.rerolledSave: false }
+
+  # ---- Heightened Step of the Wind ----
+  - on: creature.entered
+    when: "creature.monkLevel >= 10 && creature.windRider != '' && creature.acting"
+    do:
+      - each: rider
+        in: "all.creature.filter(c, c.id == creature.windRider)"
+        do:
+          - let:
+              left: rider.pos
+              trail: "rider.pos.offset(creature.pos.x - from.x, creature.pos.y - from.y, creature.pos.z - from.z)"
+          - if: >-
+              fits(trail, rider.takes, rider.digs) && inRope(rider.anchor, trail, rider.takes)
+                && !overlaps(trail, rider.takes, creature.pos, creature.takes)
+            then:
+              - set: { rider.pos: trail }
+            else:
+              - if: "fits(from, rider.takes, rider.digs) && inRope(rider.anchor, from, rider.takes) && !overlaps(from, rider.takes, creature.pos, creature.takes)"
+                then:
+                  - set: { rider.pos: from }
+          - call: carry
+            with: { mount: rider }
+
+procedures:
+  spendFocus:
+    params: { who: creature, points: int }
+    do:
+      - each: point
+        in: range(points)
+        do:
+          - call: spendFeature
+            with: { creature: who, feature: "'focus'" }
+  monkGear:
+    doc: Starting equipment A.
+    params: { creature: creature }
+    do:
+      - call: grantGear
+        with: { creature: creature, weapons: "['spear', 'dagger', 'dagger', 'dagger', 'dagger', 'dagger']", armor: "[]", gold: 11 }
+  stepOfWind:
+    doc: Uses the Bonus Action, or Fleet Step in its place.
+    params: { who: creature }
+    do:
+      - if: "who.bonus > 0"
+        then:
+          - set: { who.bonus: "who.bonus - 1" }
+      - set: { who.windStepped: true }
+
+intents:
+  monkTool:
+    doc: The Monk's tool proficiency.
+    actor: creature
+    params:
+      tool:
+        type: toolKind
+        in: >-
+          ['alchemists', 'brewers', 'calligraphers', 'carpenters', 'cartographers', 'cobblers', 'cooks', 'glassblowers', 'jewelers',
+            'leatherworkers', 'masons', 'painters', 'potters', 'smiths', 'tinkers', 'weavers', 'woodcarvers', 'bagpipes', 'drum',
+            'dulcimer', 'flute', 'horn', 'lute', 'lyre', 'panFlute', 'shawm', 'viol']
+    effects:
+      - call: grantTools
+        with: { creature: actor, tools: "[tool]" }
+  monkKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: monkKit, in: "['arms', 'coins']" }
+    effects:
+      - if: "kit == 'arms'"
+        then:
+          - call: monkGear
+            with: { creature: actor }
+        else:
+          - call: grantGear
+            with: { creature: actor, weapons: "[]", armor: "[]", gold: 50 }
+  monkPath:
+    actor: creature
+    params:
+      path: { type: monkPath, in: "['openHand']" }
+    effects:
+      - set: { actor.monkPath: path }
+  quickMonk:
+    doc: A Monk level with every choice made, the Warrior of the Open Hand's.
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'monk')"
+    effects:
+      - set: { actor.monkPreset: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'monk'" }
+
+  # ---- Answers ----
+  monkYes:
+    doc: Use the feature asked about.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  monkForce:
+    doc: Deal Force damage with this Unarmed Strike.
+    actor: creature
+    returns: { force: bool }
+    effects:
+      - let: { force: true }
+  monkStun:
+    doc: Stunning Strike.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  monkPalm:
+    doc: Start Quivering Palm's vibrations.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  openHand:
+    actor: creature
+    params:
+      technique: { type: openHandEffect, in: "['addle', 'push', 'topple']" }
+    returns: { chosen: openHandEffect, picked: bool }
+    effects:
+      - let: { chosen: technique, picked: true }
+  monkRedirect:
+    doc: Turn the deflected force on a creature.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key)"
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        reports.deflected[0].fields.ranged
+          ? feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60 && clearLine(me.pos, me.takes, there.pos, there.takes)
+          : feetBetween(me.pos, me.takes, there.pos, there.takes) <= 5))
+    returns: { at: string }
+    effects:
+      - let: { at: target }
+  monkRestore:
+    doc: Self-Restoration ends one condition.
+    actor: creature
+    params:
+      condition: { type: condition, in: "['charmed', 'frightened', 'poisoned']" }
+    gate: "string(condition) in reports.monkState[0].fields.ailments"
+    effects:
+      - each: held
+        in: "actor.effects.filter(e, e.condition == condition || e.also == condition)"
+        do:
+          - if: "held.also == condition"
+            then:
+              - set: { held.also: "'none'" }
+          - if: "held.condition == condition"
+            then:
+              - if: "held.also == 'none'"
+                then:
+                  - destroy: held
+                else:
+                  - set: { held.condition: held.also, held.also: "'none'" }
+      - call: settle
+
+  # ---- On its turn ----
+  bonusStrike:
+    doc: Martial Arts' Unarmed Strike as a Bonus Action.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.monkState.size() > 0
+        && reports.monkState[0].fields.martial
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: grantAttacks
+        with: { who: actor, count: 1, parts: "['unarmed']", by: "'martialArts'" }
+      - call: refresh
+        with: { who: actor }
+  flurry:
+    doc: "Flurry of Blows: two Unarmed Strikes, or three from level 10, for a Focus Point."
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'focus' && r.fields.left > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendFocus
+        with: { who: actor, points: 1 }
+      - call: grantAttacks
+        with: { who: actor, count: "actor.monkLevel >= 10 ? 3 : 2", parts: "['unarmed']", by: "'flurry'" }
+      - call: refresh
+        with: { who: actor }
+  patientDefense:
+    doc: Disengage and Dodge as a Bonus Action, for a Focus Point.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'focus' && r.fields.left > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendFocus
+        with: { who: actor, points: 1 }
+      - set: { actor.disengaged: true, actor.dodging: true }
+      - if: "actor.monkLevel >= 10"
+        then:
+          - roll: { as: ward, n: 2, d: actor.martialDie }
+          - call: grantTemp
+            with: { creature: actor, amount: ward }
+      - call: refresh
+        with: { who: actor }
+  windDash:
+    doc: Step of the Wind with no Focus Point, which is a Dash.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.monkState.size() > 0 && reports.monkState[0].fields.level >= 2
+        && (reports.me[0].fields.bonus > 0 || reports.monkState[0].fields.fleet)
+    effects:
+      - call: stepOfWind
+        with: { who: actor }
+      - set: { actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
+      - call: refresh
+        with: { who: actor }
+  stepOfTheWind:
+    doc: Step of the Wind for a Focus Point. It Disengages and Dashes, and its jumps are doubled this turn.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.featureLeft.exists(r, r.key == 'focus' && r.fields.left > 0)
+        && reports.monkState.size() > 0 && (reports.me[0].fields.bonus > 0 || reports.monkState[0].fields.fleet)
+    effects:
+      - call: stepOfWind
+        with: { who: actor }
+      - call: spendFocus
+        with: { who: actor, points: 1 }
+      - set: { actor.disengaged: true, actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
+      - create: { kind: effect, as: wind, fields: { source: actor, ends: "'turnEnd'", windJump: true } }
+      - link: { rel: affects, from: wind, to: actor }
+      - call: refresh
+        with: { who: actor }
+      - if: "actor.monkLevel >= 10 && all.creature.exists(c, c.id != actor.id && c.side == actor.side && atFeet(actor, c, 5))"
+        then:
+          - prompt: { agent: actor, offer: [windBring, holdReaction] }
+          - call: refresh
+            with: { who: actor }
+  windBring:
+    doc: Take a willing creature within 5 feet along until the turn ends.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.side == reports.known[0].fields.side
+            && c.fields.rank <= 3).map(c, c.key)
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        feetBetween(me.pos, me.takes, there.pos, there.takes) <= 5))
+    effects:
+      - each: ally
+        in: "targets(target)"
+        do:
+          - call: refresh
+            with: { who: ally }
+          - prompt: { agent: ally, offer: [monkYes, holdReaction], as: { chose: yes }, default: { yes: false } }
+          - if: chose
+            then:
+              - set: { actor.windRider: ally.id }
+  wholenessOfBody:
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'wholenessOfBody' && r.fields.left > 0)
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'wholenessOfBody'" }
+      - roll: { as: face, d: actor.martialDie }
+      - call: heal
+        with: { target: actor, amount: "max(1, face + actor.mod['wis'])" }
+      - call: refresh
+        with: { who: actor }
+  quiveringPalm:
+    doc: End the vibrations, forgoing one attack.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.monkState.size() > 0 && reports.monkState[0].fields.palm
+        && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may)
+    effects:
+      - call: payAttack
+        with: { who: actor, parts: "['swap']" }
+      - each: shaken
+        in: "all.effect.filter(e, e.quivering && e.source == actor)"
+        do:
+          - each: victim
+            in: "shaken.affects.filter(c, !c.defeated && c.plane == actor.plane)"
+            do:
+              - set: { game.saveBy: actor.id }
+              - call: savingThrow
+                with: { creature: victim, ability: "'con'", dc: focusDc(actor) }
+                as: { saved: saved }
+              - roll: { as: force, n: 10, d: 12 }
+              - call: harm
+                with: { by: actor, target: victim, amount: "afterSave(victim, 'con', saved, true, force)", damageType: "'force'" }
+          - destroy: shaken
+      - call: refresh
+        with: { who: actor }
+  quiveringStill:
+    doc: End the vibrations harmlessly.
+    actor: creature
+    gate: "reports.monkState.size() > 0 && reports.monkState[0].fields.palm"
+    effects:
+      - each: shaken
+        in: "all.effect.filter(e, e.quivering && e.source == actor)"
+        do:
+          - destroy: shaken
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [bonusStrike, flurry, patientDefense, windDash, stepOfTheWind, wholenessOfBody, quiveringPalm, quiveringStill]
+  levelStart: [quickMonk]

@@ -1,0 +1,35 @@
+# Scores for the Monk's intents, laid over the default set's. A Bonus Action is worth less than an attack, which comes first.
+format: 4
+behaviorSet: { id: monk }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  hunter:
+    scores: &monk
+      flurry: >-
+        reports.contact.exists(c, c.fields.side != reports.known[0].fields.side
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5) ? 4 : -1
+      bonusStrike: >-
+        reports.contact.exists(c, c.fields.side != reports.known[0].fields.side
+          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5) ? 3 : -1
+      wholenessOfBody: "reports.me[0].fields.hp * 2 < reports.known[0].fields.hpMax ? 120 : -1"
+      patientDefense: -1
+      windDash: -1
+      stepOfTheWind: -1
+      quiveringPalm: 110
+      quiveringStill: -1
+      # Answers asked of it.
+      monkYes: 1
+      monkForce: 1
+      monkStun: 1
+      monkPalm: 1
+      openHand: "technique == 'topple' ? 3 : 2"
+      monkRedirect: "reports.contact.filter(c, c.key == target)[0].fields.side != reports.known[0].fields.side ? 10 : -1"
+      monkRestore: 1
+      windBring: -1
+  skirmisher: { scores: *monk }
+  sniper: { scores: *monk }
+  defender: { scores: *monk }
+  medic: { scores: *monk }
+  artillery: { scores: *monk }
+  controller: { scores: *monk }
