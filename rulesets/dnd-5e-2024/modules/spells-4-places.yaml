@@ -633,15 +633,16 @@ intents:
     doc: Cast Move Earth.
     actor: creature
     params:
-      spell: { type: spell, in: "!('move-earth' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'move-earth' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
-      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
-      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
+      spell: { type: spell, in: "!hasSpell('move-earth') ? [] : all.spell.filter(s, s.id == 'move-earth' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
+      slot: { type: int, in: "castLevels(spell, via)" }
+      pool: { type: slotPool, in: "castPools(spell, via, slot)" }
     effects:
-      - set: { actor.action: "actor.action - 1" }
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -654,10 +655,10 @@ intents:
     doc: Cast Passwall into a wall of wood, plaster or stone beside the caster, opening a passage 20 feet deep.
     actor: creature
     params:
-      spell: { type: spell, in: "!('passwall' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'passwall' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
-      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
-      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
+      spell: { type: spell, in: "!hasSpell('passwall') ? [] : all.spell.filter(s, s.id == 'passwall' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
+      slot: { type: int, in: "castLevels(spell, via)" }
+      pool: { type: slotPool, in: "castPools(spell, via, slot)" }
       way: { type: string, in: "['east', 'west', 'north', 'south', 'down']" }
     effects:
       - let:
@@ -669,10 +670,11 @@ intents:
       - if: "faces.size() > 0"
         then:
           - let: { at: "faces[0]" }
-          - set: { actor.action: "actor.action - 1" }
           - call: source
             with: { caster: actor, via: via, spell: spell }
             as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
           - call: declare
             with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
             as: { works: works }
@@ -742,15 +744,16 @@ intents:
       of the fight. Where they arrive is the GM's.
     actor: creature
     params:
-      spell: { type: spell, in: "!('plane-shift' in reports.spellbook[0].fields.spells) ? [] : all.spell.filter(s, s.id == 'plane-shift' && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able && !reports.me[0].fields.shaped && reports.me[0].fields.action > 0)" }
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
-      slot: { type: int, in: "cel.bind(m, reports.magicState[0].fields, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))" }
-      pool: { type: slotPool, in: "cel.bind(m, reports.magicState[0].fields, poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))" }
+      spell: { type: spell, in: "!hasSpell('plane-shift') ? [] : all.spell.filter(s, s.id == 'plane-shift' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
+      slot: { type: int, in: "castLevels(spell, via)" }
+      pool: { type: slotPool, in: "castPools(spell, via, slot)" }
     effects:
-      - set: { actor.action: "actor.action - 1" }
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -793,3 +796,4 @@ intents:
 
 menus:
   turn: [moveDouble, chest, shapeEarth, castMoveEarth, castPasswall, climbRope, leaveRope, shiftPlanes]
+  casting: [castMoveEarth, castPasswall, shiftPlanes]
