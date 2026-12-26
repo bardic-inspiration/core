@@ -129,6 +129,7 @@ kinds:
       legendaryUses: { type: int, default: 0 }
       legendary: { type: list<legendaryAction>, default: [] }
       lends: { type: list<spell>, default: [], doc: "The spells it casts with no slot, such as a breath weapon." }
+      lendsAt: { type: "map<string,int>", default: {}, doc: "The level each of those is cast at, where it is not the spell's own." }
       lendsKnown: { type: list<string>, default: [], doc: "Ids of spells it `knows` with no slot of its own to cast them, lent the same way." }
       lentDc: { type: "map<string,int>", default: {}, doc: "The save DC of each, where it is not the monster's spell save DC." }
       recharge: { type: "map<string,int>", default: {}, doc: "The least d6 that returns each spent one." }
@@ -191,6 +192,9 @@ kinds:
         value: "self.shaped ? [self.wears[0].form] : self.statBlock"
       traits: { type: "list<monsterTrait>", value: "self.monster.size() > 0 ? self.monster[0].traits : []" }
       grappleHands: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].grappleLimbs > 0 ? 0 : 1" } }
+      # A reaction spell it lends can answer on that spell's trigger.
+      itemWard: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].lendsKnown.exists(id, all.spell.exists(s, s.id == id && s.form == 'ward'))" } }
+      itemCounter: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].lendsKnown.exists(id, all.spell.exists(s, s.id == id && s.form == 'counter'))" } }
       lendsNow: { type: "list<spell>", value: "self.monster.size() > 0 ? self.monster[0].lends : []" }
       charges: { type: bool, value: "self.monster.size() > 0 && all.attack.exists(a, a.chargeFeet > 0 && a in self.monster[0].strikes)" }
       magicResistant: { sources: { monsters: "'magicResistance' in self.traits" } }
@@ -779,7 +783,7 @@ reactions:
               via: "who.castsOnly == 'legendary' ? 'legendary' : 'monster'"
               from: "''"
               spell: spell
-              levels: "[spell.level]"
+              levels: "[spell.id in who.monster[0].lendsAt ? who.monster[0].lendsAt[spell.id] : spell.level]"
               time: "who.castsOnly == 'legendary' ? 'free' : spell.time"
               alone: false
               needs: "'immaterial'"

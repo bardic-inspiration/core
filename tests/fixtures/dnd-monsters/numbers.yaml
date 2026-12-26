@@ -43,3 +43,5 @@ gorgon: { hp: 114, ac: 19, pb: 3, saves: [5, 0, 4, -4, 1, -2], passive: 17, init
 ghost: { hp: 45, ac: 11, pb: 2, saves: [-2, 1, 0, 0, 1, 3], passive: 11, initiative: 1, hits: { ghost-touch: 5 }, dcs: { ghost-visage: 13 } }
 sea-hag: { hp: 52, ac: 14, pb: 2, saves: [3, 1, 3, 1, 1, 1], passive: 11, initiative: 1, hits: { hag-claw: 5 }, dcs: { hag-death-glare: 11 } }
 merrow: { hp: 45, ac: 13, pb: 2, saves: [4, 2, 2, -1, 0, -1], passive: 10, initiative: 2, hits: { merrow-bite: 6, merrow-claw: 6, merrow-harpoon: 6 } }
+mage: { hp: 81, ac: 15, pb: 3, saves: [-1, 2, 0, 6, 4, 0], passive: 14, initiative: 2, hits: { mage-burst: 6 } }
+medusa: { hp: 127, ac: 15, pb: 3, saves: [0, 3, 3, 1, 4, 2], passive: 14, initiative: 6, hits: { medusa-claw: 6, medusa-hair: 6, medusa-ray: 5 } }

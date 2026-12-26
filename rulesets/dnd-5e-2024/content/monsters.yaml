@@ -593,12 +593,14 @@ entries:
     kind: statBlock
     fields:
       { darkvision: 120, name: Imp, creatureType: fiend, size: tiny, cr: "1", hitDice: 6, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 11, wis: 12, cha: 14 },
-        skills: [deception, insight, stealth], resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], traits: [magicResistance], forms: [imp-rat, imp-raven, imp-spider] }
+        skills: [deception, insight, stealth], resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], traits: [magicResistance], forms: [imp-rat, imp-raven, imp-spider], castingAbility: cha, lendsKnown: [imp-invisibility] }
     links:
       - { rel: strikes, to: imp-sting }
   imp:
     kind: creature
     fields: { name: Imp, statBlock: [imp-stats] }
+    links:
+      - { rel: knows, to: imp-invisibility }
   werewolf-hybrid:
     kind: guise
     fields: { name: hybrid, size: [large] }
@@ -794,3 +796,52 @@ entries:
   merrow:
     kind: creature
     fields: { name: Merrow, statBlock: [merrow-stats] }
+  mage-burst:
+    kind: attack
+    fields: { name: Arcane Burst, ability: int, dice: 3, die: 8, damageType: force, range: 120, thrown: true, longRange: 120 }
+  mage-stats:
+    kind: statBlock
+    fields: 
+      { name: Mage, creatureType: humanoid, size: medium, cr: "6", hitDice: 18, ac: 15, speed: 30, ability: { str: 9, dex: 14, con: 11, int: 17, wis: 12, cha: 11 }, castingAbility: int,
+        saves: [int, wis], skills: [arcana, history, perception], tags: [wizard], multiattack: [[[mage-burst], [mage-burst], [mage-burst]]],
+        lendsKnown: [detect-magic, light, prestidigitation, fireball, invisibility, misty-step, counterspell, shield], lendsAt: { fireball: 4 },
+        daily: { fireball: 2, invisibility: 2, misty-step: 3, protective-magic: 3 }, dailyAs: { counterspell: protective-magic, shield: protective-magic } }
+    links:
+      - { rel: strikes, to: mage-burst }
+  mage:
+    kind: creature
+    fields: { name: Mage, statBlock: [mage-stats] }
+    links:
+      - { rel: knows, to: detect-magic }
+      - { rel: knows, to: light }
+      - { rel: knows, to: prestidigitation }
+      - { rel: knows, to: fireball }
+      - { rel: knows, to: invisibility }
+      - { rel: knows, to: misty-step }
+      - { rel: knows, to: counterspell }
+      - { rel: knows, to: shield }
+  medusa-claw:
+    kind: attack
+    fields: { name: Claw, ability: dex, dice: 2, die: 6, damageType: slashing }
+  medusa-hair:
+    kind: attack
+    fields: { name: Snake Hair, ability: dex, die: 4, damageType: piercing, moreDice: 4, moreDie: 6, moreType: poison }
+  medusa-ray:
+    kind: attack
+    fields: { name: Poison Ray, ability: cha, dice: 2, die: 8, damageType: poison, ranged: true, range: 150, longRange: 150 }
+  medusa-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 150, name: Medusa, creatureType: monstrosity, size: medium, cr: "6", hitDice: 17, ac: 15, speed: 30, ability: { str: 10, dex: 17, con: 16, int: 12, wis: 13, cha: 15 },
+        saves: [wis], skills: [deception, perception, stealth], expertise: [stealth], initiative: 6,
+        multiattack: [[[medusa-claw], [medusa-claw], [medusa-hair]], [[medusa-ray], [medusa-ray], [medusa-ray]]] }
+    links:
+      - { rel: strikes, to: medusa-claw }
+      - { rel: strikes, to: medusa-hair }
+      - { rel: strikes, to: medusa-ray }
+  medusa:
+    kind: creature
+    fields: { name: Medusa, statBlock: [medusa-stats] }
+  imp-invisibility:
+    kind: spell
+    fields: { name: Invisibility, level: 2, school: illusion, form: bestow, reach: self, material: true, applies: invisible, endsOn: [offensiveAct], concentration: true, lasts: 3600 }

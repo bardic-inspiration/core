@@ -849,3 +849,78 @@ describe('what an action of a stat block asks of its target', () => {
     expect(fields(match, 'b').pos).toEqual({ x: 5, y: 5, z: 0 });
   });
 });
+
+describe("a stat block's spellcasting", () => {
+  const mage = (who = 'guard', rolls: number[] = []) => battle([{ id: 'a', from: 'mage', at: [3, 4] }, { id: 'b', from: who, at: [12, 4] }], { rolls, space: { width: 30, height: 9, levels: 5 } });
+  const levels = (match: Match, spell: string) =>
+    (rollSaves(match), [...new Set(match.request().options.filter((o) => o.params.spell === spell).map((o) => o.params.slot ?? o.params.level))]);
+  const spells = (match: Match) => (rollSaves(match), [...new Set(match.request().options.map((o) => o.params.spell).filter(Boolean))]);
+
+  it('casts each spell at its own level, and at the listed one where it has a level version', () => {
+    const match = mage();
+    expect([levels(match, 'invisibility'), levels(match, 'fireball')]).toEqual([[2], [4]]);
+  });
+
+  it('casts an At Will spell any number of times, and keeps count of each N/Day Each spell apart', () => {
+    const match = mage();
+    rule(match, 'a', 'hurt', { amount: 0, damageType: 'force' });
+    const uses = (spell: string) => (fields(match, 'a').usesSpent as Record<string, number>)[spell] ?? 0;
+    expect([spells(match).includes('light'), spells(match).includes('fireball'), uses('fireball'), uses('invisibility')]).toEqual([true, true, 0, 0]);
+  });
+
+  const take = (match: Match, spell: string) => {
+    const option = (rollSaves(match), match.request().options.find((o) => o.params.spell === spell)!);
+    act(match, 'a', option.intent, option.params as Record<string, unknown>);
+  };
+  const turn = (match: Match) => {
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+  };
+
+  it('spends each N/Day Each spell on its own, and an At Will spell never', () => {
+    const match = mage();
+    take(match, 'light');
+    turn(match);
+    take(match, 'fireball');
+    turn(match);
+    take(match, 'fireball');
+    turn(match);
+    expect([spells(match).includes('light'), spells(match).includes('fireball'), spells(match).includes('invisibility')]).toEqual([true, false, true]);
+  });
+
+  it('needs no Material component, and casts no spell with a Verbal one while silenced', () => {
+    const match = mage();
+    expect([value(match, 'a', 'wields.size()'), spells(match).includes('fireball')]).toEqual([0, true]);
+    const hushed = mage();
+    rule(hushed, 'a', 'inflict', { condition: 'silenced', by: '', lasts: 0 });
+    turn(hushed);
+    expect([spells(hushed).includes('fireball'), spells(hushed).includes('invisibility')]).toEqual([false, false]);
+  });
+
+  it('casts Shield with a reaction, on the spell’s own trigger', () => {
+    const match = battle([{ id: 'b', from: 'guard', at: [3, 4] }, { id: 'a', from: 'mage', at: [4, 4] }], { rolls: [15, 1] });
+    act(match, 'b', 'attack', { weapon: 'spear', target: 'a' });
+    expect(match.request().options.map((o) => o.params.spell)).toContain('shield');
+  });
+
+  it("casts an Imp's Invisibility on itself alone, as its stat block restricts it", () => {
+    const match = pair('imp', 'guard');
+    const targets = (rollSaves(match), match.request().options.filter((o) => o.params.spell === 'imp-invisibility'));
+    expect([targets.length > 0, targets.some((o) => JSON.stringify(o.params).includes('"b"'))]).toEqual([true, false]);
+  });
+});
+
+describe('what any creature can do, and a monster does too', () => {
+  it('makes either of the two routines of a Medusa’s Multiattack, and not both', () => {
+    const match = pair('medusa', 'guard', [1]);
+    act(match, 'a', 'useAttack', { attack: 'medusa-ray', target: 'b' });
+    expect((rollSaves(match), [...new Set(match.request().options.filter((o) => o.intent === 'useAttack').map((o) => o.params.attack))])).toEqual(['medusa-ray']);
+  });
+
+  it('brings back a thrown weapon after a miss as after a hit, and needs no ammunition', () => {
+    const match = battle([{ id: 'a', from: 'ice-devil', at: [3, 4] }, { id: 'b', from: 'guard', at: [12, 4] }], { rolls: [1, 1, 1, 1], space: { width: 20, height: 9, levels: 5 } });
+    act(match, 'a', 'useAttack', { attack: 'ice-spear', target: 'b' });
+    act(match, 'a', 'useAttack', { attack: 'ice-spear', target: 'b' });
+    expect([signals(match, 'attack.rolled').length, hp(match, 'b'), value(match, 'a', 'wields.size()')]).toEqual([2, 11, 0]);
+  });
+});
