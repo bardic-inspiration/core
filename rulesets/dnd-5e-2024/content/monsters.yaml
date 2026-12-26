@@ -299,7 +299,7 @@ entries:
     fields: { name: Hooves, ability: dex, die: 4, damageType: bludgeoning, pushes: 10, upTo: medium }
   satyr-mockery:
     kind: spell
-    fields: { name: Mockery, level: 0, form: save, range: 90, save: wis, dice: 1, die: 6, flat: 2, damageType: psychic, magical: false, verbal: false, somatic: false }
+    fields: { school: enchantment, name: Mockery, level: 0, form: save, range: 90, save: wis, dice: 1, die: 6, flat: 2, damageType: psychic, magical: false, verbal: false, somatic: false }
   satyr-stats:
     kind: statBlock
     fields:
@@ -365,7 +365,7 @@ entries:
     fields: { name: Bite, ability: dex, die: 8, damageType: piercing, moreDice: 2, moreDie: 6, moreType: poison }
   giant-spider-web:
     kind: spell
-    fields: { name: Web, level: 0, form: save, range: 60, save: dex, applies: restrained, escapes: true, escapeSkill: athletics, magical: false, verbal: false, somatic: false, lasts: 3600 }
+    fields: { school: conjuration, name: Web, level: 0, form: save, range: 60, save: dex, applies: restrained, escapes: true, escapeSkill: athletics, magical: false, verbal: false, somatic: false, lasts: 3600 }
   giant-spider-stats:
     kind: statBlock
     fields:
@@ -383,10 +383,10 @@ entries:
     fields: { name: Rend, dice: 2, die: 6, damageType: slashing, reach: 10, moreDice: 1, moreDie: 8, moreType: acid }
   black-acid-breath:
     kind: spell
-    fields: { name: Acid Breath, level: 0, form: area, shape: line, size: 60, width: 5, reach: self, save: dex, dice: 12, die: 8, damageType: acid, half: true, magical: false, verbal: false, somatic: false }
+    fields: { school: evocation, name: Acid Breath, level: 0, form: area, shape: line, size: 60, width: 5, reach: self, save: dex, dice: 12, die: 8, damageType: acid, half: true, magical: false, verbal: false, somatic: false }
   black-cloud-of-insects:
     kind: spell
-    fields: { name: Cloud of Insects, level: 0, form: save, range: 120, save: dex, dice: 4, die: 10, damageType: poison, magical: false, verbal: false, somatic: false }
+    fields: { school: conjuration, name: Cloud of Insects, level: 0, form: save, range: 120, save: dex, dice: 4, die: 10, damageType: poison, magical: false, verbal: false, somatic: false }
   black-cloud:
     kind: legendaryAction
     fields: { name: Cloud of Insects, casts: black-cloud-of-insects, again: false }
@@ -483,7 +483,7 @@ entries:
     fields: { name: Fiery Bolt, ability: con, die: 8, dice: 8, flat: -5, damageType: fire, ranged: true, range: 120, longRange: 120 }
   iron-golem-poison-breath:
     kind: spell
-    fields: { name: Poison Breath, level: 0, form: area, shape: cone, size: 60, reach: self, save: con, dice: 10, die: 10, damageType: poison, half: true, magical: false, verbal: false, somatic: false }
+    fields: { school: evocation, name: Poison Breath, level: 0, form: area, shape: cone, size: 60, reach: self, save: con, dice: 10, die: 10, damageType: poison, half: true, magical: false, verbal: false, somatic: false }
   iron-golem-stats:
     kind: statBlock
     fields:

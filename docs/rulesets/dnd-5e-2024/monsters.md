@@ -14,10 +14,10 @@ its published numbers, its attacks and a creature that uses it.
 | `traits` | `magicResistance`, `undeadFortitude`, `incorporeal`, `earthGlide`, `swarm`, `fireForm` (shares spaces), `bloodiedFury`, `sunlightSensitivity`, `diesOnlyUnregenerated`, `flyby` (flying provokes no Opportunity Attack), `agile` (no movement does), and `amphibious`, which nothing reads yet |
 | `initiative` | Its Initiative modifier, where that is not its Dexterity modifier alone |
 | `regenerates`, `regenerationStops` | Hit Points it regains as its turn starts, and the damage types that stop the next one |
-| `auras` | [Auras and bursts](#auras-and-bursts) |
+| `auras` | [Auras and bursts](#auras-and-bursts) and [actions](#actions-that-call-for-a-save) |
 | `legendaryResistance` | Times a day it turns a failed save into a success. It is asked each time |
 | `legendaryUses`, `legendary` | [Legendary Actions](#legendary-actions) |
-| `lends`, `lendsKnown`, `lentDc` | [What it casts with no slot](#what-it-casts) |
+| `lends`, `lendsKnown`, `lentDc`, `lendsAt` | [What it casts with no slot](#what-it-casts) |
 | `recharge`, `daily`, `dailyAs` | When each of those is spent |
 | `parry` | Its Reaction adds this to its AC against a melee hit while it holds a melee weapon |
 | `forms`, `shiftsQuick` | [Shape-Shift](#shape-shift) |
@@ -40,7 +40,7 @@ An `attack` says what a hit does beside its damage. `upTo`, `spares` and `spares
 | `inflicts`, `inflictsEnds` | The target has the condition |
 | `saveDc`, `save` | The target saves first, and `inflicts` waits on a failure |
 | `grapples` | The target is Grappled, with this escape DC |
-| `pushes` | It is pushed that many feet straight away |
+| `pushes`, `pulls` | It is moved that many feet straight away from the monster, or toward it |
 | `drains` | Its Hit Point maximum drops by the damage it took |
 | `ignites` | It starts burning |
 | `saps` | It has Disadvantage on its next attack roll before the end of its next turn |
@@ -57,6 +57,12 @@ acting but not both (`oneDeed`), or a wound. A wound takes Hit Points as its bea
 that has one, and is closed by time, by a spell that restores Hit Points, or by a Medicine check of the bearer or of
 one within 5 feet, as an action (`monsterStanch`).
 
+An affliction may also halve its Speed or make it 0, leave an action or a Bonus Action but not both (`eitherAct`), cut
+its AC, give Disadvantage on Strength-based D20 Tests, take a die off its damage or off its checks and attacks, or give a
+second condition (`also`). With `repeats` it is saved against as each of the bearer's turns ends, and `worse` is what
+takes its place on a failure. `endsOnDamage` and `shaken` end it on damage, or by an action of one within 5 feet
+(`monsterRouse`).
+
 ## Shape-Shift
 
 A stat block's `forms` are [`guise`](../dnd-5e-2024.md#changed-forms) entries. It takes one, or returns to its own
@@ -69,13 +75,25 @@ A `monsterAura` reaches the creatures within `radius` feet: as one of them start
 monster's turn ends (`turnEnd`) or as it dies (`death`). It may call for a save, deal damage, inflict a condition,
 set them burning, and make one that saved immune to that monster's (`immunizes`). A monster that can't act has none.
 
+## Actions that call for a save
+
+A `monsterAura` with `at: action` is an action of the stat block, or a Bonus Action with `bonus`. It takes in one
+creature within `range` feet that the monster sees, a `cone` or a `line`, or else the Emanation of `radius`. `only` and
+`spares` limit it by creature type, and `sight`, `foes`, `needs` and `fresh` to those who see the monster, other sides,
+those with a condition, and those not still under it. A failure takes damage, `inflicts`, `leaves`
+[afflictions](#afflictions), gains Exhaustion, is pulled, or drops to 0 with `fallsAt` Hit Points or fewer. With
+`multiattack` it costs the Magic action no second time: the action gives those attacks beside it. `recharge` and `daily`
+of the stat block spend it by its id.
+
 ## What it casts
 
 A breath weapon, a web or a spell is a `spell` entry the stat block lends
 ([how](../dnd-5e-2024.md#how-a-class-or-a-stat-block-lends-a-spell)), so it is offered among the creature's castings. `lends` names spells of
 the same file, and `lendsKnown` ids of spells the creature `knows`. One in `recharge` is spent once cast until a d6 at the
 start of the monster's turn reaches its number, or it rests. One in `daily` has that many uses until a Long Rest, and
-`dailyAs` has several spells draw on one, as Divine Aid does.
+`dailyAs` has several spells draw on one, as Divine Aid does. A spell is cast at its own level, or at the one `lendsAt`
+gives, with no Material component. A reaction spell it lends answers on that spell's trigger. A stat block that restricts
+a spell has an entry of its own for it, as an Imp's Invisibility on itself alone is.
 
 ## Legendary Actions
 

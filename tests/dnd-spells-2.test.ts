@@ -11,7 +11,7 @@ type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: str
 const content = (file: string) => (readYaml(`rulesets/dnd-5e-2024/content/${file}.yaml`) as { entries: Record<string, Entry> }).entries;
 const ENTRIES = { ...content('spells'), ...content('spells-2') };
 /** The attacks and stat block of the monsters that its spells raise. */
-const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghast-bite'].includes(id));
+const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghast-bite', 'mummy-fist'].includes(id));
 const OWN = [...RAISED, ...Object.entries(content('spells-2'))];
 /** Every entry of this place, and the stat blocks the catalogue's spells call, but not the blasts `table` has its own. */
 const entities = [
