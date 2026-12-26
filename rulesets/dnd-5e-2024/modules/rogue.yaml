@@ -250,11 +250,14 @@ reactions:
           - each: who
             in: "shroud.affects"
             do:
-              - if: "all.creature.all(e, e.side == who.side || !e.able || coverFrom(e.pos, e.takes, who.pos, who.takes, [], []) >= 2)"
-                then:
-                  - set: { shroud.rogueUnseen: false }
-                else:
-                  - destroy: shroud
+              - each: still
+                in: "[shroud]"
+                do:
+                  - if: "all.creature.all(e, e.side == who.side || !e.able || coverFrom(e.pos, e.takes, who.pos, who.takes, [], []) >= 2)"
+                    then:
+                      - set: { still.rogueUnseen: false }
+                    else:
+                      - destroy: still
 
   - on: blow.bracing
     doc: Uncanny Dodge.

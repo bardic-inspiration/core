@@ -152,8 +152,11 @@ procedures:
                 as: { saved: saved }
               - set: { game.saveMagic: false }
               - let: { back: "saved && atFeet(body, host, 100)" }
-              - call: restoreHost
-                with: { host: host, held: held }
+              - each: still
+                in: "[held]"
+                do:
+                  - call: restoreHost
+                    with: { host: host, held: still }
               - if: "!back"
                 then:
                   - call: die
@@ -204,18 +207,23 @@ reactions:
           - each: who
             in: held.affects
             do:
-              - let: { how: held.prison }
-              # Cleared first, so that nothing still holds it as it comes back.
-              - set: { held.prison: "''", held.veils: false }
-              - if: "how in ['maze', 'burial', 'hedged', 'containment', 'stone']"
-                then:
-                  - set: { who.plane: "'material'" }
-                  - call: arrive
-                    with: { who: who, to: who.pos }
-              - if: "how == 'levitate'"
-                then:
-                  - call: lower
-                    with: { who: who }
+              - each: still
+                in: "[held]"
+                do:
+                  - let: { how: still.prison }
+                  # Cleared first, so that nothing still holds it as it comes back.
+                  - set: { still.prison: "''", still.veils: false }
+                  - if: "how in ['maze', 'burial', 'hedged', 'containment', 'stone']"
+                    then:
+                      - set: { who.plane: "'material'" }
+                      - call: arrive
+                        with: { who: who, to: who.pos }
+                  - if: "how == 'levitate'"
+                    then:
+                      # A caster may float down into something that hurts it, which must not end this a second time.
+                      - set: { work.concentration: false }
+                      - call: lower
+                        with: { who: who }
   - on: spell.arriving
     doc: An imprisoned creature can't teleport.
     when: "who.effects.size() > 0"
@@ -439,8 +447,11 @@ reactions:
             in: held.affects
             do:
               - let: { near: "atFeet(body, host, 100)" }
-              - call: restoreHost
-                with: { host: host, held: held }
+              - each: still
+                in: "[held]"
+                do:
+                  - call: restoreHost
+                    with: { host: host, held: still }
               - if: "!near"
                 then:
                   - call: die

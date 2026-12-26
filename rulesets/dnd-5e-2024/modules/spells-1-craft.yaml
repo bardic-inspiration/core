@@ -388,6 +388,8 @@ reactions:
   - on: spell.ended
     when: "spell.water == 'flood'"
     do:
+      # Its caster may fall as the water goes, which must not end it a second time.
+      - set: { work.concentration: false }
       - each: p
         in: work.wet
         do:

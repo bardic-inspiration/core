@@ -448,6 +448,7 @@ reactions:
       - each: rot
         in: "all.effect.filter(e, e.source == actor && e.gives.exists(s, s.id == 'finger-of-death'))"
         do:
+          - let: { spell: "rot.gives[0]" }
           - each: corpse
             in: "all.creature.filter(c, c.effects.exists(x, x == rot))"
             do:
@@ -455,7 +456,7 @@ reactions:
                 then:
                   - let: { place: corpse.pos }
                   - call: summon
-                    with: { caster: actor, spell: "rot.gives[0]", variant: "'zombie-stats'", to: place }
+                    with: { caster: actor, spell: spell, variant: "'zombie-stats'", to: place }
           - destroy: rot
 
   # ---- Dispel Evil and Good -----------------------------------------------------------------------------------
@@ -724,13 +725,14 @@ reactions:
       - each: hold
         in: "actor.effects.filter(e, e.condition == 'frightened' && e.gives.exists(s, s.id == 'fear') && !clearLine(actor.pos, actor.takes, e.source.pos, e.source.takes))"
         do:
+          - let: { by: hold.source }
           - call: resave
             with: { target: actor, held: hold }
             as: { calm: saved }
           - if: calm
             then:
               - each: own
-                in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'fear') && e.source == hold.source)"
+                in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'fear') && e.source == by)"
                 do:
                   - destroy: own
       - each: hold

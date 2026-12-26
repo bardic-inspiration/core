@@ -427,10 +427,13 @@ reactions:
               - roll: { as: poison, d: venom.poisonDie }
               - call: harm
                 with: { by: attacker, target: target, amount: poison, damageType: "'poison'" }
-              - set: { venom.shots: "venom.shots - 1" }
-              - if: "venom.shots <= 0"
-                then:
-                  - destroy: venom
+              - each: still
+                in: "[venom]"
+                do:
+                  - set: { still.shots: "still.shots - 1" }
+                  - if: "still.shots <= 0"
+                    then:
+                      - destroy: still
   - on: wound.incoming
     doc: Burning oil on an oiled creature.
     when: "damageType == 'fire'"
@@ -1138,11 +1141,14 @@ procedures:
     doc: A binding ends, and what bound is in the hands of whoever undid it.
     params: { who: creature, bond: effect }
     do:
-      - each: rope
-        in: "all.item.filter(i, i.id == bond.item)"
+      - each: still
+        in: "[bond]"
         do:
-          - call: takeUp
-            with: { who: who, item: rope }
+          - each: rope
+            in: "all.item.filter(i, i.id == still.item)"
+            do:
+              - call: takeUp
+                with: { who: who, item: rope }
       - destroy: bond
 
 intents:
@@ -1754,7 +1760,7 @@ intents:
                 do:
                   - if: "!done"
                     then:
-                      - let: { done: true }
+                      - let: { done: true, hurts: tie.escapeDamage }
                       - call: takeAction
                         with: { who: actor, kind: "'other'" }
                       - call: abilityTest
@@ -1765,10 +1771,10 @@ intents:
                           - call: untie
                             with: { who: actor, bond: tie }
                         else:
-                          - if: "tie.escapeDamage > 0"
+                          - if: "hurts > 0"
                             then:
                               - call: harm
-                                with: { by: caught, target: caught, amount: tie.escapeDamage, damageType: "'piercing'" }
+                                with: { by: caught, target: caught, amount: hurts, damageType: "'piercing'" }
       - call: refresh
         with: { who: actor }
 
@@ -1791,10 +1797,13 @@ intents:
                 as: { success: success }
               - if: success
                 then:
-                  - each: rope
-                    in: "all.item.filter(i, i.id == tie.item)"
+                  - each: still
+                    in: "[tie]"
                     do:
-                      - destroy: rope
+                      - each: rope
+                        in: "all.item.filter(i, i.id == still.item)"
+                        do:
+                          - destroy: rope
                   - destroy: tie
       - call: refresh
         with: { who: actor }

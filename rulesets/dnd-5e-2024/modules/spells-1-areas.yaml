@@ -409,47 +409,57 @@ procedures:
           - each: whom
             in: aura.affects
             do:
-              - each: c
-                in: >-
-                  all.creature.filter(c, c.id != whom.id && !c.defeated && c.plane == whom.plane
-                    && (string(c.magicType) == aura.s1Text || aura.s1Text in c.ownTags) && atFeet(c, whom, 120)
-                    && !c.effects.exists(e, e.source == whom && e.s1Tag in ['drawn', 'repelled', 'swayProof']))
+              - each: pull
+                in: "[aura]"
                 do:
-                  - call: savingThrow
-                    with: { creature: c, ability: "'wis'", dc: aura.dc }
-                    as: { saved: saved }
-                  - if: saved
-                    then:
-                      - create: { kind: effect, as: proofed, fields: { source: whom, s1Tag: "'swayProof'", timeLeft: "60" } }
-                      - link: { rel: affects, from: proofed, to: c }
-                    else:
-                      - create:
-                          kind: effect
-                          as: held
-                          fields:
-                            source: whom
-                            condition: "aura.s1Tag == 'antipathy' ? 'frightened' : 'charmed'"
-                            compels: "aura.s1Tag == 'antipathy' ? 'away' : 'toward'"
-                            s1Tag: "aura.s1Tag == 'antipathy' ? 'repelled' : 'drawn'"
-                            dc: aura.dc
-                      - link: { rel: affects, from: held, to: c }
-                      - each: work
-                        in: aura.upheldBy
-                        do:
-                          - link: { rel: upholds, from: work, to: held }
-                      - emit: condition.gained
-                        with: { target: c, condition: "held.condition" }
+                  - each: c
+                    in: >-
+                      all.creature.filter(c, c.id != whom.id && !c.defeated && c.plane == whom.plane
+                        && (string(c.magicType) == pull.s1Text || pull.s1Text in c.ownTags) && atFeet(c, whom, 120)
+                        && !c.effects.exists(e, e.source == whom && e.s1Tag in ['drawn', 'repelled', 'swayProof']))
+                    do:
+                      # What one save sets off may end it before the next.
+                      - if: "all.effect.exists(e, e.id == aura.id)"
+                        then:
+                          - call: savingThrow
+                            with: { creature: c, ability: "'wis'", dc: aura.dc }
+                            as: { saved: saved }
+                          - if: saved
+                            then:
+                              - create: { kind: effect, as: proofed, fields: { source: whom, s1Tag: "'swayProof'", timeLeft: "60" } }
+                              - link: { rel: affects, from: proofed, to: c }
+                            else:
+                              - each: still
+                                in: "[aura]"
+                                do:
+                                  - create:
+                                      kind: effect
+                                      as: held
+                                      fields:
+                                        source: whom
+                                        condition: "still.s1Tag == 'antipathy' ? 'frightened' : 'charmed'"
+                                        compels: "still.s1Tag == 'antipathy' ? 'away' : 'toward'"
+                                        s1Tag: "still.s1Tag == 'antipathy' ? 'repelled' : 'drawn'"
+                                        dc: still.dc
+                                  - link: { rel: affects, from: held, to: c }
+                                  - each: work
+                                    in: still.upheldBy
+                                    do:
+                                      - link: { rel: upholds, from: work, to: held }
+                                  - emit: condition.gained
+                                    with: { target: c, condition: "held.condition" }
 
   shakeOff:
     doc: A Wisdom save that ends the hold of Antipathy or Sympathy and leaves the creature proof against it for a minute.
     params: { who: creature, held: effect }
     do:
+      - let: { source: held.source }
       - call: savingThrow
         with: { creature: who, ability: "'wis'", dc: held.dc }
         as: { saved: saved }
       - if: saved
         then:
-          - create: { kind: effect, as: proofed, fields: { source: held.source, s1Tag: "'swayProof'", timeLeft: "60" } }
+          - create: { kind: effect, as: proofed, fields: { source: source, s1Tag: "'swayProof'", timeLeft: "60" } }
           - link: { rel: affects, from: proofed, to: who }
           - destroy: held
 

@@ -1,4 +1,4 @@
-// A rule that holds a casting while something happens: a save, damage or a fall may end that casting, by its caster's
+// A rule that holds a casting, or an effect, while something happens: a save, damage or a fall may end it, by a caster's
 // Concentration for one, and it is then no longer there to read. This looks through every rule for one that would.
 
 import { describe, expect, it } from 'vitest';
@@ -7,7 +7,8 @@ import type { Registry } from '../src/index.ts';
 import { loadRuleset } from '../src/load.ts';
 import { withModule } from './dnd-table.ts';
 
-const KIND = 'ongoing';
+/** The two kinds of thing that end in play while a rule still holds them. */
+type Ending = 'ongoing' | 'effect';
 /**
  * What a creature does on being told of itself, as nearly every rule has it be, that ends a casting: one alone, that of
  * a Shillelagh whose club it put away or of a Mage Armor it put armor over. Neither is asked anything while it goes on.
@@ -15,18 +16,19 @@ const KIND = 'ongoing';
 const TOLD = /'shillelagh'|who\.suit\b/;
 /**
  * While a casting is ending it is still there, for all that hear of it. A spell whose end may hurt its caster gives up
- * `concentration` first, so that the hurt does not end it again: no expression shows that, and the tests below do.
+ * `concentration` first, so that the hurt does not end it again: no expression shows that, and the tests of those
+ * spells do.
  */
 const ENDING = 'spell.ended';
 
 type Type = { k: string; kind?: string };
-const isCasting = (type: Type): boolean => type.k === 'ref' && type.kind === KIND;
 const isExpression = (value: object): value is Compiled => 'source' in value && 'run' in value;
 /** An expression without what is inside its strings. */
 const bare = (source: string): string => source.replace(/'[^']*'|"[^"]*"/g, "''").replace(/\s+/g, ' ');
 
-/** Every read of a casting that may no longer be there, by where it is written. */
-function lateReads(registry: Registry): string[] {
+/** Every read of a casting, or of an effect, that may no longer be there, by where it is written. */
+function lateReads(registry: Registry, kind: Ending): string[] {
+  const isHeld = (type: Type): boolean => type.k === 'ref' && type.kind === kind;
   const { blocks, procedures, signals, intents } = registry;
   const nested = (fx: Fx): string[] => [
     ...('do' in fx ? [fx.do] : []), ...(fx.op === 'if' ? [fx.then, fx.else] : []), ...(fx.op === 'prompt' ? [fx.ifNone] : []),
@@ -38,8 +40,8 @@ function lateReads(registry: Registry): string[] {
       : fx.op === 'emit' ? signals.get(fx.signal)!.reactions.filter((reaction) => fx.signal !== 'creature.told' || !TOLD.test(text(reaction))).map((reaction) => reaction.do)
         : fx.op === 'prompt' ? fx.offer.map((name) => intents.get(name)!.effects) : [];
 
-  // The blocks that may end a casting, whoever's it is.
-  const destroys = (fx: Fx): boolean => fx.op === 'destroy' && fx.target.type === `kind.${KIND}`;
+  // The blocks that may end one, whoever's it is.
+  const destroys = (fx: Fx): fx is Extract<Fx, { op: 'destroy' }> => fx.op === 'destroy' && fx.target.type === `kind.${kind}`;
   const callers = new Map<string, string[]>();
   const ends = new Set<string>();
   for (const [block, effects] of blocks) {
@@ -53,9 +55,9 @@ function lateReads(registry: Registry): string[] {
   /** The expressions of an effect itself, not of its blocks. */
   const expressions = (value: unknown): Compiled[] => typeof value !== 'object' || value === null ? []
     : isExpression(value) ? [value] : Object.values(value).flatMap(expressions);
-  /** Whether an expression reads more of the casting `name` than its id, which is there to read when nothing else is. */
+  /** Whether an expression reads more of the one held as `name` than its id, which is there to read when nothing else is. */
   const reads = (expression: Compiled, name: string): boolean => {
-    // Beside a check that the casting is still there, which is worked out first.
+    // Beside a check that it is still there, which is worked out first.
     const text = bare(expression.source);
     const rest = stillThere(text, name) ? '' : text;
     return expression.reads!.includes(name) && new RegExp(`(?<![.\\w])${name}\\b(?! ?\\. ?id\\b)`).test(rest.replaceAll(new RegExp(`\\[ ?${name} ?\\]`, 'g'), ''));
@@ -63,9 +65,9 @@ function lateReads(registry: Registry): string[] {
   const stillThere = (text: string, name: string): boolean => {
     let outer = text;
     for (let before = ''; before !== outer;) outer = (before = outer).replace(/\([^()]*\)/g, '');
-    return new RegExp(`(^|&& )all\\.${KIND}\\.exists\\((\\w+), \\2\\.id == ${name}\\.id\\b`).test(text) && !outer.includes('||');
+    return new RegExp(`(^|&& )all\\.${kind}\\.exists\\((\\w+), \\2\\.id == ${name}\\.id\\b`).test(text) && !outer.includes('||');
   };
-  /** Whether a procedure may be handed a casting that is no longer there. */
+  /** Whether a procedure may be handed one that is no longer there. */
   const tolerant = new Map<string, boolean>();
   const tolerates = (procedure: string, param: string): boolean => {
     const key = `${procedure}.${param}`;
@@ -80,7 +82,7 @@ function lateReads(registry: Registry): string[] {
   /** Whether a list gives one item at most, so that nothing its item does comes before another. */
   const single = ({ source }: Compiled): boolean => /^targets\(\w+\)|^\[[^,]*\]$|\(\w+, \w+\.id == [^&|]+\)$|\(\w+, \w+\.id == [^|]+&&[^|]*\)$/.test(source.replace(/\s+/g, ' '));
 
-  /** Follows a block with castings under these names, all one casting, `gone` when it may not be there. Gives whether it may be gone after. */
+  /** Follows a block with these names, all of one casting or effect, `gone` when it may not be there. Gives whether it may be gone after. */
   function follow(block: string, names: string[], gone: boolean, found: string[]): boolean {
     for (const fx of blocks.get(block)!) {
       const late = (own: unknown): void => {
@@ -89,7 +91,7 @@ function lateReads(registry: Registry): string[] {
       const { do: _do, then: _then, else: _else, ifNone: _ifNone, ...own } = fx as Record<string, unknown>;
       if (fx.op === 'each') {
         if (names.some((name) => fx.in.source.replace(/\s+/g, '') === `[${name}]`)) {
-          // A list of the casting alone runs only while it is there.
+          // A list of it alone runs only while it is there.
           gone = follow(fx.do, [...names, fx.as], false, found) || gone;
           continue;
         }
@@ -109,7 +111,8 @@ function lateReads(registry: Registry): string[] {
       } else {
         if (gone) {
           if (fx.op === 'call') late(fx.args.filter(({ name, value }) => !(names.includes(value.source) && tolerates(fx.procedure, name))));
-          else late(own);
+          // To destroy what is gone does nothing.
+          else if (!destroys(fx) || !names.includes(fx.target.source)) late(own);
           if (fx.op === 'set') for (const { target, value } of fx.writes) if (names.includes(target.owner)) found.push(`${value.path}: sets ${target.owner}.${target.field}`);
         }
         if (destroys(fx) || runs(fx).some((run) => ends.has(run))) gone = true;
@@ -120,15 +123,15 @@ function lateReads(registry: Registry): string[] {
   }
 
   const found: string[] = [];
-  for (const effects of blocks.values()) for (const fx of effects) if (fx.op === 'each' && isCasting(fx.type)) follow(fx.do, [fx.as], false, found);
-  for (const { params, do: block } of procedures.values()) for (const [name, type] of params) if (isCasting(type)) follow(block, [name], false, found);
+  for (const effects of blocks.values()) for (const fx of effects) if (fx.op === 'each' && isHeld(fx.type)) follow(fx.do, [fx.as], false, found);
+  for (const { params, do: block } of procedures.values()) for (const [name, type] of params) if (isHeld(type)) follow(block, [name], false, found);
   for (const { name: signal, params, reactions } of signals.values()) {
-    if (signal === ENDING) continue;
+    if (kind === 'ongoing' && signal === ENDING) continue;
     for (const [name, type] of params) {
-      if (!isCasting(type)) continue;
+      if (!isHeld(type)) continue;
       let gone = false;
       for (const { when, do: block } of reactions) {
-        // Its reactions run one after another, on one casting.
+        // Its reactions run one after another, on the same one.
         if (gone && when && reads(when, name)) found.push(`${when.path}: ${when.source.replace(/\s+/g, ' ')}`);
         gone = follow(block, [name], false, found) || gone;
       }
@@ -139,14 +142,18 @@ function lateReads(registry: Registry): string[] {
 
 describe('a casting that something may have ended', () => {
   it('is read no more by any rule', () => {
-    expect(lateReads(loadRuleset('dnd-5e-2024'))).toEqual([]);
+    expect(lateReads(loadRuleset('dnd-5e-2024'), 'ongoing')).toEqual([]);
+  });
+
+  it('nor is an effect', () => {
+    expect(lateReads(loadRuleset('dnd-5e-2024'), 'effect')).toEqual([]);
   });
 
   it('is found where a rule does read it', () => {
     const over = (effects: unknown[]) => lateReads(withModule({
       requires: ['core', 'combat', 'magic'],
       reactions: [{ on: 'turn.end', do: [{ each: 'work', in: "all.ongoing.filter(w, w.caster == actor)", do: effects }] }],
-    })).map((read) => read.slice(read.indexOf(': ') + 2));
+    }), 'ongoing').map((read) => read.slice(read.indexOf(': ') + 2));
     const hurt = (amount: string) => ({ call: 'harm', with: { by: 'actor', target: 'actor', amount, damageType: "'fire'" } });
     const mark = { set: { 'work.left': '1' } };
     expect(over([hurt('work.level'), hurt('work.level')])).toEqual(['work.level']);
@@ -158,5 +165,17 @@ describe('a casting that something may have ended', () => {
     // A second item comes after the first, and a guard says nothing of what follows an `or`.
     expect(over([{ each: 'n', in: '[1, 2]', do: [hurt('work.level')] }])).toEqual(['work.level']);
     expect(over([hurt('1'), { if: 'all.ongoing.exists(w, w.id == work.id) || work.level > 1', then: [mark] }])).toHaveLength(2);
+  }, 60_000);
+
+  it('is found where a rule reads an effect so', () => {
+    const over = (effects: unknown[]) => lateReads(withModule({
+      requires: ['core', 'combat', 'magic', 'spellcraft'],
+      reactions: [{ on: 'turn.end', do: [{ each: 'mark', in: 'actor.effects', do: effects }] }],
+    }), 'effect').map((read) => read.slice(read.indexOf(': ') + 2));
+    const hurt = { call: 'harm', with: { by: 'actor', target: 'actor', amount: '1', damageType: "'fire'" } };
+    expect(over([hurt, { set: { 'mark.made': 'mark.made + 1' } }])).toEqual(['mark.made + 1', 'sets mark.made']);
+    expect(over([hurt, { each: 'work', in: 'mark.upheldBy', do: [] }])).toEqual(['mark.upheldBy']);
+    // One that is gone may be destroyed again.
+    expect(over([hurt, { each: 'still', in: '[mark]', do: [{ set: { 'still.made': 'still.made + 1' } }] }, { destroy: 'mark' }])).toEqual([]);
   }, 60_000);
 });

@@ -83,12 +83,15 @@ reactions:
             then:
               - destroy: held
             else:
-              - each: work
-                in: held.upheldBy
+              - each: still
+                in: "[held]"
                 do:
-                  - roll: { as: hurtBy, n: "4 + max(0, work.level - 5)", d: 8 }
-                  - call: harm
-                    with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
+                  - each: work
+                    in: still.upheldBy
+                    do:
+                      - roll: { as: hurtBy, n: "4 + max(0, work.level - 5)", d: 8 }
+                      - call: harm
+                        with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
 
   # ---- Conjure Animals ------------------------------------------------------------------------------------------------
   - on: d20.prepare

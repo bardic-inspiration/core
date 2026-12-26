@@ -12,6 +12,7 @@ const content = readContent(registry, 'dnd-5e-2024');
 const referee = withModule({
   requires: ['core', 'combat', 'equipment', 'magic', 'spellcraft'],
   intents: {
+    testPerch: { actor: 'creature', params: { at: { type: 'cell', in: 'cellsWithin(reports.me[0].fields.pos, 200)' } }, effects: [{ set: { 'actor.pos': 'at' } }] },
     testDispel: { actor: 'creature', effects: [{ each: 'work', in: 'all.ongoing', do: [{ call: 'dispelWork', with: { work: 'work' } }] }] },
     testCarry: { actor: 'creature', params: { to: { type: 'cell', in: '[cell(39, 2, 0)]' } }, effects: [{ set: { 'actor.pos': 'to' } }] },
     testEnter: { actor: 'creature', params: { to: { type: 'cell', in: '[cell(9, 2, 0)]' } }, effects: [{ let: { from: 'actor.pos' } }, { set: { 'actor.pos': 'to' } }, { emit: 'creature.entered', with: { creature: 'actor', from: 'from' } }] },
@@ -1119,6 +1120,15 @@ describe('away from a fight', () => {
     expect(wet(match, 1)).toBe('water');
     act(match, 'a', 'dismiss');
     expect(wet(match, 1)).toBe('open');
+  });
+
+  it('a Flood ends once, though its caster falls as the water goes and loses Concentration', () => {
+    const match = water('flood', { space: { ...pool, rows: [...pool.rows, ...Array(6).fill(pool.rows[1])] }, rolls: Array(20).fill(1) });
+    rule(match, 'a', 'testPerch', { at: cell(6, 1, 4) });
+    act(match, 'a', 'dismiss');
+    act(match, 'a', 'holdReaction');
+    expect([lost(match, 'a'), read(match, 'all.ongoing.size()'), read(match, 'game.ongoings')]).toEqual([2, 0, 0]);
+    expect(match.log.filter((e: any) => e.t === 'signal' && e.name === 'spell.ended')).toHaveLength(1);
   });
 
   it('a flood’s wave capsizes a vehicle on a 1 in 4', () => {

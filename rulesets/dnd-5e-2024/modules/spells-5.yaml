@@ -178,13 +178,16 @@ reactions:
           - call: resave
             with: { target: actor, held: dose }
             as: { saved: saved }
-          - if: saved
-            then:
-              - destroy: dose
-            else:
-              - set: { dose.drowsy: "false", dose.condition: "'unconscious'" }
-              - emit: condition.gained
-                with: { target: actor, condition: "'unconscious'" }
+          - each: still
+            in: "[dose]"
+            do:
+              - if: saved
+                then:
+                  - destroy: still
+                else:
+                  - set: { still.drowsy: "false", still.condition: "'unconscious'" }
+                  - emit: condition.gained
+                    with: { target: actor, condition: "'unconscious'" }
       - each: spent
         in: "actor.effects.filter(e, e.fleeting)"
         do:

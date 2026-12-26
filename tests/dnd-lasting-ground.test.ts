@@ -23,6 +23,7 @@ const painted = withModule({
       params: { at: { type: 'cell', in: 'cellsWithin(reports.me[0].fields.pos, 200)' } },
       effects: [{ set: { 'actor.pos': 'at' } }],
     },
+    cling: { actor: 'creature', effects: [{ set: { 'actor.hold': "'climbing'" } }] },
   },
 });
 
@@ -185,6 +186,17 @@ describe('an area that ends its own casting', () => {
     const match = duel([wall('one', { concentration: true, leaves: 'rock' })], { rolls: Array(20).fill(1) });
     raise(match, 'one', 6);
     rule(match, 'a', 'perch', { at: cell(6, 2, 2) });
+    dismiss(match, 'one');
+    rollSaves(match);
+    const ended = match.log.filter((event) => event.t === 'signal' && event.name === 'spell.ended');
+    expect([works(match), ended.length, match.state.game.ongoings, value(match, 'a', 'pos.z'), fields(match, 'a').hp]).toEqual([[], 1, 0, 0, 21]);
+  });
+
+  it('once, when its caster climbed it and falls', () => {
+    const match = duel([wall('one', { concentration: true, leaves: 'rock' })], { rolls: Array(20).fill(1) });
+    raise(match, 'one', 6);
+    rule(match, 'a', 'cling');
+    rule(match, 'a', 'perch', { at: cell(5, 2, 3) });
     dismiss(match, 'one');
     rollSaves(match);
     const ended = match.log.filter((event) => event.t === 'signal' && event.name === 'spell.ended');

@@ -329,10 +329,13 @@ procedures:
             as: { saved: saved }
           - if: saved
             then:
-              - set: { sickness.got: "sickness.got + 1" }
-              - if: "sickness.got >= toxin.successes"
-                then:
-                  - destroy: sickness
+              - each: still
+                in: "[sickness]"
+                do:
+                  - set: { still.got: "still.got + 1" }
+                  - if: "still.got >= toxin.successes"
+                    then:
+                      - destroy: still
             else:
               - if: "toxin.repeatDice > 0"
                 then:
@@ -342,7 +345,10 @@ procedures:
                     with: { by: target, target: target, amount: rolled, damageType: "'poison'" }
                   - if: toxin.noHealing
                     then:
-                      - set: { sickness.drew: "sickness.drew + before - target.hp" }
+                      - each: still
+                        in: "[sickness]"
+                        do:
+                          - set: { still.drew: "still.drew + before - target.hp" }
 
   fightOff:
     doc: A Constitution save against a contagion, which recuperation helps.
@@ -401,7 +407,10 @@ procedures:
             then:
               - if: "!target.immuneToCondition['blinded']"
                 then:
-                  - set: { sickness.condition: "'blinded'" }
+                  - each: still
+                    in: "[sickness]"
+                    do:
+                      - set: { still.condition: "'blinded'" }
                   - emit: condition.gained
                     with: { target: target, condition: "'blinded'" }
           - if: plague.fatigue
@@ -413,16 +422,19 @@ procedures:
     doc: A contagion ends on a creature, with what immunity that gives.
     params: { target: creature, sickness: effect }
     do:
-      - each: plague
-        in: sickness.plague
+      - each: still
+        in: "[sickness]"
         do:
-          - if: "plague.immunity > 0"
-            then:
-              - create: { kind: effect, as: proof, fields: { source: target, plague: "[plague]", immunity: true, left: plague.immunity } }
-              - link: { rel: affects, from: proof, to: target }
-          - if: "plague.fatigue && !plague.daily && !sickness.dormant"
-            then:
-              - set: { target.exhaustion: "max(0, target.exhaustion - 1)" }
+          - each: plague
+            in: still.plague
+            do:
+              - if: "plague.immunity > 0"
+                then:
+                  - create: { kind: effect, as: proof, fields: { source: target, plague: "[plague]", immunity: true, left: plague.immunity } }
+                  - link: { rel: affects, from: proof, to: target }
+              - if: "plague.fatigue && !plague.daily && !still.dormant"
+                then:
+                  - set: { target.exhaustion: "max(0, target.exhaustion - 1)" }
       - destroy: sickness
 
   liftCurse:
@@ -440,10 +452,13 @@ procedures:
     doc: A demon gives up control.
     params: { target: creature, hex: effect }
     do:
-      - if: hex.controlled
-        then:
-          - set: { target.seat: hex.ownSeat }
-          - set: { hex.controlled: false, hex.fresh: false }
+      - each: still
+        in: "[hex]"
+        do:
+          - if: still.controlled
+            then:
+              - set: { target.seat: still.ownSeat }
+              - set: { still.controlled: false, still.fresh: false }
 
   flames:
     doc: Heavy rain and strong wind put out open flames, and strong wind disperses fog.
@@ -867,11 +882,14 @@ reactions:
             as: { saved: saved }
           - if: saved
             then:
-              - set: { sickness.got: "sickness.got + 1" }
-              - if: "sickness.got >= sickness.plague[0].cureSaves"
-                then:
-                  - call: recover
-                    with: { target: creature, sickness: sickness }
+              - each: still
+                in: "[sickness]"
+                do:
+                  - set: { still.got: "still.got + 1" }
+                  - if: "still.got >= still.plague[0].cureSaves"
+                    then:
+                      - call: recover
+                        with: { target: creature, sickness: still }
 
   - on: dawn.broke
     doc: Sewer Plague's daily save.
@@ -1016,10 +1034,11 @@ reactions:
                   - each: day
                     in: range(days)
                     do:
-                      - if: "who.effects.exists(e, e.id == due.id)"
-                        then:
+                      - each: still
+                        in: "[due]"
+                        do:
                           - call: repeatDose
-                            with: { target: who, sickness: due }
+                            with: { target: who, sickness: still }
           - each: waning
             in: "all.effect.filter(e, e.left > 0)"
             do:

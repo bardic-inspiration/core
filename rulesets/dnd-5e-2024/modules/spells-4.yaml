@@ -178,19 +178,22 @@ reactions:
           - call: resave
             with: { target: actor, held: mark }
             as: { saved: saved }
-          - each: work
-            in: mark.upheldBy
+          - each: still
+            in: "[mark]"
             do:
-              - if: saved
-                then:
-                  - call: endSpell
-                    with: { work: work }
-                else:
-                  - call: rollDamage
-                    with: { caster: work.caster, spell: work.spell, level: work.level, times: 1 }
-                    as: { total: total, second: more }
-                  - call: harm
-                    with: { by: work.caster, target: actor, amount: total, damageType: "'psychic'" }
+              - each: work
+                in: still.upheldBy
+                do:
+                  - if: saved
+                    then:
+                      - call: endSpell
+                        with: { work: work }
+                    else:
+                      - call: rollDamage
+                        with: { caster: work.caster, spell: work.spell, level: work.level, times: 1 }
+                        as: { total: total, second: more }
+                      - call: harm
+                        with: { by: work.caster, target: actor, amount: total, damageType: "'psychic'" }
 
   # Modify Memory.
   - on: spell.aimed
@@ -333,13 +336,14 @@ reactions:
       - each: mark
         in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'searing-smite'))"
         do:
+          - let: { by: mark.source }
           - each: work
             in: mark.upheldBy
             do:
               - roll: { as: burn, n: "1 + max(0, work.level - 1)", d: 6 }
               - call: harm
-                with: { by: mark.source, target: actor, amount: burn, damageType: "'fire'" }
-              - if: "!actor.defeated"
+                with: { by: by, target: actor, amount: burn, damageType: "'fire'" }
+              - if: "all.effect.exists(e, e.id == mark.id) && !actor.defeated"
                 then:
                   - set: { game.saveMagic: true, game.saveBy: mark.source.id }
                   - call: savingThrow
@@ -534,24 +538,27 @@ reactions:
           - call: savingThrow
             with: { creature: actor, ability: "'con'", dc: mark.dc }
             as: { saved: saved }
-          - if: saved
-            then:
-              - set: { mark.made: "mark.made + 1" }
-              - if: "mark.made >= 3"
+          - each: still
+            in: "[mark]"
+            do:
+              - if: saved
                 then:
-                  - destroy: mark
-            else:
-              - set: { mark.failed: "mark.failed + 1" }
-              - if: "mark.failed >= 3"
-                then:
-                  - create:
-                      kind: effect
-                      as: stone
-                      fields: { condition: "'petrified'", source: mark.source }
-                  - destroy: mark
-                  - link: { rel: affects, from: stone, to: actor }
-                  - emit: condition.gained
-                    with: { target: actor, condition: "'petrified'" }
+                  - set: { still.made: "still.made + 1" }
+                  - if: "still.made >= 3"
+                    then:
+                      - destroy: still
+                else:
+                  - set: { still.failed: "still.failed + 1" }
+                  - if: "still.failed >= 3"
+                    then:
+                      - create:
+                          kind: effect
+                          as: stone
+                          fields: { condition: "'petrified'", source: still.source }
+                      - destroy: still
+                      - link: { rel: affects, from: stone, to: actor }
+                      - emit: condition.gained
+                        with: { target: actor, condition: "'petrified'" }
   - on: turn.start
     when: "game.lingering > 0"
     do:

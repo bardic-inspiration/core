@@ -897,6 +897,17 @@ describe('Levitate', () => {
     expect(fields(lift('levitate', {}, [20]), who).pos).toEqual(cell(4, 2, 0));
     expect(fields(lift('levitate-willing'), 'a').pos).toEqual(cell(1, 2, 4));
   });
+  it('ends once, though its caster floats down into what hurts it and loses Concentration', () => {
+    const reg = withModule({
+      requires: ['core', 'combat'],
+      reactions: [{ on: 'creature.entered', when: 'creature.pos.z == 0', do: [{ call: 'harm', with: { by: 'creature', target: 'creature', amount: '1', damageType: "'fire'" } }] }],
+    });
+    const match = duel(['levitate-willing'], {}, { at: [4, 2] }, { ...open, reg, rolls: [1, 1] });
+    act(match, 'a', 'cast', { spell: 'levitate-willing', target: 'a' });
+    rule(match, 'a', 'dismiss', { which: Object.keys(match.state.entities).find((id) => match.state.entities[id].kind === 'ongoing')! });
+    rollSaves(match);
+    expect([fields(match, 'a').pos.z, works(match), signals(match, 'spell.ended').length, match.state.game.ongoings]).toEqual([0, [], 1, 0]);
+  });
   it('takes 5 feet of movement for a step it tries through the air', () => {
     const match = lift();
     endTurn(match, 'a');

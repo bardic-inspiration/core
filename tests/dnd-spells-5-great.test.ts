@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, read, rollSaves } from './helpers.ts';
 import { act, duel, fields, has, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
-import { rule, table } from './dnd-table.ts';
+import { rule, signals, table, withModule, type Table } from './dnd-table.ts';
 
 const state = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
 const wide = { width: 40, height: 9, levels: 4 };
@@ -228,8 +228,8 @@ describe('True Polymorph', () => {
 });
 
 describe('Tsunami', () => {
-  const wave = () => {
-    const match = duel(['tsunami'], ones(60), { at: [6, 4] }, high(), { space: { width: 60, height: 9, levels: 4 } });
+  const wave = (more: Table = {}) => {
+    const match = duel(['tsunami'], ones(60), { at: [6, 4] }, high(), { space: { width: 60, height: 9, levels: 4 }, ...more });
     act(match, 'a', 'beginCast', { spell: 'tsunami' });
     for (let i = 0; i < 9; i++) {
       round(match);
@@ -254,6 +254,20 @@ describe('Tsunami', () => {
     const match = wave();
     round(match);
     expect([state(match, 'all.ongoing[0].surge'), state(match, 'all.ongoing[0].washes')]).toEqual([250, 5]);
+  });
+
+  it('ends once, though its caster falls as the water goes and loses Concentration', () => {
+    const reg = withModule({
+      requires: ['core', 'combat', 'spells-5-great'],
+      intents: { rideWave: { actor: 'creature', effects: [{ set: { 'actor.pos': 'cell(6, 5, 3)', 'actor.inWave': 'true' } }] } },
+    });
+    const match = wave({ reg });
+    rule(match, 'a', 'rideWave');
+    const before = fields(match, 'a').hp;
+    expect(fields(match, 'a').pos.z).toBe(3);
+    act(match, 'a', 'dismiss');
+    expect([fields(match, 'a').pos.z, before - fields(match, 'a').hp, signals(match, 'spell.ended').length]).toEqual([0, 1, 1]);
+    expect([state(match, 'all.ongoing.size()'), match.state.game.ongoings]).toEqual([0, 0]);
   });
 
   it('lets one caught in it move only by swimming with an Athletics check', () => {

@@ -447,7 +447,8 @@ reactions:
   - on: spell.ended
     when: "work.heading.size() > 0"
     do:
-      - set: { work.surge: 0 }
+      # Its caster may fall as the water goes, which must not end it a second time.
+      - set: { work.surge: 0, work.concentration: false }
       - call: soak
 
   # ---- Wind Walk ----

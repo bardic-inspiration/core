@@ -1425,11 +1425,12 @@ reactions:
       - each: first
         in: "creature.effects.filter(e, e.worse.size() > 0 && e.dc == dc && e.save == ability && e.source.id == by)"
         do:
+          - let: { from: first.source, again: first.save, hard: first.dc, deed: first.fromDeed }
           - each: mark
             in: first.worse
             do:
               - call: leaveAffliction
-                with: { target: creature, by: first.source, mark: mark, save: first.save, dc: first.dc, from: first.fromDeed }
+                with: { target: creature, by: from, mark: mark, save: again, dc: hard, from: deed }
           - destroy: first
   - on: turn.start
     when: "all.creature.exists(c, c.effects.exists(e, e.shaken))"
