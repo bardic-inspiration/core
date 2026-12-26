@@ -78,7 +78,7 @@ describe('what the behaviors score', () => {
 describe('a caster', () => {
   const content = readContent(registry, NAME);
   const spell = (id: string) => ({ id, kind: 'spell', fields: content.entries.get(id)!.fields });
-  const SPELLS = ['wall-of-fire', 'wall-of-stone', 'misty-step', 'fire-storm', 'fire-bolt', 'disintegrate'].map(spell);
+  const SPELLS = ['wall-of-fire', 'wall-of-stone', 'misty-step', 'fire-storm', 'fire-bolt', 'disintegrate', 'magic-missile'].map(spell);
   /** What a caster with one spell and a cantrip does with its turn under a behavior, up to the end of it. */
   const turn = (name: string, knows: string, who: Who[], fields: Record<string, unknown> = {}) => {
     const match = table([
@@ -134,6 +134,12 @@ describe('a caster', () => {
     const { match, did } = turn('artillery', 'fire-storm', [foe('x', 14, 6), foe('y', 15, 6), foe('z', 14, 7), { ...foe('friend', 9, 6), side: 'us' }]);
     expect(did).toContain('castStorm');
     expect(new Set(signals(match, 'save.rolled').map((one) => one.creature))).toEqual(new Set(['x', 'y', 'z']));
+  });
+
+  it('sends every dart at one enemy, when none is worse off than another', () => {
+    const { done } = turn('artillery', 'magic-missile', [foe('x', 14, 4), foe('y', 14, 6), foe('z', 14, 8)], { slots: { 1: 4 }, castsAs: 1 });
+    const darts = done.filter((one) => ['cast', 'aim'].includes(one.intent)).map((one) => one.params.target);
+    expect([darts.length, new Set(darts).size]).toEqual([3, 1]);
   });
 
   it('spends its high slots at a high level, where there are more of them', () => {

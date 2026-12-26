@@ -607,10 +607,10 @@ behaviors:
       castWard: "cel.bind(total, reports.incoming[0].fields.total, total == 0 || total < reports.me[0].fields.armorClass + 5 ? 300 : -1)"
       counterspell: "reports.casting[0].fields.level >= 2 ? 50 + reports.casting[0].fields.level * 20 - slot * slot * 2 : -1"
       holdCasting: 0
-      # A further ray, dart or target goes to one that is Bloodied, if there is one.
+      # A further ray, dart or target goes to one that is Bloodied, if there is one, and else to one it has aimed at already.
       aim: >-
         cel.bind(spell, all.spell.filter(s, s.id == reports.aiming[0].fields.spell)[0],
-          misaimed(spell, target) || thwarted(spell, spell.level, target) ? -5 : down(target) ? 300 : bloodied(target) ? 200 : 100)
+          misaimed(spell, target) || thwarted(spell, spell.level, target) ? -5 : down(target) ? 300 : bloodied(target) ? 200 : target in reports.aiming[0].fields.chosen ? 150 : 100)
       stopAiming: -1
       include: >-
         take == reports.contact.filter(c, c.key == reports.aiming[0].fields.chosen[0]).exists(c, c.fields.side != reports.known[0].fields.side) ? 10 : -1
