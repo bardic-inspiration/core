@@ -244,7 +244,7 @@ reactions:
       - each: boon
         in: "actor.boons.filter(b, b.resaveEnd)"
         do:
-          - let: { held: "actor.effects.filter(e, e.gives.exists(s, s.id == boon.id))" }
+          - let: { held: "actor.inForce.filter(e, e.gives.exists(s, s.id == boon.id))" }
           - let: { source: "held[0].source" }
           - call: resave
             with: { target: actor, held: "held[0]" }
@@ -347,9 +347,11 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
+        # Over one another, two castings are thorns of one spell.
         in: >-
-          all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5
-            && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes))
+          cel.bind(over, all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5
+              && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes)),
+            over.size() > 1 ? [over[over.size() - 1]] : over)
         do:
           - roll: { as: thorns, n: work.spell.stepDice, d: work.spell.die }
           - call: harm

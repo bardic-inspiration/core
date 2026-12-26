@@ -469,10 +469,11 @@ kinds:
         type: list<effect>
         doc: >-
           The effects on it that do anything now. What an effect does is read through this, so that a creature immune to
-          the condition an effect hangs on is untouched by all of it. `effects` has them all, to end or to change.
+          the condition an effect hangs on is untouched by all of it, and one a more potent effect of the same kind has
+          outdone does nothing while that one lasts. `effects` has them all, to end or to change.
         value: >-
           self.effects.size() == 0 ? []
-            : self.effects.filter(e, e.suppressedFor == 0 && (e.hangsOn == 'none' || !self.immuneToCondition[e.hangsOn]))
+            : self.effects.filter(e, e.suppressedFor == 0 && !e.outdone && (e.hangsOn == 'none' || !self.immuneToCondition[e.hangsOn]))
       # A condition it is immune to has no effect on it, and one is there or not however many effects give it.
       felt:
         type: list<string>
@@ -608,6 +609,7 @@ kinds:
       urged: { type: string, default: "", doc: "A creature and skill it failed to Influence, for as long as this lasts." }
     derived:
       magical: { type: bool, combine: any, sources: { none: "false" }, doc: "A spell or other magic gives it. A module whose magic does adds a source." }
+      outdone: { type: bool, combine: any, sources: { none: "false" }, doc: "Another effect on the same creature leaves it nothing to do for now. A module whose effects don't combine adds a source." }
       hangsOn: { type: condition, value: "self.hangs != 'none' ? self.hangs : self.apart ? 'none' : self.condition", doc: "The condition all of it hangs on, so that it does nothing to one immune to that, and ends with it." }
 
   shape:

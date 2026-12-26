@@ -75,6 +75,25 @@ functions:
     params: { spell: spell, level: int }
     type: bool
     value: "spell.concentration && (spell.freeAt == 0 || level < spell.freeAt)"
+  sameSpell:
+    doc: Whether two spells are one spell, whichever of its options each is.
+    params: { a: spell, b: spell }
+    type: bool
+    value: "a.id == b.id || a.name == b.name || all.spell.exists(s, a.id in s.options && b.id in s.options)"
+  outdoes:
+    doc: >-
+      Whether an effect on a creature is all that counts of a spell that another effect on it comes from too, by another
+      casting. The effects of one spell cast several times don't combine: the one of the higher level applies, and the
+      later of two alike.
+    params: { who: creature, other: effect, one: effect }
+    type: bool
+    value: >-
+      other.id != one.id && other.suppressedFor == 0 && other.gives.size() > 0
+        && (other.source != one.source
+          || (other.upheldBy.size() > 0 && one.upheldBy.size() > 0 && other.upheldBy[0].id != one.upheldBy[0].id))
+        && sameSpell(other.gives[0], one.gives[0])
+        && cel.bind(more, (other.upheldBy.size() > 0 ? other.upheldBy[0].level : 0) - (one.upheldBy.size() > 0 ? one.upheldBy[0].level : 0),
+          more > 0 || (more == 0 && who.effects.filter(e, e.id == one.id || e.id == other.id)[0].id == one.id))
   hasTime:
     doc: Whether a creature with `action` and `bonus` left has the casting time `time` on its turn.
     params: { time: castTime, action: int, bonus: int }
@@ -703,6 +722,7 @@ kinds:
       turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
     derived:
       magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
+      outdone: { sources: { spell: "self.gives.size() > 0 && self.affects.exists(c, c.effects.size() > 1 && c.effects.exists(e, outdoes(c, e, self)))" } }
 
   item:
     fields:
@@ -729,6 +749,7 @@ kinds:
       castMod: { type: int, default: -99 }
       castTier: { type: int, default: 0 }
       castFrom: { type: string, default: "", doc: What its caster cast it from. }
+      outdone: { type: list<string>, default: [], doc: "Ids of the creatures another casting of the spell is all that counts for, as its area appears." }
       castRange: { type: int, default: -1, carry: true, doc: "The feet it was cast across, where a feature changed them, or -1." }
       casting: { type: bool, default: false, carry: true, doc: It is still being cast. }
       pending: { type: int, default: 0, carry: true, doc: Seconds of casting left. }
@@ -1999,8 +2020,9 @@ procedures:
       - each: caught
         in: "inside.filter(c, strikes && !c.defeated)"
         do:
-          - let: { take: true }
-          - if: "all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0"
+          # Another casting of the spell may be all that counts of it there.
+          - let: { take: "spell.lasts == 0 || !all.ongoing.exists(w, w.caster == caster && w.placed && w.spell.id == spell.id && caught.id in w.outdone)" }
+          - if: "take && (all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0)"
             then:
               - emit: spell.touching
                 with: { caster: caster, spell: spell, level: level, target: caught, blocked: false, shows: "'unseen'" }
@@ -2015,7 +2037,7 @@ procedures:
           - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
               - let: { take: false }
-          - if: "spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
+          - if: "take && spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
               - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[caught.id]", distinct: true } }
               - prompt:

@@ -659,7 +659,7 @@ reactions:
     when: "actor.effects.size() > 0"
     do:
       - each: vines
-        in: "actor.effects.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
+        in: "actor.inForce.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
         do:
           - roll: { as: thorns, n: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", d: 6 }
           - call: harm
@@ -835,7 +835,7 @@ reactions:
     when: "!ranged && target.effects.size() > 0 && attacker.id != target.id && !attacker.defeated && atFeet(attacker, target, 5)"
     do:
       - each: flames
-        in: "target.effects.filter(e, e.gives.exists(s, s.id in ['fire-shield-warm', 'fire-shield-chill']))"
+        in: "target.inForce.filter(e, e.gives.exists(s, s.id in ['fire-shield-warm', 'fire-shield-chill']))"
         do:
           - roll: { as: scorch, n: 2, d: 8 }
           - call: harm

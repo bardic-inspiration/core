@@ -310,7 +310,7 @@ reactions:
     when: "actor.effects.size() > 0"
     do:
       - each: held
-        in: "actor.effects.filter(e, e.gives.exists(s, s.curse == 'dodge'))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.curse == 'dodge'))"
         do:
           - if: "actor.able"
             then:
