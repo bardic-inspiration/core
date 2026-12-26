@@ -568,7 +568,7 @@ kinds:
       freeHand:
         type: bool
         doc: A hand free of weapons, Shield and Grapple.
-        value: "self.hands + (self.shieldHeld ? 1 : 0) + self.grapplees.size() < 2"
+        value: "self.handsBusy + (self.shieldHeld ? 1 : 0) < 2"
       castable:
         type: list<string>
         doc: >-

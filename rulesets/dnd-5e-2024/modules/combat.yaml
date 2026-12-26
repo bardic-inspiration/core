@@ -3320,7 +3320,7 @@ procedures:
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
-          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die)" }
+          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.handsBusy == 1 ? weapon.versatileDie : weapon.die)" }
           - let: { damage: weapon.flat, added: 0 }
           - if: "count > 0"
             then:
