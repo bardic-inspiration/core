@@ -369,6 +369,9 @@ describe('what each attack may be', () => {
     swing(assassin, 'crossbow');
     swing(assassin, 'crossbow');
     expect(may(assassin, 'attack')).toBe(false);
+    const any = armed({ statBlock: ['beast'] }, { blocks: [stats([[['weapon'], ['weapon']]])] });
+    swing(any, 'crossbow');
+    expect([may(any, 'attack'), me(any, 'routine')]).toEqual([false, [[[['weapon']]]]]);
     const fighter = armed(two);
     swing(fighter, 'crossbow');
     expect([may(fighter, 'attack'), me(fighter, 'attacksLeft')]).toEqual([false, [1]]);
