@@ -56,20 +56,20 @@ kinds:
         type: int
         doc: What an item that uses its user's ability adds, the best of them, and nothing for one with none.
         value: "self.hasCasting ? ([self.ownCastingAbility] + self.moreCasting).map(a, self.mod[a]).max() : 0"
+      isLent: { sources: { item: "self.holds.size() > 0" } }
       itemWard: { sources: { item: "self.holds.exists(i, !i.mundane && i.casts.exists(c, all.spell.exists(s, s.id == c && s.form == 'ward')))" } }
       itemCounter: { sources: { item: "self.holds.exists(i, !i.mundane && i.casts.exists(c, all.spell.exists(s, s.id == c && s.form == 'counter')))" } }
 
-procedures:
-  tellItemSpells:
-    doc: Says what each item a creature holds can cast now, and withdraws what no longer can.
-    params: { who: creature }
+reactions:
+  - on: spell.lending
+    doc: Each item a creature holds lends it the spells it can cast now. A form's equipment is part of the form, and lends none.
+    when: "who.holds.size() > 0 && !who.castsShaped"
     do:
-      - let: { told: "['']" }
       - each: thing
-        in: "who.muted ? [] : who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyIn == 0 && usable(who, i))"
+        in: "who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyIn == 0 && usable(who, i))"
         do:
           - each: one
-            in: "all.spell.filter(s, s.id in thing.casts)"
+            in: "all.spell.filter(s, s.id in thing.casts && s.castSeconds == 0)"
             do:
               - let:
                   levels: >-
@@ -80,35 +80,25 @@ procedures:
                       thing.charges, thing.chargesMax)
               # A scroll is unintelligible to one whose spell list does not have it.
               - if: >-
-                  levels.size() > 0 && (thing.scrollSpell == '' || (!who.blinded && !who.illiterate
+                  thing.scrollSpell == '' || (!who.blinded && !who.illiterate
                     && (one.id in who.listed || who.prepared.exists(s, s.id == one.id) || who.learned.exists(s, s.id == one.id)
-                      || one.classes.exists(c, c in who.spellLists || who.classed[c]))))
+                      || one.classes.exists(c, c in who.spellLists || who.classed[c])))
                 then:
-                  - observe:
-                      to: who
-                      report: itemSpell
-                      key: "thing.id + '/' + one.id"
-                      with:
-                        item: thing.id
-                        spell: one.id
-                        levels: levels
-                        time: "one.id in thing.spellTime ? thing.spellTime[one.id] : one.time"
-                        alone: "one.id in thing.spellsAlone"
-                  - let: { told: "told + [thing.id + '/' + one.id]" }
-      - each: gone
-        in: "recallOf(who).itemSpell.filter(k, !(k.key in told)).map(k, k.key)"
-        do:
-          - withdraw: { to: who, report: itemSpell, key: gone }
-
-reactions:
-  - on: creature.told
-    do:
-      - if: "who.holds.size() > 0 || recallOf(who).itemSpell.size() > 0"
-        then:
-          - call: tellItemSpells
-            with: { who: who }
+                  - call: offerSpell
+                    with:
+                      who: who
+                      via: thing.id
+                      from: "''"
+                      spell: one
+                      levels: levels
+                      time: "one.id in thing.spellTime ? thing.spellTime[one.id] : one.time"
+                      alone: "one.id in thing.spellsAlone"
+                      # A scroll spares only the Material component.
+                      needs: "thing.scrollSpell != '' ? 'immaterial' : thing.needsComponents ? 'all' : 'none'"
+                      told: told
+                    as: { told: keys }
   - on: spell.sourced
-    doc: The item gives the casting its numbers, the lowest caster level, and no components unless it says.
+    doc: The item gives the casting its numbers, and the lowest caster level.
     do:
       - each: thing
         in: "caster.holds.filter(i, i.id == via)"
@@ -121,18 +111,12 @@ reactions:
                   caster.castAttack: "thing.scrollAttack > 0 ? thing.scrollAttack : tables.scrollAttack[string(spell.level)]"
                   caster.castMod: caster.userModifier
                   caster.castTier: thing.scrollTier
-              # A scroll spares only the Material component.
-              - let: { time: spell.time, heard: spell.verbal, shown: "spell.verbal || spell.somatic" }
             else:
               - set:
                   caster.castDc: thing.itemDc
                   caster.castAttack: thing.itemAttack
                   caster.castMod: "thing.itemModifier > -99 ? thing.itemModifier : caster.userModifier"
                   caster.castTier: "1"
-              - let:
-                  time: "spell.id in thing.spellTime ? thing.spellTime[spell.id] : spell.time"
-                  heard: "thing.needsComponents && spell.verbal"
-                  shown: "thing.needsComponents && (spell.verbal || spell.somatic || spell.material)"
   - on: spell.drawn
     doc: >-
       The casting costs the item its charges. A scroll crumbles once its spell is cast, and is kept when the casting is
