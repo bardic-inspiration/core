@@ -7,7 +7,7 @@ entries:
   # Cantrips, as a caster of this level casts them.
   fire-bolt:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Fire Bolt, level: 0, form: attack, range: 120, dice: 1, die: 10, damageType: fire }
+    fields: { classes: [sorcerer, wizard], name: Fire Bolt, level: 0, form: attack, range: 120, dice: 1, die: 10, damageType: fire, ignites: true }
   ray-of-frost:
     kind: spell
     fields:
@@ -17,10 +17,11 @@ entries:
   magic-missile:
     kind: spell
     fields: { classes: [sorcerer, wizard], name: Magic Missile, level: 1, form: darts, range: 120, count: 3, countPerLevel: 1, dice: 1, die: 4, flat: 1, damageType: force }
-  # Grease, as far as the ground goes: a 15-foot square of Difficult Terrain. Its saving throw is not written.
   grease:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Grease, level: 1, form: ground, range: 60, size: 5, material: true, leaves: difficult }
+    fields:
+      { classes: [sorcerer, wizard], name: Grease, level: 1, school: conjuration, form: area, shape: cube, size: 10, range: 60, material: true, leaves: difficult, save: dex, applies: prone,
+        triggers: [enter, endTurn], lasts: 60 }
   shield:
     kind: spell
     fields: { classes: [sorcerer, wizard], name: Shield, level: 1, form: ward, time: reaction, reach: self }
@@ -50,11 +51,11 @@ entries:
     kind: spell
     fields:
       { classes: [sorcerer, wizard], name: Fireball, level: 3, form: area, shape: sphere, size: 20, range: 150, material: true, save: dex, dice: 8, die: 6, dicePerLevel: 1,
-        damageType: fire, half: true }
+        damageType: fire, half: true, ignites: true }
   # Cleric spells.
   sacred-flame:
     kind: spell
-    fields: { classes: [cleric], name: Sacred Flame, level: 0, form: save, range: 60, save: dex, dice: 1, die: 8, damageType: radiant }
+    fields: { classes: [cleric], name: Sacred Flame, level: 0, form: save, range: 60, save: dex, dice: 1, die: 8, damageType: radiant, noCover: true }
   healing-word:
     kind: spell
     fields: { classes: [bard, cleric, druid], name: Healing Word, level: 1, form: heal, time: bonus, somatic: false, range: 60, dice: 2, die: 4, dicePerLevel: 2, addsModifier: true }
@@ -91,7 +92,7 @@ entries:
     kind: spell
     fields:
       { classes: [cleric], name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true,
-        triggers: [enter, endTurn, moved], save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: radiant, half: true, concentration: true, lasts: 600 }
+        triggers: [enter, endTurn, moved], halves: true, save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: radiant, half: true, concentration: true, lasts: 600 }
   polymorph:
     kind: spell
     fields:

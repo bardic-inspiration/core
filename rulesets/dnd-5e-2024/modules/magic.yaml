@@ -12,7 +12,7 @@ enums:
   castTime: [action, bonus, reaction]
   # How a spell resolves. Spells are content; these are the parts the rules know, each with its numbers left open. A
   # `special` spell does nothing by itself: a rule of its own reacts to `spell.aimed`.
-  spellForm: [attack, save, darts, heal, temporary, bestow, area, wall, ward, counter, step, ground, summon, shape, special]
+  spellForm: [attack, save, darts, heal, temporary, bestow, area, wall, ward, counter, step, summon, shape, special]
   spellReach: [feet, touch, self]
   school: [none, abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, transmutation]
   # What a casting is paid with: a Spellcasting slot, a Pact Magic slot, one of the casts a day the creature has of the
@@ -399,7 +399,7 @@ kinds:
       height: { type: int, default: 0, public: true, doc: Of a Cylinder. }
       width: { type: int, default: 5, public: true, doc: Of a Line. }
       chooses: { type: bool, default: false, public: true, doc: The caster picks which creatures in its area it affects. }
-      leaves: { type: terrain, default: open, public: true, doc: The terrain a ground spell turns open squares into. }
+      leaves: { type: terrain, default: open, public: true, doc: "The terrain its area turns open squares into, while it lasts." }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }
       magical: { type: bool, default: true, public: true, doc: "Its save is against magic. An entry that stands for a breath weapon or the like says `false`." }
@@ -442,7 +442,7 @@ kinds:
       - { that: "self.form != 'area' || (self.shape != 'none' && self.size > 0)", message: an area spell needs a shape and a size }
       - { that: "self.form != 'wall' || self.lasts > 0", message: a wall lasts }
       - { that: "self.reach == 'self' || !(self.shape in ['emanation', 'block', 'cone', 'line'])", message: "a shape that comes from the caster needs a reach of self" }
-      - { that: "self.form == 'ground' ? self.leaves != 'open' : self.leaves == 'open' || (self.form in ['area', 'wall'] && self.lasts > 0)", message: a ground spell or a lasting area leaves a terrain behind }
+      - { that: "self.leaves == 'open' || (self.form in ['area', 'wall'] && self.lasts > 0)", message: only a lasting area leaves a terrain behind }
       - { that: "!self.component || self.material", message: a component with a cost is a Material component }
 
   effect:
@@ -1986,65 +1986,6 @@ intents:
               from: "spell.reach == 'self' ? actor.pos : originAt(actor.pos, at)"
               aim: "spell.reach == 'self' ? at : originAt(actor.pos, at)"
               damageType: damageType
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
-
-  castGround:
-    doc: >-
-      Cast a spell that changes the ground under an enemy it can see, such as Grease: every open square within its
-      radius becomes the terrain it leaves. It takes the lowest slot that will do. The change lasts the match; a
-      duration is not modelled. The terrain is public, so every creature learns of the change.
-    actor: creature
-    params:
-      spell:
-        type: spell
-        in: >-
-          cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && me.able && !me.hindered && !me.formMute && !me.blinded && s.form == 'ground'))
-      via:
-        type: string
-        in: >-
-          cel.bind(me, reports.me[0].fields,
-            (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
-              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
-      slot:
-        type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, (via == '' || via in m.sources) ? slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level)
-                : reports.itemSpell.filter(r, r.fields.item == via && r.fields.spell == spell.id)[0].fields.levels,
-              (via == '' || via in m.sources) && spell.id in m.ready ? [m.readySlot] : levels.size() > 0 ? [levels.min()] : levels))
-      pool:
-        type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            (via == '' || via in m.sources) ? (spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot)) : ['item'])
-      at:
-        type: cell
-        in: >-
-          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side
-            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= spell.range
-            && cellAt(c.fields.pos).terrain == 'open').map(c, c.fields.pos)
-    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
-    effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
-        then:
-          - each: square
-            in: "cellsWithin(at, spell.size).filter(p, cellAt(p).terrain == 'open')"
-            do:
-              - at: square
-                set: { terrain: spell.leaves }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

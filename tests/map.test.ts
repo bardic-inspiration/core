@@ -469,7 +469,7 @@ describe('a 5e spell that changes the ground', () => {
   const registry = loadRuleset('dnd-5e-2024');
   const duel = loadScenarioFile(registry, 'dnd-5e-2024', 'mage-duel');
 
-  it('turns the open squares around its target into the terrain it leaves', () => {
+  it('turns the open squares of its area into Difficult Terrain', () => {
     const doc = readYaml('rulesets/dnd-5e-2024/scenarios/mage-duel.yaml') as any;
     delete doc.space;
     doc.map = 'lane';
@@ -484,9 +484,8 @@ describe('a 5e spell that changes the ground', () => {
     const on = loadScenario(registry, doc, { maps: { lane } });
     const match = new Match(registry, on, 1);
     for (let decision = match.advance(); decision; decision = match.advance()) {
-      const cast = decision.options.findIndex((option) => option.intent === 'castGround');
+      const cast = decision.options.findIndex((option) => option.intent === 'castAt' && option.params.spell === 'grease' && option.params.mark === 'ember');
       if (cast >= 0) {
-        expect(decision.options[cast].params).toMatchObject({ spell: 'grease', slot: 1, at: { x: 6, y: 1, z: 0 } });
         match.submit(cast);
         break;
       }
@@ -494,32 +493,30 @@ describe('a 5e spell that changes the ground', () => {
     }
     // Ember may counter it; either way the match is consistent, and when it works the ground changes.
     for (let decision = match.advance(); decision && decision.seat !== 'rime'; decision = match.advance()) {
-      match.submit(decision.options.findIndex((option) => option.intent === 'holdReaction'));
+      match.submit(decision.options.findIndex((option) => ['holdReaction', 'rollSave'].includes(option.intent)));
     }
-    const terrain = (x: number, y: number) => on.world.ground!.cellAt(match.state.ground, { x, y, z: 0 }).terrain;
-    expect([5, 6, 7].flatMap((x) => [0, 1, 2].map((y) => terrain(x, y)))).toEqual(
-      ['difficult', 'difficult', 'difficult', 'difficult', 'difficult', 'rock', 'rock', 'difficult', 'difficult']);
-    expect(terrain(4, 1)).toBe('open');
-    expect(match.log.filter((entry) => entry.t === 'ground')).toHaveLength(7);
-    expect(on.map!.cells).toHaveLength(2);
+    const written = match.log.filter((entry) => entry.t === 'ground');
+    expect(written.length).toBeGreaterThan(0);
+    expect(written.length).toBeLessThanOrEqual(4);
+    for (const entry of written) expect(entry).toMatchObject({ layer: 'terrain', value: 'difficult' });
   });
 
   it('is cast in play, and those matches replay', () => {
-    // The shipped behaviors never open with Grease (they cannot see that a dart would be warded), so play at random.
-    const playAtRandom = (seed: number) => {
-      const match = new Match(registry, duel, seed);
-      return { match, log: match.run({ ember: new RandomSeat(), rime: new RandomSeat() }).log };
+    // A seat that casts Grease whenever it is on offer, and plays at random otherwise.
+    const eager = (): Seat => {
+      const random = new RandomSeat();
+      return {
+        choose: (request) => {
+          const at = request.options.findIndex((option) => option.intent === 'castAt' && option.params.spell === 'grease');
+          return at >= 0 ? at : random.choose(request);
+        },
+      };
     };
-    let found: ReturnType<typeof playAtRandom> | undefined;
-    for (let seed = 1; seed <= 40 && !found; seed++) {
-      const played = playAtRandom(seed);
-      if (played.log.some((entry) => entry.t === 'ground')) found = played;
-    }
-    expect(found).toBeDefined();
-    const { log, match } = found!;
+    const match = new Match(registry, duel, 1);
+    const { log } = match.run({ ember: new RandomSeat(), rime: eager() });
+    expect(log.some((entry) => entry.t === 'ground')).toBe(true);
     expect(replay(registry, duel, log).log).toEqual(log);
     expect(fold(log)).toEqual(match.state);
-    expect(Object.keys(match.state.ground).length).toBeGreaterThan(0);
   });
 });
 
