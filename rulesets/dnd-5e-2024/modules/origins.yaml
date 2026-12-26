@@ -833,7 +833,7 @@ intents:
                 seen.map(c, c.fields.pos), seen.map(c, c.fields.takes), range(seen.size()).filter(i, seen[i].key == mark)[0])))
     gate: >-
       !reports.me[0].fields.crowded && reports.me[0].fields.able
-        && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0)
+        && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)
     effects:
       - call: useUp
         with: { who: actor }

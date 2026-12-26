@@ -320,6 +320,11 @@ describe('camouflaged ground', () => {
     expect([to.includes(6), to.includes(8)]).toEqual([false, true]);
   });
 
+  it('may be jumped over by one that knows of it, and by no other', () => {
+    const over = (seen: boolean) => offered(thorns(7, { seen }), 'jump').some((o) => (o.params.to as any).y === 2 && (o.params.to as any).x === 5);
+    expect([over(true), over(false)]).toEqual([true, false]);
+  });
+
   it('is known to its caster, and to whoever saw the place as it was cast', () => {
     const match = thorns(7, { seen: true });
     expect(['a', 'b'].map((id) => value(match, id, 'snags').length > 0)).toEqual([true, true]);

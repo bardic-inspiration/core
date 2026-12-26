@@ -291,9 +291,10 @@ intents:
     actor: creature
     params:
       at: { type: cell, in: "reports.solid.size() == 0 ? [] : reports.solid[0].fields.cells" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'study'" }
       - call: abilityTest
         with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: 0, advantage: "false", disadvantage: "false" }
         as: { rolled: total }

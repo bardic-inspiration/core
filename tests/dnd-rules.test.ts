@@ -11,7 +11,7 @@ const registry = loadRuleset('dnd-5e-2024');
 const ITEMS = [
   { id: 'sword', kind: 'weapon', fields: { name: 'Sword', dice: 1, die: 8, damageType: 'slashing' } },
   { id: 'bite', kind: 'attack', fields: { name: 'Bite', dice: 1, die: 8, damageType: 'piercing', exposes: true, knocksProne: true } },
-  { id: 'biter', kind: 'statBlock', fields: { name: 'Biter', size: 'medium', cr: '1', hitDice: 4, ac: 10, speed: 30, attacksPerAction: 2, ability: { str: 16, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } },
+  { id: 'biter', kind: 'statBlock', fields: { name: 'Biter', size: 'medium', cr: '1', hitDice: 4, ac: 10, speed: 30, multiattack: [[['bite'], ['bite']]], ability: { str: 16, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } },
   { id: 'bow', kind: 'weapon', fields: { name: 'Bow', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 20, longRange: 40 } },
   { id: 'fire-bolt', kind: 'spell', fields: { name: 'Fire Bolt', level: 0, form: 'attack', range: 120, dice: 1, die: 10, damageType: 'fire' } },
   { id: 'burning', kind: 'spell', fields: { name: 'Burning Hands', level: 1, form: 'save', range: 15, save: 'dex', half: true, dice: 3, die: 6, dicePerLevel: 1, damageType: 'fire' } },

@@ -33,6 +33,14 @@ describe('a spell cast on a hit', () => {
     // The club's 3 + Strength 3, then 4 + 4.
     expect([lost(match, 'b'), fields(match, 'a').bonus, fields(match, 'a').slotsSpent]).toEqual([14, 0, { 1: 1 }]);
   });
+
+  it('is not asked about off the attacker’s turn, which has no Bonus Action to give', () => {
+    const match = duel([smite], { wields: ['club'] }, {}, { rolls: [15, 3] });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 3, y: 2, z: 0 } });
+    act(match, 'a', 'opportunityAttack', { target: 'b', weapon: 'club' });
+    expect([lost(match, 'b'), fields(match, 'a').bonus, match.advance()!.seat]).toEqual([6, 1, 'b']);
+  });
 });
 
 describe('a spell that offers a choice', () => {

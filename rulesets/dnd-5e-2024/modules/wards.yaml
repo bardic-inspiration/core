@@ -178,9 +178,10 @@ intents:
     actor: creature
     params:
       at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 30)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'search' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'search'" }
       # It rolls once whatever is there, so that the roll itself tells nothing.
       - call: abilityTest
         with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: 0, advantage: "false", disadvantage: "false" }

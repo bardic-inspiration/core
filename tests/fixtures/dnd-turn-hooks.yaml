@@ -1,0 +1,181 @@
+# A test module above `combat`, with what may change a creature's turn used as each class's feature, or each monster's
+# action, would use it. A creature has the features its `gifts` name. tests/dnd-turn-hooks.test.ts plays it.
+requires: [core, equipment, combat, magic]
+
+kinds:
+  creature:
+    fields:
+      gifts: { type: "list<string>", default: [] }
+      pact: { type: string, default: "", doc: The id of its pact weapon. }
+      heads: { type: int, default: 0 }
+
+      flurried: { type: int, default: 0, carry: true, doc: Hits its Flurry of Blows has landed. }
+      roared: { type: int, default: 0, carry: true }
+    derived:
+      # Rogue: Fast Hands and Cunning Action
+      bonusActs: { sources: { own: "'fastHands' in self.gifts || 'cunning' in self.gifts" } }
+      bonusTakes:
+        sources:
+          fastHands: "'fastHands' in self.gifts && k in ['utilize', 'magicItem']"
+          cunning: "'cunning' in self.gifts && k in ['dash', 'disengage', 'hide']"
+      # Warlock, and a Hydra
+      variesAttacks: { sources: { own: "self.pact != '' || self.heads > 0" } }
+      # Thief's Reflexes
+      secondTurn: { sources: { reflexes: "'reflexes' in self.gifts && game.round == 1 ? 10 : -1" } }
+      # A stat block whose Multiattack names a spell in place of an attack
+      isLent: { sources: { replacing: "self.curMultiattack.exists(way, way.exists(part, 'bolt' in part))" } }
+      # Slow
+      oneAttack: { sources: { slow: "'slowed' in self.gifts || self.effects.exists(e, e.slowing)" } }
+      actsTold: { sources: { asked: "'told' in self.gifts" } }
+      # Second-Story Work, a lion's Running Leap and a frog's Standing Leap
+      longJump: { sources: { dex: "'jumper' in self.gifts ? self.curAbility['dex'] : 0", lion: "'lion' in self.gifts ? 25 : 0", frog: "'frog' in self.gifts ? 20 : 0" } }
+      longStanding: { sources: { dex: "'jumper' in self.gifts ? floorDiv(self.curAbility['dex'], 2) : 0", frog: "'frog' in self.gifts ? 20 : 0" } }
+      highJump: { sources: { frog: "'frog' in self.gifts ? 10 : 0" } }
+      highStanding: { sources: { frog: "'frog' in self.gifts ? 10 : 0" } }
+      jumpFactor: { sources: { wind: "self.effects.exists(e, e.windStep) ? 2 : 1" } }
+  effect:
+    fields:
+      windStep: { type: bool, default: false }
+      slowing: { type: bool, default: false }
+
+intents:
+  # Fighter
+  surge:
+    actor: creature
+    gate: "reports.me[0].fields.able"
+    effects:
+      - call: grantAction
+        with: { who: actor, name: "'surge'", kinds: "tables.actionKinds.filter(k, !(k in ['magic', 'magicItem']))", attacks: 0 }
+      - call: refresh
+        with: { who: actor }
+  tacticalShift:
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: moveUpTo
+        with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: false, toward: "''" }
+  # Monk
+  flurry:
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: grantAttacks
+        with: { who: actor, count: 2, parts: "['unarmed']", by: "'flurry'" }
+      - call: refresh
+        with: { who: actor }
+  # Cleric: a War Priest's attack
+  warPriest:
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: grantAttacks
+        with: { who: actor, count: 1, parts: "['weapon', 'unarmed']", by: "'warPriest'" }
+      - call: refresh
+        with: { who: actor }
+  windStep:
+    actor: creature
+    effects:
+      - create: { kind: effect, as: wind, fields: { source: actor, ends: "'turnEnd'", windStep: true } }
+      - link: { rel: affects, from: wind, to: actor }
+      - call: refresh
+        with: { who: actor }
+  # A dragon's Roar, on its own or as part of a Multiattack that names it
+  roar:
+    actor: creature
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may || 'roar' in reports.me[0].fields.left)"
+    effects:
+      - call: payAttack
+        with: { who: actor, parts: "['roar']" }
+      - set: { actor.roared: "actor.roared + 1" }
+      - call: refresh
+        with: { who: actor }
+  # A bulette's Leap
+  bound:
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: leap
+        with: { who: actor, feet: 30, cost: 10 }
+  # What the GM rules, for a test: a move off a creature's turn, as a Legendary Action gives one, and an effect.
+  sweep:
+    actor: creature
+    params:
+      feet: { type: int, in: "[0]" }
+      mode: { type: string, in: "['']" }
+      toward: { type: string, in: "['']" }
+    effects:
+      - call: moveUpTo
+        with: { who: actor, feet: feet, modes: "mode == '' ? [] : [mode]", provokes: false, toward: toward }
+  pounce:
+    actor: creature
+    effects:
+      - call: grantAttacks
+        with: { who: actor, count: 1, parts: "['claw']", by: "'pounce'" }
+      - call: refresh
+        with: { who: actor }
+      - prompt: { agent: actor, offer: [pouncing] }
+  lay:
+    actor: creature
+    params:
+      source: { type: string, in: "['']" }
+      ends: { type: expiry, in: "['never']" }
+      limit: { type: string, in: "['']" }
+    effects:
+      - each: by
+        in: "all.creature.filter(c, c.id == source)"
+        do:
+          - create: { kind: effect, as: laid, fields: { source: by, ends: ends, eitherAct: "limit == 'either'", oneDeed: "limit == 'one'", stops: "limit == 'stop'", slowing: "limit == 'slow'" } }
+          - link: { rel: affects, from: laid, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [surge, tacticalShift, flurry, warPriest, windStep, roar, bound]
+  pouncing: [useAttack, holdReaction]
+
+reactions:
+  # Haste: an action on each of its turns, and one attack where that is what it is for.
+  - on: turn.start
+    when: "'hasted' in actor.gifts"
+    do:
+      - call: grantAction
+        with: { who: actor, name: "'haste'", kinds: "['attack', 'dash', 'disengage', 'hide', 'utilize']", attacks: 1 }
+
+  # Thirsting Blade: a second attack, but only where both are with the pact weapon.
+  - on: attack.opening
+    when: "who.pact != '' && attacks < 2"
+    do:
+      - let: { ways: "ways + [range(attacks).map(i, tables.anyAttack), range(2).map(i, [who.pact, 'swap'])]" }
+  # A Hydra makes as many Bite attacks as it has heads.
+  - on: attack.opening
+    when: "who.heads > 0"
+    do:
+      - let: { ways: "[range(who.heads).map(i, ['bite'])]" }
+
+  # A spell in place of an attack is lent while the Multiattack has one to give, and takes its place.
+  - on: spell.lending
+    when: >-
+      who.acting && (who.routine.exists(way, way.exists(part, 'bolt' in part))
+        || (who.action > 0 && who.curMultiattack.exists(way, way.exists(part, 'bolt' in part))))
+    do:
+      - each: spell
+        in: "all.spell.filter(s, s.id == 'bolt')"
+        do:
+          - call: offerSpell
+            with: { who: who, via: "'replacing'", from: "''", spell: spell, levels: "[0]", time: "'free'", alone: false, needs: "'immaterial'", told: told }
+            as: { told: keys }
+  - on: spell.drawn
+    when: "via == 'replacing'"
+    do:
+      - call: payAttack
+        with: { who: caster, parts: "[spell.id]" }
+
+  # Open Hand Technique, on what the Flurry hits.
+  - on: blow.landed
+    when: "attacker.attackFrom == 'flurry'"
+    do:
+      - set: { attacker.flurried: "attacker.flurried + 1" }
