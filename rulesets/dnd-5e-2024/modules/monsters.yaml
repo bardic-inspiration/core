@@ -98,6 +98,8 @@ kinds:
       recharge: { type: "map<string,int>", default: {}, doc: "The least d6 that returns each spent one." }
       daily: { type: "map<string,int>", default: {}, doc: "Uses a day of each of those." }
       dailyAs: { type: "map<string,string>", default: {}, doc: "The use of `daily` a spell draws on, where not one of its own." }
+      forms: { type: list<guise>, default: [], doc: The forms its Shape-Shift gives it. }
+      shiftsQuick: { type: bool, default: false, doc: "It shape-shifts as a Bonus Action, not an action." }
       parry: { type: int, default: 0, doc: "Its Reaction adds this to its AC against a melee hit while it holds a melee weapon." }
       charger: { type: bool, default: false, doc: "It can move up to half its Speed straight toward an enemy as a Bonus Action." }
       teleports: { type: int, default: 0, doc: "Feet it teleports as a Bonus Action, spent like its recharge `teleport`." }
@@ -129,6 +131,7 @@ kinds:
       chargeProne: { type: bool, default: false }
       saps: { type: bool, default: false, doc: "The target has Disadvantage on its next attack roll before the end of its next turn." }
       bloodiedDice: { type: int, default: 0, doc: "Dice it rolls in place of `dice` while the monster is Bloodied, or 0." }
+      onlyIn: { type: list<string>, default: [], doc: "The forms it works in, as ids of guises and `true` for its own, or nothing for every form." }
       leaves: { type: list<monsterAffliction>, default: [], doc: What a hit leaves on its target. It waits on `saveDc` as `inflicts` does. }
 
   creature:
@@ -217,6 +220,41 @@ intents:
               - if: success
                 then:
                   - destroy: wound
+      - call: refresh
+        with: { who: actor }
+
+  monsterShift:
+    doc: Shape-Shift into one of its forms.
+    actor: creature
+    params:
+      into: { type: guise, in: "all.guise.filter(g, reports.deeds.exists(d, d.key == 'form/' + g.id))" }
+    gate: >-
+      reports.me[0].fields.able && reports.legends.size() == 0
+        && reports.deeds.exists(d, d.key == 'shift' && (d.fields.yes ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0))
+    effects:
+      - call: spendShift
+        with: { who: actor }
+      - call: takeGuise
+        with: { creature: actor, guise: into }
+        as: { done: taken }
+      - call: tellForms
+        with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  monsterRevert:
+    doc: Return to its true form.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.legends.size() == 0 && reports.deeds.exists(d, d.key == 'shifted')
+        && reports.deeds.exists(d, d.key == 'shift' && (d.fields.yes ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0))
+    effects:
+      - call: spendShift
+        with: { who: actor }
+      - call: endGuise
+        with: { creature: actor }
+      - call: tellForms
+        with: { who: actor }
       - call: refresh
         with: { who: actor }
 
@@ -330,7 +368,7 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [monsterCharge, monsterTeleport, monsterSwallow, monsterStanch]
+  turn: [monsterCharge, monsterTeleport, monsterSwallow, monsterStanch, monsterShift, monsterRevert]
   legendary: [legendaryAct, holdReaction]
   legendaryStrike: [useAttack, holdReaction]
   resistance: [keepSave, holdReaction]
@@ -437,6 +475,23 @@ reactions:
             && !all.creature.exists(o, o.swallowedBy == actor.id))
         do:
           - observe: { to: actor, report: deeds, key: prey.id, with: { yes: true, feet: 0 } }
+
+  # --- Shape-Shift -----------------------------------------------------------------------------------------------
+  - on: turn.start
+    when: "actor.monster.size() > 0 && actor.monster[0].forms.size() > 0"
+    do:
+      - call: tellForms
+        with: { who: actor }
+  # A form bars what only others can do.
+  - on: creature.told
+    when: "who.monster.size() > 0 && who.monster[0].forms.size() > 0"
+    do:
+      - each: barred
+        in: >-
+          all.attack.filter(a, a in who.monster[0].strikes && a.onlyIn.size() > 0
+            && !((who.guise.size() > 0 ? who.guise[0].id : 'true') in a.onlyIn))
+        do:
+          - withdraw: { to: who, report: blow, key: barred.id }
 
   # --- Absorption and Immutable Form -----------------------------------------------------------------------------
   - on: wound.incoming
@@ -756,6 +811,33 @@ reactions:
                 with: { owner: creature, target: near, aura: aura }
 
 procedures:
+  tellForms:
+    doc: Tells a shape-shifter what it may turn into.
+    params: { who: creature }
+    do:
+      - withdraw: { to: who, report: deeds, key: "'shifted'" }
+      - withdraw: { to: who, report: deeds, key: "'shift'" }
+      - observe: { to: who, report: deeds, key: "'shift'", with: { yes: "who.monster[0].shiftsQuick", feet: 0 } }
+      - each: form
+        in: "who.monster[0].forms"
+        do:
+          - withdraw: { to: who, report: deeds, key: "'form/' + form.id" }
+          - if: "who.guise.size() == 0 || who.guise[0].id != form.id"
+            then:
+              - observe: { to: who, report: deeds, key: "'form/' + form.id", with: { yes: true, feet: 0 } }
+      - if: "who.guise.size() > 0"
+        then:
+          - observe: { to: who, report: deeds, key: "'shifted'", with: { yes: true, feet: 0 } }
+
+  spendShift:
+    params: { who: creature }
+    do:
+      - if: "who.monster[0].shiftsQuick"
+        then:
+          - set: { who.bonus: "who.bonus - 1" }
+        else:
+          - set: { who.action: "who.action - 1" }
+
   releaseReactions:
     doc: Gives back the Reaction of each creature whose affliction has ended.
     do:

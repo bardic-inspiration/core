@@ -648,3 +648,46 @@ describe('Parry', () => {
     expect([full(match, 'b') - hp(match, 'b'), fields(match, 'b').reaction]).toEqual([0, 0]);
   });
 });
+
+describe('Shape-Shift', () => {
+  const alone = (from: string) => battle([{ id: 'a', from, at: [3, 4] }, { id: 'b', from: 'guard', at: [4, 4] }]);
+  const shape = (match: Match, path: string) => value(match, 'a', path);
+
+  it('turns an Imp into a rat with a Speed of 20 and no Fly Speed, keeping its statistics', () => {
+    const match = alone('imp');
+    const before = [hp(match, 'a'), shape(match, 'armorClass')];
+    act(match, 'a', 'monsterShift', { into: 'imp-rat' });
+    expect([shape(match, 'curSpeed'), shape(match, 'curFly'), shape(match, 'curSize'), fields(match, 'a').action]).toEqual([20, 0, 'tiny', 0]);
+    expect([hp(match, 'a'), shape(match, 'armorClass')]).toEqual(before);
+  });
+
+  it('keeps the form while Stunned', () => {
+    const match = alone('imp');
+    act(match, 'a', 'monsterShift', { into: 'imp-raven' });
+    rule(match, 'a', 'inflict', { condition: 'stunned', by: '', lasts: 0 });
+    expect(shape(match, 'curFly')).toBe(60);
+  });
+
+  it('returns an Imp to its true form', () => {
+    const match = alone('imp');
+    act(match, 'a', 'monsterShift', { into: 'imp-spider' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'monsterRevert');
+    expect([shape(match, 'curFly'), shape(match, 'curClimb')]).toEqual([40, 0]);
+  });
+
+  it('gives a Werewolf its Bite only as a wolf or a hybrid, and its Longbow only as a humanoid or a hybrid', () => {
+    const match = alone('werewolf');
+    const attacks = () => (match.advance(), [...new Set(match.request().options.filter((o) => o.intent === 'useAttack').map((o) => o.params.attack))].sort());
+    expect(attacks()).toEqual(['werewolf-longbow', 'werewolf-scratch']);
+    act(match, 'a', 'monsterShift', { into: 'werewolf-wolf' });
+    expect([attacks(), shape(match, 'curSpeed'), fields(match, 'a').bonus]).toEqual([['werewolf-bite', 'werewolf-scratch'], 40, 0]);
+  });
+
+  it('keeps what it carries in its new form', () => {
+    const match = battle([{ id: 'a', from: 'werewolf' }], { entities: [{ id: 'coin', kind: 'item', fields: { name: 'coin' } }], links: [{ rel: 'holds', from: 'a', to: 'coin' }] });
+    act(match, 'a', 'monsterShift', { into: 'werewolf-hybrid' });
+    expect([shape(match, 'curSize'), value(match, 'a', 'holds.map(i, i.id)')]).toEqual(['large', ['coin']]);
+  });
+});

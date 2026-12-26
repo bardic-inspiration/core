@@ -577,3 +577,53 @@ entries:
     fields: { name: Noble, statBlock: [noble-stats] }
     links:
       - { rel: wields, to: rapier }
+  imp-rat:
+    kind: guise
+    fields: { name: rat, speed: 20, fly: 0 }
+  imp-raven:
+    kind: guise
+    fields: { name: raven, speed: 20, fly: 60 }
+  imp-spider:
+    kind: guise
+    fields: { name: spider, speed: 20, climb: 20, fly: 0 }
+  imp-sting:
+    kind: attack
+    fields: { name: Sting, ability: dex, die: 6, damageType: piercing, moreDice: 2, moreDie: 6, moreType: poison }
+  imp-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 120, name: Imp, creatureType: fiend, size: tiny, cr: "1", hitDice: 6, ac: 13, speed: 20, fly: 40, ability: { str: 6, dex: 17, con: 13, int: 11, wis: 12, cha: 14 },
+        skills: [deception, insight, stealth], resists: [cold], immune: [fire, poison], conditionImmunities: [poisoned], traits: [magicResistance], forms: [imp-rat, imp-raven, imp-spider] }
+    links:
+      - { rel: strikes, to: imp-sting }
+  imp:
+    kind: creature
+    fields: { name: Imp, statBlock: [imp-stats] }
+  werewolf-hybrid:
+    kind: guise
+    fields: { name: hybrid, size: [large] }
+  werewolf-wolf:
+    kind: guise
+    fields: { name: wolf, size: [medium], speed: 40 }
+  werewolf-scratch:
+    kind: attack
+    fields: { name: Scratch, dice: 2, die: 6, damageType: slashing }
+  werewolf-bite:
+    kind: attack
+    fields: { name: Bite, dice: 2, die: 8, damageType: piercing, onlyIn: [werewolf-wolf, werewolf-hybrid] }
+  werewolf-longbow:
+    kind: attack
+    fields: { name: Longbow, ability: dex, dice: 2, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, onlyIn: ["true", werewolf-hybrid] }
+  werewolf-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Werewolf, creatureType: monstrosity, size: medium, cr: "3", hitDice: 11, ac: 15, speed: 30, ability: { str: 16, dex: 14, con: 14, int: 10, wis: 11, cha: 10 },
+        skills: [perception, stealth], expertise: [perception], initiative: 4, packTactics: true, forms: [werewolf-hybrid, werewolf-wolf], shiftsQuick: true,
+        multiattack: [[[werewolf-scratch, werewolf-longbow], [werewolf-scratch, werewolf-longbow, werewolf-bite]]] }
+    links:
+      - { rel: strikes, to: werewolf-scratch }
+      - { rel: strikes, to: werewolf-longbow }
+      - { rel: strikes, to: werewolf-bite }
+  werewolf:
+    kind: creature
+    fields: { name: Werewolf, statBlock: [werewolf-stats] }

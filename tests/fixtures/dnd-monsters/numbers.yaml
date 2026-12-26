@@ -33,3 +33,5 @@ ice-devil: { hp: 228, ac: 18, pb: 5, saves: [5, 7, 9, 4, 7, 9], passive: 17, ini
 hippogriff: { hp: 26, ac: 11, pb: 2, saves: [3, 1, 1, -4, 1, -1], passive: 15, initiative: 1, hits: { hippogriff-rend: 5 } }
 deer: { hp: 4, ac: 13, pb: 2, saves: [0, 3, 0, -4, 2, -3], passive: 14, initiative: 3, hits: { deer-ram: 2 } }
 noble: { hp: 9, ac: 15, pb: 2, saves: [0, 1, 0, 1, 2, 3], passive: 12, initiative: 1, hits: { rapier: 3 } }
+imp: { hp: 21, ac: 13, pb: 2, saves: [-2, 3, 1, 0, 1, 2], passive: 11, initiative: 3, hits: { imp-sting: 5 } }
+werewolf: { hp: 71, ac: 15, pb: 2, saves: [3, 2, 2, 0, 0, 0], passive: 14, initiative: 4, hits: { werewolf-scratch: 5, werewolf-bite: 5, werewolf-longbow: 4 } }
