@@ -137,16 +137,22 @@ reactions:
       - each: mark
         in: "target.effects.filter(e, e.extraDice > 0 && e.source == attacker)"
         do:
+          # A mark that names its spell is rolled as that spell's damage.
+          - let: { extra: 0 }
           - each: marking
             in: mark.gives
             do:
               - call: rollSpell
                 with: { caster: attacker, spell: marking, level: marking.level, n: "mark.extraDice * (critical ? 2 : 1)", die: mark.extraDie, damageType: mark.extraType, heals: false }
                 as: { extra: total }
-              - set: { game.sameHit: "true" }
-              - call: harm
-                with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
-              - set: { game.sameHit: "false" }
+          - if: "mark.gives.size() == 0"
+            then:
+              - roll: { as: plain, n: "mark.extraDice * (critical ? 2 : 1)", d: mark.extraDie }
+              - let: { extra: plain }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
+          - set: { game.sameHit: "false" }
 
   - on: spell.ended
     doc: A mark that ends can no longer be moved.
