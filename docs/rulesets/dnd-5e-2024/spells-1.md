@@ -15,7 +15,9 @@ the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says whic
 ## Creature types
 
 Spells read a creature's type as `magicType`: its stat block's type, or the one a Mask (Arcanist's Magic Aura) has it
-taken for. A rule of magic that depends on a type reads that field, not `creatureType`.
+taken for. A rule of magic that depends on a type reads that field, not `creatureType`. That is every spell, and what
+else is magical: a magic item's power, a magic weapon's extra dice against a type, Turn Undead and Divine Sense. What
+isn't, such as Holy Water, a disease, Persuasion or a monster's own attack, reads `ownCreatureType`, what it truly is.
 
 ## Spirits and hands
 

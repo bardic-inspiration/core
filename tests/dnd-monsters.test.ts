@@ -164,7 +164,7 @@ describe('a grapple', () => {
   it("holds a creature a Giant Crab's Claw hits, with the escape DC of the block, and with no hand", () => {
     const match = pair('giant-crab', 'guard', [15, 2]);
     act(match, 'a', 'useAttack', { attack: 'giant-crab-claw', target: 'b' });
-    expect([has(match, 'b').includes('grappled'), value(match, 'a', 'handsBusy'), value(match, 'b', 'effects.map(e, e.dc)')]).toEqual([true, 0, [11]]);
+    expect([has(match, 'b').includes('grappled'), value(match, 'a', 'handsBusy'), value(match, 'a', 'freeHand'), value(match, 'b', 'effects.map(e, e.dc)')]).toEqual([true, 0, true, [11]]);
   });
 });
 

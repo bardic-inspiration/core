@@ -15,7 +15,7 @@ the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says whic
 
 ## Cast by an intent of its own
 
-A spell of form `own` is not offered by the casting intents. Its rule casts it: `raiseHut`, `raiseTsunami`,
+A spell of form `own` is not offered by the intents that cast any other spell. Its rule casts it: `raiseHut`, `raiseTsunami`,
 `questionCorpse`, `shapeStone`, `teleport`, `wordOfRecall`, `animateObject`, `makeSimulacrum` and the Wish intents.
 Some are the GM's to run, who names by id a creature, an object or a stat block that no agent could.
 
@@ -23,10 +23,10 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
 
 - **Wish** is cast with `castWish`, which asks what for: one of the intents of the menu `wishes`, or `takeBack`. It
   duplicates a spell aimed at creatures (`wishSpell`, then `wishAt` for the creature) or at a place (`wishPlace`, then
-  `placeAt`). It does not duplicate what is cast on a hit or a trigger (a smite, Shield, Counterspell, Feather Fall),
-  Dimension Door, Dispel Magic, Druidcraft, Elementalism, Enlarge/Reduce, Fire Storm, a spell that raises the dead, or
-  one of form `own`. Its immunity (`wishImmunity`, then `wishAgainst` for the spell) is to a spell, not to another
-  magical effect.
+  `placeAt`). One cast by an intent of its own (`wishCasting`), such as Dimension Door, Dispel Magic or Revivify, is lent
+  to the caster `via` `wish`, to cast at once with no slot, time or components. If the caster holds it (`holdCasting`), as
+  it does for one that the GM rules, such as Teleport, it may still be cast until its turn ends. Shield and Feather Fall
+  take effect by themselves. Counterspell and the smites can't be copied, as they have no spell or hit to answer. Its immunity (`wishImmunity`, then `wishAgainst` for the spell) is to a spell, not to another magical effect.
 - **True Polymorph** into a creature of any kind is `polymorphInto`, the GM's. `castShape` offers the Wolf and an
   object, since an agent reads no stat block. An object made of a creature is nowhere until the spell ends, and one turned
   into a creature is `animateObject`, the GM's.

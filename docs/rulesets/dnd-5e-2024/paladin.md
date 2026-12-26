@@ -38,8 +38,8 @@ does not depend on the choice.
 - Lay On Hands offers each condition it may end, and spends points only for one the creature touched has.
 - Lay On Hands spends what the Paladin pours, though the creature touched may lack fewer Hit Points.
 - Divine Sense reports the type and place of each Celestial, Fiend and Undead in range as it is used. While it lasts,
-  the Paladin knows where each one in range is, seen or not (`locatesType`). It reads the true creature type, so
-  Arcanist's Magic Aura doesn't fool it.
+  the Paladin knows where each one in range is, seen or not (`locatesType`). It is fooled by Arcanist's
+  Magic Aura ([creature types](spells-1.md#creature-types)).
 
 ## What the GM rules
 

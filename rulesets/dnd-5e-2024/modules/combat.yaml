@@ -590,7 +590,7 @@ functions:
         watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
           || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
             && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5))))
-          || (watcher.plane == target.plane && watcher.locatesType[target.ownCreatureType] > 0 && feet <= watcher.locatesType[target.ownCreatureType]))
+          || (watcher.plane == target.plane && watcher.locatesType[target.magicType] > 0 && feet <= watcher.locatesType[target.magicType]))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
     params: { watcher: creature, target: creature }
@@ -1259,8 +1259,8 @@ reports:
   barred:
     recall: false
     fields: { cells: list<cell> }
-  # What a creature knows about itself that its turns do not change, told when play starts, and again only when a referee
-  # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
+  # What a creature knows about itself that most of its turns do not change, told when play starts, and again when any of
+  # it has changed. `self` is the key under which the creature itself appears among its contacts;
   # `weapons` are ids. It is recalled, which is how the rules know what the creature was last told.
   known:
     fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", mastered: "list<string>", attacks: "list<string>", allies: "list<string>", str: int, strMod: int, rank: int }
@@ -1808,8 +1808,8 @@ procedures:
 
   introduce:
     doc: >-
-      Tells a creature what it knows of itself that its own turns do not
-      change, if it has not been told or a referee has changed it since. So a
+      Tells a creature what it knows of itself that most of its turns do not
+      change, if it has not been told or any of it has changed since. So a
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
@@ -3309,7 +3309,7 @@ procedures:
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
-          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die)" }
+          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.handsBusy == 1 ? weapon.versatileDie : weapon.die)" }
           - let: { damage: weapon.flat, added: 0 }
           - if: "count > 0"
             then:
@@ -3328,7 +3328,7 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
-          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
+          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.magicType in weapon.extraAgainst)", magic: 0 }
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
