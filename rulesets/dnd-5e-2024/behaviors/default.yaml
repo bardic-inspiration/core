@@ -51,6 +51,54 @@ behaviors:
           me.movement <= 0 && !reports.contact.exists(c, c.fields.side != kn.side && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach) ? 30 : -1))
       disengage: -1
       endTurn: 0
+      raiseUndead: -1
+      addCorpse: -1
+      stopRaising: 1
+      exhale: &spells2_exhale "reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && !c.fields.unconscious && distance(c.fields.pos, at) <= 5) && !reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && distance(c.fields.pos, at) <= 5) ? 110 : -1"
+      spiritBreath: &spells2_spiritBreath "reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && !c.fields.unconscious && distance(c.fields.pos, at) <= 5) && !reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && distance(c.fields.pos, at) <= 5) ? 110 : -1"
+      rollFlames: &spells2_rollFlames "reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && !c.fields.unconscious && distance(c.fields.pos, to) <= 5) ? 100 : -1"
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: &spells2_castFeather "reports.granted.exists(r, r.fields.what.exists(i, reports.contact.exists(c, c.key == i && c.fields.side != reports.known[0].fields.side))) ? -1 : 200"
+      quakeFissure: &spells2_quakeFissure "reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && !c.fields.unconscious && distance(c.fields.pos, where) <= 5) ? 10 : 0"
+      addCube: &spells2_addCube "reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && !c.fields.unconscious && distance(c.fields.pos, at) <= 5) && !reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && distance(c.fields.pos, at) <= 5) ? 10 : 0"
+      stopStorm: 1
+      throwBead: &spells2_throwBead "reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && !c.fields.unconscious && distance(c.fields.pos, to) <= 5) && !reports.contact.exists(c, c.fields.side == reports.known[0].fields.side && distance(c.fields.pos, to) <= 5) ? 5 : 0"
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: &spells2_chooseBane "take ? 1 : 0"
+      placeLight: -1
+      moveLights: -1
+      seeAuras: -1
+      probeThoughts: -1
+      castDoor: -1
+      disintegrateThing: -1
+      breakEnchantment: -1
+      dismissOutsider: -1
+      castDispel: -1
+      castDispelArea: -1
+      nightmare: -1
+      kindleFlame: -1
+      collapseStructure: -1
+      castResize: -1
+      resizeThing: -1
+      retreatDash: -1
+      gaze: -1
+      castStorm: -1
+      dropBlade: -1
+      callFamiliar: -1
+      familiarEyes: -1
+      deliverTouch: -1
+      dismissFamiliar: -1
+      recallFamiliar: -1
+      holdGlobe: -1
+      throwGlobe: -1
+      endMist: -1
+      seep: -1
+      gatherItem: -1
       beginCast: -1
       keepCasting: -1
       dismiss: -1
@@ -161,6 +209,54 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      raiseUndead: 0
+      addCorpse: 0
+      stopRaising: 1
+      exhale: *spells2_exhale
+      spiritBreath: *spells2_spiritBreath
+      rollFlames: *spells2_rollFlames
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: *spells2_castFeather
+      quakeFissure: *spells2_quakeFissure
+      addCube: *spells2_addCube
+      stopStorm: 1
+      throwBead: *spells2_throwBead
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: *spells2_chooseBane
+      placeLight: 0
+      moveLights: 0
+      seeAuras: 0
+      probeThoughts: 0
+      castDoor: 0
+      disintegrateThing: 0
+      breakEnchantment: 0
+      dismissOutsider: 0
+      castDispel: 0
+      castDispelArea: 0
+      nightmare: 0
+      kindleFlame: 0
+      collapseStructure: 0
+      castResize: 0
+      resizeThing: 0
+      retreatDash: 0
+      gaze: 0
+      castStorm: 0
+      dropBlade: 0
+      callFamiliar: 0
+      familiarEyes: 0
+      deliverTouch: 0
+      dismissFamiliar: 0
+      recallFamiliar: 0
+      holdGlobe: 0
+      throwGlobe: 0
+      endMist: 0
+      seep: 0
+      gatherItem: 0
       beginCast: 0
       keepCasting: 0
       dismiss: 0
@@ -275,6 +371,54 @@ behaviors:
           me.movement <= 0 && !reports.contact.exists(c, c.fields.side != kn.side && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach) ? 30 : -1))
       disengage: -1
       endTurn: 1
+      raiseUndead: 0
+      addCorpse: 0
+      stopRaising: 1
+      exhale: *spells2_exhale
+      spiritBreath: *spells2_spiritBreath
+      rollFlames: *spells2_rollFlames
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: *spells2_castFeather
+      quakeFissure: *spells2_quakeFissure
+      addCube: *spells2_addCube
+      stopStorm: 1
+      throwBead: *spells2_throwBead
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: *spells2_chooseBane
+      placeLight: 0
+      moveLights: 0
+      seeAuras: 0
+      probeThoughts: 0
+      castDoor: 0
+      disintegrateThing: 0
+      breakEnchantment: 0
+      dismissOutsider: 0
+      castDispel: 0
+      castDispelArea: 0
+      nightmare: 0
+      kindleFlame: 0
+      collapseStructure: 0
+      castResize: 0
+      resizeThing: 0
+      retreatDash: 0
+      gaze: 0
+      castStorm: 0
+      dropBlade: 0
+      callFamiliar: 0
+      familiarEyes: 0
+      deliverTouch: 0
+      dismissFamiliar: 0
+      recallFamiliar: 0
+      holdGlobe: 0
+      throwGlobe: 0
+      endMist: 0
+      seep: 0
+      gatherItem: 0
       beginCast: 0
       keepCasting: 0
       dismiss: 0
@@ -395,6 +539,54 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      raiseUndead: 0
+      addCorpse: 0
+      stopRaising: 1
+      exhale: *spells2_exhale
+      spiritBreath: *spells2_spiritBreath
+      rollFlames: *spells2_rollFlames
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: *spells2_castFeather
+      quakeFissure: *spells2_quakeFissure
+      addCube: *spells2_addCube
+      stopStorm: 1
+      throwBead: *spells2_throwBead
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: *spells2_chooseBane
+      placeLight: 0
+      moveLights: 0
+      seeAuras: 0
+      probeThoughts: 0
+      castDoor: 0
+      disintegrateThing: 0
+      breakEnchantment: 0
+      dismissOutsider: 0
+      castDispel: 0
+      castDispelArea: 0
+      nightmare: 0
+      kindleFlame: 0
+      collapseStructure: 0
+      castResize: 0
+      resizeThing: 0
+      retreatDash: 0
+      gaze: 0
+      castStorm: 0
+      dropBlade: 0
+      callFamiliar: 0
+      familiarEyes: 0
+      deliverTouch: 0
+      dismissFamiliar: 0
+      recallFamiliar: 0
+      holdGlobe: 0
+      throwGlobe: 0
+      endMist: 0
+      seep: 0
+      gatherItem: 0
       beginCast: 0
       keepCasting: 0
       dismiss: 0
@@ -494,6 +686,54 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      raiseUndead: 0
+      addCorpse: 0
+      stopRaising: 1
+      exhale: *spells2_exhale
+      spiritBreath: *spells2_spiritBreath
+      rollFlames: *spells2_rollFlames
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: *spells2_castFeather
+      quakeFissure: *spells2_quakeFissure
+      addCube: *spells2_addCube
+      stopStorm: 1
+      throwBead: *spells2_throwBead
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: *spells2_chooseBane
+      placeLight: 0
+      moveLights: 0
+      seeAuras: 0
+      probeThoughts: 0
+      castDoor: 0
+      disintegrateThing: 0
+      breakEnchantment: 0
+      dismissOutsider: 0
+      castDispel: 0
+      castDispelArea: 0
+      nightmare: 0
+      kindleFlame: 0
+      collapseStructure: 0
+      castResize: 0
+      resizeThing: 0
+      retreatDash: 0
+      gaze: 0
+      castStorm: 0
+      dropBlade: 0
+      callFamiliar: 0
+      familiarEyes: 0
+      deliverTouch: 0
+      dismissFamiliar: 0
+      recallFamiliar: 0
+      holdGlobe: 0
+      throwGlobe: 0
+      endMist: 0
+      seep: 0
+      gatherItem: 0
       beginCast: 0
       keepCasting: 0
       dismiss: 0
@@ -608,6 +848,54 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      raiseUndead: 0
+      addCorpse: 0
+      stopRaising: 1
+      exhale: *spells2_exhale
+      spiritBreath: *spells2_spiritBreath
+      rollFlames: *spells2_rollFlames
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: *spells2_castFeather
+      quakeFissure: *spells2_quakeFissure
+      addCube: *spells2_addCube
+      stopStorm: 1
+      throwBead: *spells2_throwBead
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: *spells2_chooseBane
+      placeLight: 0
+      moveLights: 0
+      seeAuras: 0
+      probeThoughts: 0
+      castDoor: 0
+      disintegrateThing: 0
+      breakEnchantment: 0
+      dismissOutsider: 0
+      castDispel: 0
+      castDispelArea: 0
+      nightmare: 0
+      kindleFlame: 0
+      collapseStructure: 0
+      castResize: 0
+      resizeThing: 0
+      retreatDash: 0
+      gaze: 0
+      castStorm: 0
+      dropBlade: 0
+      callFamiliar: 0
+      familiarEyes: 0
+      deliverTouch: 0
+      dismissFamiliar: 0
+      recallFamiliar: 0
+      holdGlobe: 0
+      throwGlobe: 0
+      endMist: 0
+      seep: 0
+      gatherItem: 0
       beginCast: 0
       keepCasting: 0
       dismiss: 0
@@ -752,6 +1040,54 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      raiseUndead: 0
+      addCorpse: 0
+      stopRaising: 1
+      exhale: *spells2_exhale
+      spiritBreath: *spells2_spiritBreath
+      rollFlames: *spells2_rollFlames
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: *spells2_castFeather
+      quakeFissure: *spells2_quakeFissure
+      addCube: *spells2_addCube
+      stopStorm: 1
+      throwBead: *spells2_throwBead
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: *spells2_chooseBane
+      placeLight: 0
+      moveLights: 0
+      seeAuras: 0
+      probeThoughts: 0
+      castDoor: 0
+      disintegrateThing: 0
+      breakEnchantment: 0
+      dismissOutsider: 0
+      castDispel: 0
+      castDispelArea: 0
+      nightmare: 0
+      kindleFlame: 0
+      collapseStructure: 0
+      castResize: 0
+      resizeThing: 0
+      retreatDash: 0
+      gaze: 0
+      castStorm: 0
+      dropBlade: 0
+      callFamiliar: 0
+      familiarEyes: 0
+      deliverTouch: 0
+      dismissFamiliar: 0
+      recallFamiliar: 0
+      holdGlobe: 0
+      throwGlobe: 0
+      endMist: 0
+      seep: 0
+      gatherItem: 0
       beginCast: 0
       keepCasting: 0
       dismiss: 0
@@ -871,6 +1207,54 @@ behaviors:
       dash: -1
       disengage: -1
       endTurn: 1
+      raiseUndead: 0
+      addCorpse: 0
+      stopRaising: 1
+      exhale: *spells2_exhale
+      spiritBreath: *spells2_spiritBreath
+      rollFlames: *spells2_rollFlames
+      slashBlade: 120
+      evokeBlade: 80
+      slipFree: 60
+      freeVines: 40
+      shutOut: 5
+      castFeather: *spells2_castFeather
+      quakeFissure: *spells2_quakeFissure
+      addCube: *spells2_addCube
+      stopStorm: 1
+      throwBead: *spells2_throwBead
+      stopLights: 1
+      pickResistance: 1
+      chooseBane: *spells2_chooseBane
+      placeLight: 0
+      moveLights: 0
+      seeAuras: 0
+      probeThoughts: 0
+      castDoor: 0
+      disintegrateThing: 0
+      breakEnchantment: 0
+      dismissOutsider: 0
+      castDispel: 0
+      castDispelArea: 0
+      nightmare: 0
+      kindleFlame: 0
+      collapseStructure: 0
+      castResize: 0
+      resizeThing: 0
+      retreatDash: 0
+      gaze: 0
+      castStorm: 0
+      dropBlade: 0
+      callFamiliar: 0
+      familiarEyes: 0
+      deliverTouch: 0
+      dismissFamiliar: 0
+      recallFamiliar: 0
+      holdGlobe: 0
+      throwGlobe: 0
+      endMist: 0
+      seep: 0
+      gatherItem: 0
       beginCast: 0
       keepCasting: 0
       dismiss: 0

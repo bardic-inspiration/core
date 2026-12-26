@@ -938,11 +938,14 @@ kinds:
           Each mode's speed, in the order of `moveMode`. What adds to or takes from Speed does so to every speed it has,
           halving does too, and a creature with no Climb or Swim Speed climbs or swims with its Speed.
         value: >-
+          self.effects.size() > 0 && self.flyOnly ? [0, 0, 0, 0, self.halted ? 0 : max(0, self.curFly), 0] :
           [self.halted ? 0 : self.pace, self.halted ? 0 : self.pace]
             + [self.curClimb > 0 ? self.curClimb : self.curSpeed, self.curSwim > 0 ? self.curSwim : self.curSpeed, self.curFly,
               self.curBurrow].map(s,
               s <= 0 || self.halted ? 0 : cel.bind(now, max(0, s + self.speedNow - self.curSpeed),
                 cel.bind(cut, self.speedHalved ? floorDiv(now, 2) : now, self.overCapacity ? min(5, cut) : cut)))
+      pacifist: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't attack, so it is offered no attack, grapple or shove. A module that stops it adds a source." }
+      flyOnly: { type: bool, combine: any, sources: { none: "false" }, doc: "It moves only by flying. A module that has it so adds a source." }
       riding: { type: bool, value: "self.rides.size() > 0" }
       squares:
         type: int
@@ -1133,6 +1136,7 @@ reports:
       halted: bool
       blinded: bool
       shaped: bool
+      handless: bool
       formMute: bool
       burning: bool
       shield: bool
@@ -2526,6 +2530,7 @@ procedures:
             halted: who.halted
             blinded: who.blinded
             shaped: who.shaped
+            handless: "who.effects.size() > 0 && who.flyOnly"
             formMute: who.formMute
             burning: who.burning
             shield: who.shieldHeld
@@ -2543,7 +2548,8 @@ procedures:
             grabs: who.grabs
             offHanded: who.offHanded
             mounted: who.mounted
-            charmers: "who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
+            # Those it won't be offered to attack: who charmed it, or everyone where it can't attack at all.
+            charmers: "who.effects.size() > 0 && who.pacifist ? all.creature.map(c, c.id) : who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
             fears: "who.effects.filter(e, e.condition == 'frightened' && 'frightened' in who.conditions).map(e, e.source.id)"
             action: "who.acting ? who.action : 0"
             bonus: "who.acting ? who.bonus : 0"
@@ -4024,7 +4030,7 @@ intents:
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(far, feetBetween(me.pos, me.takes, at, 1),
-          !me.crowded && (me.attacksLeft > 0 || me.action > 0 || 'attack' in me.may || weapon.id in me.left || 'weapon' in me.left) && far <= weapon.maxRange && clearLine(me.pos, me.takes, at, 1)
+          !me.crowded && !(reports.known[0].fields.self in me.charmers) && (me.attacksLeft > 0 || me.action > 0 || 'attack' in me.may || weapon.id in me.left || 'weapon' in me.left) && far <= weapon.maxRange && clearLine(me.pos, me.takes, at, 1)
             && !(('loading' in weapon.properties) && weapon.id in me.fired && (me.attacksLeft > 0 || 'weapon' in me.left))
             && handCost(weapon, me.held, me.hands, me.shield, me.mounted, me.shaped) <= me.grabs + 1
             && !((weapon.ranged || far > weapon.meleeReach) && string(weapon.ammunition) in me.emptied)))
@@ -4256,7 +4262,7 @@ intents:
       weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.stowed)" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
-        !me.crowded && me.able && !me.shaped && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may) && me.hands + (me.shield ? 1 : 0) < 2)
+        !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may) && me.hands + (me.shield ? 1 : 0) < 2)
     effects:
       - call: interact
         with: { who: actor }
@@ -4271,7 +4277,7 @@ intents:
     params:
       weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.held)" }
     gate: >-
-      cel.bind(me, reports.me[0].fields, !me.crowded && me.able && !me.shaped && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may))
+      cel.bind(me, reports.me[0].fields, !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may))
     effects:
       - call: interact
         with: { who: actor }
@@ -4288,7 +4294,7 @@ intents:
       item: { type: string, contact: loot, in: "reports.loot.map(l, l.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
-        !me.crowded && !me.crowded && me.able && !me.shaped && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may) && me.hands + (me.shield ? 1 : 0) < 2
+        !me.crowded && !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may) && me.hands + (me.shield ? 1 : 0) < 2
           && reports.loot.exists(l, l.key == item && feetBetween(me.pos, me.takes, l.fields.pos, 1) <= 5
             && all.weapon.exists(w, w.id == l.fields.weapon && w.weight <= me.room)))
     effects:
