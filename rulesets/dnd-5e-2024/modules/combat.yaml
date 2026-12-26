@@ -11,12 +11,62 @@ requires: [core, equipment]
 
 uses:
   - pattern: budget
-    with: { kind: creature, name: movement, amount: self.pace, signal: turn.start, who: actor }
+    with: { kind: creature, name: movement, amount: "self.halted ? 0 : self.pace", signal: turn.start, who: actor }
   - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
   # What a creature has seen others spend their actions on, for a behavior to learn from.
   - { pattern: witness, with: { kind: creature, report: acted, intent: deed, slots: "16" } }
+  # What a creature sees it is told all that shows of. One it only knows the place of, by ear, touch or Tremorsense, it
+  # is told the place and size of, and nothing that takes eyes. The Unconscious are unaware.
+  - pattern: contacts
+    with:
+      kind: creature
+      report: contact
+      relation: sees
+      facts:
+        seen: "!c.defeated && sees(who, c)"
+        hurt: "seen && c.bloodied"
+        fallen: "seen && c.hp == 0"
+        ready: "seen ? c.able : true"
+        down: "seen && c.prone"
+        stiff: "seen && c.paralyzed"
+        marked: "seen && c.exposures.size() > 0"
+        unseen: "seen && c.invisible"
+        asleep: "seen && c.unconscious"
+        steady: "seen && c.stable"
+        rideable: >-
+          seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
+            && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
+        trained: "seen && c.trained"
+        looks: "!seen ? '' : c.shaped ? string(c.wears[0].form.creatureType) : c.guise.size() > 0 && c.guise[0].looks.size() > 0 ? string(c.guise[0].looks[0]) : string(c.ownCreatureType)"
+      knows: "!c.defeated && (seen || located(who, c))"
+      shows:
+        seen: seen
+        side: c.side
+        pos: c.pos
+        bloodied: hurt
+        down: fallen
+        able: ready
+        prone: down
+        paralyzed: stiff
+        marked: marked
+        invisible: unseen
+        unconscious: asleep
+        stable: steady
+        takes: c.takes
+        hold: c.hold
+        rank: tables.sizeRank[c.curSize]
+        rideable: rideable
+        trained: trained
+        creatureType: looks
+      same: >-
+        r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
+          && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
+          && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
+          && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks
+      # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
+      gone: "(c.defeated && sees(who, c)) || distance(who.pos, r.fields.pos) <= 5"
   - pattern: duration
     with: { name: exposure, target: creature, owner: creature, inverse: exposures, signal: turn.start, who: actor }
   # Speed is a stat-block number plus whatever lasting effects add or take away.
@@ -540,7 +590,7 @@ functions:
         watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
           || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
             && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5))))
-          || (watcher.plane == target.plane && watcher.locatesType[target.ownCreatureType] > 0 && feet <= watcher.locatesType[target.ownCreatureType]))
+          || (watcher.plane == target.plane && watcher.locatesType[target.magicType] > 0 && feet <= watcher.locatesType[target.magicType]))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
     params: { watcher: creature, target: creature }
@@ -996,6 +1046,7 @@ kinds:
       surprised: { type: bool, default: false, carry: true, doc: "Caught unaware when the fight started, as the GM says." }
       fixedInitiative: { type: bool, default: false, carry: true, doc: "The GM uses its Initiative score in place of a roll." }
       tieRank: { type: int, default: 0, carry: true, doc: "Its place among those with the same Initiative, higher first: the GM's and the players' choice." }
+      heldAtStart: { type: bool, default: false, carry: true, doc: "Its turn started with its Speed held at 0, so it was given no movement. It gets it when it is free." }
       dodging: { type: bool, default: false, carry: true, doc: Has taken the Dodge action since its last turn started. }
       readyOn: { type: string, default: "", carry: true, doc: "The trigger it has readied for, or nothing." }
       readyDo: { type: string, default: "", carry: true, doc: What it readied to do about it. }
@@ -1241,8 +1292,8 @@ reports:
   barred:
     recall: false
     fields: { cells: list<cell> }
-  # What a creature knows about itself that its turns do not change, told when play starts, and again only when a referee
-  # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
+  # What a creature knows about itself that most of its turns do not change, told when play starts, and again when any of
+  # it has changed. `self` is the key under which the creature itself appears among its contacts;
   # `weapons` are ids. It is recalled, which is how the rules know what the creature was last told.
   known:
     fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", mastered: "list<string>", attacks: "list<string>", allies: "list<string>", str: int, strMod: int, rank: int }
@@ -1743,9 +1794,9 @@ reactions:
         do:
           - set: { due.ripe: true }
   - on: turn.start
-    doc: Dodge and a readied action last until the creature's next turn.
+    doc: Dodge and a readied action last until the creature's next turn. One that is held as its turn starts has no movement yet.
     do:
-      - set: { actor.dodging: false, actor.readyOn: "''", actor.readyDo: "''" }
+      - set: { actor.heldAtStart: actor.halted, actor.dodging: false, actor.readyOn: "''", actor.readyDo: "''" }
   - on: d20.prepare
     doc: Dodge gives Advantage on Dexterity saving throws.
     when: "test == 'save' && ability == 'dex' && roller.dodgeActive"
@@ -1871,8 +1922,8 @@ procedures:
 
   introduce:
     doc: >-
-      Tells a creature what it knows of itself that its own turns do not
-      change, if it has not been told or a referee has changed it since. So a
+      Tells a creature what it knows of itself that most of its turns do not
+      change, if it has not been told or any of it has changed since. So a
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
@@ -2909,6 +2960,9 @@ procedures:
     do:
       - call: introduce
         with: { who: who }
+      - if: "who.acting && who.heldAtStart && !who.halted"
+        then:
+          - set: { who.heldAtStart: false, who.movement: "who.movement + who.pace" }
       - if: "who.acting && who.effects.size() > 0"
         then:
           - call: ration
@@ -3011,69 +3065,8 @@ procedures:
     do:
       - call: tellSelf
         with: { who: who }
-      - each: c
-        in: all.creature
-        do:
-          # What a creature sees it is told all that shows of. One it only knows the place of, by ear, touch or
-          # Tremorsense, it is told the place and size of, and nothing that takes eyes. The Unconscious are unaware.
-          - let: { seen: "!c.defeated && sees(who, c)" }
-          - if: "!c.defeated && (seen || located(who, c))"
-            then:
-              - let:
-                  hurt: "seen && c.bloodied"
-                  fallen: "seen && c.hp == 0"
-                  ready: "seen ? c.able : true"
-                  down: "seen && c.prone"
-                  stiff: "seen && c.paralyzed"
-                  marked: "seen && c.exposures.size() > 0"
-                  unseen: "seen && c.invisible"
-                  asleep: "seen && c.unconscious"
-                  steady: "seen && c.stable"
-                  rideable: >-
-                    seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
-                      && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
-                  trained: "seen && c.trained"
-                  looks: "!seen ? '' : c.shaped ? string(c.wears[0].form.creatureType) : c.guise.size() > 0 && c.guise[0].looks.size() > 0 ? string(c.guise[0].looks[0]) : string(c.ownCreatureType)"
-              # Told only when it is new to the creature's notice, or says something new.
-              - if: >-
-                  !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
-                    && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
-                    && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
-                    && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
-                    && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks)
-                then:
-                  - observe:
-                      to: who
-                      report: contact
-                      key: c.id
-                      subject: c
-                      with:
-                        seen: seen
-                        side: c.side
-                        pos: c.pos
-                        bloodied: hurt
-                        down: fallen
-                        able: ready
-                        prone: down
-                        paralyzed: stiff
-                        marked: marked
-                        invisible: unseen
-                        unconscious: asleep
-                        stable: steady
-                        takes: c.takes
-                        hold: c.hold
-                        rank: tables.sizeRank[c.curSize]
-                        rideable: rideable
-                        trained: trained
-                        creatureType: looks
-                  - link: { rel: sees, from: who, to: c }
-            else:
-              - withdraw: { to: who, report: contact, key: c.id }
-              - unlink: { rel: sees, from: who, to: c }
-              # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
-              - if: "recallOf(who).contact.exists(r, r.key == c.id && ((c.defeated && sees(who, c)) || distance(who.pos, r.fields.pos) <= 5))"
-                then:
-                  - forget: { to: who, report: contact, key: c.id }
+      - call: contactTo
+        with: { who: who }
       - each: lost
         in: all.loose
         do:
@@ -3483,7 +3476,7 @@ procedures:
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
-          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.hands == 1 ? weapon.versatileDie : weapon.die)" }
+          - let: { die: "sides > 0 ? sides : (!ranged && weapon.versatileDie > 0 && !attacker.shieldHeld && attacker.handsBusy == 1 ? weapon.versatileDie : weapon.die)" }
           - let: { damage: weapon.flat, added: 0 }
           - if: "count > 0"
             then:
@@ -3502,7 +3495,7 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
-          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
+          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.magicType in weapon.extraAgainst)", magic: 0 }
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
@@ -4712,10 +4705,15 @@ intents:
       - let: { by: way }
 
   endReadied:
-    doc: Stop a move that something let it make, or let a jump pass.
+    doc: Stop a move that something let it make.
     actor: creature
     effects:
       - done: true
+
+  holdJump:
+    doc: Let a jump pass. Its turn goes on.
+    actor: creature
+    effects: []
 
   saveFirst:
     doc: Make the Death Saving Throw before the flames burn.
@@ -5009,7 +5007,7 @@ menus:
   bracing: [braceStr, braceDex]
   diving: [breakFall, holdReaction]
   readiedMove: [move, jump, standUp, endReadied]
-  leaping: [jump, endReadied]
+  leaping: [jump, holdJump]
   paying: [payWith]
   ordering: [burnFirst, saveFirst]
   cleaving: [cleaveAttack, holdCleave]

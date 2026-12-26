@@ -1,13 +1,14 @@
 # Monk
 
-Part of [D&D 5e](../dnd-5e-2024.md). [`modules/monk.yaml`](../../../rulesets/dnd-5e-2024/modules/monk.yaml) is the Monk,
-levels 1 to 20, with the Warrior of the Open Hand. [`tests/dnd-monk.test.ts`](../../../tests/dnd-monk.test.ts) plays
-each feature, and [`behaviors/monk.yaml`](../../../rulesets/dnd-5e-2024/behaviors/monk.yaml) scores its intents.
-`quickMonk` is its [preset](../dnd-5e-2024.md#presets).
+Part of [D&D 5e](../dnd-5e-2024.md). [`modules/monk.yaml`](../../../rulesets/dnd-5e-2024/modules/monk.yaml) is the
+Monk, levels 1 to 20, with the Warrior of the Open Hand.
+[`behaviors/monk.yaml`](../../../rulesets/dnd-5e-2024/behaviors/monk.yaml) scores its intents for AI seats, and the
+[ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickMonk` is its
+[preset](../dnd-5e-2024.md#presets).
 
 A creature with `monkLevel` has its features. `monkState` tells it what they allow now.
 
-## How features are used
+## In play
 
 | Feature | As played |
 |---|---|
@@ -27,7 +28,7 @@ A creature with `monkLevel` has its features. `monkState` tells it what they all
 | Fleet Step | Right after another Bonus Action, and the attacks it gives, Step of the Wind is offered for nothing. A step, an action or another attack is too late. |
 | Quivering Palm | Asked on an Unarmed Strike hit. `quiveringPalm` ends the vibrations in place of an attack, `quiveringStill` harmlessly. |
 
-## Not built
+## What is left out
 
 - **The Explorer's Pack** of the starting equipment is not given: no content has it.
 - **Ending Quivering Palm with an action** is the same intent as giving up an attack, which a Monk of that level always has to give with its action.

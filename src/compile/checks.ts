@@ -313,6 +313,34 @@ export function checkStatic(
     }
   }
 
+  // What the flow reaches without passing through a repeating prompt: `done` there would have nothing to end.
+  const outside = new Set<string>();
+  const reached: { block: string; intent?: string; procedure?: string }[] = [{ block: 'flow' }];
+  const reachBlock = (block: string, from: { intent?: string; procedure?: string } = {}) => {
+    if (outside.has(block)) return;
+    outside.add(block);
+    reached.push({ block, ...from });
+  };
+  for (const { block, intent, procedure } of reached) {
+    walkBlock(block, (fx) => {
+      if (fx.op === 'call') reachBlock(registry.procedures.get(fx.procedure)!.do, { procedure: fx.procedure });
+      else if (fx.op === 'emit') for (const reaction of registry.signals.get(fx.signal)!.reactions) reachBlock(reaction.do);
+      else if (fx.op === 'prompt' && !fx.repeat) {
+        for (const offered of fx.offer) {
+          const spec = registry.intents.get(offered);
+          if (spec) reachBlock(spec.effects, { intent: offered });
+        }
+      }
+    });
+    // The checks above refuse one in the flow, in a reaction, in an intent no repeating prompt offers and in what those call.
+    const refused = intent !== undefined ? !repeatOfferedIntents.has(intent) : procedure === undefined || unsafeProcedures.has(procedure);
+    const stray = refused ? null : findDone(block);
+    if (stray) {
+      const what = intent !== undefined ? `intent "${intent}"` : `procedure "${procedure}"`;
+      issue('invalid', stray, `"done" in ${what} has no repeat: true prompt above it when a prompt that does not repeat leads to it from the flow`);
+    }
+  }
+
   // 3. Unconditional recursion (procedures, signal reactions, and cross-mechanism cycles).
   const recursionGraph = new Map<string, Set<string>>();
   for (const [name, proc] of registry.procedures) {
