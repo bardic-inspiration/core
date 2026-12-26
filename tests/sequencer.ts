@@ -15,6 +15,8 @@ export const SPAWNING = ['batch', 'batch-stats', 'node'];
 export const SECONDS: Record<string, number> = {
   'dnd-modules': 123, 'dnd-properties': 105, 'dnd-spells-5-great': 93, node: 75, batch: 73, 'determinism-pack-ambush': 61, 'dnd-random': 60,
   'dnd-paladin': 54,
+  'dnd-ended-classes-1': 165, 'dnd-ended-classes-2': 92, 'dnd-ended-spells-5': 148, 'dnd-ended-spells-3': 118, 'dnd-ended-spells-6': 98, 'dnd-ended-spells-1': 97,
+  'dnd-ended-blocks': 94, 'dnd-ended-spells-2': 92, 'dnd-ended-spells-4': 84, 'dnd-ended-gear': 81, 'dnd-ended-items': 57,
   'dnd-together': 53, 'dnd-properties-told': 52, reconstruction: 45, 'port-5e': 40, 'dnd-d20': 39, 'dnd-sorcerer': 36, scopes: 34, bench: 50, 'dnd-behaviors': 32,
   'dnd-warlock': 33, 'dnd-castings': 33, 'dnd-bard': 32, browser: 29, 'dnd-spells-2': 28, 'determinism-junkyard': 26,
   'determinism-mage-duel': 26, 'holdem-properties': 26, 'dnd-casting': 24, 'dnd-origins': 24, 'dnd-ground-cost': 24, 'batch-stats': 23, 'dnd-spells-3': 22,

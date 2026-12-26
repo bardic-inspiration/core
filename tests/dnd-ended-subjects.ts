@@ -18,6 +18,8 @@ export const SPELLS = ids(['spell'], ({ fields }) => (fields.classes ?? []).leng
 export const ITEMS = ids(['item', 'weapon', 'armor'], ({ fields }) => (fields.rarity ?? 'mundane') !== 'mundane');
 export const GEAR = ids(['item'], ({ fields }) => (fields.rarity ?? 'mundane') === 'mundane');
 export const BLOCKS = ids(['statBlock']);
+/** Every so many-th of a list, for a test file of several. */
+export const share = (list: string[], index: number, count: number) => list.filter((_, at) => at % count === index);
 
 /** An enemy beside `a` that fails what it must save against, a friend beside it, and `k`, who knows what ends things. */
 const others: Who[] = [
@@ -71,8 +73,8 @@ export function itemFaults(id: string): Faults {
 export const blockFaults = (block: string): Faults =>
   used({ match: beside({ id: 'a', side: 'red', at: [3, 2], fields: { statBlock: [block], size: 'medium' } }, { also: [block] }), who: 'a', bare: bare(), over: ['another form'] }, block);
 
-/** A character of one class. */
-export function classFaults(cls: Cls, level: number): Faults {
+/** A character of one class, or one of so many parts of what it can do. */
+export function classFaults(cls: Cls, level: number, part = 0, parts = 1): Faults {
   const library = libraryFor([cls], level);
   const exported: ExportDoc = built(library, cls, level);
   const doc = scenario({
@@ -89,5 +91,5 @@ export function classFaults(cls: Cls, level: number): Faults {
   const match = new Match(reg, loadScenario(reg, doc, { content: library, entrants: { a: exported } }), 7);
   const { id } = exported.entities[0];
   roundTo(match, id);
-  return used({ match, who: id, bare: bare(), over: ['another form'] }, `${cls} ${level}`);
+  return used({ match, who: id, bare: bare(), over: ['another form'] }, `${cls} ${level}`, part, parts);
 }

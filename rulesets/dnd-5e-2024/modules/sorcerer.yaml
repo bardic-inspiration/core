@@ -582,6 +582,7 @@ intents:
     actor: creature
     params:
       option: { type: metamagic, in: "reports.sorcery.size() == 0 ? [] : reports.sorcery[0].fields.options.filter(o, o != 'transmuted')" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - set: { actor.metaPick: "actor.metaPick + [option]" }
       - call: refresh
@@ -591,6 +592,7 @@ intents:
     actor: creature
     params:
       to: { type: damageType, in: "reports.sorcery.exists(s, 'transmuted' in s.fields.options) ? ['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder'] : []" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - set: { actor.metaPick: "actor.metaPick + ['transmuted']", actor.metaTo: to }
       - call: refresh
@@ -600,6 +602,7 @@ intents:
     actor: creature
     params:
       option: { type: metamagic, in: "reports.sorcery.size() == 0 ? [] : reports.sorcery[0].fields.picks" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - set: { actor.metaPick: "actor.metaPick.filter(o, o != option)" }
       - call: refresh
@@ -610,6 +613,7 @@ intents:
     actor: creature
     params:
       level: { type: int, in: "reports.sorcery.size() == 0 ? [] : reports.sorcery[0].fields.convert" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - call: spendSlot
         with: { who: actor, pool: "'slot'", level: level }
@@ -620,7 +624,7 @@ intents:
   convertPact:
     doc: Uses up a Pact Magic slot for as many Sorcery Points as its level.
     actor: creature
-    gate: "reports.sorcery.exists(s, s.fields.pact > 0)"
+    gate: "!reports.me[0].fields.defeated && reports.sorcery.exists(s, s.fields.pact > 0)"
     effects:
       - call: gainPoints
         with: { who: actor, gain: actor.pactAt }
@@ -709,7 +713,7 @@ intents:
   foldWings:
     doc: Dismisses the wings. No action.
     actor: creature
-    gate: "reports.sorcery.exists(s, s.fields.winged)"
+    gate: "!reports.me[0].fields.defeated && reports.sorcery.exists(s, s.fields.winged)"
     effects:
       - each: old
         in: "actor.effects.filter(e, e.dragonWinged)"
@@ -720,7 +724,7 @@ intents:
   unbindDragon:
     doc: Its next Summon Dragon takes no Concentration and lasts 1 minute.
     actor: creature
-    gate: "reports.featureLeft.exists(r, r.key == 'dragonCompanion')"
+    gate: "!reports.me[0].fields.defeated && reports.featureLeft.exists(r, r.key == 'dragonCompanion')"
     effects:
       - set: { actor.unheldFor: "actor.unheldFor == '' ? 'summon-dragon' : ''" }
 

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { rollSaves } from './helpers.ts';
 import { act, cell, end, field, mage, read, ward } from './dnd-screens.ts';
-import { fields, inflict, offers, rule, value, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, offers, registry, rule, value, type Table, type Who } from './dnd-table.ts';
 
 /** Those of the intents that are on offer. */
 const among = (match: Match, ...intents: string[]) => intents.filter((intent) => offers(match).includes(intent));
@@ -110,6 +110,15 @@ describe('what a creature has on it, while it is in another form', () => {
     expect(among(match, 'tuneBlade')).toEqual(['tuneBlade']);
     wolf(match);
     expect(among(match, 'tuneBlade')).toEqual([]);
+  });
+});
+
+describe('the dead', () => {
+  it('are offered nothing in a turn, each choice asking whether they are, but for what soon runs out', () => {
+    const { intents, menus } = registry.doc as unknown as { intents: Record<string, { gate?: string; params?: unknown }>; menus: { turn: string[] } };
+    const asks = (id: string) => /\bable\b|defeated|mayCast/.test(JSON.stringify([intents[id].gate, intents[id].params]));
+    // Each of these spends what it needs, or is a soul's, whose own body may be dead.
+    expect(menus.turn.filter((id) => !asks(id)).sort()).toEqual(['fellGlare', 'feyStep', 'jarLeave', 'jarPossess', 'monsterDetach', 'shedBeast', 'slipFree']);
   });
 });
 

@@ -500,6 +500,7 @@ intents:
     actor: creature
     params:
       from: { type: string, in: "reports.summons.map(r, r.key)" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - set: { "actor.blockedSenders[from]": 28800 }
       - withdraw: { to: actor, report: summons, key: from }

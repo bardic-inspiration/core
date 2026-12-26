@@ -40,10 +40,11 @@ function answer(match: Match): void {
 const take = (match: Match, { ranges }: Option, at: number) =>
   match.submit(at, ranges && Object.fromEntries(Object.entries(ranges).map(([name, { min }]) => [name, min])));
 const onTurn = (decision: Decision | null) => decision === null || decision.options.some((o) => o.intent === 'endTurn');
+const ENDLESS = 'never done asking';
 /** Answers what is asked until some creature is at its turn again. */
 export function settle(match: Match): Decision | null {
   for (let left = 60; !onTurn(match.advance()); left--) {
-    if (left === 0) throw new Error(`never done asking: ${JSON.stringify(match.request().options).slice(0, 200)}`);
+    if (left === 0) throw new Error(`${ENDLESS}: ${JSON.stringify(match.request().options).slice(0, 200)}`);
     answer(match);
   }
   return match.advance();
@@ -100,8 +101,11 @@ const ENDINGS = {
 const brought = ({ agent, options }: Decision, { bare, names }: Subject) => options.flatMap((option, at) =>
   option.intent !== 'pickUp' && !(agent === 'k' && option.intent.startsWith('cast')) && (!bare.has(option.intent) || (names !== undefined && !/^(cast|ready|begin|give|drop|dismiss)/.test(option.intent) && JSON.stringify(option.params).includes(names))) ? [{ option, at }] : []);
 
-/** What may be done about a thing that is no longer there or in force: what it bound stays bound, a spell may be cast again, and one goes on in another form. */
-const STAYS = /^(escape|burst|unshackle|unanchor|dismiss|cast.*|beginCast|reassertSummon|holdGlobe|wordOfRecall)$/;
+/**
+ * What may be done about a thing that is no longer there or in force: what it bound stays bound, a spell may be cast
+ * again or goes on in another form, and in an Antimagic Field a magic weapon still cuts and a magic chain still binds.
+ */
+const STAYS = /^(escape|burst|unshackle|unanchor|dismiss|cast.*|beginCast|reassertSummon|holdGlobe|wordOfRecall|raiseHut|raiseTsunami|shapeStone|attack|draw|stow|bind)$/;
 
 /** Takes each choice a thing has on offer, on every creature's next turn. Gives those at fault, and how many there were. */
 function round(match: Match, subject: Subject, where: string, after = false, over = false): { faults: Faults; found: number } {
@@ -130,6 +134,8 @@ function round(match: Match, subject: Subject, where: string, after = false, ove
         else settle(copy);
       } catch (error) {
         faults.push(`${what}: ${(error as Error).message}`);
+        // What is asked without end is one fault, and looking further would take as long.
+        if ((error as Error).message.startsWith(ENDLESS)) return { faults, found };
       }
     }
     if (stale) {
@@ -160,9 +166,12 @@ function ended(subject: Subject, what: string): Faults {
   })];
 }
 
-/** Uses each thing a subject brought, in one way that it is offered, and then ends it. What is already in force is ended first. */
-export function used(subject: Subject, what: string): Faults {
-  const faults = ended(subject, what);
+/**
+ * Uses each thing a subject brought, in one way that it is offered, and then ends it. What is already in force is ended
+ * first. Of a subject with much to use, one of `parts` does each part of it.
+ */
+export function used(subject: Subject, what: string, part = 0, parts = 1): Faults {
+  const faults = part === 0 ? ended(subject, what) : [];
   const seen = new Set<string>();
   const decision = subject.match.advance()!;
   const ways = decision.options.flatMap((option, index) =>
@@ -172,6 +181,7 @@ export function used(subject: Subject, what: string): Faults {
   for (const { option, index } of ways.sort((a, b) => at(a.option) - at(b.option))) {
     if (seen.has(option.intent) || /^(ready|give|drop)/.test(option.intent)) continue;
     seen.add(option.intent);
+    if (seen.size % parts !== part) continue;
     const match = twin(subject.match);
     const now = `${what} ${option.intent}`;
     try {

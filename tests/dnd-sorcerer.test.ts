@@ -409,6 +409,14 @@ describe('Draconic Sorcery', () => {
     a(match, 'cast', { spell: 'summon-dragon', via: 'dragonCompanion' });
     expect([works(match)[0].concentration, works(match)[0].left, match.state.game.unheld]).toEqual([false, 60, false]);
   });
+
+  it('is asked nothing more once it has died on its turn', () => {
+    const match = duel(18, [DRAGON]);
+    rule(match, 'a', 'hurt', { amount: 2000, damageType: 'force' });
+    // It is told of its death by what it does next.
+    a(match, 'move', { to: { x: 1, y: 1, z: 0 } });
+    expect(match.advance()!.seat).toBe('b');
+  });
 });
 
 describe('making a Sorcerer', () => {

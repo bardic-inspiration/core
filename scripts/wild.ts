@@ -1,6 +1,6 @@
 // Plays random matches of 5e, side by side on the cores, and prints each choice on offer that stopped one or did nothing:
 // characters of every class at levels 1, 5, 11 and 20, every stat block, and random spells, feats and magic items. It takes
-// some ten minutes, so it is run by hand; tests/dnd-ended.test.ts holds each way that something ends to the same in `check`.
+// over an hour on four cores, so it is run by hand; tests/dnd-ended.ts holds each way that something ends to the same in `check`.
 // It exits 1 when a match threw.
 //   npm run wild
 //   npm run wild -- --from 301 --matches 300 --decisions 600

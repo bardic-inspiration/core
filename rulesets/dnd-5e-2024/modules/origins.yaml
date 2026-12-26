@@ -916,7 +916,7 @@ intents:
   endTrait:
     doc: Retract its wings or end its Large Form, which takes no action.
     actor: creature
-    gate: "!reports.me[0].fields.crowded"
+    gate: "!reports.me[0].fields.defeated && !reports.me[0].fields.crowded"
     params:
       which:
         type: string

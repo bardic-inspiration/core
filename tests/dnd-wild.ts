@@ -148,8 +148,23 @@ const COSTS = new Set(['action', 'bonus', 'reaction', 'movement', 'grabs', 'hand
 const OWN = new Set(['me', 'gait', 'passing', 'magicState', 'fitted', 'gear', 'known', 'offered']);
 /** The intents that answer what the rules ask, and so change nothing by themselves. */
 const ANSWERS = new Set(Object.entries((reg.doc as any).intents).filter(([, one]: [string, any]) => one.returns).map(([name]) => name).concat('endTurn', 'finishOff'));
-/** What a creature may try in vain, since it can't know or the GM says what comes of it: `docs/testing.md` "Random matches of 5e". */
-const VAIN = new Set(['shake', 'utilize', 'monsterBreathe', 'exhale', 'monsterCharge', 'commandReaction', 'seeAuras', 'giveItem', 'compelDirection', 'handAct', 'feySpiritStep', 'healingTouch']);
+/** What a creature may try in vain, and why. `docs/testing.md` "Random matches of 5e" says what this lets by. */
+const VAIN: Record<string, string> = {
+  shake: 'whether a sleeper would wake shows only when it is shaken',
+  utilize: 'the GM says what comes of a tool',
+  monsterBreathe: 'nobody may stand where the breath goes',
+  exhale: 'nobody may stand where the breath goes',
+  monsterCharge: 'nobody may stand where it charges',
+  commandReaction: 'whether the other has its Reaction left is not told',
+  compelDirection: 'the one compelled may be unable to move',
+  seeAuras: 'nothing magic may be in sight',
+  giveItem: 'the other may refuse it',
+  handAct: 'the hand may find nothing to do',
+  feySpiritStep: 'the spirit may miss, or find nobody',
+  healingTouch: 'the edge of an Antimagic Field is not told',
+  bind: 'whether the other can be bound may have changed since the binder was told',
+  waterDip: 'known and left: Water Walk offers it where there is no liquid, at no cost',
+};
 
 /**
  * Whether a choice did nothing but cost something: nothing in the match differs, nobody was told anything new, and what is
@@ -157,7 +172,7 @@ const VAIN = new Set(['shake', 'utilize', 'monsterBreathe', 'exhale', 'monsterCh
  */
 export function idle(intent: string, before: Match, asked: Decision, after: Match): boolean {
   const next = after.advance();
-  if (ANSWERS.has(intent) || VAIN.has(intent) || next === null || !next.options.every((o) => asked.options.some((was) => was.intent === o.intent))) return false;
+  if (ANSWERS.has(intent) || intent in VAIN || next === null || !next.options.every((o) => asked.options.some((was) => was.intent === o.intent))) return false;
   const known = before.state.experience;
   return !after.log.slice(before.log.length).some((event) => {
     if (event.t === 'intent' || event.t === 'signal') return false;

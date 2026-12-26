@@ -1146,6 +1146,7 @@ intents:
     actor: creature
     params:
       kind: { type: warlockDamage, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? ['normal', 'necrotic', 'psychic', 'radiant'].filter(k, k != reports.pact[0].fields.deals) : []" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - set: { actor.pactDamage: kind }
       - call: refresh
@@ -1239,6 +1240,7 @@ intents:
     actor: creature
     params:
       origin: { type: warlockOrigin, in: "reports.pact.exists(r, 'gazeOfTwoMinds' in r.fields.has) ? ['own', 'familiar'] : []" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - if: "origin == 'own'"
         then:
