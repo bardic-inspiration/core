@@ -24,7 +24,7 @@ import { GROUND_DEP, Session, agentViewOf, dehydrate, experienceDep, invalid, vi
 import { captureBinding, contactKeys, resolveBinding, type Binding } from './recognition.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { checkMetadata } from './metadata.ts';
-import { apply, emptyState, fold, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+import { apply, emptyState, fold, heldOf, own, recalled, sameFacts, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
 
 /**
  * Refuses a snapshot that is not the match it claims to be, before anything runs: its format, its seed
@@ -545,12 +545,21 @@ export class Match {
             for (const { local, returned } of top.as ?? []) this.bind(caller, local, top.args[returned]);
             break;
           }
-          const index = top.i++;
-          const reaction = reactions[index];
-          this.coverage?.reactionTriggered(top.signal, index);
-          if (reaction.when && this.sessionNow().eval(reaction.when, this.hydrated(top.args)) !== true) break;
-          this.coverage?.reactionMatched(top.signal, index);
-          this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: { ...top.args }, boundary: true, cause: top.seq, fromReaction: true });
+          // Nothing changes between one reaction that does not match and the next, so they share a scope. Each is a step.
+          const session = this.sessionNow();
+          let scope: Record<string, unknown> | undefined;
+          for (; ; steps++) {
+            const index = top.i++;
+            const reaction = reactions[index];
+            this.coverage?.reactionTriggered(top.signal, index);
+            if (reaction.when) scope ??= Object.assign(session.scope(), this.hydrated(top.args, session));
+            if (!reaction.when || session.evalIn(reaction.when, scope!) === true) {
+              this.coverage?.reactionMatched(top.signal, index);
+              this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: { ...top.args }, boundary: true, cause: top.seq, fromReaction: true });
+              break;
+            }
+            if (top.i >= reactions.length || steps >= MAX_STEPS) break;
+          }
           break;
         }
         case 'prompt': {
@@ -1046,9 +1055,12 @@ export class Match {
     const prevState = this.state;
     this.state = apply(this.state, entry);
     this.log.push(entry);
-    this.invalidate(prevState, event);
-    this.session = null;
-    this.views.clear();
+    // A signal, a roll or a choice writes nothing a rule can read, so what is known of the state still stands.
+    if (!sameFacts(prevState, this.state)) {
+      this.invalidate(prevState, event);
+      this.session = null;
+      this.views.clear();
+    }
     return entry.seq;
   }
 
@@ -1200,12 +1212,12 @@ export class Match {
   private evaluate(compiled: Compiled): unknown {
     const session = this.sessionNow();
     if (!compiled.reads) return session.eval(compiled, this.hydrated(this.scope()));
-    const vars: Record<string, unknown> = {};
+    const scope = session.scope();
     for (const name of compiled.reads) {
       const found = this.lookup(name);
-      if (found) vars[name] = session.hydrate(found.v, found.t);
+      if (found) scope[name] = session.hydrate(found.v, found.t);
     }
-    return session.eval(compiled, vars);
+    return session.evalIn(compiled, scope);
   }
 
   /** Assigns to the nearest frame that already binds `name`, else declares it in `home`. */
@@ -1307,7 +1319,8 @@ export class Match {
       const intent = this.registry.intents.get(name)!;
       const report: IntentExplanation | undefined = explain && { intent: name, domains: [], candidates: [] };
       if (report) explain!.push(report);
-      const context: Record<string, unknown> = { seat, ...this.registry.evidenceFor?.(session, agent) };
+      // One scope for the intent's expressions: each param is added to it as it is given a value.
+      const context: Record<string, unknown> = Object.assign(session.scope(), { seat }, this.registry.evidenceFor?.(session, agent));
       // The acting agent is in evidence when every agent knows its kind.
       if (intent.actor !== undefined && this.registry.kinds.get(intent.actor)?.public) context.actor = session.handle(agent, intent.actor);
       for (const param of intent.params) {
@@ -1324,17 +1337,17 @@ export class Match {
         for (const param of ranged) {
           const r = param.range!;
           try {
-            const min = Number(session.eval(r.min, context));
-            const max = Number(session.eval(r.max, context));
+            const min = Number(session.evalIn(r.min, context));
+            const max = Number(session.evalIn(r.max, context));
             if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return null;
             if (param.type.k === 'int') {
               if (!Number.isInteger(min) || !Number.isInteger(max)) return null;
-              const step = r.step !== undefined ? Number(session.eval(r.step, context)) : 1;
+              const step = r.step !== undefined ? Number(session.evalIn(r.step, context)) : 1;
               if (!Number.isFinite(step) || step <= 0 || !Number.isInteger(step)) return null;
               out[param.name] = { type: 'int', min, max, step };
             } else {
               if (r.step !== undefined) {
-                const step = Number(session.eval(r.step, context));
+                const step = Number(session.evalIn(r.step, context));
                 if (!Number.isFinite(step) || step <= 0) return null;
                 out[param.name] = { type: 'number', min, max, step };
               } else {
@@ -1353,7 +1366,7 @@ export class Match {
           if (!report) {
             const gatesPass = intent.gates.every((gate) => {
               try {
-                return session.eval(gate, context) === true;
+                return session.evalIn(gate, context) === true;
               } catch (error) {
                 if (error instanceof RuleError && error.code === 'hidden') return false;
                 throw error;
@@ -1368,7 +1381,7 @@ export class Match {
           }
           const gates = intent.gates.map((gate): GateResult => {
             try {
-              const { value, calls } = traced(() => session.eval(gate, context));
+              const { value, calls } = traced(() => session.evalIn(gate, context));
               return { source: gate.source, result: value === true ? 'pass' : 'fail', calls };
             } catch (error) {
               if (error instanceof RuleError && error.code === 'hidden') {
@@ -1398,10 +1411,10 @@ export class Match {
         try {
           // A contact's domain is the keys the agent holds, in list order, which `in` can only narrow.
           const values = () => {
-            if (!param.contact) return session.eval(param.in!, context) as unknown[];
+            if (!param.contact) return session.evalIn(param.in!, context) as unknown[];
             const keys = contactKeys(this.state, agent, param.contact.report);
             if (!param.in) return keys;
-            const named = new Set(session.eval(param.in, context) as unknown[]);
+            const named = new Set(session.evalIn(param.in, context) as unknown[]);
             return keys.filter((key) => named.has(key));
           };
           domain = report ? traced(values) : { value: values(), calls: [] };

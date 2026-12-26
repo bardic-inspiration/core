@@ -577,6 +577,37 @@ describe('what a function gave before', () => {
     expect(winds).toEqual([3, 3, 7, 7]);
   });
 
+  it('is given again to the agent whose evidence it reads, in one state, and is never what another was given', () => {
+    const registry = compile((d) => {
+      // How far the one the agent was told of is, asked twice by each of its intents.
+      const far = "distance(reports.me[0].fields.at, reports.contact[0].fields.at) + game.wind";
+      d.globals.wind = { type: 'int', default: 0, public: true };
+      d.functions.reach = { type: 'int', value: far };
+      d.intents.wait.params = { n: { type: 'int', in: '[reach(), reach() + 100]' } };
+      d.intents.wait.gate = 'n >= reach()';
+      d.flow = [
+        { each: 'a', in: 'all.archer', do: [
+          { observe: { to: 'a', report: 'me', key: "'me'", with: { at: 'a.pos' } } },
+          { each: 'b', in: 'all.archer.filter(b, b != a)', do: [{ observe: { to: 'a', report: 'contact', key: 'b.owner', subject: 'b', with: { at: "a.owner == 'a' ? b.pos : cell(8, 8)" } } }] },
+        ] },
+        { while: 'true', do: [
+          { each: 'a', in: 'all.archer', do: [{ prompt: { agent: 'a', offer: ['wait'] } }] },
+          { set: { 'game.wind': 'game.wind + 10' } },
+        ] },
+      ];
+    });
+    const { scenario, asked } = counting(registry, (d) => { d.limits = { maxDecisions: 4 }; });
+    const match = new Match(registry, scenario, 1);
+    const offered: unknown[] = [];
+    for (let decision = match.advance(); decision; decision = match.advance()) {
+      offered.push([decision.agent, ...decision.options.map((option) => option.params.n)]);
+      match.submit(0);
+    }
+    expect(offered).toEqual([['ann', 10, 110], ['bob', 30, 130], ['ann', 20, 120], ['bob', 40, 140]]);
+    // Once for each agent as the wind changes, the prompt that the limit then ends among them: a choice changes nothing it reads.
+    expect(asked()).toBe(5);
+  });
+
   it('is never what other arguments were given', () => {
     const registry = compile((d) => {
       d.functions.words = { params: { a: 'string', b: 'string' }, type: 'string', value: "a + '|' + b" };
