@@ -1,0 +1,134 @@
+# The walls from Wall of Fire to Wind Wall that do more than a wall does.
+format: 4
+module: { id: spells-5-walls, title: "Walls of Fire, Force, Ice, Stone, Thorns and Wind" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, walls, spells-5]
+
+kinds:
+  spell:
+    fields:
+      burnsSide: { type: int, default: 0, public: true, doc: "Feet out from the side its caster chose at which it affects whoever ends a turn." }
+      chills: { type: int, default: 0, public: true, doc: Damage dice of the frigid air that a destroyed section leaves. }
+      encloses: { type: bool, default: false, public: true, doc: One it surrounds may save to step out with its Reaction. }
+      gale: { type: bool, default: false, public: true, doc: "It holds back gases, small flyers and ordinary projectiles." }
+
+  ongoing:
+    fields:
+      frigid: { type: list<cell>, default: [], carry: true, doc: Where a destroyed section has left frigid air. }
+
+procedures:
+  calm:
+    doc: A wind wall ends the clouds that reach it.
+    do:
+      - each: wind
+        in: "all.ongoing.filter(w, w.placed && w.spell.gale)"
+        do:
+          - each: cloud
+            in: "all.ongoing.filter(w, w.placed && w.spell.disperses && wind.cells.exists(p, zoneHolds(w, w.origin, w.aim, p, 1)))"
+            do:
+              - call: endSpell
+                with: { work: cloud }
+
+reactions:
+  - on: turn.end
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.burnsSide > 0
+            && !spaceAt(actor.pos, actor.takes).exists(p, p in w.cells)
+            && w.cells.exists(p, feetBetween(p, 1, actor.pos, actor.takes) <= w.spell.burnsSide)
+            && wallSide(w.origin, w.course, w.spell.ring, actor.pos) == w.facing)
+        do:
+          - call: affectArea
+            with: { work: work, target: actor, when: "'endTurn'" }
+
+  - on: thing.destroyed
+    when: "thing.wallOf != ''"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == thing.wallOf && w.spell.chills > 0)"
+        do:
+          - set: { work.frigid: "work.frigid + thing.span" }
+  - on: creature.entered
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.frigid.size() > 0 && !(creature.id in w.hit)
+            && spaceAt(creature.pos, creature.takes).exists(p, p in w.frigid))
+        do:
+          - set: { work.hit: "work.hit + [creature.id]" }
+          - set: { game.saveMagic: true, game.saveBy: work.caster.id }
+          - call: savingThrow
+            with: { creature: creature, ability: "'con'", dc: work.spellDc }
+            as: { saved: saved }
+          - roll: { as: cold, n: "work.spell.chills + max(0, work.level - work.spell.level)", d: 6 }
+          - call: harm
+            with: { by: work.caster, target: creature, amount: "afterSave(creature, 'con', saved, true, cold)", damageType: "'cold'" }
+
+  - on: spell.placed
+    doc: A creature surrounded by the wall may save to use its Reaction and move out.
+    when: "spell.encloses && work.course == 'ring'"
+    do:
+      - each: inside
+        in: >-
+          all.creature.filter(c, !c.defeated && c.reaction > 0 && c.able && !spaceAt(c.pos, c.takes).exists(p, p in work.cells)
+            && wallSide(work.origin, work.course, spell.ring, c.pos) == -1)
+        do:
+          - set: { game.saveMagic: true, game.saveBy: caster.id }
+          - call: savingThrow
+            with: { creature: inside, ability: "'dex'", dc: caster.spellDc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - let:
+                  out: >-
+                    cellsWithin(inside.pos, inside.pace).filter(p, p.z == inside.pos.z && fits(p, inside.takes, inside.digs)
+                      && !spaceAt(p, inside.takes).exists(q, q in work.cells)
+                      && wallSide(work.origin, work.course, spell.ring, p) == 1
+                      && !all.creature.exists(c, c.id != inside.id && !c.defeated && overlaps(p, inside.takes, c.pos, c.takes)))
+              - if: "out.size() > 0"
+                then:
+                  - let: { from: inside.pos }
+                  - set: { inside.pos: "sortBy(out, out.map(p, distance(from, p))).first()", inside.reaction: "inside.reaction - 1" }
+                  - emit: creature.entered
+                    with: { creature: inside, from: from }
+
+  - on: spell.placed
+    when: "spell.gale || spell.disperses"
+    do:
+      - call: calm
+  - on: creature.stepping
+    doc: A Small or smaller flyer, or a gaseous one, can't pass the wind.
+    do:
+      - if: >-
+          (mover.hold == 'flying' && mover.squares == 1 && (mover.curSize == 'tiny' || mover.curSize == 'small')
+            || mover.boons.exists(b, b.gaseous))
+          && all.ongoing.exists(w, w.placed && w.spell.gale && spaceAt(to, mover.takes).exists(p, p in w.cells))
+        then:
+          - let: { barred: true }
+  - on: attack.prepare
+    doc: Arrows and the like fired at what is behind the wind are blown upward. A Giant's boulder is not.
+    when: "ranged && !magical && attacker.ownCreatureType != 'giant'"
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.gale
+            && lineCells(attacker.pos, target.pos).exists(p, p != attacker.pos && p != target.pos && p in w.cells))
+        then:
+          - let: { lost: true }
+
+intents:
+  disintegrateWall:
+    doc: Ruled by the GM. Disintegrate destroys a Wall of Force at once.
+    actor: creature
+    params:
+      which: { type: string, in: "['']" }
+    effects:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.id == which && w.spell.id == 'wall-of-force'
+            && actor.prepared.exists(s, s.id == 'disintegrate'))
+        do:
+          - call: endSpell
+            with: { work: work }

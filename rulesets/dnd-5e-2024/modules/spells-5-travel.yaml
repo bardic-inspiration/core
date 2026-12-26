@@ -1,0 +1,536 @@
+# Spells from Shocking Grasp to Zone of Truth that move creatures and things: Telekinesis, Teleport, Teleportation
+# Circle, Transport via Plants, Tree Stride, Word of Recall, and the hut and servant that stay behind.
+format: 4
+module: { id: spells-5-travel, title: "Telekinesis, teleports, the hut and the servant" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, spell-move, summons, item-powers, spells-5]
+
+enums:
+  # `own`: a spell no casting intent offers, because an intent of its rule casts it.
+  spellForm: [own]
+  familiarity: [permanentCircle, linkedObject, veryFamiliar, seenCasually, viewedOnce, falseDestination]
+  outcomeOfTeleport: [mishap, similarArea, offTarget, onTarget]
+
+tables:
+  # The highest roll of a d100 that gives a mishap, a similar area and off target, for each familiarity.
+  teleportOdds:
+    permanentCircle: [0, 0, 0]
+    linkedObject: [0, 0, 0]
+    veryFamiliar: [5, 13, 24]
+    seenCasually: [33, 43, 53]
+    viewedOnce: [43, 53, 73]
+    falseDestination: [50, 100, 100]
+
+kinds:
+  spell:
+    fields:
+      kinetic: { type: bool, default: false, public: true, doc: It moves a creature or object by thought. }
+      servant: { type: bool, default: false, public: true, doc: It brings an unseen force that does simple tasks. }
+      hut: { type: bool, default: false, public: true, doc: "Only those inside as it appears pass through it, and no spell or attack crosses it." }
+      portal: { type: bool, default: false, public: true, doc: A creature that enters it appears where it leads. }
+      plantLink: { type: bool, default: false, public: true, doc: It joins a plant in its area to another far off. }
+
+  effect:
+    fields:
+      heldFor: { type: int, default: 0, carry: true, doc: "How many more of its source's turns end before it is over, or 0." }
+      lifted: { type: bool, default: false, carry: true, doc: It holds its creature in the air. }
+      strode: { type: bool, default: false, carry: true, doc: Has stepped between trees this turn. }
+
+  creature:
+    fields:
+      sanctuary: { type: list<cell>, default: [], carry: true, doc: The place Word of Recall goes to. }
+    derived:
+      heldUp: { sources: { telekinesis: "self.effects.exists(e, e.lifted)" } }
+
+  ongoing:
+    fields:
+      leadsTo: { type: list<cell>, default: [], doc: "Where a portal or a linked plant leads on this map, or nowhere on it." }
+
+reports:
+  # A destination a traveller is told of: how a Teleport came out, and how far off it landed.
+  arrival:
+    fields: { outcome: outcomeOfTeleport, miles: int, direction: string }
+  # A linked plant near enough to step into, keyed by the casting's id.
+  plantways:
+    recall: false
+    fields: { at: cell }
+
+functions:
+  hutHolds:
+    doc: Whether a space is inside a hut, its caster's own space among it.
+    params: { work: ongoing, at: cell, side: int }
+    type: bool
+    value: "zoneHolds(work, work.origin, work.aim, at, side) || spaceAt(at, side).exists(c, c == work.origin)"
+
+procedures:
+  away:
+    doc: A creature leaves the map for a place off it.
+    params: { who: creature }
+    do:
+      - set: { who.plane: "'away'" }
+
+  throwAside:
+    doc: A creature falls where nothing holds it up.
+    do:
+      - call: settle
+
+reactions:
+  # ---- Telekinesis ----
+  - on: spell.aimed
+    when: "hit && spell.kinetic && !target.defeated && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+    do:
+      # A new target releases the old one.
+      - each: held
+        in: >-
+          all.creature.filter(c, c.id != target.id && c.effects.exists(e, e.source == caster && e.gives.exists(s, s.kinetic)))
+        do:
+          - each: grip
+            in: "held.effects.filter(e, e.source == caster && e.gives.exists(s, s.kinetic))"
+            do:
+              - destroy: grip
+      - each: old
+        in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.kinetic))"
+        do:
+          - destroy: old
+      - call: refresh
+        with: { who: caster }
+      - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[target.id]", distinct: true } }
+      - prompt:
+          agent: caster
+          offer: [heave, stopAiming]
+          as: { dest: one }
+          default: { one: "[caster.pos].filter(p, false)" }
+      - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+      - create:
+          kind: effect
+          as: grip
+          fields: { condition: "'restrained'", source: caster, heldFor: "caster.acting ? 2 : 1" }
+      - link: { rel: gives, from: grip, to: spell }
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - link: { rel: upholds, from: work, to: grip }
+      - link: { rel: affects, from: grip, to: target }
+      - emit: condition.gained
+        with: { target: target, condition: "'restrained'" }
+      - if: "dest.size() > 0"
+        then:
+          - let: { from: target.pos }
+          - set: { target.pos: "dest[0]" }
+          - set: { grip.lifted: "!rests(target.pos, target.takes)" }
+          - emit: creature.entered
+            with: { creature: target, from: from }
+  - on: turn.end
+    when: "game.ongoings > 0"
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.effects.exists(e, e.heldFor > 0 && e.source == actor))"
+        do:
+          - each: grip
+            in: "who.effects.filter(e, e.heldFor > 0 && e.source == actor)"
+            do:
+              - set: { grip.heldFor: "grip.heldFor - 1" }
+              - if: "grip.heldFor == 0"
+                then:
+                  - destroy: grip
+          - call: settle
+
+  # ---- Tiny Hut ----
+  - on: spell.placed
+    doc: It fails unless it encloses those in its area, who then pass through it freely.
+    when: "spell.hut"
+    do:
+      - if: >-
+          all.creature.exists(c, !c.defeated && hutHolds(work, c.pos, c.takes)
+            && !spaceAt(c.pos, c.takes).all(p, hutHolds(work, p, 1)))
+        then:
+          - call: endSpell
+            with: { work: work }
+        else:
+          - set:
+              work.spared: >-
+                all.creature.filter(c, !c.defeated && hutHolds(work, c.pos, c.takes)).map(c, c.id)
+  - on: creature.stepping
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.hut && !(mover.id in w.spared)
+            && hutHolds(w, from, mover.takes) != hutHolds(w, to, mover.takes))
+        then:
+          - let: { barred: true }
+  - on: attack.prepare
+    when: "game.ongoings > 0"
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.hut && !(attacker.id in w.spared)
+            && hutHolds(w, attacker.pos, attacker.takes) != hutHolds(w, target.pos, target.takes))
+        then:
+          - let: { lost: true }
+  - on: spell.touching
+    doc: A spell of level 3 or lower cast from inside a hut reaches nothing outside it.
+    do:
+      - if: >-
+          !blocked && all.ongoing.exists(w, w.placed && w.spell.hut && w.spell.screens >= level
+            && hutHolds(w, caster.pos, caster.takes) && !hutHolds(w, target.pos, target.takes))
+        then:
+          - let: { blocked: true }
+  - on: creature.entered
+    doc: It ends when its caster leaves it.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.hut && w.caster == creature
+            && !hutHolds(w, creature.pos, creature.takes))
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  # ---- Teleportation Circle, Transport via Plants ----
+  - on: spell.area
+    when: "work.spell.portal"
+    do:
+      - if: "work.leadsTo.size() > 0"
+        then:
+          - call: arrive
+            with: { who: target, to: "work.leadsTo[0]" }
+        else:
+          - call: away
+            with: { who: target }
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.plantLink && feetBetween(w.aim, 1, who.pos, who.takes) <= 5)
+        do:
+          - observe: { to: who, report: plantways, key: work.id, with: { at: work.aim } }
+
+  # ---- Unseen Servant ----
+  - on: creature.summoned
+    when: "work.spell.servant"
+    do:
+      - set: { creature.hpDrain: "max(0, creature.hpMax - 1)" }
+      - set: { creature.hp: creature.hpMax }
+      - create:
+          kind: effect
+          as: veil
+          fields: { condition: "'invisible'", source: work.caster }
+      - link: { rel: gives, from: veil, to: work.spell }
+      - link: { rel: upholds, from: work, to: veil }
+      - link: { rel: affects, from: veil, to: creature }
+  - on: attack.prepare
+    when: "attacker.raisedBy.size() > 0"
+    do:
+      - if: "attacker.raisedBy[0].spell.servant"
+        then:
+          - let: { lost: true }
+  - on: turn.start
+    doc: One given no command stays where it is.
+    when: "actor.raisedBy.size() > 0"
+    do:
+      - if: "actor.raisedBy[0].spell.servant && !actor.raisedBy[0].kept"
+        then:
+          - set: { actor.movement: 0 }
+  - on: hp.empty
+    doc: The servant's spell ends with it.
+    when: "target.raisedBy.size() > 0"
+    do:
+      - each: work
+        in: "target.raisedBy.filter(w, w.spell.servant)"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+intents:
+  heave:
+    doc: Move what Telekinesis holds up to 30 feet, in any direction, within the spell's range.
+    actor: creature
+    returns: { one: "list<cell>" }
+    params:
+      who: { type: string, in: "[reports.aiming[0].fields.chosen[0]]" }
+      dx: { type: int, range: { min: -6, max: 6 } }
+      dy: { type: int, range: { min: -6, max: 6 } }
+      dz: { type: int, range: { min: -6, max: 6 } }
+    effects:
+      - let: { one: "[actor.pos].filter(p, false)" }
+      - each: whom
+        in: "all.creature.filter(c, c.id == who)"
+        do:
+          - let: { at: "whom.pos.offset(dx, dy, dz)" }
+          - let: { reach: "all.ongoing.filter(w, w.caster == actor && !w.casting && w.spell.kinetic).map(w, w.spell.range)" }
+          - if: >-
+              distance(whom.pos, at) <= 30 && fits(at, whom.takes, whom.digs)
+                && reach.exists(r, feetBetween(actor.pos, actor.takes, at, whom.takes) <= r)
+                && !all.creature.exists(c, c.id != whom.id && !c.defeated && overlaps(at, whom.takes, c.pos, c.takes))
+            then:
+              - let: { one: "[at]" }
+
+  heaveThing:
+    doc: >-
+      Ruled by the GM. Telekinesis moves an unattended object the GM names by its id, or pulls a weapon from a holder who
+      fails a Strength saving throw, up to 30 feet.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      holder: { type: string, in: "['']" }
+      dx: { type: int, range: { min: -6, max: 6 } }
+      dy: { type: int, range: { min: -6, max: 6 } }
+    gate: "reports.sustained.exists(r, all.spell.exists(s, s.id == r.fields.spell && s.kinetic)) && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - let: { reach: "all.ongoing.filter(w, w.caster == actor && !w.casting && w.spell.kinetic).map(w, w.spell.range).max()" }
+      - each: loose
+        in: >-
+          all.thing.filter(t, t.id == thing && !t.held && t.lies.size() > 0 && max(abs(dx), abs(dy)) <= 6
+            && t.lies.all(p, feetBetween(actor.pos, actor.takes, p, 1) <= reach
+              && feetBetween(actor.pos, actor.takes, p.offset(dx, dy, 0), 1) <= reach))
+        do:
+          - set: { loose.lies: "loose.lies.map(p, p.offset(dx, dy, 0))" }
+      - each: who
+        in: "all.creature.filter(c, c.id == holder)"
+        do:
+          - each: gripped
+            in: >-
+              who.wields.filter(w, w.id == thing && feetBetween(actor.pos, actor.takes, who.pos, who.takes) <= reach
+                && feetBetween(actor.pos, actor.takes, who.pos.offset(dx, dy, 0), 1) <= reach)
+            do:
+              - set: { game.saveMagic: true, game.saveBy: actor.id }
+              - call: savingThrow
+                with: { creature: who, ability: "'str'", dc: actor.spellDc }
+                as: { saved: saved }
+              - if: "!saved"
+                then:
+                  - call: letGo
+                    with: { from: who, weapon: gripped, at: "who.pos.offset(dx, dy, 0)" }
+
+  teleport:
+    doc: >-
+      Ruled by the GM, who says how familiar the destination is. Teleport takes its caster and willing creatures, rolls
+      how it comes out, and they are gone from the map.
+    actor: creature
+    params:
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'teleport' in b.fields.spells) ? all.spell.filter(s, s.id == 'teleport') : []" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      known: { type: familiarity, in: "['permanentCircle', 'linkedObject', 'veryFamiliar', 'seenCasually', 'viewedOnce', 'falseDestination']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - set: { actor.action: "actor.action - 1" }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: false }
+        as: { works: works }
+      - if: works
+        then:
+          - emit: spell.stepping
+            with: { caster: actor, spell: spell, took: "[]" }
+            as: { gone: took }
+          - let: { party: "[actor.id] + gone" }
+          - let: { going: true }
+          - while: going
+            do:
+              - roll: { as: face, d: 100 }
+              - let: { odds: "tables.teleportOdds[string(known)]" }
+              - let:
+                  how: "face <= odds[0] ? 'mishap' : (face <= odds[1] ? 'similarArea' : (face <= odds[2] ? 'offTarget' : 'onTarget'))"
+              - if: "how == 'mishap'"
+                then:
+                  - each: hurtOne
+                    in: "all.creature.filter(c, c.id in party && !c.defeated)"
+                    do:
+                      - roll: { as: force, n: 3, d: 10 }
+                      - call: harm
+                        with: { by: actor, target: hurtOne, amount: force, damageType: "'force'" }
+                else:
+                  - let: { going: false, miles: 0, way: "''" }
+                  - if: "how == 'offTarget'"
+                    then:
+                      - roll: { as: far, n: 2, d: 12 }
+                      - roll: { as: which, d: 8 }
+                      - let: { miles: far, way: "['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'][which - 1]" }
+                  - each: traveller
+                    in: "all.creature.filter(c, c.id in party && !c.defeated)"
+                    do:
+                      - observe: { to: traveller, report: arrival, key: "'arrival'", with: { outcome: how, miles: miles, direction: way } }
+                      - call: away
+                        with: { who: traveller }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  wordOfRecall:
+    doc: >-
+      Cast Word of Recall: on a place to make it a sanctuary, or from anywhere to go back to the sanctuary with willing
+      creatures within 5 feet. With no sanctuary it does nothing.
+    actor: creature
+    params:
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'word-of-recall' in b.fields.spells) ? all.spell.filter(s, s.id == 'word-of-recall') : []" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      designate: { type: bool, in: "[true, false]" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - set: { actor.action: "actor.action - 1" }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: false }
+        as: { works: works }
+      - if: works
+        then:
+          - if: designate
+            then:
+              - set: { actor.sanctuary: "[actor.pos]" }
+            else:
+              - if: "actor.sanctuary.size() > 0"
+                then:
+                  - emit: spell.stepping
+                    with: { caster: actor, spell: spell, took: "[]" }
+                    as: { gone: took }
+                  - let: { home: "actor.sanctuary[0]" }
+                  - call: arrive
+                    with: { who: actor, to: home }
+                  - each: friend
+                    in: "all.creature.filter(c, c.id in gone && !c.defeated)"
+                    do:
+                      - call: arrive
+                        with: { who: friend, to: home }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  linkPlant:
+    doc: >-
+      Ruled by the GM. Say where the plant that Transport via Plants joins to stands on this map, or leave it off the map.
+    actor: creature
+    params:
+      which: { type: string, in: "['']" }
+      there: { type: bool, in: "[true, false]" }
+      x: { type: int, range: { min: 0, max: 1000 } }
+      y: { type: int, range: { min: 0, max: 1000 } }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.spell.plantLink)"
+        do:
+          - set: { work.leadsTo: "there && onMap(cell(x, y, work.aim.z)) ? [cell(x, y, work.aim.z)] : []" }
+
+  stepThrough:
+    doc: Step into a linked plant beside the creature and out of the other, for 5 feet of movement.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.plantways.map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.movement >= 5"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && feetBetween(w.aim, 1, actor.pos, actor.takes) <= 5)"
+        do:
+          - set: { actor.movement: "actor.movement - 5" }
+          - if: "work.leadsTo.size() > 0"
+            then:
+              - call: arrive
+                with: { who: actor, to: "work.leadsTo[0]" }
+            else:
+              - call: away
+                with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  stride:
+    doc: >-
+      Ruled by the GM, who says the space beside a tree of the same kind within 500 feet. While Tree Stride lasts, step
+      into one tree and out of the other for 10 feet of movement, once a turn.
+    actor: creature
+    params:
+      to: { type: cell, in: "[reports.me[0].fields.pos]" }
+    effects:
+      - each: held
+        in: "actor.effects.filter(e, !e.strode && e.gives.exists(s, s.id == 'tree-stride'))"
+        do:
+          - if: "actor.movement >= 10 && distance(actor.pos, to) <= 500 && fits(to, actor.takes, actor.digs)"
+            then:
+              - set: { actor.movement: "actor.movement - 10", held.strode: true }
+              - call: arrive
+                with: { who: actor, to: to }
+      - call: refresh
+        with: { who: actor }
+
+  raiseHut:
+    doc: >-
+      Cast Tiny Hut once its casting time is done. It appears around its caster, with whoever else is in it, or alone.
+    actor: creature
+    params:
+      spell:
+        type: spell
+        in: "reports.magicState.exists(m, 'tiny-hut' in m.fields.ready) ? all.spell.filter(s, s.id == 'tiny-hut') : []"
+    gate: "reports.me[0].fields.able"
+    effects:
+      - each: casting
+        in: "all.ongoing.filter(w, w.caster == actor && w.casting && w.pending == 0 && w.spell.id == spell.id)"
+        do:
+          - let: { slot: casting.level, pool: casting.pool, via: casting.castFrom }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
+            then:
+              - call: spellArea
+                with: { caster: actor, spell: spell, level: slot, from: actor.pos, aim: actor.pos, damageType: spell.damageType }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  hutLight:
+    doc: Command the light inside its Tiny Hut, at no action.
+    actor: creature
+    params:
+      light: { type: light, in: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut') ? ['bright', 'dim', 'dark'] : []" }
+    gate: "reports.sustained.exists(r, r.fields.spell == 'tiny-hut')"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.placed && w.spell.hut)"
+        do:
+          - if: "work.laid.size() == 0"
+            then:
+              - let: { cells: "zoneCells(work) + [work.origin]" }
+              - set:
+                  work.laid: cells
+                  work.wasTerrain: "cells.map(p, cellAt(p).terrain)"
+                  work.wasObscure: "cells.map(p, cellAt(p).obscure)"
+                  work.wasLight: "cells.map(p, cellAt(p).light)"
+          - each: square
+            in: work.laid
+            do:
+              - at: square
+                set: { light: light }
+
+menus:
+  turn: [raiseHut, wordOfRecall, stepThrough, hutLight]

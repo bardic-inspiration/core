@@ -151,7 +151,7 @@ reactions:
 
   # Polymorph ends on a creature with no Temporary Hit Points left.
   - on: damage.landed
-    when: "target.shaped && target.polymorphed && target.tempHp == 0 && !target.defeated"
+    when: "target.shaped && target.polymorphed && target.tempHp == 0 && !target.defeated && !target.wears[0].holds"
     do:
       - call: endShape
         with: { creature: target }
