@@ -39,7 +39,7 @@ for what destroys the outermost layer of a Prismatic Wall.
 
 ## Otherworldly Steed
 
-Find Steed calls one of `steed-celestial-stats`, `steed-fey-stats` and `steed-fiend-stats`, as a level 2 slot makes it.
+Find Steed calls one of `steed-celestial`, `steed-fey` and `steed-fiend`, whose Armor Class and Hit Points its slot raises.
 A creature with one of these stat blocks has its Hit Points, and the Bonus Action of its type: `healingTouch`,
 `feyStep` or `fellGlare`, once between Long Rests. It flies when the slot that called it was level 4 or higher, and heals
 with its rider. Its rider is whoever shares its seat.

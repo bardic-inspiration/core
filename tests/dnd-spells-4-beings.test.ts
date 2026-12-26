@@ -24,7 +24,7 @@ function party(spells: string[], others: Who[], more: Table = {}, a: Partial<Who
   );
 }
 const foe = (more: Partial<Who> = {}): Who => ({ id: 'b', side: 'blue', at: at(6), ...more });
-const steed = (kind: string, more: Partial<Who> = {}): Who => ({ id: 's', side: 'red', at: [2, 2], fields: { statBlock: [`steed-${kind}-stats`], seat: 'a' }, ...more });
+const steed = (kind: string, more: Partial<Who> = {}): Who => ({ id: 's', side: 'red', at: [2, 2], fields: { statBlock: [`steed-${kind}`], seat: 'a' }, ...more });
 
 describe('the Otherworldly Steed', () => {
   const turnTo = (match: Match) => act(match, 'a', 'endTurn');
@@ -70,13 +70,13 @@ describe('the Otherworldly Steed', () => {
 
   it('has a Fly Speed only when a level 4 slot or higher calls it', () => {
     const call = {
-      id: 'call', kind: 'spell', fields: { name: 'call', level: 2, form: 'summon', range: 30, variants: ['steed-fey-stats'], lasts: 600 },
+      id: 'call', kind: 'spell', fields: { name: 'call', level: 2, form: 'summon', range: 30, variants: ['steed-fey'], lasts: 600 },
     };
     const fly = (slot: number) => {
       const match = party(['call'], [foe()], {
-        entities: [...used(['steed-fey-stats']), call], links: [{ rel: 'calls', from: 'call', to: 'steed-fey-stats' }],
+        entities: [...used(['steed-fey']), call], links: [{ rel: 'calls', from: 'call', to: 'steed-fey' }],
       });
-      act(match, 'a', 'castSummon', { spell: 'call', variant: 'steed-fey-stats', slot, to: cell(2) });
+      act(match, 'a', 'castSummon', { spell: 'call', variant: 'steed-fey', slot, to: cell(2) });
       return value(match, ask(match, 'all.creature.filter(c, c.steed).map(c, c.id)')[0], 'curFly');
     };
     expect([fly(2), fly(4)]).toEqual([0, 60]);

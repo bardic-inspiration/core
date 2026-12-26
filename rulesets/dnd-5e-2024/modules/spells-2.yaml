@@ -1650,7 +1650,6 @@ intents:
         in: "castPools(spell, via, slot)"
       thing: { type: string, in: "['']" }
       lit: { type: bool, in: "spell.id == 'druidcraft' ? [true, false] : [true]" }
-    gate: "reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }

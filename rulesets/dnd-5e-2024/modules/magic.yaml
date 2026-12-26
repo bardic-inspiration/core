@@ -127,6 +127,11 @@ functions:
     params: { who: creature }
     type: cell
     value: "who.castSpace == '' ? who.pos : (all.creature.filter(c, c.id == who.castSpace) + [who])[0].pos"
+  lentBy:
+    doc: Whether what a creature casts `via` is lent to it, and so takes no slot.
+    params: { who: creature, via: string }
+    type: bool
+    value: "via != '' && !(via in who.castingAs)"
   spotTakes:
     doc: The squares across of the space it casts from.
     params: { who: creature }
@@ -1226,6 +1231,13 @@ procedures:
         then:
           - call: takeHold
             with: { caster: caster, spell: spell, level: cast, pool: pool }
+
+  wardSelf:
+    doc: What a warding spell such as Shield gives its caster.
+    params: { caster: creature }
+    do:
+      - create: { kind: effect, as: ward, fields: { condition: "'shielded'", source: caster, ends: "'sourceTurnStart'", acBonus: 5 } }
+      - link: { rel: affects, from: ward, to: caster }
 
   takeHold:
     doc: >-
@@ -2726,8 +2738,8 @@ intents:
         as: { works: works, level: cast }
       - if: works
         then:
-          - create: { kind: effect, as: ward, fields: { condition: "'shielded'", source: actor, ends: "'sourceTurnStart'", acBonus: 5 } }
-          - link: { rel: affects, from: ward, to: actor }
+          - call: wardSelf
+            with: { caster: actor }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
 
