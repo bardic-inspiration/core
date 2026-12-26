@@ -802,6 +802,7 @@ space:
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
             || mover.curClimb > 0 || mover.spider)
           && (mover.feels.size() == 0 || !stepMeets(mover.feels, from, to, tables.squaresBySize[mover.curSize]))
+          && !entersAny(mover.bars, from, to, tables.squaresBySize[mover.curSize], mover.digs)
           && !all.creature.exists(c, c.id != mover.id && !c.defeated && !passableFor(mover, c) && mover.sees.exists(s, s.id == c.id)
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
@@ -860,6 +861,7 @@ kinds:
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
       seesThrough: { type: list<cell>, default: [], carry: true, doc: The cells of illusions it has seen for what they are. }
       feels: { type: list<cell>, default: [], carry: true, doc: The cells where it knows of a barrier of force. }
+      bars: { type: list<cell>, default: [], carry: true, doc: "The cells where it knows something bars its step, as a hut or a wind does." }
       snags: { type: list<cell>, default: [], carry: true, doc: "The cells it knows for Difficult Terrain, though they look like ordinary ground." }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
       runUp: { type: int, default: 0, carry: true, doc: Feet it has just walked. }
@@ -1113,6 +1115,10 @@ relations:
 # What a creature is told. Every report is refreshed before the creature
 # decides (the `refresh` procedure), and a few are told for one decision alone.
 reports:
+  # Where the creature knows its step is barred, one report for each kind of thing that bars it.
+  barred:
+    recall: false
+    fields: { cells: list<cell> }
   # What a creature knows about itself that its turns do not change, told when play starts, and again only when a referee
   # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
   # `weapons` are ids. It is recalled, which is how the rules know what the creature was last told.
@@ -1268,8 +1274,10 @@ signals:
     doc: A creature comes upon camouflaged ground in some cells, by entering it or being stopped short of it.
   creature.stepping:
     params: { mover: creature, from: cell, to: cell }
-    returns: { barred: bool }
-    doc: A creature is about to move a step of its own. A reaction may bar it, and then nothing is spent.
+    returns: { barred: bool, met: list<cell>, spent: int }
+    doc: >-
+      A creature is about to move a step of its own. A reaction may bar it. It stays where it is, `spent` feet of its
+      movement are gone, and it knows its step is barred at the cells the reaction adds to `met`.
   weapon.striking:
     params: { attacker: creature, target: creature, weapon: string }
     returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType, mastery: mastery }
@@ -1780,6 +1788,34 @@ procedures:
             do:
               - set: { one.feels: "one.feels + cells.filter(c, !(c in one.feels))" }
 
+  heed:
+    doc: A creature, with whoever rides with it, comes to know the cells where its step is barred.
+    params: { who: creature, cells: list<cell> }
+    do:
+      - if: "cells.size() > 0"
+        then:
+          - each: one
+            in: "[who] + who.riders + who.rides"
+            do:
+              - set: { one.bars: "one.bars + cells.filter(c, !(c in one.bars))" }
+
+  tellBar:
+    doc: >-
+      Tells a creature, under `key`, where it knows that something bars its step. `cells` are those that something fills
+      now and would bar it at. Seeing any of them shows it all.
+    params: { who: creature, key: string, cells: list<cell> }
+    do:
+      - if: "cells.size() > 0 && cells.exists(c, onMap(c) && spots(who, c))"
+        then:
+          - call: heed
+            with: { who: who, cells: "cells" }
+      - let: { shown: "who.bars.filter(c, c in cells)" }
+      - if: "shown.size() > 0"
+        then:
+          - observe: { to: who, report: barred, key: "key", with: { cells: "shown" } }
+        else:
+          - withdraw: { to: who, report: barred, key: "key" }
+
   leaveReach:
     doc: >-
       The Opportunity Attacks a creature's own movement gives, just before it takes a step to `to`: from each enemy that
@@ -2219,8 +2255,13 @@ procedures:
       - if: "!stop && (game.ongoings > 0 || mover.effects.size() > 0)"
         then:
           - emit: creature.stepping
-            with: { mover: mover, from: from, to: to, barred: "false" }
-            as: { no: barred }
+            with: { mover: mover, from: from, to: to, barred: "false", met: "[to].filter(c, false)", spent: "5" }
+            as: { no: barred, hit: met, cost: spent }
+          - if: "no"
+            then:
+              - call: heed
+                with: { who: mover, cells: "hit" }
+              - set: { mover.movement: "mover.movement - cost", mover.runUp: 0 }
           - let: { stop: no }
       - if: "!stop"
         then:
