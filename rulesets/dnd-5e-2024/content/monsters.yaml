@@ -73,6 +73,7 @@ entries:
       - { rel: knows, to: healing-word }
       - { rel: knows, to: bless }
       - { rel: knows, to: sanctuary }
+      - { rel: holds, to: holy-symbol-amulet }
   patrol-priest-acolyte:
     kind: creature
     fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fallsAtZero: true }
@@ -80,6 +81,7 @@ entries:
       - { rel: knows, to: healing-word }
       - { rel: knows, to: bless }
       - { rel: knows, to: sanctuary }
+      - { rel: holds, to: holy-symbol-amulet }
   acolyte-mace:
     kind: attack
     fields: { name: Mace, die: 6, damageType: bludgeoning, moreDice: 1, moreDie: 4, moreType: radiant }

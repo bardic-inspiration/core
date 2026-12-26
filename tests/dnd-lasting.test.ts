@@ -714,7 +714,7 @@ describe('the spells in content', () => {
     expect([fields(match, skeleton).defeated, fields(match, skeleton).side]).toEqual([false, 'uncontrolled']);
   });
 
-  const raised = ['skeleton-stats', 'skeleton-shortsword', 'raised-zombie-stats', 'raised-zombie-slam'];
+  const raised = ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'raised-zombie-stats', 'raised-zombie-slam'];
   const skeletons = (match: Match) => Object.entries(match.state.entities).filter(([, e]) => (e.fields as any).name === 'Skeleton' && e.kind === 'creature');
   const raise = (slot: number) => {
     const match = knowing('animate-dead', raised);
