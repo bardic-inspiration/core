@@ -28,11 +28,11 @@ entries:
   darkness:
     kind: spell
     fields:
-      { classes: [sorcerer, warlock, wizard], name: Darkness, level: 2, school: evocation, form: area, shape: sphere, size: 15, range: 60, somatic: false, material: true, gloom: true, concentration: true, lasts: 600 }
+      { classes: [sorcerer, warlock, wizard], name: Darkness, level: 2, school: evocation, form: area, shape: sphere, size: 15, range: 60, somatic: false, material: true, gloom: true, concentration: true, onThings: true, lasts: 600 }
   daylight:
     kind: spell
     fields:
-      { classes: [cleric, druid, paladin, ranger, sorcerer], name: Daylight, level: 3, school: evocation, form: area, shape: sphere, size: 60, range: 60, illumines: true, sunlight: true, lasts: 3600 }
+      { classes: [cleric, druid, paladin, ranger, sorcerer], name: Daylight, level: 3, school: evocation, form: area, shape: sphere, size: 60, range: 60, illumines: true, sunlight: true, onThings: true, lasts: 3600 }
   death-ward:
     kind: spell
     fields:
@@ -314,7 +314,7 @@ entries:
   forbiddance:
     kind: spell
     fields:
-      { classes: [cleric], name: Forbiddance, level: 6, school: abjuration, form: area, shape: cube, size: 200, range: 5, material: true, component: true, castSeconds: 600, ritual: true, onAppear: false, designates: true, triggers: [enter, endTurn], dice: 0, die: 10, damageTypes: [radiant, necrotic], seals: true, permanentAfter: 30, lasts: 86400 }
+      { classes: [cleric], name: Forbiddance, level: 6, school: abjuration, form: area, shape: cube, size: 200, range: 5, material: true, component: true, castSeconds: 600, ritual: true, onAppear: false, designates: true, triggers: [enter, endTurn], areaLimit: entry, dice: 0, die: 10, damageTypes: [radiant, necrotic], seals: true, permanentAfter: 30, lasts: 86400 }
   forcecage-cage:
     kind: spell
     fields:

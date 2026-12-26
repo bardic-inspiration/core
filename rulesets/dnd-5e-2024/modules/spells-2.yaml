@@ -538,6 +538,21 @@ reactions:
         in: work.lights
         do:
           - destroy: light
+  - on: spell.shifted
+    doc: The Dim Light beyond its sunlight goes with a Daylight that moves, and is shut in with it.
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'daylight'"
+    do:
+      - each: old
+        in: work.lights
+        do:
+          - destroy: old
+      - if: "!work.blocked"
+        then:
+          - each: still
+            in: "[work]"
+            do:
+              - create: { kind: glow, as: sun, fields: { pos: still.aim, bright: 60, reach: 120 } }
+              - link: { rel: lights, from: still, to: sun }
   - on: spell.placed
     doc: Daylight sheds Dim Light beyond its sunlight.
     when: "spell.id == 'daylight'"

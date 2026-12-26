@@ -16,6 +16,7 @@ const referee = withModule({
     testDispel: { actor: 'creature', effects: [{ each: 'work', in: 'all.ongoing', do: [{ call: 'dispelWork', with: { work: 'work' } }] }] },
     testCarry: { actor: 'creature', params: { to: { type: 'cell', in: '[cell(39, 2, 0)]' } }, effects: [{ set: { 'actor.pos': 'to' } }] },
     testEnter: { actor: 'creature', params: { to: { type: 'cell', in: '[cell(9, 2, 0)]' } }, effects: [{ let: { from: 'actor.pos' } }, { set: { 'actor.pos': 'to' } }, { emit: 'creature.entered', with: { creature: 'actor', from: 'from' } }] },
+    testHurl: { actor: 'creature', params: { to: { type: 'cell', in: 'cellsWithin(reports.me[0].fields.pos, 200)' } }, effects: [{ let: { from: 'actor.pos' } }, { set: { 'actor.pos': 'to' } }, { emit: 'creature.entered', with: { creature: 'actor', from: 'from' } }] },
     testSleep: { actor: 'creature', effects: [{ create: { kind: 'effect', as: 'nap', fields: { condition: "'unconscious'", source: 'actor', asleep: 'true' } } }, { link: { rel: 'affects', from: 'nap', to: 'actor' } }] },
     testReady: { actor: 'creature', effects: [{ set: { 'actor.action': '1' } }, { call: 'refresh', with: { who: 'actor' } }] },
     testTake: { actor: 'creature', effects: [{ each: 'thing', in: 'actor.holds', do: [{ unlink: { rel: 'holds', from: 'actor', to: 'thing' } }] }] },
@@ -1181,6 +1182,17 @@ describe('away from a fight', () => {
     const match = water('whirlpool', { rolls: [1, 3, 3] });
     end(match, 'a', 'b');
     expect(lost(match, 'b')).toBeGreaterThan(0);
+  });
+
+  it('a whirlpool harms one that comes into it only the first time on a turn', () => {
+    const match = water('whirlpool', { rolls: Array(12).fill(1) });
+    const { x, y, z } = fields(match, 'b').pos;
+    const before = match.log.filter((e: any) => e.t === 'signal' && e.name === 'save.rolled').length;
+    for (const to of [cell(x + 6, y, z), cell(x, y, z), cell(x + 6, y, z), cell(x, y, z)]) {
+      rule(match, 'b', 'testHurl', { to });
+      rollSaves(match);
+    }
+    expect(match.log.filter((e: any) => e.t === 'signal' && e.name === 'save.rolled').length - before).toBe(1);
   });
 
   it('swimming out of a whirlpool takes an action and an Athletics check', () => {

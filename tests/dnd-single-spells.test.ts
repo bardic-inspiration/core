@@ -256,6 +256,8 @@ describe('light and magical darkness', () => {
     act(flame, 'a', 'pickThing', { thing: 'torch' });
     end(flame, 'a', 'b');
     dark(flame);
+    // The torch lies loose, so it is asked whether the Darkness goes on it.
+    act(flame, 'a', 'choosePart', { choice: 'point' });
     expect([spells(flame), there(flame, 'torch').flame, read(flame, 'all.glow.size()')]).toEqual([['darkness'], false, 0]);
   });
 
@@ -897,5 +899,60 @@ describe('what a spell takes and is cast on', () => {
   it('has Light go on something its caster holds, and on no other creature', () => {
     const match = cast('light', { b: { side: 'red', at: [2, 2] } });
     expect(new Set(offered(match, 'cast').filter((p) => p.spell === 'light').map((p) => p.target))).toEqual(new Set(['a']));
+  });
+});
+
+/** A referee's push of a crate, since a thing moves only by a spell. */
+const porter = withModule({
+  requires: ['core', 'combat', 'equipment', 'magic', 'spells-3-objects'],
+  intents: {
+    testMove: { actor: 'creature', params: { to: { type: 'cell', in: 'cellsWithin(reports.me[0].fields.pos, 200)' } }, effects: [{ each: 'thing', in: 'all.thing', do: [{ set: { 'thing.lies': '[to]' } }] }, { call: 'refresh', with: { who: 'actor' } }] },
+  },
+});
+
+describe('a spell on an object', () => {
+  // `a` stands at x 1 and the crate lies at x 9, on a row long enough that 15 feet of it is plain to see.
+  const crate = { id: 'crate', kind: 'thing', fields: { name: 'crate', material: 'wood', size: 'small', lies: [cell(9, 2)] } };
+  const laid = (spell: string, choice = 'crate') => {
+    const match = cast(spell, { reg: porter, entities: [crate], space: { width: 40, height: 5, levels: 4 } });
+    act(match, 'a', 'castAt', offered(match, 'castAt').find((p) => p.spell === spell)!);
+    act(match, 'a', 'choosePart', { choice });
+    return match;
+  };
+  const dark = (match: Match, x: number) => read(match, `cellAt(cell(${x}, 2, 0)).gloom`);
+
+  it('fills an Emanation from a loose thing with Darkness, wherever its caster pointed', () => {
+    const match = laid('darkness');
+    expect([dark(match, 9), dark(match, 12), dark(match, 13), dark(match, 1)]).toEqual([true, true, false, false]);
+  });
+
+  it('stays at its point where its caster keeps to it', () => {
+    const match = laid('darkness', 'point');
+    expect(works(match).map((w) => w.thing)).toEqual(['']);
+  });
+
+  it('has the Darkness go with the thing as it is moved', () => {
+    const match = laid('darkness');
+    rule(match, 'a', 'testMove', { to: cell(20, 2) });
+    expect([dark(match, 20), dark(match, 9)]).toEqual([true, false]);
+  });
+
+  it('has an opaque cover block the Darkness until it is taken off', () => {
+    const match = laid('darkness');
+    rule(match, 'a', 'coverArea', { shut: true });
+    expect(dark(match, 9)).toBe(false);
+    rule(match, 'a', 'coverArea', { shut: false });
+    expect(dark(match, 9)).toBe(true);
+  });
+
+  it('fills an Emanation from a loose thing with Daylight, which goes with it and is blocked alike', () => {
+    const match = laid('daylight');
+    const shine = () => read(match, 'all.glow.map(g, [g.pos.x, g.bright])');
+    expect([works(match)[0].aim.x, shine()]).toEqual([9, [[9, 60]]]);
+    rule(match, 'a', 'coverArea', { shut: true });
+    expect(shine()).toEqual([]);
+    rule(match, 'a', 'coverArea', { shut: false });
+    rule(match, 'a', 'testMove', { to: cell(20, 2) });
+    expect(shine()).toEqual([[20, 60]]);
   });
 });
