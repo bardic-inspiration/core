@@ -115,7 +115,7 @@ reports:
     recall: false
     fields: { damageType: damageType, amount: int }
   # The Druid cantrips a Druidic Warrior may learn.
-  druidPick:
+  rangerCantrips:
     recall: false
     fields: { open: int }
 
@@ -409,9 +409,9 @@ procedures:
     params: { creature: creature }
     do:
       - let: { druid: "all.spell.filter(s, s.level == 0 && 'druid' in s.classes).map(s, s.id)" }
-      - observe: { to: creature, report: druidPick, key: "'druid'", with: { open: druid.size() } }
+      - observe: { to: creature, report: rangerCantrips, key: "'druid'", with: { open: druid.size() } }
       - prompt: { agent: creature, offer: [rangerFightingStyle, rangerDruidicWarrior], as: { chose: druidic }, default: { druidic: false } }
-      - withdraw: { to: creature, report: druidPick, key: "'druid'" }
+      - withdraw: { to: creature, report: rangerCantrips, key: "'druid'" }
       - set: { creature.styleFeature: true, creature.rangerDruidic: chose }
       - if: chose
         then:
@@ -453,7 +453,7 @@ intents:
   rangerDruidicWarrior:
     doc: Learn two Druid cantrips in place of a Fighting Style feat.
     actor: creature
-    gate: "reports.druidPick.exists(r, r.fields.open >= 2)"
+    gate: "reports.rangerCantrips.exists(r, r.fields.open >= 2)"
     returns: { druidic: bool }
     effects:
       - let: { druidic: true }
