@@ -240,6 +240,7 @@ kinds:
       conditionImmunities: { type: list<condition>, default: [] }
       threshold: { type: int, default: 0, doc: "Its damage threshold: damage under it does nothing." }
       creatureType: { type: creatureType, default: humanoid }
+      turned: { type: list<creatureType>, default: [], carry: true, doc: "A type it has in place of its stat block's, as a familiar does." }
       madeOfSnow: { type: bool, default: false, carry: true, doc: "It is a double of snow and magic, a Construct whatever it copies." }
       tags: { type: list<string>, default: [] }
       allies: { type: list<string>, default: [], doc: Ids of creatures off its side that it counts as allies. }
@@ -292,7 +293,7 @@ kinds:
       ownVulnerable: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].vulnerable : self.vulnerable" }
       ownImmune: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].immune : self.immune" }
       ownConditionImmunities: { type: list<condition>, value: "self.statBlock.size() > 0 ? self.statBlock[0].conditionImmunities : self.conditionImmunities" }
-      ownCreatureType: { type: creatureType, value: "self.madeOfSnow ? 'construct' : (self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType)" }
+      ownCreatureType: { type: creatureType, value: "self.madeOfSnow ? 'construct' : (self.turned.size() > 0 ? self.turned[0] : (self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType))" }
       ownTags: { type: list<string>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tags : self.tags" }
       ownPerDay: { type: "map<string,int>", value: "self.statBlock.size() > 0 ? self.statBlock[0].perDay : self.perDay" }
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
@@ -307,7 +308,17 @@ kinds:
           It is in a form that casts its spells, all but those with a Material component that has a cost or is consumed. A
           source says which form.
       polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
-      curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.enlarged ? 'large' : self.ownSize" }
+      sizeShift:
+        type: int
+        combine: sum
+        doc: Size categories an effect on it adds to or takes from its size. A module that changes it adds a source.
+        sources: { none: "0" }
+      curSize:
+        type: size
+        value: >-
+          cel.bind(s, self.shaped ? self.wears[0].form.size : (self.enlarged ? 'large' : self.ownSize),
+            self.effects.size() == 0 || self.sizeShift == 0 ? s
+              : ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'][clamp(tables.sizeRank[s] + self.sizeShift, 0, 5)])
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
       sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
       dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "Something of its own may keep it from dropping to 0 Hit Points. A module that has such a thing adds a source, and reacts to `hp.dropping`." }
@@ -660,6 +671,10 @@ signals:
       A blow is about to take a creature from the Hit Points it has to 0, by the `amount` it loses of the `taken` damage.
       `outright` says that enough is left over to kill it at once. A reaction may name the Hit Points it has instead, and
       leaves them be where another has (`keeps` above 0).
+  death.coming:
+    params: { creature: creature }
+    returns: { warded: bool }
+    doc: A creature with Hit Points left is about to be killed without damage. A reaction may stop it.
   creature.died: { params: { creature: creature } }
   build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
   form.taking:
@@ -1083,7 +1098,7 @@ procedures:
                           - call: die
                             with: { creature: target }
             else:
-              - if: "target.hp == 0 && dealt - absorbed - was >= target.hpMax"
+              - if: "kept == 0 && target.hp == 0 && dealt - absorbed - was >= target.hpMax"
                 then:
                   - call: die
                     with: { creature: target }
@@ -1340,12 +1355,19 @@ procedures:
     doc: A creature dies, and reverts to its own form. What lasts until its next turn goes with it.
     params: { creature: creature }
     do:
+      - let: { stopped: false }
+      - if: "!creature.dead && creature.hp > 0 && creature.effects.size() > 0"
+        then:
+          - emit: death.coming
+            with: { creature: creature, warded: "false" }
+            as: { no: warded }
+          - let: { stopped: no }
       # Losing the last of its Hit Points is told as any other loss is, and may itself kill a monster.
-      - if: "!creature.dead && creature.hp > 0"
+      - if: "!stopped && !creature.dead && creature.hp > 0"
         then:
           - emit: hp.lose
             with: { target: creature, amount: creature.hp }
-      - if: "!creature.dead"
+      - if: "!stopped && !creature.dead"
         then:
           - call: endShape
             with: { creature: creature }
