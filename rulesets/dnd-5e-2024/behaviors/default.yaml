@@ -189,7 +189,7 @@ helpers:
         cel.bind(here, way(me.pos, mark), cel.bind(there, way(to, mark),
           here <= reach ? -1
             : there < here ? (here - reach <= me.movement ? 1000 : 10) + here - there - toil(mode)
-            : there == here && askew(to, mark) < askew(me.pos, mark) ? (here - reach <= me.movement ? 1000 : 10) - toil(mode)
+            : there == here && mode != 'climb' && askew(to, mark) < askew(me.pos, mark) ? (here - reach <= me.movement ? 1000 : 10) - toil(mode)
             : there == here && mode == 'walk' && me.action > 0 ? 5
             : -1))))
   keepOff:
@@ -228,13 +228,13 @@ helpers:
     value: "reports.known[0].fields.mastered.size() > 0 || reports.monkState.size() > 0"
   swing:
     doc: >-
-      What an attack with a weapon should come to where the target stands, about two in three hitting. One that throws its only
-      weapon has none left.
+      What an attack with a weapon should come to where the target stands, about two in three hitting, and half as much where
+      the target has been found to resist it. One that throws its only weapon has none left.
     params: { weapon: weapon, target: string }
     type: number
     value: >-
       cel.bind(far, gap(reports.me[0].fields.pos, target) > weapon.meleeReach,
-        double(blow(weapon)) * (practised() ? 1.05 : 0.65) * (far && weapon.ranged == false && reports.known[0].fields.weapons.size() == 1 ? 0.5 : 1.0))
+        double(blow(weapon)) * (practised() ? 1.05 : 0.65) * (reports.resist.exists(r, r.key == target + '/' + string(weapon.damageType)) ? 0.5 : 1.0) * (far && weapon.ranged == false && reports.known[0].fields.weapons.size() == 1 ? 0.5 : 1.0))
   edge:
     doc: >-
       What helps an attack on a target and what hampers it, one for each: it can't defend itself, it is Prone and close, the
@@ -425,10 +425,10 @@ considerations:
     input: "bloodied(target) ? 1 : 0"
     curve: { kind: linear, slope: 1, offset: 0 }
   spellcaster:
-    doc: One that has been casting will likely do so again.
+    doc: One that has been casting will likely do so again, and one that has only been fighting won't.
     params: { target: string }
     input: "casts(target)"
-    curve: { kind: linear, slope: 1.6, offset: -0.4 }
+    curve: { kind: linear, slope: 1, offset: 0 }
   ganged:
     doc: One with the pack around it can't look every way.
     params: { target: string }
@@ -452,12 +452,12 @@ behaviors:
           - { use: heavy, weight: 150 }
           - { use: clean, weight: 60 }
           - { use: wounded, weight: 25 }
-          - { use: spellcaster, weight: 20 }
+          - { use: spellcaster, weight: 40 }
       useAttack:
         terms:
           - { use: handy, weight: 180 }
           - { use: wounded, weight: 25 }
-          - { use: spellcaster, weight: 20 }
+          - { use: spellcaster, weight: 40 }
       offHandAttack: "60 + floorDiv(blow(weapon), 10)"
       cleaveAttack: "60 + floorDiv(blow(weapon), 10)"
       holdCleave: 0
@@ -663,26 +663,20 @@ behaviors:
   reckless:
     extends: hunter
     doc: >-
-      Charges. It goes straight for the nearest enemy, through the reach of others, and never guards itself: it moves more and
-      attacks more often than a cautious one, and never Dodges, Disengages or keeps back.
+      Charges. It goes straight for the nearest enemy, through the reach of others, and never keeps back: in a turn it takes
+      more steps and attacks more often than a cautious one, and it never Dodges or Disengages.
     intents:
       dodge: -1
 
   mindless:
     extends: reckless
     doc: >-
-      Walks at whatever is nearest and hits it. It doesn't pick out the wounded or the spellcaster, and nothing makes it
-      keep back.
+      Walks at whatever is nearest and hits it. It doesn't pick out the wounded or the spellcaster, and it never waits: in a turn it
+      attacks more often than a cautious one, and it never Readies, Dodges or Disengages.
     intents:
       ready: -1
-      attack:
-        terms:
-          - { use: wounded, weight: 0 }
-          - { use: spellcaster, weight: 0 }
-      useAttack:
-        terms:
-          - { use: wounded, weight: 0 }
-          - { use: spellcaster, weight: 0 }
+      attack: "80 + floorDiv(blow(weapon), 4)"
+      useAttack: 90
 
   packHunter:
     extends: company
@@ -741,8 +735,8 @@ behaviors:
     extends: skirmisher
     doc: >-
       Looks after itself first. It keeps farther off than a skirmisher, Disengages from an enemy beside it once it is Bloodied,
-      and Dodges sooner than wait for a chance to strike: it attacks less often than a reckless one, and Dodges and
-      Disengages more.
+      and Dodges sooner than wait for a chance to strike: in a turn it attacks less often than a reckless one, and Dodges and
+      Disengages more, and it never Dashes.
     intents:
       move: "keepOff(mode, to, 60, span())"
       disengage: "hurt() && beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.movement >= 10 ? 1020 : -1"

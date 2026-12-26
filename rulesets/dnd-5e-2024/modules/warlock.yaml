@@ -162,6 +162,10 @@ reports:
   # What a Warlock's invocations let it do.
   pact:
     fields: { has: "list<string>" }
+  # Held while Magical Cunning would bring back a slot: it has the use, and has spent a slot of Pact Magic.
+  cunning:
+    recall: false
+    fields: { ready: bool }
   openBook:
     fields: { open: bool }
   warlockDice:
@@ -577,6 +581,15 @@ reactions:
       - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations } }
 
   - on: creature.told
+    when: "who.warlockLevel >= 2"
+    do:
+      - if: "warlockUnused(who, 'magicalCunning') && who.pactSpent > 0"
+        then:
+          - observe: { to: who, report: cunning, key: "'cunning'", with: { ready: true } }
+        else:
+          - withdraw: { to: who, report: cunning, key: "'cunning'" }
+
+  - on: creature.told
     doc: A Warlock's allies who see it are told of the Book of Shadows it would let them write in.
     when: "warlockHas(who, 'giftOfTheProtectors')"
     do:
@@ -969,16 +982,14 @@ intents:
     actor: creature
     params: {}
     gate: >-
-      reports.pact.size() > 0 && reports.me[0].fields.able
+      reports.cunning.size() > 0 && reports.me[0].fields.able
         && !reports.contact.exists(c, c.fields.side != reports.known[0].fields.side)
     effects:
-      - if: "actor.warlockLevel >= 2 && warlockUnused(actor, 'magicalCunning') && actor.pactSpent > 0"
-        then:
-          - call: spendFeature
-            with: { creature: actor, feature: "'magicalCunning'" }
-          - let: { most: "actor.warlockLevel >= 17 ? 4 : actor.warlockLevel >= 11 ? 3 : 2" }
-          - let: { back: "actor.warlockLevel >= 20 ? most : ceilDiv(most, 2)" }
-          - set: { actor.pactSpent: "max(0, actor.pactSpent - back)" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'magicalCunning'" }
+      - let: { most: "actor.warlockLevel >= 17 ? 4 : actor.warlockLevel >= 11 ? 3 : 2" }
+      - let: { back: "actor.warlockLevel >= 20 ? most : ceilDiv(most, 2)" }
+      - set: { actor.pactSpent: "max(0, actor.pactSpent - back)" }
       - call: refresh
         with: { who: actor }
 

@@ -42,7 +42,7 @@ kinds:
       cantripCast: { type: bool, default: false, carry: true, doc: "A Cleric cantrip is dealing its damage." }
       cantripHurt: { type: bool, default: false, carry: true, doc: "The casting under way has damaged a creature with a Cleric cantrip." }
       preserveLeft: { type: int, default: 0, carry: true, doc: Hit Points of Preserve Life not yet given out. }
-      preserved: { type: list<string>, default: [], doc: Ids of those it has given some of them. }
+      preserved: { type: list<string>, default: [], carry: true, doc: Ids of those it has given some of them. }
       interventionRests: { type: int, default: 0, carry: true, doc: "Long Rests still to finish before Divine Intervention returns, after Wish." }
     derived:
       classLevels: { sources: { cleric: "c == 'cleric' ? self.clericLevel : 0" } }

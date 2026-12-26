@@ -65,7 +65,7 @@ kinds:
       discoveries: { type: "list<string>", default: [], doc: Ids of its Magical Discoveries. }
       bardicDie: { type: int, default: 0, carry: true, doc: "The sides of the Bardic Inspiration die it holds, or 0." }
       bardicUntil: { type: int, default: 0, carry: true, doc: The time at which that die is gone. }
-      uninspired: { type: "list<string>", default: [], doc: Ids of those it has tried to inspire this turn in vain. }
+      uninspired: { type: "list<string>", default: [], carry: true, doc: Ids of those it has tried to inspire this turn in vain. }
     derived:
       classLevels: { sources: { bard: "c == 'bard' ? self.bardLevel : 0" } }
       classHitDie: { sources: { bard: "c == 'bard' ? 8 : 0" } }

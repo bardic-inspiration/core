@@ -19,7 +19,7 @@ for(const name of names) for(let seed=a;seed<=(b??a);seed++){
         const picks=[...new Set([list[0],list[list.length>>1],list[list.length-1]])];
         for(const pick of picks){ const t=Date.now(); snap??=m.snapshot(); const f:any=Match.restore(p.registry,sc,structuredClone(snap)); f.advance(); const before=key([f.request(),{...f.state,rng:0}]);
           tried.add(intent); forks++;
-          try { f.submit(pick, req.options[pick].ranges?Object.fromEntries(Object.entries(req.options[pick].ranges).map(([k,r]:any)=>[k,r.min])):undefined); const n2=f.advance(); if(n2&&n2.agent===agent&&key([f.request(),{...f.state,rng:0}])===before) { const k=intent; if(!found.has(k)) { found.set(k,`${name} seed ${seed} ${agent} ${JSON.stringify(req.options[pick].params)}`); console.log('SAME',k,found.get(k)); } } }
+          try { let same=0; const give=()=>{f.submit(pick, req.options[pick].ranges?Object.fromEntries(Object.entries(req.options[pick].ranges).map(([k,r]:any)=>[k,r.min])):undefined);const n2=f.advance(); return n2&&n2.agent===agent&&key([f.request(),{...f.state,rng:0}])===before;}; let still=give(); for(;still&&same<12;same++) still=give(); if(still) { const k=intent; if(!found.has(k)) { found.set(k,`${name} seed ${seed} ${agent} ${JSON.stringify(req.options[pick].params)}`); console.log('SAME',k,found.get(k)); } } }
           catch(e:any){ console.log('ERR',name,seed,agent,intent,e.message.slice(0,300)); }
           ms+=Date.now()-t; } } }
     const c=seats[d.seat].choose(req); m.submit(typeof c==='number'?c:c.index, typeof c==='number'?undefined:c.values);
