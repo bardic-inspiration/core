@@ -281,6 +281,14 @@ export function apply(state: State, event: Write | Marker): State {
       if (holds(state.game, event.field, value)) return state;
       return freeze({ ...state, game: withKey(state.game, event.field, value) }, true);
     }
+    case 'ground': {
+      const name = cellKey(event.at);
+      const written = own(state.ground, name);
+      const value = freeze(event.value, true);
+      if (written && holds(written, event.layer, value)) return state;
+      const cell = written ? withKey(written, event.layer, value) : Object.freeze({ [event.layer]: value });
+      return Object.freeze({ ...state, ground: withKey(state.ground ?? {}, name, cell) });
+    }
     case 'observe': {
       const held = heldOf(state, event.agent, event.report);
       const known = own(held, event.key);
@@ -307,9 +315,6 @@ function draft(state: State, event: Write | Marker): State {
     switch (event.t) {
       case 'seed':
         draft.rng = event.rng;
-        break;
-      case 'ground':
-        ((draft.ground ??= {})[cellKey(event.at)] ??= {})[event.layer] = event.value;
         break;
       case 'unlink':
         draft.links[event.rel] = (draft.links[event.rel] ?? []).filter(([from, to]) => from !== event.from || to !== event.to);

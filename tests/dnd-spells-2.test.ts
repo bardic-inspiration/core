@@ -424,6 +424,14 @@ describe('Earthquake', () => {
     const match = shake([20, 1, 1, 20, 20]);
     expect(has(match, 'b', 'prone')).toBe(true);
   });
+  it('ends when it breaks its own caster’s Concentration, once all it shook have saved, and nothing opens', () => {
+    const match = duel(['earthquake'], {}, { at: [9, 2] }, { rolls: [20, 20, 1, 1] });
+    act(match, 'a', 'castAt', { spell: 'earthquake', mark: 'a' });
+    act(match, 'a', 'endTurn');
+    expect([has(match, 'a', 'prone'), has(match, 'b', 'prone'), kind(match, 'ongoing').length]).toEqual([true, true, 0]);
+    expect(match.log.filter((event: any) => event.t === 'ground' && event.layer === 'terrain').at(-1)).toMatchObject({ value: 'open' });
+    expect(match.advance()!.seat).toBe('b');
+  });
   /** Cast with the floor at `floor` levels of rock, and a fissure opened under `b`, whose saves are `saves`. */
   const crack = (floor: number, rolls: number[], saves: number[] = [20, 20, 20]) => {
     const legend = { '.': {}, '#': { terrain: 'rock' } };
@@ -876,6 +884,15 @@ describe('Summon Dragon', () => {
     act(match, 'a', 'spiritBreath', { mark: 'b' });
     const breath = signals(match, 'wound.incoming').filter((w: any) => w.by === id);
     expect(breath.map((w: any) => w.damageType)).toEqual(['cold']);
+  });
+  it('is gone once its breath breaks its caster’s Concentration, and has still caught whoever stood by', () => {
+    const match = duel(['summon-dragon'], {}, { at: [0, 2], fields: { hp: 40, hitDice: 10 } }, { rolls: Array(40).fill(1) }, { 'summon-dragon': { component: false } });
+    act(match, 'a', 'castSummon', { spell: 'summon-dragon', variant: 'draconic-spirit', slot: 6, to: { x: 2, y: 2, z: 0 } });
+    for (const choice of ['cold', 'acid']) act(match, 'a', 'pickResistance', { choice });
+    end(match, 'a');
+    act(match, 'a', 'spiritBreath', { mark: 'a' });
+    expect(signals(match, 'wound.incoming').map((w: any) => [w.target, w.damageType])).toEqual([['a', 'cold'], ['b', 'cold']]);
+    expect([fields(match, beast(match)[0]).acting, kind(match, 'ongoing').length]).toEqual([false, 0]);
   });
 });
 

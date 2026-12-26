@@ -363,12 +363,15 @@ reactions:
               - each: whom
                 in: held.affects
                 do:
-                  - call: savingThrow
-                    with: { creature: whom, ability: held.save, dc: held.dc }
-                    as: { saved: saved }
-                  - if: saved
-                    then:
-                      - destroy: held
+                  - each: still
+                    in: "[held]"
+                    do:
+                      - call: savingThrow
+                        with: { creature: whom, ability: still.save, dc: still.dc }
+                        as: { saved: saved }
+                      - if: saved
+                        then:
+                          - destroy: still
 
   # Calm Emotions: each creature's way is its caster's to choose.
   - on: spell.aimed
@@ -550,10 +553,11 @@ reactions:
         do:
           - if: "actor.able"
             then:
+              - let: { master: order.source }
               - call: march
                 with: { who: actor, way: order.s1Text }
               - each: held
-                in: "actor.effects.filter(e, e.source == order.source && e.gives.exists(s, s.id == 'compulsion'))"
+                in: "actor.effects.filter(e, e.source == master && e.gives.exists(s, s.id == 'compulsion'))"
                 do:
                   - call: savingThrow
                     with: { creature: actor, ability: "'wis'", dc: held.dc }

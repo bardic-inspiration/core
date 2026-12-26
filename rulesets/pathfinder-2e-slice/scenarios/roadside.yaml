@@ -80,6 +80,8 @@ links:
   - { rel: wields, from: goblin3, to: shortbow }
 
 end:
+  - when: "!all.creature.exists(c, c.able)"
+    outcome: { result: "'draw'", rounds: game.round }
   - when: "!all.creature.exists(c, c.able && all.creature.exists(d, d.able && d.side != c.side))"
     outcome:
       result: "'win'"

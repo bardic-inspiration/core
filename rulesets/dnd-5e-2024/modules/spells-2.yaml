@@ -145,9 +145,19 @@ procedures:
     params: { work: ongoing, target: creature, ability: ability }
     returns: { saved: bool }
     do:
-      - set: { game.saveMagic: "work.spell.magical", game.saveBy: work.caster.id }
+      - call: forcedSave
+        with: { target: target, ability: ability, dc: work.spellDc, magical: work.spell.magical, by: work.caster.id }
+        as: { made: saved }
+      - let: { saved: made }
+
+  forcedSave:
+    doc: The same save, for a rule that has one after another make it, any of whom may end the casting.
+    params: { target: creature, ability: ability, dc: int, magical: bool, by: string }
+    returns: { saved: bool }
+    do:
+      - set: { game.saveMagic: magical, game.saveBy: by }
       - call: savingThrow
-        with: { creature: target, ability: ability, dc: work.spellDc }
+        with: { creature: target, ability: ability, dc: dc }
         as: { made: saved }
       - let: { saved: made }
 
@@ -214,12 +224,14 @@ procedures:
     params: { caster: creature, work: ongoing }
     do:
       - let: { more: true }
-      - while: "more && work.lights.size() < 4"
+      # Being told of itself may hurt its caster, as an item it should not hold does, and end this.
+      - while: "more && all.ongoing.exists(w, w.id == work.id && w.lights.size() < 4)"
         do:
+          - let: { lit: "work.lights.map(g, string(g.pos.x) + ',' + string(g.pos.y))", lights: work.spell.id }
           - call: refresh
             with: { who: caster }
-          - observe: { to: caster, report: granted, key: "'lights'", with: { what: "work.lights.map(g, string(g.pos.x) + ',' + string(g.pos.y))" } }
-          - observe: { to: caster, report: placing, key: "'placing'", with: { what: work.spell.id, from: caster.pos, feet: 120, needs: "[]" } }
+          - observe: { to: caster, report: granted, key: "'lights'", with: { what: lit } }
+          - observe: { to: caster, report: placing, key: "'placing'", with: { what: lights, from: caster.pos, feet: 120, needs: "[]" } }
           - prompt:
               agent: caster
               offer: [placeAt, stopLights]
@@ -227,7 +239,7 @@ procedures:
               default: { where: caster.pos, went: false }
           - withdraw: { to: caster, report: placing, key: "'placing'" }
           - let: { more: go }
-          - if: go
+          - if: "all.ongoing.exists(w, w.id == work.id) && go"
             then:
               - if: "work.lights.size() == 0 || work.lights.exists(g, distance(g.pos, next) <= 20)"
                 then:
@@ -313,8 +325,11 @@ reactions:
         do:
           - call: dispelWork
             with: { work: other }
-      - create: { kind: glow, as: sun, fields: { pos: work.aim, bright: 60, reach: 120 } }
-      - link: { rel: lights, from: work, to: sun }
+      - each: still
+        in: "[work]"
+        do:
+          - create: { kind: glow, as: sun, fields: { pos: still.aim, bright: 60, reach: 120 } }
+          - link: { rel: lights, from: still, to: sun }
 
   # ---- Death Ward ---------------------------------------------------------------------------------------------
   - on: hp.dropping
@@ -371,6 +386,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'delayed-blast-fireball' && overlaps(creature.pos, creature.takes, w.aim, 1))"
         do:
+          - let: { at: work.aim, bead: work.spell.id }
           - call: lingeringSave
             with: { work: work, target: creature, ability: "'dex'" }
             as: { safe: saved }
@@ -381,14 +397,14 @@ reactions:
             else:
               - call: refresh
                 with: { who: creature }
-              - observe: { to: creature, report: placing, key: "'placing'", with: { what: work.spell.id, from: creature.pos, feet: 40, needs: "[]" } }
+              - observe: { to: creature, report: placing, key: "'placing'", with: { what: bead, from: creature.pos, feet: 40, needs: "[]" } }
               - prompt:
                   agent: creature
                   offer: [placeAt, holdReaction]
                   as: { toss: where }
-                  default: { where: "work.aim" }
+                  default: { where: at }
               - withdraw: { to: creature, report: placing, key: "'placing'" }
-              - if: "toss != work.aim"
+              - if: "all.ongoing.exists(w, w.id == work.id) && toss != at"
                 then:
                   - let: { hits: "all.creature.exists(c, c.id != creature.id && !c.defeated && overlaps(toss, 1, c.pos, c.takes)) || solid(toss)" }
                   - set: { work.aim: toss, work.origin: toss }
@@ -438,6 +454,7 @@ reactions:
       - each: rot
         in: "all.effect.filter(e, e.source == actor && e.gives.exists(s, s.id == 'finger-of-death'))"
         do:
+          - let: { spell: "rot.gives[0]" }
           - each: corpse
             in: "all.creature.filter(c, c.effects.exists(x, x == rot))"
             do:
@@ -445,7 +462,7 @@ reactions:
                 then:
                   - let: { place: corpse.pos }
                   - call: summon
-                    with: { caster: actor, spell: "rot.gives[0]", variant: "'zombie-stats'", to: place }
+                    with: { caster: actor, spell: spell, variant: "'zombie-stats'", to: place }
           - destroy: rot
 
   # ---- Dispel Evil and Good -----------------------------------------------------------------------------------
@@ -502,23 +519,26 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'earthquake' && w.caster == actor)"
         do:
+          # The shaking may break its caster's Concentration. Whoever is shaken with it still saves, and nothing more opens.
+          - let: { dc: work.spellDc, magical: work.spell.magical, middle: work.aim }
           - each: shaken
             in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == actor.plane && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
             do:
-              - call: lingeringSave
-                with: { work: work, target: shaken, ability: "'dex'" }
+              - call: forcedSave
+                with: { target: shaken, ability: "'dex'", dc: dc, magical: magical, by: actor.id }
                 as: { held: saved }
               - if: "!held"
                 then:
                   - call: shakeGround
                     with: { who: shaken, by: actor }
-          - if: "!work.fissured"
+          - if: "all.ongoing.exists(w, w.id == work.id && !w.fissured)"
             then:
               - set: { work.fissured: true }
               - roll: { as: cracks, d: 6 }
-              - each: n
-                in: "range(cracks)"
+              - let: { open: 0 }
+              - while: "all.ongoing.exists(w, w.id == work.id) && open < cracks"
                 do:
+                  - let: { open: "open + 1" }
                   - call: refresh
                     with: { who: actor }
                   - observe: { to: actor, report: granted, key: "'fissures'", with: { what: "[work.id]" } }
@@ -526,7 +546,7 @@ reactions:
                       agent: actor
                       offer: [quakeFissure]
                       as: { spot: at }
-                      default: { at: "work.aim" }
+                      default: { at: middle }
                   - withdraw: { to: actor, report: granted, key: "'fissures'" }
                   # Levels of the map filled below the spot, as many as the crack is deep.
                   - roll: { as: depth, d: 10 }
@@ -539,8 +559,8 @@ reactions:
                       - each: faller
                         in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && overlaps(spot, 1, c.pos, c.takes))"
                         do:
-                          - call: lingeringSave
-                            with: { work: work, target: faller, ability: "'dex'" }
+                          - call: forcedSave
+                            with: { target: faller, ability: "'dex'", dc: dc, magical: magical, by: actor.id }
                             as: { clung: saved }
                           # One that saves goes with the edge of the crack.
                           - if: clung
@@ -717,13 +737,14 @@ reactions:
       - each: hold
         in: "actor.effects.filter(e, e.condition == 'frightened' && e.gives.exists(s, s.id == 'fear') && !clearLine(actor.pos, actor.takes, e.source.pos, e.source.takes))"
         do:
+          - let: { by: hold.source }
           - call: resave
             with: { target: actor, held: hold }
             as: { calm: saved }
           - if: calm
             then:
               - each: own
-                in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'fear') && e.source == hold.source)"
+                in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'fear') && e.source == by)"
                 do:
                   - destroy: own
       - each: hold
@@ -859,7 +880,7 @@ reactions:
             then:
               - call: shiftArea
                 with: { work: work, to: at }
-          - if: "distance(work.aim, creature.pos) > 100"
+          - if: "all.ongoing.exists(w, w.id == work.id && distance(w.aim, creature.pos) > 100)"
             then:
               - call: endSpell
                 with: { work: work }
@@ -889,7 +910,7 @@ reactions:
                 then:
                   - set: { work.choices: "work.choices + [kind]" }
   - on: spell.area
-    when: "work.spell.id == 'forbiddance' && string(target.ownCreatureType) in work.choices"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'forbiddance' && string(target.ownCreatureType) in work.choices"
     do:
       - roll: { as: burn, n: 5, d: 10 }
       - call: harm
@@ -902,16 +923,22 @@ reactions:
     do:
       - call: liftArea
         with: { work: work }
-      - set: { work.cells: "ringCells(work.aim, floorDiv(spell.size, 5)).filter(p, inBounds(p))" }
-      - call: layArea
-        with: { work: work }
-      - each: caught
-        in: "all.creature.filter(c, !c.defeated && work.cells.exists(p, overlaps(c.pos, c.takes, p, 1)))"
+      - each: still
+        in: "[work]"
         do:
-          - let: { away: "cellsWithin(caught.pos, 30).filter(p, fits(p, caught.takes, caught.digs) && !work.cells.exists(x, overlaps(p, caught.takes, x, 1)) && !insideRing(work.aim, floorDiv(spell.size, 5), p) && !all.creature.exists(c, c.id != caught.id && !c.defeated && overlaps(p, caught.takes, c.pos, c.takes)))" }
-          - if: "away.size() > 0"
-            then:
-              - set: { caught.pos: "sortBy(away, away.map(p, distance(caught.pos, p))).first()" }
+          - set: { still.cells: "ringCells(still.aim, floorDiv(spell.size, 5)).filter(p, inBounds(p))" }
+          - call: layArea
+            with: { work: still }
+      - each: still
+        in: "[work]"
+        do:
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && still.cells.exists(p, overlaps(c.pos, c.takes, p, 1)))"
+            do:
+              - let: { away: "cellsWithin(caught.pos, 30).filter(p, fits(p, caught.takes, caught.digs) && !still.cells.exists(x, overlaps(p, caught.takes, x, 1)) && !insideRing(still.aim, floorDiv(spell.size, 5), p) && !all.creature.exists(c, c.id != caught.id && !c.defeated && overlaps(p, caught.takes, c.pos, c.takes)))" }
+              - if: "away.size() > 0"
+                then:
+                  - set: { caught.pos: "sortBy(away, away.map(p, distance(caught.pos, p))).first()" }
   - on: spell.arriving
     doc: Teleporting or travelling out of or into the prison takes a Charisma save, or the effect is wasted.
     when: "game.ongoings > 0"
@@ -2063,6 +2090,7 @@ intents:
                   - call: takeNumbers
                     with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
                     as: { was: was, had: had }
+                  - let: { flame: work.spell.id, dice: "3 + max(0, work.level - 2)" }
                   - each: foe
                     in: "targets(target)"
                     do:
@@ -2073,13 +2101,13 @@ intents:
                       - set: { game.spellRoll: "false" }
                       - if: landed
                         then:
-                          - roll: { as: flames, n: "(3 + max(0, work.level - 2)) * (keen ? 2 : 1)", d: 6 }
+                          - roll: { as: flames, n: "dice * (keen ? 2 : 1)", d: 6 }
                           - call: openBlow
                             with: { target: foe }
                             as: { opened: opened, held: held, before: before }
                           - call: tallyHit
                             with:
-                              { attacker: actor, target: foe, form: "'spell'", using: work.spell.id, ability: actor.ownCastingAbility, ranged: false,
+                              { attacker: actor, target: foe, form: "'spell'", using: flame, ability: actor.ownCastingAbility, ranged: false,
                                 critical: keen, edge: edge, opportunity: false, damageType: "'fire'", amount: "flames + actor.castingModifier",
                                 more: 0, moreType: "'fire'" }
                             as: { amount: total }
@@ -2157,8 +2185,11 @@ intents:
           - each: hit
             in: "all.creature.filter(c, !c.defeated && overlaps(stop, 1, c.pos, c.takes))"
             do:
-              - call: affectArea
-                with: { work: work, target: hit, when: "'moved'" }
+              - each: still
+                in: "[work]"
+                do:
+                  - call: affectArea
+                    with: { work: still, target: hit, when: "'moved'" }
       - call: refresh
         with: { who: actor }
 
@@ -2202,15 +2233,16 @@ intents:
           - each: work
             in: "all.ongoing.filter(w, w.raises.exists(b, b == actor))"
             do:
+              - let: { dc: work.spellDc, magical: work.spell.magical, by: work.caster.id, kind: work.damageType }
               - roll: { as: total, n: 2, d: 6 }
               - each: caught
                 in: "all.creature.filter(c, c.id != actor.id && !c.defeated && c.plane == actor.plane && catches('cone', beamFrom('cone', actor.pos, actor.takes, at), at, 30, actor.takes, c.pos, c.takes))"
                 do:
-                  - call: lingeringSave
-                    with: { work: work, target: caught, ability: "'dex'" }
+                  - call: forcedSave
+                    with: { target: caught, ability: "'dex'", dc: dc, magical: magical, by: by }
                     as: { saved: saved }
                   - call: harm
-                    with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', saved, true, total)", damageType: work.damageType }
+                    with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', saved, true, total)", damageType: kind }
       - call: refresh
         with: { who: actor }
 

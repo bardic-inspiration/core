@@ -100,7 +100,7 @@ reactions:
           default: { yes: false }
       - if: taken
         then:
-          - let: { stopped: true }
+          - let: { stopped: true, shows: "'ward'" }
           - set: { target.reaction: "target.reaction - 1" }
           - each: thing
             in: "target.activeItems.filter(i, i.absorbs > 0 && i.absorbed + level <= i.absorbs)"
@@ -137,7 +137,7 @@ reactions:
               - if: taken
                 then:
                   - set: { target.reaction: "target.reaction - 1" }
-                  - let: { stopped: false, back: true }
+                  - let: { stopped: false, back: true, shows: "'ward'" }
 
   - on: creature.told
     doc: A talisman harms one of the opposed morals who holds it.

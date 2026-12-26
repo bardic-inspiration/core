@@ -107,15 +107,18 @@ procedures:
           - each: who
             in: "inside.filter(c, !c.effects.exists(e, e.upheldBy.exists(u, u.id == work.id)))"
             do:
-              - create:
-                  kind: effect
-                  as: quiet
-                  fields: { condition: "'deafened'", also: "'silenced'", source: work.caster }
-              - link: { rel: gives, from: quiet, to: work.spell }
-              - link: { rel: upholds, from: work, to: quiet }
-              - link: { rel: affects, from: quiet, to: who }
-              - emit: condition.gained
-                with: { target: who, condition: "'deafened'" }
+              - each: still
+                in: "[work]"
+                do:
+                  - create:
+                      kind: effect
+                      as: quiet
+                      fields: { condition: "'deafened'", also: "'silenced'", source: still.caster }
+                  - link: { rel: gives, from: quiet, to: still.spell }
+                  - link: { rel: upholds, from: still, to: quiet }
+                  - link: { rel: affects, from: quiet, to: who }
+                  - emit: condition.gained
+                    with: { target: who, condition: "'deafened'" }
 
 reactions:
   # ---- Shocking Grasp ----
@@ -175,13 +178,16 @@ reactions:
           - call: resave
             with: { target: actor, held: dose }
             as: { saved: saved }
-          - if: saved
-            then:
-              - destroy: dose
-            else:
-              - set: { dose.drowsy: "false", dose.condition: "'unconscious'" }
-              - emit: condition.gained
-                with: { target: actor, condition: "'unconscious'" }
+          - each: still
+            in: "[dose]"
+            do:
+              - if: saved
+                then:
+                  - destroy: still
+                else:
+                  - set: { still.drowsy: "false", still.condition: "'unconscious'" }
+                  - emit: condition.gained
+                    with: { target: actor, condition: "'unconscious'" }
       - each: spent
         in: "actor.effects.filter(e, e.fleeting)"
         do:
@@ -490,14 +496,15 @@ reactions:
 
   # ---- Zone of Truth ----
   - on: spell.area
-    when: "work.spell.truth"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.truth"
     do:
-      - set: { game.saveMagic: true, game.saveBy: work.caster.id }
+      - let: { caster: work.caster }
+      - set: { game.saveMagic: true, game.saveBy: caster.id }
       - call: savingThrow
         with: { creature: target, ability: work.spell.save, dc: work.spellDc }
         as: { saved: saved }
-      - observe: { to: work.caster, report: veracity, key: target.id, with: { who: target.id, saved: saved } }
-      - if: "!saved && !target.effects.exists(e, e.upheldBy.exists(u, u.id == work.id))"
+      - observe: { to: caster, report: veracity, key: target.id, with: { who: target.id, saved: saved } }
+      - if: "all.ongoing.exists(w, w.id == work.id) && !saved && !target.effects.exists(e, e.upheldBy.exists(u, u.id == work.id))"
         then:
           - create: { kind: effect, as: oath, fields: { source: work.caster, honest: "true" } }
           - link: { rel: gives, from: oath, to: work.spell }
@@ -618,7 +625,7 @@ intents:
                   - set: { dead.questionedWait: 864000 }
                   - observe: { to: actor, report: corpse, key: dead.id, with: { who: dead.id, questions: 5 } }
                 else:
-                  - observe: { to: actor, report: nothing, key: dead.id, with: { target: dead.id } }
+                  - observe: { to: actor, report: nothing, key: dead.id, with: { target: dead.id, spell: spell.id, at: game.round } }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

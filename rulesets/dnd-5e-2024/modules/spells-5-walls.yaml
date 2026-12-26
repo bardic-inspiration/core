@@ -53,7 +53,7 @@ reactions:
             with: { work: work, target: actor, when: "'endTurn'" }
 
   - on: thing.destroyed
-    when: "thing.wallOf != ''"
+    when: "all.thing.exists(t, t.id == thing.id) && thing.wallOf != ''"
     do:
       - each: work
         in: "all.ongoing.filter(w, w.id == thing.wallOf && w.spell.chills > 0)"
@@ -67,23 +67,26 @@ reactions:
           all.ongoing.filter(w, w.frigid.size() > 0 && !(creature.id in w.hit)
             && spaceAt(creature.pos, creature.takes).exists(p, p in w.frigid))
         do:
+          - let: { by: work.caster, chills: "work.spell.chills + max(0, work.level - work.spell.level)" }
           - set: { work.hit: "work.hit + [creature.id]" }
-          - set: { game.saveMagic: true, game.saveBy: work.caster.id }
+          - set: { game.saveMagic: true, game.saveBy: by.id }
           - call: savingThrow
             with: { creature: creature, ability: "'con'", dc: work.spellDc }
             as: { saved: saved }
-          - roll: { as: cold, n: "work.spell.chills + max(0, work.level - work.spell.level)", d: 6 }
+          - roll: { as: cold, n: chills, d: 6 }
           - call: harm
-            with: { by: work.caster, target: creature, amount: "afterSave(creature, 'con', saved, true, cold)", damageType: "'cold'" }
+            with: { by: by, target: creature, amount: "afterSave(creature, 'con', saved, true, cold)", damageType: "'cold'" }
 
   - on: spell.placed
     doc: A creature surrounded by the wall may save to use its Reaction and move out.
-    when: "spell.encloses && work.course == 'ring'"
+    when: "spell.encloses && all.ongoing.exists(w, w.id == work.id && w.course == 'ring')"
     do:
+      # Whoever moves out may end it, by a blow that breaks its caster's Concentration.
+      - let: { cells: work.cells, origin: work.origin, course: work.course }
       - each: inside
         in: >-
-          all.creature.filter(c, !c.defeated && c.reaction > 0 && c.able && !spaceAt(c.pos, c.takes).exists(p, p in work.cells)
-            && wallSide(work.origin, work.course, spell.ring, c.pos) == -1)
+          all.creature.filter(c, !c.defeated && c.reaction > 0 && c.able && !spaceAt(c.pos, c.takes).exists(p, p in cells)
+            && wallSide(origin, course, spell.ring, c.pos) == -1)
         do:
           - set: { game.saveMagic: true, game.saveBy: caster.id }
           - call: savingThrow
@@ -94,8 +97,8 @@ reactions:
               - let:
                   out: >-
                     cellsWithin(inside.pos, inside.pace).filter(p, p.z == inside.pos.z && fits(p, inside.takes, inside.digs)
-                      && !spaceAt(p, inside.takes).exists(q, q in work.cells)
-                      && wallSide(work.origin, work.course, spell.ring, p) == 1
+                      && !spaceAt(p, inside.takes).exists(q, q in cells)
+                      && wallSide(origin, course, spell.ring, p) == 1
                       && !all.creature.exists(c, c.id != inside.id && !c.defeated && overlaps(p, inside.takes, c.pos, c.takes)))
               - if: "out.size() > 0"
                 then:

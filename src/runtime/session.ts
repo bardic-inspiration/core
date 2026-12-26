@@ -26,6 +26,12 @@ interface Handle {
   id: string;
 }
 
+/**
+ * The lists of cells that state holds, as expressions see them. An area's cells are read again after every write to the
+ * ground, and a frozen list never changes, so each is made once, for as long as something holds it.
+ */
+const storedCells = new WeakMap<Value[], Cell[]>();
+
 /** Converts a CEL result into a stored value. Needs no type: the shapes are distinct. */
 export function dehydrate(value: unknown): Value {
   if (typeof value === 'bigint') return Number(value);
@@ -320,7 +326,13 @@ export class Session {
         return new Cell(BigInt(cell.x), BigInt(cell.y), cell.z === undefined ? undefined : BigInt(cell.z));
       }
       case 'ref': return this.handle(value as string, type.kind);
-      case 'list': return (value as Value[]).map((item) => this.hydrate(item, type.of));
+      case 'list': {
+        const items = value as Value[];
+        if (type.of.k !== 'cell' || !Object.isFrozen(items)) return items.map((item) => this.hydrate(item, type.of));
+        let cells = storedCells.get(items);
+        if (!cells) storedCells.set(items, cells = items.map((item) => this.hydrate(item, type.of) as Cell));
+        return cells;
+      }
       case 'map':
         return new Map(Object.entries(value as Record<string, Value>).map(([key, item]) => [key, this.hydrate(item, type.val)]));
       default: return value;

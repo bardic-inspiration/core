@@ -441,6 +441,7 @@ reactions:
           - each: work
             in: "all.ongoing.filter(w, attacker.creatureType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
             do:
+              - let: { by: work.caster, spell: work.spell }
               - set: { game.saveMagic: true }
               - call: savingThrow
                 with: { creature: attacker, ability: "'con'", dc: work.spellDc }
@@ -449,7 +450,7 @@ reactions:
               - if: "!saved && !attacker.immuneToCondition['blinded']"
                 then:
                   - call: laidBy
-                    with: { caster: work.caster, spell: work.spell, target: attacker, condition: "'blinded'", stops: "false" }
+                    with: { caster: by, spell: spell, target: attacker, condition: "'blinded'", stops: "false" }
 
   # Magic Weapon.
   - on: spell.aimed

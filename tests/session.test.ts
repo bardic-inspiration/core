@@ -110,6 +110,61 @@ describe('a write', () => {
   });
 });
 
+describe('the ground', () => {
+  type Ground = Extract<Write, { t: 'ground' }>;
+  /** Writes to `cells` cells in turn, then to each again: another layer, and the first anew. */
+  const writes = (cells: number): Ground[] => (['terrain', 'light', 'terrain'] as const).flatMap((layer, round) =>
+    Array.from({ length: cells }, (_, i): Ground => ({ t: 'ground', at: { x: i % 18, y: Math.floor(i / 18) % 10, z: Math.floor(i / 180) }, layer, value: `${layer}-${round}` })));
+
+  it('of a state never changes under its holder, however much of it is written to after', () => {
+    // Both sides of the size from which a map is copied as a table.
+    for (const cells of [3, 200]) {
+      const model: Record<string, Record<string, unknown>> = {};
+      const held: { state: ReturnType<typeof emptyState>; as: unknown; order: string[] }[] = [];
+      let state = apply(emptyState(), { t: 'create', id: 'a', kind: 'token', fields: {} });
+      for (const event of writes(cells)) {
+        const { x, y, z } = event.at;
+        (model[`${x},${y},${z}`] ??= {})[event.layer] = event.value;
+        state = apply(state, event);
+        held.push({ state, as: structuredClone(model), order: Object.keys(model) });
+      }
+      for (const { state: then, as, order } of held) {
+        expect(then.ground).toEqual(as);
+        expect(Object.keys(then.ground)).toEqual(order);
+        expect([then, then.ground, ...Object.values(then.ground)].every(Object.isFrozen)).toBe(true);
+      }
+      // Only what is written to is new.
+      const [before, after] = held.slice(-2).map((one) => one.state);
+      expect(Object.keys(after.ground).filter((cell) => after.ground[cell] !== before.ground[cell])).toHaveLength(1);
+      expect(after.entities).toBe(before.entities);
+    }
+  });
+
+  it('is the same ground when a write changes nothing', () => {
+    const [first] = writes(1);
+    const state = apply(emptyState(), first);
+    expect(apply(state, first)).toBe(state);
+  });
+
+  it('is copied at a cost in proportion to the cells written to, and no more', () => {
+    /** The garbage that a write leaves as the ground comes to have `cells` written cells: the middle of the 100 before. A collection between two readings hides one. */
+    const garbage = (cells: number): number => {
+      let state = emptyState();
+      const costs = writes(cells).slice(0, cells).map((event) => {
+        const before = process.memoryUsage().heapUsed;
+        state = apply(state, event);
+        return process.memoryUsage().heapUsed - before;
+      });
+      const last = costs.slice(-100).filter((cost) => cost > 0).sort((a, b) => a - b);
+      return last[Math.floor(last.length / 2)];
+    };
+    garbage(840);
+    // A table of 840 entries takes about 130 KB. Laid out field by field, a copy of it leaves 800, or 7,000 as V8 may have it.
+    expect(garbage(840)).toBeLessThan(300_000);
+    expect(garbage(840) / garbage(420)).toBeLessThan(3);
+  });
+});
+
 describe('entities and links', () => {
   it('come and go in order, however many there are', () => {
     const kinds = ['token', 'other'];

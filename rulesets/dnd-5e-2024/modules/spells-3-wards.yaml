@@ -158,22 +158,25 @@ procedures:
         do:
           - call: endSpell
             with: { work: cloud }
-      - each: who
-        in: "all.creature.filter(c, c.id != work.caster.id && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+      - each: still
+        in: "[work]"
         do:
-          - call: douse
-            with: { creature: who }
-          - each: flame
-            in: "who.holds.filter(i, i.lit)"
+          - each: who
+            in: "all.creature.filter(c, c.id != still.caster.id && zoneHolds(still, still.origin, still.aim, c.pos, c.takes))"
             do:
-              - let: { out: true }
-              - if: "flame.hoods || flame.cone || flame.name.startsWith('Lamp')"
-                then:
-                  - roll: { as: coin, d: 2 }
-                  - let: { out: "coin == 1" }
-              - if: out
-                then:
-                  - set: { flame.lit: false }
+              - call: douse
+                with: { creature: who }
+              - each: flame
+                in: "who.holds.filter(i, i.lit)"
+                do:
+                  - let: { out: true }
+                  - if: "flame.hoods || flame.cone || flame.name.startsWith('Lamp')"
+                    then:
+                      - roll: { as: coin, d: 2 }
+                      - let: { out: "coin == 1" }
+                  - if: out
+                    then:
+                      - set: { flame.lit: false }
 
   endWard:
     params: { work: ongoing }
@@ -207,7 +210,10 @@ reactions:
               - call: chooseKinds
                 with: { who: caster, spell: spell, from: spell.wardTypes }
                 as: { kinds: chosen }
-              - set: { work.warded: kinds }
+              - each: still
+                in: "[work]"
+                do:
+                  - set: { still.warded: kinds }
           - if: "spell.inside in ['courage', 'fear', 'resistance', 'vulnerability']"
             then:
               - call: chooseKinds
@@ -216,7 +222,10 @@ reactions:
                   spell: spell
                   from: "['aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead']"
                 as: { liked: chosen }
-              - set: { work.favoured: liked }
+              - each: still
+                in: "[work]"
+                do:
+                  - set: { still.favoured: liked }
           - if: "spell.inside in ['resistance', 'vulnerability']"
             then:
               - call: ask
@@ -228,12 +237,18 @@ reactions:
               - each: form
                 in: "['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'].filter(d, d == one)"
                 do:
-                  - set: { work.damageType: form }
+                  - each: still
+                    in: "[work]"
+                    do:
+                      - set: { still.damageType: form }
           - each: who
             in: "all.creature.filter(c, !c.defeated)"
             do:
-              - call: keepWard
-                with: { work: work, who: who }
+              - each: still
+                in: "[work]"
+                do:
+                  - call: keepWard
+                    with: { work: still, who: who }
   - on: spell.ended
     when: "work.placed && (spell.wardTypes.size() > 0 || spell.inside != '' || spell.peaceful || spell.consecrates)"
     do:
@@ -392,7 +407,10 @@ reactions:
         in: "caster.prepared.filter(s, s.id == one)"
         do:
           - let: { at: "held.level == 0 ? 0 : slotsFor(caster.slotsLeft, caster.pactLeft, caster.pactAt, false, [], held.id, held.level).min()" }
-          - set: { work.stored: one, work.storedLevel: at }
+          - each: still
+            in: "[work]"
+            do:
+              - set: { still.stored: one, still.storedLevel: at }
           - if: "at > 0"
             then:
               - if: "caster.slotsLeft[at] > 0"
@@ -403,7 +421,7 @@ reactions:
   # What an area of these does to one it affects. Other rules read the casting after this signal, so a glyph ends by
   # `springs` and the guardian by its damage, once the area is done with them.
   - on: spell.area
-    when: "work.spell.guardDamage > 0"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.guardDamage > 0"
     do:
       - set: { work.struck: "target.hp + target.tempHp" }
   - on: spell.aimed
@@ -418,7 +436,7 @@ reactions:
               - call: endSpell
                 with: { work: work }
   - on: spell.area
-    when: "work.spell.gusts"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.gusts"
     do:
       - let: { used: work.spell, caster: work.caster }
       - set: { game.saveMagic: true }
@@ -431,7 +449,7 @@ reactions:
           - call: thrust
             with: { by: caster, target: target, feet: used.push }
   - on: spell.area
-    when: "(work.spell.bursts != '' || work.spell.stores) && !work.sprung"
+    when: "all.ongoing.exists(w, w.id == work.id) && (work.spell.bursts != '' || work.spell.stores) && !work.sprung"
     do:
       - set: { work.sprung: true }
       - let: { used: work.spell, caster: work.caster, where: work.aim, level: work.level, kind: work.damageType, held: work.stored, at: work.storedLevel, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
@@ -516,8 +534,11 @@ intents:
           - set: { work.hit: "[]" }
           - call: shiftArea
             with: { work: work, to: to }
-          - call: blow
-            with: { work: work }
+          - each: still
+            in: "[work]"
+            do:
+              - call: blow
+                with: { work: still }
       - call: refresh
         with: { who: actor }
 

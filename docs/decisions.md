@@ -256,3 +256,29 @@ Nothing they work out reaches a driver.
 
 A match played by the random driver or a person can be measured too: bind a
 behavior to the seat, and it is asked what it would have scored.
+
+## What scoring is held to
+
+The aim is a model that responds to its configuration, not the one that wins
+most: a dull goblin plays like a dull goblin, and a reckless barbarian like a
+reckless barbarian. Two shipped sets are held to it, one of them for a game
+with no tactics on a map (`INV-1`): those of
+[5e](rulesets/dnd-5e-2024.md#how-its-creatures-play) and
+[hold 'em](rulesets/holdem.md#the-players). Each property is tested on
+seeds 1 to 40 of its fixtures, with the thresholds in
+[`tests/properties.ts`](../tests/properties.ts):
+
+| Property | Holds when |
+|---|---|
+| **Probability response** | Under `weighted` selection, of two options in the draw with different scores, the higher is chosen more often than the lower by 10 percentage points or more, over every such pair. The second-best score is also chosen more often than the third. |
+| **Profile differentiation** | Two profiles in the same seat are at least 0.25 apart, summing over the intents how much their frequencies differ (L1). What each profile's `doc` says it does more or less often than another holds. |
+| **Evidence improves prediction** | Of two agents with the same behavior, the one the rules report more to has a [`brier`](#measuring) lower by 0.05 or more. |
+| **No term dominates or is ignored** | No term of an intent with several has a [`varianceShare`](#measuring) over 0.9, and no term of an intent that was offered has one of 0. |
+
+- **Intent frequencies say what a profile does, not to whom or where.** Two
+  profiles that differ only in the enemy they go for are the same by this
+  measure, so a fixture compares profiles that do different things.
+- **A term is held to its share over a suite, not over one match.** Where
+  nothing it reads ever varies, as in a duel on open ground, its share is 0.
+- **`npm run properties`** measures the shipped 5e scenarios, and every pair of
+  5e profiles, on the same seeds. It takes too long for `npm run check`.

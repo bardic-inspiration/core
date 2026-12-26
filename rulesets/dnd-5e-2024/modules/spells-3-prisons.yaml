@@ -152,8 +152,11 @@ procedures:
                 as: { saved: saved }
               - set: { game.saveMagic: false }
               - let: { back: "saved && atFeet(body, host, 100)" }
-              - call: restoreHost
-                with: { host: host, held: held }
+              - each: still
+                in: "[held]"
+                do:
+                  - call: restoreHost
+                    with: { host: host, held: still }
               - if: "!back"
                 then:
                   - call: die
@@ -204,18 +207,23 @@ reactions:
           - each: who
             in: held.affects
             do:
-              - let: { how: held.prison }
-              # Cleared first, so that nothing still holds it as it comes back.
-              - set: { held.prison: "''", held.veils: false }
-              - if: "how in ['maze', 'burial', 'hedged', 'containment', 'stone']"
-                then:
-                  - set: { who.plane: "'material'" }
-                  - call: arrive
-                    with: { who: who, to: who.pos }
-              - if: "how == 'levitate'"
-                then:
-                  - call: lower
-                    with: { who: who }
+              - each: still
+                in: "[held]"
+                do:
+                  - let: { how: still.prison }
+                  # Cleared first, so that nothing still holds it as it comes back.
+                  - set: { still.prison: "''", still.veils: false }
+                  - if: "how in ['maze', 'burial', 'hedged', 'containment', 'stone']"
+                    then:
+                      - set: { who.plane: "'material'" }
+                      - call: arrive
+                        with: { who: who, to: who.pos }
+                  - if: "how == 'levitate'"
+                    then:
+                      # A caster may float down into something that hurts it, which must not end this a second time.
+                      - set: { work.concentration: false }
+                      - call: lower
+                        with: { who: who }
   - on: spell.arriving
     doc: An imprisoned creature can't teleport.
     when: "who.effects.size() > 0"
@@ -439,8 +447,11 @@ reactions:
             in: held.affects
             do:
               - let: { near: "atFeet(body, host, 100)" }
-              - call: restoreHost
-                with: { host: host, held: held }
+              - each: still
+                in: "[held]"
+                do:
+                  - call: restoreHost
+                    with: { host: host, held: still }
               - if: "!near"
                 then:
                   - call: die
@@ -572,6 +583,7 @@ intents:
                   - if: "shift.size() > 0"
                     then:
                       - set: { actor.action: "actor.action - 1", it.lies: "it.lies.map(c, c.offset(0, 0, shift[shift.size() - 1]))" }
+          - let: { reach: work.spell.range }
           - each: held
             in: "work.upholds.filter(e, e.prison == 'levitate')"
             do:
@@ -581,7 +593,7 @@ intents:
                   - let:
                       mine: "who.id == actor.id"
                       feet: "abs(by)"
-                  - if: "mine ? actor.movement >= feet : actor.action > 0 && atFeet(actor, who, work.spell.range)"
+                  - if: "mine ? actor.movement >= feet : actor.action > 0 && atFeet(actor, who, reach)"
                     then:
                       - if: mine
                         then:
@@ -592,7 +604,7 @@ intents:
                           path: >-
                             range(feet / 5).map(i, cell(who.pos.x, who.pos.y, who.pos.z + (by > 0 ? i + 1 : -i - 1)))
                               .filter(p, inBounds(p) && fits(p, who.takes, false)
-                                && (mine || feetBetween(actor.pos, actor.takes, p, who.takes) <= work.spell.range))
+                                && (mine || feetBetween(actor.pos, actor.takes, p, who.takes) <= reach))
                       - if: "path.size() > 0"
                         then:
                           - let: { from: who.pos }

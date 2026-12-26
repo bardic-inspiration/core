@@ -155,6 +155,12 @@ reactions:
   - on: spell.ended
     do:
       - withdraw: { to: caster, report: movable, key: work.id }
+      # A caster it holds up falls as it goes, which must not end it a second time.
+      - if: >-
+          work.concentration && work.laid.size() > 0 && (caster.hold == 'climbing'
+            || (caster.hold == 'ground' && spaceAt(caster.pos, caster.takes).exists(p, p.offset(0, 0, -1) in work.laid)))
+        then:
+          - set: { work.concentration: false }
       - call: liftArea
         with: { work: work }
   - on: creature.told
@@ -189,13 +195,14 @@ reactions:
                     with: { work: still }
             else:
               - let:
+                  sheds: work.spell.whileInside
                   now: "zoneHolds(work, work.origin, work.aim, creature.pos, creature.takes)"
                   was: "zoneHolds(work, work.origin, work.aim, from, creature.takes)"
               - if: "now && !was && 'enter' in work.spell.triggers"
                 then:
                   - call: affectArea
                     with: { work: work, target: creature, when: "'enter'" }
-              - if: "was && !now && work.spell.whileInside"
+              - if: "was && !now && sheds"
                 then:
                   - each: left
                     in: "creature.effects.filter(e, e.upheldBy.exists(u, u.id == work.id))"

@@ -269,13 +269,19 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   so a page with a strict policy (no `unsafe-eval`) runs core with every
   document validated.
 - **Cost of a change.** State updates do work proportional to what changed,
-  not to the whole match: a ground write touches only the written cell, `set`
+  not to the whole match: a ground write works out only the written cell, `set`
   updates only the changed entity's affected derived values and indexes, and
   report updates only the agents the rules tell. A list of an agent's evidence
-  is built again only after a write to that evidence that changes it. Held by
-  work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
-  Two costs do grow with the ruleset: a write to an entity copies all its
-  fields, and a prompt works out every intent it offers.
+  is built again only after a write to that evidence that changes it. A list of
+  cells is indexed when an expression asks a second time whether it holds one.
+  Held by work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts)
+  and, for a spell that writes hundreds of cells, in
+  [`tests/dnd-ground-cost.test.ts`](../tests/dnd-ground-cost.test.ts), which
+  counts the garbage too.
+  Three costs do grow: a write to an entity copies all its fields, a prompt
+  works out every intent it offers, and a ground write copies the index of
+  every cell written so far. The last makes the time of a very large area,
+  thousands of cells, rise with the square of its size.
 - **Cost of a question asked again.** What a ruleset's
   [function](format.md#functions) gave is kept and given again for the same
   arguments. A function that reads only its arguments, the tables, and the map
@@ -291,6 +297,14 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   fact a rule can read drops none of this: a signal, a roll, a choice, or a
   report that says again what its agent holds. Held by
   [`tests/session.test.ts`](../tests/session.test.ts).
+- **What a match leaves behind: nothing.** Once a match is dropped, no
+  compiled ruleset, behavior set or scenario holds any of its state, so one
+  process can play matches on one ruleset without end. What is kept lasts as
+  long as what it was worked out from, and its owner decides how long that is.
+  The answers of functions that read only the map go with the
+  [`Scenario`](api.md#driving-a-match), which a caller may keep for its next
+  match: at most 16,384 for each function on each ground. A ruleset goes with
+  all that was made from it. Held by [`tests/memory.test.ts`](../tests/memory.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:
   - worker bundle from `src/index.ts`: ≤ 1,000 kB minified (≤ 250 kB gzip) —

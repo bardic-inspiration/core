@@ -62,6 +62,15 @@ describe('walls', () => {
     expect(read(match, 'cellAt(cell(6, 2, 0)).terrain')).toBe('rock');
   });
 
+  it('is over once its last section is broken', () => {
+    const match = duel({ ...stone, fields: { ...stone.fields, length: 10 } }, {}, [20]);
+    cast(match, { spell: 'stone', at: { x: 6, y: 2, z: 0 }, run: 'south', side: 1 });
+    expect(read(match, 'all.thing.size()')).toBe(1);
+    rule(match, 'a', 'attackThing', { thing: read(match, 'all.thing[0].id'), amount: 30, damageType: 'bludgeoning' });
+    expect(read(match, '[all.thing.size(), all.ongoing.size()]')).toEqual([0, 0]);
+    expect(read(match, 'cellAt(cell(6, 2, 0)).terrain')).toBe('open');
+  });
+
   it('a wall of force is seen through, but stops movement, attacks and areas', () => {
     const match = duel(force);
     cast(match, { spell: 'force', at: { x: 6, y: 2, z: 0 }, run: 'south', side: 1 });

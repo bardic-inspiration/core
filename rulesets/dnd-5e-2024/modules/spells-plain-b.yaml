@@ -143,14 +143,14 @@ procedures:
     doc: The floating weapon's melee spell attack, made from where it is.
     params: { work: ongoing, target: creature }
     do:
-      - let: { caster: work.caster }
+      - let: { caster: work.caster, level: work.level, at: work.aim }
       - call: takeNumbers
         with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
         as: { was: was, had: had }
       - each: form
         in: "all.spell.filter(s, s.id == 'spiritual-weapon-strike')"
         do:
-          - set: { game.spellRoll: "true", game.attackFrom: "[work.aim]" }
+          - set: { game.spellRoll: "true", game.attackFrom: "[at]" }
           - call: attackRoll
             with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
             as: { landed: hit, keen: critical }
@@ -158,7 +158,7 @@ procedures:
           - if: landed
             then:
               - call: rollDamage
-                with: { caster: caster, spell: form, level: work.level, times: "keen ? 2 : 1" }
+                with: { caster: caster, spell: form, level: level, times: "keen ? 2 : 1" }
                 as: { total: total }
               - set: { game.critical: keen }
               - call: harm

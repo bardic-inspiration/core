@@ -6,7 +6,7 @@
 
 import { Environment } from '@marcbachmann/cel-js';
 import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc, DerivedDoc } from '../format.ts';
-import { SYNC, cellKey, plain, registerEquality, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
+import { SYNC, cellKey, holdsCell, plain, registerEquality, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
 import { emptyState, heldOf, recalled, type Experience, type Held, type Value } from '../runtime/state.ts';
 import {
   GROUND_DEP, containsRef, experienceDep, fieldDep, globalDep, invalid, kindDep, normalize, relationDep, type Reads, type Session,
@@ -464,13 +464,20 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()]
     .filter((layer) => Object.hasOwn(values, layer.name))
     .map((layer) => [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
+  // What a cell holds is one object until play writes to that cell, and rules ask about one cell many times. Cells never
+  // written to can share that object, and the library takes one object for equal to itself, so each call gives its own
+  // copy: whether two cells hold alike would tell of a private layer.
+  const cellsRead = new WeakMap<object, CellData>();
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
     const ctx = spaceNow();
     const at = plain(cell);
     if (at.x < 0 || at.y < 0 || at.x >= ctx.width || at.y >= ctx.height || (ctx.levels !== undefined && (at.z! < 0 || at.z! >= ctx.levels))) {
       throw new RuleError('no-space', `cellAt: ${at.z === undefined ? `(${at.x}, ${at.y})` : `(${at.x}, ${at.y}, ${at.z})`} is off the map`);
     }
-    return registry.cellData(ctx.cellAt(at));
+    const values = ctx.cellAt(at);
+    let data = cellsRead.get(values);
+    if (data === undefined) cellsRead.set(values, data = registry.cellData(values) as CellData);
+    return new CellData(data as Record<string, unknown>);
   }) as never, SYNC);
 
   type Self = { $s: Session; id: string };
@@ -782,8 +789,12 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     op: string;
     args: unknown;
     checkedType?: { name: string };
+    /** What the library runs in place of a macro: a comprehension, or a `cel.bind`. Each keeps one scope for all its runs. */
+    meta?: { alternate?: { args: { iterCtx?: MacroScope } }; macro?: { bindCtx?: MacroScope } };
     evaluate?: (ev: { run: (node: Node, ctx: unknown) => unknown }, node: Node, ctx: unknown) => unknown;
   }
+  /** The scope of a macro's body: the name it binds, what a comprehension has gathered, and the scope around it. */
+  interface MacroScope { iterValue: unknown; accuValue: unknown; reuse(parent: unknown): unknown }
   const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && typeof (value as Node).op === 'string';
   const isMember = (node: Node): boolean => node.op === '.' || node.op === '.?';
   const COMPREHENSIONS = new Set(['all', 'exists', 'exists_one', 'filter', 'map']);
@@ -896,8 +907,20 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   /** Where the expression being looked into notes what it reads by name, in place of a verdict on it. */
   let noting: Finding[] | undefined;
 
-  /** Has every call of a function work out its arguments from the first to the last: the library starts from the last. */
+  /**
+   * Has every call of a function work out its arguments from the first to the last, as the library starts from the last,
+   * and every question whether a list holds a cell use what core knows of the list, as the library goes through it all.
+   */
   const inOrder = (node: Node, scope: ScopeName): void => {
+    if (node.op === 'in') {
+      const [item, list] = node.args as [Node, Node];
+      if (typeOf(item) === 'Cell' && typeOf(list) === 'list<Cell>') {
+        node.evaluate = (ev, _node, ctx) => {
+          const cell = ev.run(item, ctx) as Cell;
+          return holdsCell(ev.run(list, ctx) as Cell[], cell);
+        };
+      }
+    }
     const [name, given] = node.op === 'call' ? node.args as [string, Node[]] : [];
     const called = functions.get(name ?? '');
     if (called) {
@@ -946,31 +969,48 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     return evaluator;
   };
 
-  /** Whether any part of an expression binds a name for its body. */
-  const bindsAny = (node: Node): boolean => binds(node) || childrenOf(node).some(bindsAny);
+  /** The scopes the library keeps on a checked expression, one for each part of it that binds a name for its body. */
+  const macroScopes = (node: Node): MacroScope[] => {
+    const own = binds(node) ? node.meta?.alternate?.args.iterCtx ?? node.meta?.macro?.bindCtx : undefined;
+    return [...(own ? [own] : []), ...childrenOf(node).flatMap(macroScopes)];
+  };
+  /**
+   * Empties them. After a run they hold its variables, and with those its session and the whole state: an expression
+   * lives as long as the ruleset, and would hold the last match it ran in for as long.
+   */
+  const letGo = (scopes: MacroScope[]): void => {
+    for (const scope of scopes) {
+      scope.reuse(undefined);
+      scope.iterValue = scope.accuValue = undefined;
+    }
+  };
   /**
    * Runs `first`, which is `code` in `root` with `vars`, and has another of it for each depth at which it runs inside
    * itself, as a derived value does that reads itself on another entity. The library keeps where a comprehension is
    * (its item, what it has gathered, and the variables around it) on the parsed expression, one for all runs, so a run
    * inside another would leave the outer one with its own. Another is parsed once, when a run first gets that deep.
+   * `scopes` are those `first` keeps.
    */
-  const reentrant = (first: Node, code: string, vars: [string, ValueType | string][], root: Environment, scope: ScopeName): Compiled['run'] => {
+  const reentrant = (first: Node, scopes: MacroScope[], code: string, vars: [string, ValueType | string][], root: Environment, scope: ScopeName): Compiled['run'] => {
     const evaluate = evaluatorOf(root);
-    const again = (): Node => {
+    const again = (): { ast: Node; scopes: MacroScope[] } => {
       const parsed = envFor(new Map(vars), root).parse(code);
       parsed.check();
       const ast = parsed.ast as unknown as Node;
       inOrder(ast, scope);
-      return ast;
+      return { ast, scopes: macroScopes(ast) };
     };
-    let others: Node[] | undefined;
+    const copies = [{ ast: first, scopes }];
     let depth = 0;
     return (context) => {
       const at = depth++;
+      let copy: (typeof copies)[number] | undefined;
       try {
-        return evaluate(at === 0 ? first : (others ??= [])[at - 1] ??= again(), context);
+        copy = copies[at] ??= again();
+        return evaluate(copy.ast, context);
       } finally {
         depth--;
+        if (copy) letGo(copy.scopes);
       }
     };
   };
@@ -1028,8 +1068,9 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const reads = [...names];
       inOrder(ast, scope);
       const evaluate = evaluatorOf(root);
-      const run: Compiled['run'] = bindsAny(ast)
-        ? reentrant(ast, code, [...vars].filter(([name]) => reads.includes(name)), root, scope)
+      const scopes = macroScopes(ast);
+      const run: Compiled['run'] = scopes.length > 0
+        ? reentrant(ast, scopes, code, [...vars].filter(([name]) => reads.includes(name)), root, scope)
         : (context) => evaluate(ast, context);
       const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, reads, run };
       return functions.size > 0 ? frames.framed(compiled) : compiled;

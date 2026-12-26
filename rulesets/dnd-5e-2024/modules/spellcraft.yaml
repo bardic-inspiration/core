@@ -96,17 +96,20 @@ reactions:
           - call: resave
             with: { target: actor, held: held }
             as: { saved: saved }
-          - if: saved
-            then:
-              - set: { held.made: "held.made + 1" }
-              - if: "held.made >= 3"
+          - each: still
+            in: "[held]"
+            do:
+              - if: saved
                 then:
-                  - destroy: held
-            else:
-              - set: { held.failed: "held.failed + 1" }
-              - if: "held.failed >= 3"
-                then:
-                  - set: { held.ends: "'never'" }
+                  - set: { still.made: "still.made + 1" }
+                  - if: "still.made >= 3"
+                    then:
+                      - destroy: still
+                else:
+                  - set: { still.failed: "still.failed + 1" }
+                  - if: "still.failed >= 3"
+                    then:
+                      - set: { still.ends: "'never'" }
   - on: spell.aimed
     doc: Later damage waits for a turn of the creature's to begin.
     when: "hit && spell.laterDice > 0 && !target.defeated"
@@ -134,7 +137,7 @@ procedures:
     doc: Ends a spell that is dispelled, unless it can't be.
     params: { work: ongoing }
     do:
-      - if: "!work.spell.undispellable || work.sundered"
+      - if: "all.ongoing.exists(w, w.id == work.id && (!w.spell.undispellable || w.sundered))"
         then:
           - call: endSpell
             with: { work: work }

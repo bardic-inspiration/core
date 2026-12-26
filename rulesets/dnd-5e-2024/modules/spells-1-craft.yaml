@@ -83,7 +83,7 @@ reports:
 reactions:
   # ---- Alarm ----------------------------------------------------------------------------------------------------------
   - on: spell.area
-    when: "work.spell.alarmWay != ''"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.alarmWay != ''"
     do:
       - let: { c: work.caster }
       - if: "work.spell.alarmWay == 'audible'"
@@ -389,6 +389,8 @@ reactions:
   - on: spell.ended
     when: "spell.water == 'flood'"
     do:
+      # Its caster may fall as the water goes, which must not end it a second time.
+      - set: { work.concentration: false }
       - each: p
         in: work.wet
         do:
@@ -586,12 +588,13 @@ procedures:
     doc: 2d8 Bludgeoning damage on a failed Strength save, and half on a success.
     params: { work: ongoing, target: creature }
     do:
+      - let: { by: work.caster }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }
       - roll: { as: hurtBy, n: 2, d: 8 }
       - call: harm
-        with: { by: work.caster, target: target, amount: "saved ? floorDiv(hurtBy, 2) : hurtBy", damageType: "'bludgeoning'" }
+        with: { by: by, target: target, amount: "saved ? floorDiv(hurtBy, 2) : hurtBy", damageType: "'bludgeoning'" }
 
 intents:
   leaveAstral:

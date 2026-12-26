@@ -73,7 +73,7 @@ and a creature with Reactive Strike is told who drew it.
 
 The scenario `roadside` seats a level 1 fighter and cleric (`vanguard`) against
 three goblin warriors (`skirmisher`). It ends when one side has no creature able
-to act, or in a draw after 30 rounds.
+to act, or in a draw when neither has or after 30 rounds.
 
 ## What it leaves out
 
