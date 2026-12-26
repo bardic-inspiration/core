@@ -1015,6 +1015,7 @@ state, as an effect does, and its params.
 | `params` | What a call gives after its cells, by name and type, in the order written. None may be named `from`, `to`, or `route`. | |
 | `step` | `list<cell>`: where a step from `from` may end. `neighbors(from)` when absent. A listed cell that is not `inBounds` is left out. | `from`, params |
 | `cost` | `int`: what the step costs. More than 0 when it runs. | `from`, `to`, `route`, params |
+| `least` | A whole number above 0: the least a step costs for each cell it covers, which makes [a far target](#how-far-a-search-sees) quick to find. | |
 | `passable` | `bool`: whether the step may be taken. | the same |
 | `state` | `{ type, init }`: a small state a route carries, an int or an enum, read as `route`. | |
 | `nextState` | `route` after the step. Given with `state`, and never without it. | as `cost` |
@@ -1050,23 +1051,39 @@ route.
 
 A node of a search is a cell, or a cell with a value of `route`. A search stops
 the match with a `RuleError` when a step costs 0 or less (`invalid-value`), when
-it reaches a ninth value of `route` at one cell, or would expand more than 4096
-nodes (`limit`), and when it asks for itself (`cycle`). A `from` off the map is
+it reaches a ninth value of `route` at one cell, or would expand more than 32,768
+nodes (`limit`), when a step costs less than `least` for a cell it covers
+(`invalid-value`), and when it asks for itself (`cycle`). A `from` off the map is
 an error, as for `cellAt`.
 
-A search expands no node at or past the farthest cost, since every step from one
-costs more than that. The limit counts the nodes cheaper than the answer, so it
-bounds how far a query sees, not how large a map is. A route that isn't there is
-known to be missing only once every node within the farthest cost is expanded,
-or every node that can be reached where the call gives none, so where those
-number more than 4096 the query is refused instead of answered -1. In open air
-on a vertical map this is near: the cells within 8 of one, in every direction,
-number 4,913. A farthest cost keeps a query short only when it is itself short of
-the limit.
+#### How far a search sees
 
 A search is made at most once per state, path, start, and params, and serves
 all three functions, whatever farthest cost each gives: it goes on only as far
-as each call needs. [Evidence
+as each call needs, and expands no node at or past the farthest cost. It spreads
+evenly, so it sees every node cheaper than the answer. In open air on a vertical
+map those are many: the cells within 12 of one, in every direction, number 15,625.
+
+So once it has expanded 1,024 nodes without reaching what `pathCost` or
+`pathCells` asks for, a second search heads for that one cell, and passes over
+each node through which no route could be as cheap as the answer. What is left
+of a route costs at least `least` for each cell of the distance, or 1
+where a path that steps to `neighbors(from)` doesn't say. The answer is the same either way, the route
+included. A path with a `step` of its own and no `least` has the first search alone.
+
+```yaml
+paths:
+  fly:
+    cost: "cellAt(to).thick ? 10 : 5"
+    least: 5          # 60 feet through open air: some 1,700 nodes, and 7,900 without it
+```
+
+A route that isn't there is known to be missing only once every node that could
+be on one is expanded, so give a farthest cost where there is one, such as the
+movement a creature has left. Where a search would pass its limit, the query is
+refused and not answered -1.
+
+[Evidence
 scope](#evidence-scope) has none of the three.
 
 ## Maps

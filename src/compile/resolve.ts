@@ -1405,6 +1405,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     if (path.step !== undefined) spec.step = expr(path.step, new Map([['from', cell], ...params]), `${at}.step`, ['list<Cell>']);
     const stepVars: Vars = new Map([['from', cell], ['to', cell], ...(spec.state ? [['route', spec.state.type] as const] : []), ...params]);
     spec.cost = expr(path.cost, stepVars, `${at}.cost`, ['int']);
+    if (path.least !== undefined) spec.least = path.least;
     if (path.passable !== undefined) spec.passable = expr(path.passable, stepVars, `${at}.passable`, ['bool']);
     if (path.nextState !== undefined && spec.state) spec.nextState = expr(path.nextState, stepVars, `${at}.nextState`, [celType(spec.state.type)]);
   }
