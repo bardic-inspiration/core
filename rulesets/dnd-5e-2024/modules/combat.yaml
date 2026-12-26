@@ -4526,10 +4526,15 @@ intents:
       - let: { by: way }
 
   endReadied:
-    doc: Stop a move that something let it make, or let a jump pass.
+    doc: Stop a move that something let it make.
     actor: creature
     effects:
       - done: true
+
+  holdJump:
+    doc: Let a jump pass. Its turn goes on.
+    actor: creature
+    effects: []
 
   saveFirst:
     doc: Make the Death Saving Throw before the flames burn.
@@ -4823,7 +4828,7 @@ menus:
   bracing: [braceStr, braceDex]
   diving: [breakFall, holdReaction]
   readiedMove: [move, jump, standUp, endReadied]
-  leaping: [jump, endReadied]
+  leaping: [jump, holdJump]
   paying: [payWith]
   ordering: [burnFirst, saveFirst]
   cleaving: [cleaveAttack, holdCleave]
