@@ -714,6 +714,32 @@ describe('the spells in content', () => {
     expect([fields(match, skeleton).defeated, fields(match, skeleton).side]).toEqual([false, 'uncontrolled']);
   });
 
+  const raised = ['skeleton-stats', 'skeleton-shortsword', 'raised-zombie-stats', 'raised-zombie-slam'];
+  const skeletons = (match: Match) => Object.entries(match.state.entities).filter(([, e]) => (e.fields as any).name === 'Skeleton' && e.kind === 'creature');
+  const raise = (slot: number) => {
+    const match = knowing('animate-dead', raised);
+    act(match, 'a', 'beginCast', { spell: 'animate-dead', slot });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'skeleton-stats', to: cell(2, 1) });
+    return match;
+  };
+
+  it('Animate Dead raises two more with each slot level above 3', () => {
+    expect([skeletons(raise(3)).length, skeletons(raise(4)).length]).toEqual([1, 3]);
+  });
+
+  it('Animate Dead cast again keeps control for another day', () => {
+    const match = raise(3);
+    rule(match, 'a', 'advanceTime', { seconds: 80000 });
+    // Its own turn, then the Skeleton's, which its seat plays too, and the others'.
+    for (const seat of ['a', 'a', 'c', 'b']) act(match, seat, 'endTurn');
+    act(match, 'a', 'beginCast', { spell: 'animate-dead', slot: 3 });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    act(match, 'a', 'reassertSummon', { spell: 'animate-dead' });
+    rule(match, 'a', 'advanceTime', { seconds: 10000 });
+    expect(fields(match, skeletons(match)[0]![0]).side).toBe('red');
+  });
+
   it('Spirit Guardians surrounds its caster, and Polymorph turns a creature into a Wolf', () => {
     const aura = knowing('spirit-guardians', [], { b: { at: [4, 2] } }, [2, 2, 2, 1]);
     act(aura, 'a', 'castAt', { spell: 'spirit-guardians', mark: 'b' });

@@ -122,7 +122,7 @@ It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment)
 
 ### The `combat` module
 
-Requires `[core, equipment]`. It is built, but for [where a lasting area is offered](#areas): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
+Requires `[core, equipment]`. It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
 
 ### The `magic` module
 
