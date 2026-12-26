@@ -153,16 +153,15 @@ procedures:
           - set: { game.spellRoll: "true", game.attackFrom: "[at]" }
           - call: attackRoll
             with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-            as: { landed: hit, keen: critical }
+            as: { landed: hit, keen: critical, edge: edge }
           - set: { game.spellRoll: "false" }
           - if: landed
             then:
               - call: rollDamage
                 with: { caster: caster, spell: form, level: level, times: "keen ? 2 : 1" }
                 as: { total: total }
-              - set: { game.critical: keen }
-              - call: harm
-                with: { by: caster, target: target, amount: "total + max(0, caster.castingModifier)", damageType: "'force'" }
+              - call: spellBlow
+                with: { caster: caster, target: target, using: "'spiritual-weapon'", critical: keen, edge: edge, amount: "total + max(0, caster.castingModifier)", damageType: "'force'" }
       - call: takeNumbers
         with: { caster: caster, from: was, numbers: had }
 

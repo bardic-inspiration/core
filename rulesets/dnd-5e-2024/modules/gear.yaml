@@ -425,6 +425,7 @@ reactions:
             then:
               - let: { done: true }
               - roll: { as: poison, d: venom.poisonDie }
+              - set: { game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: target, amount: poison, damageType: "'poison'" }
               - each: still
@@ -521,6 +522,7 @@ reactions:
             do:
               - if: "quiver.ammunitionBonus > 0 && !target.defeated"
                 then:
+                  - set: { game.sameHit: true }
                   - call: harm
                     with: { by: attacker, target: target, amount: quiver.ammunitionBonus, damageType: weapon.damageType }
               - each: still
@@ -540,6 +542,7 @@ reactions:
               - let: { more: "more + rolled" }
           - if: "more > 0"
             then:
+              - set: { game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: target, amount: more, damageType: weapon.damageType }
           - if: "weapon.naturalExhaustion > 0"
@@ -573,8 +576,8 @@ reactions:
           - call: die
             with: { creature: target }
 
-  - on: wound.taken
-    doc: A creature a sentient item controls saves again when it takes damage.
+  - on: damage.landed
+    doc: A creature a sentient item controls saves again when it takes damage, once for one blow.
     when: "amount > 0 && !target.defeated"
     do:
       - each: hold

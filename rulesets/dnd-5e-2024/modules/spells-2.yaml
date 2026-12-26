@@ -2101,19 +2101,8 @@ intents:
                       - if: landed
                         then:
                           - roll: { as: flames, n: "dice * (keen ? 2 : 1)", d: 6 }
-                          - call: openBlow
-                            with: { target: foe }
-                            as: { opened: opened, held: held, before: before }
-                          - call: tallyHit
-                            with:
-                              { attacker: actor, target: foe, form: "'spell'", using: flame, ability: actor.ownCastingAbility, ranged: false,
-                                critical: keen, edge: edge, opportunity: false, damageType: "'fire'", amount: "flames + actor.castingModifier",
-                                more: 0, moreType: "'fire'" }
-                            as: { amount: total }
-                          - call: harm
-                            with: { by: actor, target: foe, amount: amount, damageType: "'fire'" }
-                          - call: closeBlow
-                            with: { by: actor, target: foe, opened: opened, held: held, before: before }
+                          - call: spellBlow
+                            with: { caster: actor, target: foe, using: flame, critical: keen, edge: edge, amount: "flames + actor.castingModifier", damageType: "'fire'" }
                   - call: takeNumbers
                     with: { caster: actor, from: was, numbers: had }
       - call: refresh

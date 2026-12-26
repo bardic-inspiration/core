@@ -1910,10 +1910,12 @@ procedures:
                 critical: critical, edge: edge, opportunity: false, damageType: "turned(caster.castTurns, damageType)",
                 amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, moreType: "turned(caster.castTurns, spell.moreType)" }
             as: { amount: total }
-          - set: { game.critical: critical }
+          - set: { game.critical: critical, game.melee: "!ranged" }
           - call: wound
             with: { caster: caster, spell: spell, target: target, amount: amount, more: more, damageType: damageType }
             as: { dealt: dealt, dealtMore: dealtMore }
+          # A spell that hits and deals no damage has used up neither.
+          - set: { game.critical: false, game.melee: false }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
           - if: "!target.defeated"
@@ -1938,6 +1940,33 @@ procedures:
         then:
           - emit: attack.over
             with: { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: ranged, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: dealtMore, opportunity: false }
+
+  spellBlow:
+    doc: >-
+      What a melee spell attack deals once it has hit, for a spell that makes an attack roll of its own: one blow, with
+      all that a hit sets off.
+    params: { caster: creature, target: creature, using: string, critical: bool, edge: int, amount: int, damageType: damageType }
+    do:
+      - call: openBlow
+        with: { target: target }
+        as: { opened: opened, held: held, before: before }
+      - call: tallyHit
+        with:
+          { attacker: caster, target: target, form: "'spell'", using: using, ability: caster.ownCastingAbility, ranged: false,
+            critical: critical, edge: edge, opportunity: false, damageType: damageType, amount: amount, more: 0, moreType: damageType }
+        as: { sum: total }
+      - set: { game.critical: critical, game.melee: true }
+      - call: harm
+        with: { by: caster, target: target, amount: sum, damageType: damageType }
+        as: { dealt: dealt }
+      - if: "!target.defeated"
+        then:
+          - emit: blow.landed
+            with:
+              { attacker: caster, target: target, form: "'spell'", using: using, ranged: false, critical: critical, edge: edge,
+                weapon: false, dealt: dealt, dealtMore: 0 }
+      - call: closeBlow
+        with: { by: caster, target: target, opened: opened, held: held, before: before }
 
   strikeSave:
     doc: >-

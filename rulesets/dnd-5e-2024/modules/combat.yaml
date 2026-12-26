@@ -3347,12 +3347,11 @@ procedures:
                 amount: "damage + extra + added + boost + (natural == 20 ? attacker.overwhelm : 0)", more: magic, moreType: weapon.extraType }
             as: { total: total }
           - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden }
-          - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
+          - let: { before: "victim.hp + victim.tempHp" }
           - call: harm
             with: { by: attacker, target: victim, amount: total, damageType: kind }
             as: { dealt: dealt }
-          # Knocking it out spares it the whole hit, the extra dice among it.
-          - if: "laden && !victim.defeated && !(victim.unconscious && !down)"
+          - if: "laden && !victim.defeated"
             then:
               - set: { game.melee: "!ranged", game.critical: critical, game.sameHit: true }
               - call: harm
@@ -3488,12 +3487,10 @@ procedures:
                 amount: "damage + extra + added", more: second, moreType: attack.moreType }
             as: { total: total }
           - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden }
-          - let: { down: victim.unconscious }
           - call: harm
             with: { by: attacker, target: victim, amount: total, damageType: attack.damageType }
             as: { dealt: dealt }
-          # Knocking it out spares it the whole hit.
-          - if: "laden && !victim.defeated && !(victim.unconscious && !down)"
+          - if: "laden && !victim.defeated"
             then:
               - set: { game.melee: "!ranged", game.critical: critical, game.sameHit: true }
               - call: harm

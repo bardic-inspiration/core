@@ -382,14 +382,13 @@ procedures:
           - set: { game.spellRoll: "true", game.attackFrom: "[work.aim]" }
           - call: attackRoll
             with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-            as: { landed: hit, crit: critical }
+            as: { landed: hit, crit: critical, edge: edge }
           - set: { game.spellRoll: "false" }
           - if: landed
             then:
               - roll: { as: hurtBy, n: "dice * (crit ? 2 : 1)", d: 12 }
-              - set: { game.critical: crit }
-              - call: harm
-                with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
+              - call: spellBlow
+                with: { caster: caster, target: target, using: "'conjure-fey'", critical: crit, edge: edge, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
               - if: "!target.defeated"
                 then:
                   - create: { kind: effect, as: scared, fields: { condition: "'frightened'", source: caster, ends: "'sourceTurnStart'" } }
@@ -418,14 +417,13 @@ procedures:
                   - set: { game.spellRoll: "true", game.attackFrom: "[to]" }
                   - call: attackRoll
                     with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-                    as: { landed: hit, crit: critical }
+                    as: { landed: hit, crit: critical, edge: edge }
                   - set: { game.spellRoll: "false" }
                   - if: landed
                     then:
                       - roll: { as: hurtBy, n: "(5 + 2 * up) * (crit ? 2 : 1)", d: 8 }
-                      - set: { game.critical: crit }
-                      - call: harm
-                        with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
+                      - call: spellBlow
+                        with: { caster: caster, target: target, using: "'arcane-hand'", critical: crit, edge: edge, amount: hurtBy, damageType: "'force'" }
               - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
                   - call: savingThrow

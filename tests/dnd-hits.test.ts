@@ -102,6 +102,103 @@ describe('the effects of one spell cast twice', () => {
   });
 });
 
+describe('a hit of two damage types', () => {
+  const flaming = weapon('flaming', { flat: 6, extraDice: 3, extraDie: 6, extraType: 'fire' });
+  const swing = (b: Record<string, unknown>, rolls: number[], reg?: Table['reg']) => {
+    const match = table([{ id: 'a', side: 'red', wields: ['flaming'] }, { id: 'b', side: 'blue', has: b.hp === 0 ? 'unconscious' : undefined, fields: b }], { rolls, entities: [flaming], reg });
+    act(match, 'a', 'attack', { weapon: 'flaming', target: 'b' });
+    return match;
+  };
+  it('kills outright by all it deals: 12 and 18 on a creature with 5 of 22 Hit Points', () => {
+    // 15 hits. 1d6 + 6 + 3 = 12 slashing, and 3d6 = 18 fire.
+    const match = swing({ hp: 5 }, [15, 3, 6, 6, 6]);
+    act(match, 'a', 'finishOff');
+    expect(fields(match, 'b').dead).toBe(true);
+  });
+  it('kills one already at 0 Hit Points when its parts come to the maximum', () => {
+    // A Critical Hit, as on any Unconscious creature within 5 feet: 2d6 + 9 = 11, and 6d6 = 12.
+    const match = swing({ hp: 0 }, [15, 15, 1, 1, 2, 2, 2, 2, 2, 2]);
+    expect(fields(match, 'b').dead).toBe(true);
+  });
+  it('fails one Death Saving Throw, or two for a Critical Hit, when only its second type hurts', () => {
+    const proof = withModule({ kinds: { creature: { derived: { immuneTo: { sources: { test: "self.id == 'b' && t == 'slashing'" } } } } } });
+    const match = swing({ hp: 0, hitDice: 20 }, [15, 15, 1, 1, 1, 1, 1, 1, 1, 1], proof);
+    expect([fields(match, 'b').failures, fields(match, 'b').dead]).toEqual([2, false]);
+  });
+  it('is spared whole by knocking the target out, whichever type would drop it', () => {
+    const match = swing({ hp: 14 }, [15, 3, 1, 1, 1]);
+    act(match, 'a', 'knockOutBlow');
+    expect([fields(match, 'b').hp, has(match, 'b', 'unconscious'), fields(match, 'b').resting]).toEqual([1, true, 'short']);
+    const first = swing({ hp: 5 }, [15, 3, 6, 6, 6]);
+    act(first, 'a', 'knockOutBlow');
+    expect([fields(first, 'b').hp, has(first, 'b', 'unconscious'), fields(first, 'b').resting]).toEqual([1, true, 'short']);
+  });
+});
+
+describe('knocking out', () => {
+  it('is offered for a melee spell attack, and not for a ranged one', () => {
+    for (const [id, more, offered, rolls] of [['chill', { reach: 'touch', range: 5 }, true, [15, 4, 4]], ['shot', {}, false, [15, 15, 4, 4]]] as const) {
+      const match = table([{ id: 'a', side: 'red', knows: [id], fields: CASTER }, { id: 'b', side: 'blue', fields: { hp: 1 } }],
+        { rolls: [...rolls], entities: [spell(id, more)] });
+      act(match, 'a', 'cast', { spell: id, target: 'b' });
+      expect([id, offers(match).includes('knockOutBlow')]).toEqual([id, offered]);
+    }
+  });
+  it('is offered for the damage a feature adds to a melee hit', () => {
+    const match = table([
+      { id: 'a', side: 'red', wields: ['club'], fields: { classOrder: ['cleric'], clericLevel: 7, blessedStrikes: 'strike', statedAc: 0 } },
+      { id: 'b', side: 'blue', fields: { hp: 6 } },
+    ], { rolls: [15, 1, 8] });
+    act(match, 'a', 'attack', { weapon: 'club', target: 'b' });
+    act(match, 'a', 'divineStrike', { damage: 'radiant' });
+    act(match, 'a', 'knockOutBlow');
+    expect([fields(match, 'b').hp, has(match, 'b', 'unconscious')]).toEqual([1, true]);
+  });
+  it('is offered for what a species adds to a melee hit', () => {
+    const match = table([{ id: 'a', side: 'red', wields: ['club'], fields: { species: 'goliath', lineage: 'fire' } }, { id: 'b', side: 'blue', fields: { hp: 6 } }], { rolls: [15, 1, 9] });
+    act(match, 'a', 'attack', { weapon: 'club', target: 'b' });
+    act(match, 'a', 'useGiant');
+    expect(offers(match)).toContain('knockOutBlow');
+  });
+});
+
+describe('damage in parts', () => {
+  it('asks a creature under Hideous Laughter for one save a beam, for an Eldritch Blast and its Hex', () => {
+    const match = duel(['hideous-laughter', 'hex', 'hex-str', 'eldritch-blast'], [1, 1, ...[1, 2].flatMap(() => [15, 15, 3, 3, 1, 1])], { fields: TOUGH }, {}, {
+      entities: [{ id: 'mark', kind: 'effect', fields: { source: 'a', extraDice: 1, extraDie: 6, extraType: 'necrotic' } }],
+      links: [{ rel: 'affects', from: 'mark', to: 'b' }],
+    });
+    cast(match, 'hideous-laughter');
+    passTurn(match, 'a');
+    passTurn(match, 'b');
+    const before = saves(match, 'b', 'wis').length;
+    act(match, 'a', 'cast', { spell: 'eldritch-blast', target: 'b' });
+    rollSaves(match);
+    const blows = signals(match, 'attack.rolled').filter((one) => one.hit).length;
+    expect([blows, signals(match, 'wound.taken').length]).toEqual([2, 4]);
+    expect(saves(match, 'b', 'wis').length - before).toBe(2);
+  });
+});
+
+describe('a melee spell attack of a spell’s own', () => {
+  it('sets off a Fire Shield, by a Flame Blade', () => {
+    const match = duel(['flame-blade'], [15, 1, 1, 1, 6, 5], { at: [2, 2], knows: ['fire-shield'], fields: { ...TOUGH, ...CASTER } }, { fields: { ...TOUGH, castsAs: 9 } },
+      { initiative: [1, 20], entities: spellEntities(['fire-shield', 'fire-shield-warm', 'fire-shield-chill']) });
+    act(match, 'b', 'cast', { spell: 'fire-shield', target: 'b' });
+    act(match, 'b', 'pickOption', { choice: 'fire-shield-warm' });
+    passTurn(match, 'b');
+    act(match, 'a', 'cast', { spell: 'flame-blade', target: 'a' });
+    act(match, 'a', 'slashBlade', { target: 'b' });
+    expect(lost(match, 'a')).toBe(11);
+  });
+  it('is one a creature it drops can be knocked out by', () => {
+    const match = duel(['flame-blade'], [15, 6, 6, 6], { at: [2, 2], fields: { hp: 3 } });
+    act(match, 'a', 'cast', { spell: 'flame-blade', target: 'a' });
+    act(match, 'a', 'slashBlade', { target: 'b' });
+    expect(offers(match)).toContain('knockOutBlow');
+  });
+});
+
 describe('a creature held still', () => {
   it('has no movement to use, and has it back that turn if it gets free', () => {
     const match = table([{ id: 'a', side: 'red', at: [3, 2], has: 'grappled', by: 'b' }, { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [20] });

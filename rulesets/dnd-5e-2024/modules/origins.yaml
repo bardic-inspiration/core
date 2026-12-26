@@ -298,6 +298,7 @@ reactions:
                 then:
                   - create: { kind: effect, as: chill, fields: { source: attacker, ends: "'sourceTurnStart'", speedBonus: -10 } }
                   - link: { rel: affects, from: chill, to: target }
+              - set: { game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: target, amount: boon, damageType: "attacker.lineage == 'fire' ? 'fire' : 'cold'" }
 

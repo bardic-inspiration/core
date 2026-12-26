@@ -118,7 +118,6 @@ globals:
   # Whether it ignores Resistance and Immunity.
   unresisted: { type: bool, default: false }
   blow: { type: int, default: 0 }
-  spared: { type: string, default: "", doc: The creature that something kept from dropping to the hit under way. The rest of that hit takes no more from it. }
 
 functions:
   allied:
@@ -209,6 +208,10 @@ kinds:
       blowHalved: { type: bool, default: false, carry: true, doc: It takes half of the hit under way. }
       blowCut: { type: int, default: 0, carry: true, doc: "What comes off the hit under way, before it is halved." }
       blowSum: { type: int, default: 0, carry: true, doc: "What that hit has come to so far, before it is halved or cut." }
+      hitMelee: { type: bool, default: false, carry: true, doc: The last hit on it was a melee attack's. More of the same hit is too. }
+      hitCritical: { type: bool, default: false, carry: true, doc: The last hit on it was a Critical Hit. }
+      hitSpared: { type: bool, default: false, carry: true, doc: Something kept it from dropping to the last hit on it. The rest of that hit takes no more from it. }
+      hitPast: { type: int, default: -1, carry: true, doc: "What the last hit on it has dealt past 0 Hit Points, or -1 while it hasn't." }
       darkvision: { type: int, default: 0 }
       blindsight: { type: int, default: 0 }
       tremorsense: { type: int, default: 0 }
@@ -282,7 +285,7 @@ kinds:
       snowGear: { type: bool, default: false, carry: true, doc: Has skis or the like. }
       ignoresTerrain: { type: bool, default: false, carry: true, doc: "Flies, or otherwise ignores Difficult Terrain while travelling." }
     derived:
-      totalsBlows: { type: bool, combine: any, sources: { none: "false" }, doc: "What a hit deals it is totalled, as a module that reads the total adds." }
+      totalsBlows: { type: bool, combine: any, sources: { effects: "self.effects.size() > 0" }, doc: "What a hit deals it is totalled, once for one hit: damage may end or shake an effect on it. A module that reads the total besides adds a source." }
       # Its own numbers: the stat block's when it has one, else its fields. Rules read these, never the fields.
       ownSize: { type: size, value: "self.statBlock.size() > 0 ? self.statBlock[0].size : self.size" }
       ownCr: { type: string, value: "self.statBlock.size() > 0 ? self.statBlock[0].cr : self.cr" }
@@ -1081,7 +1084,9 @@ procedures:
 
   harm:
     doc: >-
-      Deals damage. The damage is a number in flight while it is worked out.
+      Deals damage. The damage is a number in flight while it is worked out. A hit in several parts, as with a second
+      damage type or a feature's extra dice, is as many calls, each after the first with `game.sameHit` set: the target
+      remembers whether the hit was a melee attack's and a Critical Hit's, and what it has dealt it past 0 Hit Points.
       Reactions to `wound.incoming` make the adjustments, such as a bonus or a
       reduction. Then Immunity, Resistance and Vulnerability apply, in that
       order, then the damage threshold, then Temporary Hit Points take what
@@ -1095,11 +1100,11 @@ procedures:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
       - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
-      - let: { held: "same && game.spared == target.id" }
-      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
-      - if: "game.spared != '' && !held"
+      - if: "!same && (target.hitSpared || target.hitMelee != close || target.hitCritical != crit || target.hitPast >= 0)"
         then:
-          - set: { game.spared: "''" }
+          - set: { target.hitSpared: false, target.hitMelee: close, target.hitCritical: crit, target.hitPast: -1 }
+      - let: { close: "close || (same && target.hitMelee)", crit: "crit || (same && target.hitCritical)", held: "same && target.hitSpared" }
+      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
       - emit: wound.incoming
         with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
@@ -1109,7 +1114,8 @@ procedures:
           - let: { sum: "target.blowSum + max(0, adjusted)" }
           - let: { adjusted: "afterCut(sum, target.blowHalved, target.blowCut) - afterCut(target.blowSum, target.blowHalved, target.blowCut)" }
           - set: { target.blowSum: sum }
-      - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane ? 0 : max(0, adjusted)" }
+      # Knocking a creature out spares it the rest of the hit.
+      - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane || (held && target.effects.exists(e, e.knockedOut)) ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
       - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
@@ -1146,7 +1152,7 @@ procedures:
           - if: "kept > 0"
             then:
               - let: { loses: "max(0, target.hp - kept)" }
-              - set: { game.spared: target.id }
+              - set: { target.hitSpared: true }
       - emit: hp.lose
         with: { target: target, amount: loses }
       - if: "kept > target.hp"
@@ -1168,31 +1174,30 @@ procedures:
                   - emit: damage.landed
                     with: { by: by, target: target, amount: "before + dealt" }
       # A character at 0 Hit Points fails a Death Saving Throw, two for a Critical Hit, and dies outright of damage
-      # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it.
-      - if: "target.character && !target.dead && dealt > 0 && !spare && kept == 0"
+      # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it. Both count
+      # the hit as a whole, whatever parts it is dealt in.
+      - if: "target.character && !target.dead && dealt > 0 && !spare && !held && kept == 0 && target.hp == 0"
         then:
+          - let: { fails: "was == 0 && target.hitPast < 0" }
+          - set: { target.hitPast: "max(0, target.hitPast) + dealt - (was > 0 ? absorbed + was : 0)" }
           - if: "was == 0"
             then:
               - set: { target.stable: false, target.recoverIn: 0 }
-              - if: "dealt >= target.hpMax"
-                then:
-                  - call: die
-                    with: { creature: target }
-                else:
-                  - if: "!same"
-                    then:
-                      - set: { target.failures: "target.failures + (crit ? 2 : 1)" }
-                      - if: "target.failures >= 3"
-                        then:
-                          - call: die
-                            with: { creature: target }
+          - if: "target.hitPast >= target.hpMax"
+            then:
+              - call: die
+                with: { creature: target }
             else:
-              - if: "kept == 0 && target.hp == 0 && dealt - absorbed - was >= target.hpMax"
+              - if: fails
                 then:
-                  - call: die
-                    with: { creature: target }
+                  - set: { target.failures: "target.failures + (crit ? 2 : 1)" }
+                  - if: "target.failures >= 3"
+                    then:
+                      - call: die
+                        with: { creature: target }
       - if: spare
         then:
+          - set: { target.hitSpared: true }
           - call: knockOut
             with: { target: target }
       # A form that ends at no Temporary Hit Points.
