@@ -88,9 +88,9 @@ other key is checked when it is used: a computed one, one of a map held in a
 local, and a seat where the scenario names the seats. Writing one the map cannot
 hold, or reading one it does not hold, stops the match with an error.
 
-A literal that is no value of what it is given to is refused in the same way, as
-`'trun'` in `set: { game.street: "'trun'" }`: one that an enum, or the seats the
-ruleset fixes, doesn't have. It is looked for in every value an effect writes, makes, tells or passes, a
+So is a literal value that isn't in the enum it is given to, or isn't one of the
+seats the ruleset fixes, such as `'trun'` in
+`set: { game.street: "'trun'" }`. It is looked for in every value an effect writes, makes, tells or passes, a
 param's `in`, an `init` and a derived value, through both branches of `? :`,
 lists, maps, `map` and `cel.bind`. A string worked out in any other way is
 checked when it is written.
@@ -253,8 +253,8 @@ A kind's `content` says what a match makes of a
 
 - `template`: each placement is an entity of its own.
 - `shared`: an entry is one entity of a match, which every placement refers to,
-  such as a spell's definition. A [public kind](#public-kinds) that says it is a
-  [catalogue](#catalogues). So that no user of it can change it for
+  such as a spell's definition. A [public kind](#public-kinds) that says
+  `shared` is a [catalogue](#catalogues). So that no user of it can change it for
   another, `compile` refuses a `create` or `destroy` of a `shared` kind, a
   `set` on a field of one, and a `link` or `unlink` from one, and a referee's
   like change throws `RuleError` (`INV-2`). A link *to* one is made and broken
@@ -1061,7 +1061,7 @@ route.
 A node of a search is a cell, or a cell with a value of `route`. A search stops
 the match with a `RuleError` when a step costs 0 or less (`invalid-value`), when
 it reaches a ninth value of `route` at one cell, or would expand more than 32,768
-nodes (`limit`), when a step costs less than `least` for a cell it covers
+nodes in one search (`limit`), when a step costs less than `least` for a cell it covers
 (`invalid-value`), and when it asks for itself (`cycle`). A `from` off the map is
 an error, as for `cellAt`.
 
@@ -1076,9 +1076,10 @@ map those are many: the cells within 12 of one, in every direction, number 15,62
 So once it has expanded 1,024 nodes without reaching what `pathCost` or
 `pathCells` asks for, a second search heads for that one cell, and passes over
 each node through which no route could be as cheap as the answer. What is left
-of a route costs at least `least` for each cell of the distance, or 1
-where a path that steps to `neighbors(from)` doesn't say. The answer is the same either way, the route
-included. A path with a `step` of its own and no `least` has the first search alone.
+of a route costs at least `least` for each cell of the distance. A path that
+steps to `neighbors(from)` and says no `least` counts 1 for each cell, and a path
+with a `step` of its own and no `least` has the first search alone. The second
+search gives the same answer as the first would, the route included.
 
 ```yaml
 paths:
@@ -2156,7 +2157,8 @@ is logged and its costs run once, and a later failure cannot undo them. What
 ### Public kinds
 
 A kind that says `public: true` has no hidden members, unless it is a
-[catalogue](#catalogues). Every agent knows, at
+[catalogue](#catalogues), whose entries an agent learns of one by one. Of every
+other public kind, every agent knows, at
 every moment, which of its entities are live and the id of each. A field of
 such a kind may say `public: true` too, and every agent then knows its value.
 A kind or field that says `public: false`, or nothing, is private. The compiled

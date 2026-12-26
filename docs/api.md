@@ -121,7 +121,7 @@ gate is evaluated, also past the first that fails; one that cannot be
 evaluated then (it relied on an earlier gate holding) is an `error` with its
 message. The legal candidates are exactly the decision's options, in order.
 A binding that names a [catalogue](format.md#catalogues) entry the agent has not
-been told of is left out, and out of the domain's size. Explaining changes nothing in the match.
+been told of is left out, and isn't counted in the domain's size. Explaining changes nothing in the match.
 
 ### Explaining a choice
 
