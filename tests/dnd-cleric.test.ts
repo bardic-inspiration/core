@@ -329,6 +329,22 @@ describe('Disciple of Life with a spell that heals by rules of its own', () => {
   });
 });
 
+describe('Disciple of Life later on the turn of the casting', () => {
+  const eaten = (turns: number) => {
+    const berry = real('goodberry');
+    const match = pair(3, { spells: [{ ...berry, fields: { ...berry.fields, classes: ['cleric'] } }], a: { fields: { hp: 1, noMaterial: true } } });
+    act(match, 'a', 'cast', { spell: 'goodberry', target: 'a' });
+    for (let i = 0; i < turns; i++) {
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'endTurn');
+    }
+    act(match, 'a', 'eatBerry', { which: Object.keys(match.state.entities).find((id) => match.state.entities[id].kind === 'ongoing')! });
+    return fields(match, 'a').hp;
+  };
+  // The berry's 1, then 2 and the slot's level.
+  it('adds to a Goodberry eaten on that turn, and to none eaten later', () => expect([eaten(0), eaten(1)]).toEqual([5, 2]));
+});
+
 describe('Divine Intervention', () => {
   const big = real('flame-strike');
   const great = spell('harm', { level: 6 });
