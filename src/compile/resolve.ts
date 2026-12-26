@@ -1088,7 +1088,13 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   const privateReads = (rule: 'blocksMove' | 'blocksSight'): string[] => {
     const source = registry.space[rule];
     if (source === undefined) return [];
-    const { ast } = staticEnv.parse(String(source));
+    let ast: Parameters<typeof readsWholeCell>[0];
+    try {
+      ({ ast } = staticEnv.parse(String(source)));
+    } catch {
+      // What does not parse is refused where the rule is compiled.
+      return [];
+    }
     // A rule that uses the whole cell, not a named layer of it, may read any layer.
     const reads = new Set<string>(readsWholeCell(ast) ? registry.cellLayers.keys() : []);
     collectCellReads(ast, reads);
