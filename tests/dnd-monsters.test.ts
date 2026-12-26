@@ -309,6 +309,11 @@ describe('traits', () => {
     expect(full(match, 'b') - hp(match, 'b')).toBe(5);
   });
 
+  it('lets a Swarm squeeze through an opening at no cost', () => {
+    const match = battle([{ id: 'a', from: 'swarm-of-rats' }, { id: 'b', from: 'specter' }]);
+    expect([value(match, 'a', 'squeezesFreely'), value(match, 'b', 'squeezesFreely')]).toEqual([true, false]);
+  });
+
   it('has a Giant Spider climb without a check, ceilings too', () => {
     const match = battle([{ id: 'a', from: 'giant-spider' }]);
     expect(value(match, 'a', 'spider')).toBe(true);

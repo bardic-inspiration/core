@@ -281,6 +281,8 @@ kinds:
       breathesWater: { sources: { monsterBreath: "'amphibious' in self.traits || 'waterBreathing' in self.traits" } }
       gloomSight: { sources: { monsterDevil: "'devilsSight' in self.traits ? self.curDarkvision : 0" } }
       barsTempHp: { sources: { monsterSwarm: "'swarm' in self.traits" } }
+      # A Swarm moves through any opening big enough for one of its Tiny creatures.
+      squeezesFreely: { sources: { monsterSwarm: "'swarm' in self.traits" } }
       passesRock: { sources: { monsterGlide: "'earthGlide' in self.traits" } }
       sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits", monsterSwallowed: "self.swallowedBy != ''", monsterAttached: "self.attachedTo != ''" } }
       unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0", monsterAfflicted: "self.effects.exists(e, e.noHealing) ? 100000 : 0" } }
