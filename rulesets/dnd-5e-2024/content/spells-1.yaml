@@ -36,7 +36,7 @@ entries:
     fields: {classes: [bard, druid, ranger], name: Animal Messenger, level: 2, school: enchantment, form: special, range: 30, material: true, ritual: true, types: [beast], unwillingSave: true, save: cha, lasts: 86400, lastsBySlot: {'3': 259200, '4': 432000, '5': 604800, '6': 777600, '7': 950400, '8': 1123200, '9': 1296000}}
   animate-objects:
     kind: spell
-    fields: {classes: [bard, sorcerer, wizard], name: Animate Objects, level: 5, school: transmutation, form: special, reach: self, range: 120, commandCosts: true, casterAttack: true, concentration: true, lasts: 60, variants: [animated-object-medium, animated-object-large, animated-object-huge]}
+    fields: {classes: [bard, sorcerer, wizard], name: Animate Objects, level: 5, school: transmutation, form: special, reach: self, range: 120, commandCosts: true, commandFeet: 500, casterAttack: true, concentration: true, lasts: 60, variants: [animated-object-medium, animated-object-large, animated-object-huge]}
     links:
       - { rel: calls, to: animated-object-medium }
       - { rel: calls, to: animated-object-large }
@@ -208,10 +208,10 @@ entries:
     fields: {classes: [bard, druid, sorcerer, wizard], name: Confusion, level: 4, school: enchantment, form: area, shape: sphere, size: 10, sizePerLevel: 5, range: 90, material: true, save: wis, noBonus: true, noReactions: true, ends: saveAtTurnEnd, concentration: true, lasts: 60}
   conjure-animals:
     kind: spell
-    fields: {classes: [druid, ranger], name: Conjure Animals, level: 3, school: conjuration, form: area, shape: sphere, size: 15, save: dex, dice: 3, die: 10, dicePerLevel: 1, damageType: slashing, chooses: true, onAppear: false, triggers: [moved, enter, endTurn], moveFeet: 30, movesFree: true, range: 60, concentration: true, lasts: 600}
+    fields: {classes: [druid, ranger], name: Conjure Animals, level: 3, school: conjuration, form: area, shape: sphere, size: 10, bulk: 2, bySight: true, save: dex, dice: 3, die: 10, dicePerLevel: 1, damageType: slashing, chooses: true, onAppear: false, triggers: [moved, enter, endTurn], moveFeet: 30, movesFree: true, range: 60, concentration: true, lasts: 600}
   conjure-celestial:
     kind: spell
-    fields: {classes: [cleric], name: Conjure Celestial, level: 7, school: conjuration, form: area, shape: cylinder, size: 10, height: 40, range: 90, save: dex, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead], illumines: true, lights: true, triggers: [moved, enter, endTurn], moveFeet: 30, movesFree: true, concentration: true, lasts: 600}
+    fields: {classes: [cleric], name: Conjure Celestial, level: 7, school: conjuration, form: area, shape: cylinder, size: 10, height: 40, range: 90, save: dex, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead], illumines: true, lights: true, bySight: true, triggers: [moved, enter, endTurn], moveFeet: 30, movesFree: true, concentration: true, lasts: 600}
     links:
       - { rel: forms, to: conjure-celestial-light }
   conjure-celestial-light:
@@ -219,13 +219,13 @@ entries:
     fields: {name: 'Conjure Celestial: Searing Light', level: 7, school: conjuration, form: area, shape: sphere, size: 10, save: dex, dice: 6, die: 12, dicePerLevel: 1, damageType: radiant, half: true}
   conjure-elemental:
     kind: spell
-    fields: {classes: [druid, wizard], name: Conjure Elemental, level: 5, school: conjuration, form: area, shape: sphere, size: 10, save: dex, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead], holds: true, triggers: [enter, startTurn], damageTypes: [lightning, thunder, fire, cold], range: 60, concentration: true, lasts: 600}
+    fields: {classes: [druid, wizard], name: Conjure Elemental, level: 5, school: conjuration, form: area, shape: sphere, size: 10, save: dex, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead], holds: true, bulk: 2, onAppear: false, damageTypes: [lightning, thunder, fire, cold], range: 60, concentration: true, lasts: 600}
   conjure-fey:
     kind: spell
-    fields: {classes: [druid], name: Conjure Fey, level: 6, school: conjuration, form: area, shape: sphere, size: 5, spirit: true, onAppear: false, range: 60, concentration: true, lasts: 600}
+    fields: {classes: [druid], name: Conjure Fey, level: 6, school: conjuration, form: area, shape: sphere, size: 5, bulk: 1, spirit: true, onAppear: false, range: 60, concentration: true, lasts: 600}
   conjure-woodland-beings:
     kind: spell
-    fields: {classes: [druid, ranger], name: Conjure Woodland Beings, level: 4, school: conjuration, form: special, size: 10, save: wis, dice: 5, die: 8, dicePerLevel: 1, damageType: force, half: true, chooses: true, shape: emanation, reach: self, follows: true, triggers: [moved, enter, endTurn], onAppear: false, concentration: true, lasts: 600, selfArea: true}
+    fields: {classes: [druid, ranger], name: Conjure Woodland Beings, level: 4, school: conjuration, form: special, size: 10, save: wis, dice: 5, die: 8, dicePerLevel: 1, damageType: force, half: true, chooses: true, bySight: true, shape: emanation, reach: self, follows: true, triggers: [moved, enter, endTurn], onAppear: false, concentration: true, lasts: 600, selfArea: true}
   contact-other-plane:
     kind: spell
     fields: {classes: [warlock, wizard], name: Contact Other Plane, level: 5, school: divination, form: special, reach: self, somatic: false, ritual: true, castSeconds: 60}

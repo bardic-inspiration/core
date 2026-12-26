@@ -274,7 +274,7 @@ reactions:
     doc: One given no command stays where it is.
     when: "actor.raisedBy.size() > 0"
     do:
-      - if: "actor.raisedBy[0].spell.servant && !actor.raisedBy[0].kept"
+      - if: "actor.raisedBy[0].spell.servant && !actor.ordered"
         then:
           - set: { actor.movement: 0 }
   - on: hp.empty

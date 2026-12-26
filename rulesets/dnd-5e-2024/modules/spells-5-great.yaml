@@ -90,7 +90,7 @@ procedures:
         with: { caster: caster, spell: spell, level: level, times: 1 }
         as: { total: total, more: more }
       - call: strikeSave
-        with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
+        with: { caster: caster, spell: spell, level: level, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
         as: { saved: saved }
       - emit: spell.aimed
         with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }

@@ -13,6 +13,8 @@ enums:
 
 kinds:
   creature:
+    fields:
+      strode: { type: bool, default: false, carry: true, doc: It has moved on its turn. }
     derived:
       speedHalved:
         sources:
@@ -42,8 +44,10 @@ kinds:
       whileInside: { type: bool, default: false, public: true, doc: Its lasting effect ends on a creature that leaves the area. }
       disperses: { type: bool, default: false, public: true, doc: A strong wind ends it. }
       douses: { type: bool, default: false, public: true, doc: It puts out the flames on what it takes in. }
+      bulk: { type: int, default: 0, public: true, doc: "Squares across of the thing it conjures, whose space is free and which its `size` is measured from, or 0 for an area from a point." }
+      bySight: { type: bool, default: false, public: true, doc: It affects only a creature its caster can see. }
     derived:
-      placeable: { sources: { lingers: "self.triggers.size() > 0 || self.shroud != 'none' || self.illumines || self.darkens || self.gloom || self.sunlight || self.drag > 0 || self.springs || self.douses" } }
+      placeable: { sources: { lingers: "self.triggers.size() > 0 || self.shroud != 'none' || self.illumines || self.darkens || self.gloom || self.sunlight || self.drag > 0 || self.springs || self.douses || self.bulk > 0" } }
 
   ongoing:
     fields:
@@ -71,6 +75,7 @@ functions:
     type: bool
     value: >-
       work.cells.size() > 0 ? spaceAt(at, side).exists(c, c in work.cells)
+        : work.spell.bulk > 0 ? feetBetween(aim, work.spell.bulk, at, side) <= zoneSize(work)
         : work.spell.floor && (side > 1 || !rests(at, 1))
           ? side > 1 && range(side * side).exists(i, cel.bind(c, at.offset(i % side, floorDiv(i, side), 0),
               rests(c, 1) && areaCell(work.spell.shape, from, aim, zoneSize(work), work.spell.height, c)))
@@ -148,6 +153,12 @@ reactions:
       - set: { game.glooms: "game.glooms - 1" }
   - on: spell.placed
     do:
+      - if: "spell.bulk > 0"
+        then:
+          - call: standFree
+            with: { work: work, to: work.aim }
+            as: { stands: spot }
+          - set: { work.aim: stands, work.origin: stands }
       - call: layArea
         with: { work: work }
   - on: spell.caught
@@ -173,7 +184,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.caster == who && w.spell.moveFeet > 0)"
         do:
-          - observe: { to: who, report: movable, key: work.id, with: { at: work.aim, feet: work.spell.moveFeet, time: work.spell.moveTime, free: work.spell.movesFree, moved: work.moved } }
+          - observe: { to: who, report: movable, key: work.id, with: { at: work.aim, feet: work.spell.moveFeet, time: work.spell.moveTime, free: work.spell.movesFree, moved: "work.moved || (work.spell.movesFree && !who.strode)", bulk: work.spell.bulk } }
   - on: creature.entered
     doc: Coming into an area, being carried into one by the caster's aura, and leaving one.
     do:
@@ -213,6 +224,14 @@ reactions:
                     in: "creature.effects.filter(e, e.upheldBy.exists(u, u.id == work.id))"
                     do:
                       - destroy: left
+  - on: creature.entered
+    when: "game.ongoings > 0 && creature.acting && !creature.strode"
+    do:
+      - set: { creature.strode: true }
+  - on: turn.start
+    when: actor.strode
+    do:
+      - set: { actor.strode: false }
   - on: turn.start
     doc: Each turn, an area may affect a creature once more. One that drifts moves off as its caster's turn starts.
     do:
@@ -249,6 +268,22 @@ reactions:
             with: { work: work, target: actor, when: "'endTurn'" }
 
 procedures:
+  standFree:
+    doc: Where a conjured thing with a `bulk` stands when it is put at `to`, there or in the nearest space with room that no creature is in.
+    params: { work: ongoing, to: cell }
+    returns: { spot: cell }
+    do:
+      - let: { spot: to, side: work.spell.bulk }
+      - if: "side > 0 && (!fits(to, side, false) || all.creature.exists(c, !c.defeated && overlaps(to, side, c.pos, c.takes)))"
+        then:
+          - let:
+              free: >-
+                cellsWithin(to, 30).filter(p, fits(p, side, false) && lineOfSight(work.caster.pos, p)
+                  && !all.creature.exists(c, !c.defeated && overlaps(p, side, c.pos, c.takes)))
+          - if: "free.size() > 0"
+            then:
+              - let: { spot: "sortBy(free, free.map(p, distance(to, p) * 100 + 5 * abs(p.z - to.z))).first()" }
+
   affectArea:
     doc: A lasting area affects a creature, once a turn at most.
     params: { work: ongoing, target: creature, when: areaWhen }
@@ -275,7 +310,7 @@ procedures:
           - each: still
             in: "[work]"
             do:
-              - if: "caught && !(target.id in still.hit) && !spares(still, target)"
+              - if: "caught && !(target.id in still.hit) && !spares(still, target) && (!spell.bySight || sees(caster, target))"
                 then:
                   - set: { still.hit: "still.hit + [target.id]" }
                 else:
@@ -302,7 +337,7 @@ procedures:
                         with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat", more: more, damageType: damageType }
                     else:
                       - call: strikeSave
-                        with: { caster: caster, spell: spell, target: target, from: origin, side: 1, total: total, more: more, damageType: damageType }
+                        with: { caster: caster, spell: spell, level: level, target: target, from: origin, side: 1, total: total, more: more, damageType: damageType }
                         as: { made: saved }
                       - let: { saved: made }
                   # Nothing keeps up what a casting that has ended left behind.
@@ -472,7 +507,9 @@ intents:
         type: cell
         in: >-
           reports.movable.filter(r, r.key == which).size() == 0 ? [] : cel.bind(r, reports.movable.filter(r, r.key == which)[0].fields,
-            cellsWithin(r.at, r.feet).filter(p, p != r.at && p.z == r.at.z && inBounds(p) && !solid(p)))
+            cellsWithin(r.at, r.feet).filter(p, p != r.at && p.z == r.at.z && inBounds(p) && !solid(p)
+              && (r.bulk == 0 || (fits(p, r.bulk, false) && lineOfSight(reports.me[0].fields.pos, p)
+                && !reports.contact.exists(c, overlaps(p, r.bulk, c.fields.pos, c.fields.takes))))))
     gate: >-
       reports.me[0].fields.able && (reports.movable.filter(r, r.key == which)[0].fields.free
         ? !reports.movable.filter(r, r.key == which)[0].fields.moved
@@ -491,12 +528,15 @@ intents:
                     with: { who: actor }
                 else:
                   - set: { actor.action: "actor.action - 1" }
-          - call: shiftArea
+          - call: standFree
             with: { work: work, to: to }
+            as: { stands: spot }
+          - call: shiftArea
+            with: { work: work, to: stands }
           - each: still
             in: "[work]"
             do:
-              - observe: { to: actor, report: movable, key: still.id, with: { at: to, feet: still.spell.moveFeet, time: still.spell.moveTime, free: still.spell.movesFree, moved: still.moved } }
+              - observe: { to: actor, report: movable, key: still.id, with: { at: stands, feet: still.spell.moveFeet, time: still.spell.moveTime, free: still.spell.movesFree, moved: still.moved, bulk: still.spell.bulk } }
       - call: refresh
         with: { who: actor }
 
@@ -513,8 +553,9 @@ intents:
             with: { work: work }
 
 reports:
-  # An area a creature can move, keyed by the casting's id.
+  # An area a creature can move, keyed by the casting's id. One that is `free` moves along as its caster does, so it counts
+  # as `moved` until its caster has moved this turn. One with a `bulk` goes to a space that many squares across.
   movable:
     recall: false
-    fields: { at: cell, feet: int, time: castTime, free: bool, moved: bool }
+    fields: { at: cell, feet: int, time: castTime, free: bool, moved: bool, bulk: int }
 

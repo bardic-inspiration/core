@@ -25,6 +25,10 @@ The Arcane Hand and the Conjure Fey spirit attack from where they are: range, co
 distance are measured from there. Inside an Antimagic Field they do nothing. Later attacks and saves use the numbers of
 the casting that made them.
 
+A conjured pack or spirit asks nothing about a creature its caster can't see, and spares its caster's side. The spirit of
+Conjure Elemental seizes no one as it appears: it does so to one that starts its turn within 5 feet of it, or comes into
+its space, and is asked about each time while it holds no one.
+
 ## Antimagic Field
 
 Creatures inside can't cast, their magic items don't work (an Artifact aside), lasting spells on them are suppressed, and

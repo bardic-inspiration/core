@@ -722,6 +722,7 @@ describe('conjured things', () => {
   it('a Conjure Elemental spirit that holds no one may Restrain a creature by it', () => {
     const match = conjured('conjure-elemental', 5, { rolls: [1, ...Array(8).fill(1)] });
     act(match, 'a', 'pickType', { kind: 'fire' });
+    end(match, 'a');
     act(match, 'a', 'include', { take: true });
     expect([lost(match, 'b'), has(match, 'b')]).toEqual([8, ['restrained']]);
   });
@@ -729,8 +730,9 @@ describe('conjured things', () => {
   it('what the spirit holds saves each turn, taking damage on a failure and freed on a success', () => {
     const match = conjured('conjure-elemental', 5, { rolls: [1, ...Array(8).fill(1), 1, 1, 2, 2, 2, 2, 20, 20] });
     act(match, 'a', 'pickType', { kind: 'cold' });
-    act(match, 'a', 'include', { take: true });
     end(match, 'a');
+    act(match, 'a', 'include', { take: true });
+    end(match, 'b', 'a');
     rollSaves(match);
     expect([lost(match, 'b'), has(match, 'b')]).toEqual([16, ['restrained']]);
     end(match, 'b', 'a');

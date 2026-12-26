@@ -544,7 +544,7 @@ kinds:
           A feature changes what it casts from a source, so a spell it has from there is offered apart from the same spell
           had elsewhere with the same ability.
         sources: { none: "false" }
-      unharmedOnSave: { type: bool, combine: any, doc: A spell it saves against does nothing to it., sources: { none: "false" } }
+      unharmedOnSave: { type: bool, combine: any, doc: A spell of level 7 or lower that it saves against does nothing to it., sources: { none: "false" } }
       itemWard: { type: bool, combine: any, doc: An item it holds can cast a warding spell., sources: { none: "false" } }
       itemCounter: { type: bool, combine: any, doc: An item it holds can cast a spell that counters., sources: { none: "false" } }
       shielded: { type: bool, value: "'shielded' in self.conditions" }
@@ -1951,7 +1951,7 @@ procedures:
     doc: >-
       The saving throw part, for one creature caught from `from`, with damage already rolled. It takes half on a success
       when the spell says so, and otherwise nothing.
-    params: { caster: creature, spell: spell, target: creature, from: cell, side: int, total: int, more: int, damageType: damageType }
+    params: { caster: creature, spell: spell, level: int, target: creature, from: cell, side: int, total: int, more: int, damageType: damageType }
     returns: { saved: bool }
     do:
       - let: { saved: "target.id in caster.castSpares" }
@@ -1976,7 +1976,7 @@ procedures:
       # One that is spared, or that a spell does nothing to once it saves, takes nothing even where the rest take half.
       - let:
           half: "spell.half || (spell.level == 0 && caster.cantripsGraze)"
-          clear: "saved && ((target.unharmedOnSave && spell.magical) || target.id in caster.castSpares)"
+          clear: "saved && ((target.unharmedOnSave && spell.magical && level <= 7) || target.id in caster.castSpares)"
       - call: wound
         with:
           caster: caster
@@ -2064,7 +2064,7 @@ procedures:
                   - call: holdShape
                     with: { caster: caster, spares: spares, hinders: hinders, turns: turns, picked: picks }
               - call: strikeSave
-                with: { caster: caster, spell: spell, target: caught, from: spot, side: side, total: total, more: more, damageType: damageType }
+                with: { caster: caster, spell: spell, level: level, target: caught, from: spot, side: side, total: total, more: more, damageType: damageType }
                 as: { saved: saved }
               - emit: spell.aimed
                 with: { caster: caster, spell: spell, level: level, target: caught, hit: "!saved" }
@@ -2307,7 +2307,7 @@ procedures:
                                 as: { first: total, second: more }
                               - let: { thrown: true, rolled: first, rolledMore: second }
                           - call: strikeSave
-                            with: { caster: caster, spell: spell, target: victim, from: spotOf(caster), side: spotTakes(caster), total: rolled, more: rolledMore, damageType: damageType }
+                            with: { caster: caster, spell: spell, level: level, target: victim, from: spotOf(caster), side: spotTakes(caster), total: rolled, more: rolledMore, damageType: damageType }
                             as: { saved: saved }
                           - let: { landed: "!saved" }
                       - if: "spell.form == 'darts'"

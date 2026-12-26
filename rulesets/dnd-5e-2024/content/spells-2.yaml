@@ -11,7 +11,7 @@ entries:
   create-undead:
     kind: spell
     fields:
-      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, outlives: true }
+      { classes: [cleric, warlock, wizard], name: Create Undead, level: 6, school: necromancy, form: special, range: 10, material: true, component: true, castSeconds: 60, lasts: 86400, commandCosts: true, commandFeet: 120, orderHolds: true, outlives: true }
     links:
       - { rel: calls, to: raised-ghoul }
       - { rel: calls, to: raised-ghast }

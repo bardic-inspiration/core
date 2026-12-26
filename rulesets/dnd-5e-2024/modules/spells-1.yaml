@@ -489,7 +489,7 @@ reactions:
         in: "all.creature.filter(c, c.id in chosen && !c.defeated)"
         do:
           - call: strikeSave
-            with: { caster: caster, spell: spell, target: struck, from: caster.pos, side: caster.takes, total: total, more: extra, damageType: "'lightning'" }
+            with: { caster: caster, spell: spell, level: level, target: struck, from: caster.pos, side: caster.takes, total: total, more: extra, damageType: "'lightning'" }
             as: { saved: saved }
 
   # Chromatic Orb: rolled die by die, so that a matching pair can leap.

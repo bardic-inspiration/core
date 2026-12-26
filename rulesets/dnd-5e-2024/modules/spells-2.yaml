@@ -374,7 +374,7 @@ reactions:
             in: "all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
             do:
               - call: strikeSave
-                with: { caster: caster, spell: burst, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
+                with: { caster: caster, spell: burst, level: work.level, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
           - emit: spell.swept
             with: { caster: caster, spell: burst, level: work.level, origin: work.aim, aim: work.aim, size: 20, extra: 1, total: total, more: 0, damageType: burst.damageType }
           - call: takeNumbers
@@ -1980,7 +1980,7 @@ intents:
                 in: "all.creature.filter(c, !c.defeated && c.plane == actor.plane && cubes.exists(x, catches('cube', x, x, 10, 1, c.pos, c.takes)))"
                 do:
                   - call: strikeSave
-                    with: { caster: actor, spell: spell, target: caught, from: at, side: 1, total: total, more: 0, damageType: spell.damageType }
+                    with: { caster: actor, spell: spell, level: slot, target: caught, from: at, side: 1, total: total, more: 0, damageType: spell.damageType }
               - each: cube
                 in: cubes
                 do:
