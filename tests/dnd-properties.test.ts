@@ -2,7 +2,8 @@
 // seeds 1 to 40. What each is told, and the shipped scenarios, are in dnd-properties-told.test.ts.
 
 import { describe, expect, it } from 'vitest';
-import { analyzeMatches, bindSeats, Match, type AnalyzedMatch } from '../src/index.ts';
+import { bindSeats, Match } from '../src/index.ts';
+import { analysisOf } from '../src/runtime/analyze.ts';
 import { behaviorsFor } from './helpers.ts';
 import { registry } from './dnd-table.ts';
 import { skirmish, squaresOf } from './dnd-skirmish.ts';
@@ -12,24 +13,23 @@ const PROFILES = ['reckless', 'cautious', 'mindless'];
 const behaviors = behaviorsFor(registry);
 
 describe('the 5e behaviors, in a skirmish', () => {
-  const suites = new Map<string, AnalyzedMatch[]>();
+  // Tallied as the seeds are played, since tallying a profile's forty matches in one case runs near its time limit.
+  const analyses = new Map(PROFILES.slice(0, 2).map((profile) => [profile, analysisOf(registry, behaviors)]));
   const profiles = new Map<string, Counts>();
 
-  // Each profile's seeds are played in two cases, since one of them all runs near a case's time limit.
-  const HALVES = [0, 1].map((half) => SEEDS.filter((_, i) => (i < SEEDS.length / 2 ? 0 : 1) === half));
-  it.each(PROFILES.flatMap((profile) => HALVES.map((seeds) => ({ profile, seeds, from: seeds[0], to: seeds.at(-1) }))))(
+  // Each profile's seeds are played in four cases, for the same reason.
+  const QUARTERS = [0, 1, 2, 3].map((quarter) => SEEDS.filter((_, i) => Math.floor((i * 4) / SEEDS.length) === quarter));
+  it.each(PROFILES.flatMap((profile) => QUARTERS.map((seeds) => ({ profile, seeds, from: seeds[0], to: seeds.at(-1) }))))(
     'play each seed to its end: $profile, $from to $to', ({ profile, seeds }) => {
       const counts = profiles.get(profile) ?? {};
-      const suite = suites.get(profile) ?? [];
       for (const seed of seeds) {
         const scenario = skirmish(profile, squaresOf(seed));
         const match = { scenario, log: new Match(registry, scenario, seed).run(bindSeats(scenario, behaviors)).log };
         expect(['win', 'draw']).toContain((match.log.at(-1) as { outcome?: { result: string } }).outcome?.result);
         addCounts(counts, countIntents(match, (seat) => seat === 'raiders'));
-        suite.push(match);
+        analyses.get(profile)?.add(match);
       }
       profiles.set(profile, counts);
-      suites.set(profile, suite);
     });
 
   it('do different things', () => {
@@ -55,7 +55,7 @@ describe('the 5e behaviors, in a skirmish', () => {
 
   // Nothing is a term to `mindless`, so its matches would say nothing more.
   it.each(PROFILES.slice(0, 2))('weigh every term, and none decides an intent alone: %s', (profile) => {
-    const { dominance } = analyzeMatches(registry, suites.get(profile)!, behaviors);
+    const { dominance } = analyses.get(profile)!.result();
     expect(dominance.some(({ behavior }) => behavior === profile)).toBe(true);
     expect(faults(dominance)).toEqual({ dominant: [], idle: [] });
   });

@@ -50,8 +50,12 @@ describe('an experiment file', () => {
   });
 
   it('plays every variant with every driver on every seed, in the order written', async () => {
+    // Cut off after 20 rounds: what is asserted is who plays what in which order, and two random drivers can
+    // wander for hundreds of rounds.
+    const short = parse(readFileSync('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml', 'utf8'));
+    short.end.push({ at: 'round', when: 'game.round > 20', outcome: { result: "'draw'", rounds: 'game.round' } });
     const played = await rowsOf(write({
-      ...slice, seeds: ['a', 7],
+      ...slice, scenario: write(short), seeds: ['a', 7],
       variants: { control: null, wounded: { worg: { hp: 5 } } },
       drivers: { chance: 'random', swapped: { wild: 'skirmisher' } },
     }));
