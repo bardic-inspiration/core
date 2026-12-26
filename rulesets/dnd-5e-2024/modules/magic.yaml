@@ -367,6 +367,7 @@ kinds:
       castTurns: { type: list<damageType>, default: [], carry: true, doc: "A damage type of it and the one it deals in its place, or none." }
       castPicked: { type: list<damageType>, default: [], carry: true, doc: "The damage type chosen for it, where the spell leaves one to choose." }
     derived:
+      breathesWater: { type: bool, combine: any, sources: { none: "false" }, doc: "It breathes under water. A module adds a source." }
       shapesSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change what its spells do, so `spell.shaping`, `spell.rolled`, `spell.healing` and `spell.finished` are emitted for it." }
       # What a feature makes of a casting before it is offered. `fitsSpells` is what makes the first five be read.
       fitsSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change the range, casting time, level or origin of its spells now, so it is told what they are (`fitted`)." }
