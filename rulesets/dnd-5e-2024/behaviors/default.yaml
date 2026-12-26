@@ -181,11 +181,11 @@ helpers:
   charge:
     doc: >-
       A step that brings it within its reach of its prey. It comes before the action when it can get there this turn. With no
-      way straight on, a step aside may find one.
+      way straight on, a step aside may find one. Out of another's space, where it can't stop, any step will do.
     params: { mode: moveMode, to: cell, mark: string }
     type: int
     value: >-
-      mark == '' ? onward(to) : cel.bind(me, reports.me[0].fields, cel.bind(reach, reports.known[0].fields.reach,
+      reports.me[0].fields.crowded ? 2 : mark == '' ? onward(to) : cel.bind(me, reports.me[0].fields, cel.bind(reach, reports.known[0].fields.reach,
         cel.bind(here, way(me.pos, mark), cel.bind(there, way(to, mark),
           here <= reach ? -1
             : there < here ? (here - reach <= me.movement ? 1000 : 10) + here - there - toil(mode)
@@ -199,7 +199,7 @@ helpers:
     params: { mode: moveMode, to: cell, off: int, within: int }
     type: int
     value: >-
-      foes().size() == 0 ? onward(to) : within <= 10 ? charge(mode, to, prey('weak'))
+      reports.me[0].fields.crowded ? 2 : foes().size() == 0 ? onward(to) : within <= 10 ? charge(mode, to, prey('weak'))
         : cel.bind(me, reports.me[0].fields, cel.bind(here, near(me.pos), cel.bind(there, near(to),
         provokes(to) ? -1
           : seen().size() > 0 && here < off && there > here && me.action == 0 && me.attacksLeft == 0 ? 20 + there - here - toil(mode)
@@ -305,10 +305,14 @@ helpers:
         || reports.nothing.exists(n, n.fields.target == target && ((n.fields.spell == spell.id && game.round - n.fields.at < 10)
           || (spell.types.size() > 0 && all.spell.exists(s, s.id == n.fields.spell && s.types.size() > 0))))
   price:
-    doc: "What a slot is worth keeping: a high one far more than a low one, and any more when the fight is as good as won."
+    doc: >-
+      What a slot is worth keeping: a high one far more than a low one, less to a caster of a high level, who has more of them
+      and whose cantrips have grown, and any more when the fight is as good as won.
     params: { slot: int }
     type: int
-    value: "slot * slot * (foes().size() >= 2 || foes().exists(f, !bloodied(f)) ? 5 : 20)"
+    value: >-
+      cel.bind(grown, reports.magicState.exists(m, m.fields.tier == 4) ? 8 : reports.magicState.exists(m, m.fields.tier == 3) ? 4 : 2,
+        floorDiv(slot * slot * (foes().size() >= 2 || foes().exists(f, !bloodied(f)) ? 10 : 40), grown))
   sustains:
     doc: Whether a spell of its own, or one of the ways to cast it, is still in force.
     params: { spell: spell }

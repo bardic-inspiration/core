@@ -78,7 +78,7 @@ describe('what the behaviors score', () => {
 describe('a caster', () => {
   const content = readContent(registry, NAME);
   const spell = (id: string) => ({ id, kind: 'spell', fields: content.entries.get(id)!.fields });
-  const SPELLS = ['wall-of-fire', 'wall-of-stone', 'misty-step', 'fire-storm', 'fire-bolt'].map(spell);
+  const SPELLS = ['wall-of-fire', 'wall-of-stone', 'misty-step', 'fire-storm', 'fire-bolt', 'disintegrate'].map(spell);
   /** What a caster with one spell and a cantrip does with its turn under a behavior, up to the end of it. */
   const turn = (name: string, knows: string, who: Who[], fields: Record<string, unknown> = {}) => {
     const match = table([
@@ -134,6 +134,60 @@ describe('a caster', () => {
     const { match, did } = turn('artillery', 'fire-storm', [foe('x', 14, 6), foe('y', 15, 6), foe('z', 14, 7), { ...foe('friend', 9, 6), side: 'us' }]);
     expect(did).toContain('castStorm');
     expect(new Set(signals(match, 'save.rolled').map((one) => one.creature))).toEqual(new Set(['x', 'y', 'z']));
+  });
+
+  it('spends its high slots at a high level, where there are more of them', () => {
+    const slots = { 1: 4, 2: 3, 3: 3, 4: 3, 5: 3, 6: 2, 7: 2, 8: 1, 9: 1 };
+    const { done } = turn('artillery', 'disintegrate', [foe('x', 14, 6), foe('y', 20, 1)], { castsAs: 20, slots: { ...slots, 6: 0 } });
+    expect(done.find((one) => one.intent === 'cast')!.params).toMatchObject({ spell: 'disintegrate' });
+  });
+});
+
+describe('a creature in the space of another', () => {
+  it('steps out of it, and gives up nothing of its own', () => {
+    // An enemy that is down can be walked over, but not stood on.
+    const match = table([
+      { id: 'a', side: 'us', at: [2, 2], knows: ['hold'], fields: { castsAs: 5, slots: { 2: 1 }, pos: [3, 2, 0] } },
+      { id: 'b', side: 'them', at: [3, 2], has: 'unconscious' },
+      { id: 'c', side: 'them', at: [12, 2], has: 'unconscious' },
+    ]);
+    expect(match.request().options.map((o) => o.intent)).not.toContain('endTurn');
+    const seat = new UtilitySeat(behaviors.byName.get('hunter')!);
+    const choice = seat.choose(match.request());
+    expect(match.request().options[typeof choice === 'number' ? choice : choice.index].intent).toBe('move');
+  });
+});
+
+// ---- What each choice of a creature comes to ----------------------------------------------------------------------
+
+describe('a creature with Heroic Inspiration', () => {
+  /** What it does about the dice of its attack. */
+  const asked = (rolls: number[], has?: string) => {
+    const match = table([
+      { id: 'a', side: 'us', at: [2, 2], wields: ['club'], fields: { inspiration: true } },
+      { id: 'b', side: 'them', at: [3, 2], has },
+    ], { initiative: [20, 1], rolls });
+    const seat = new UtilitySeat(behaviors.byName.get('hunter')!);
+    // It keeps the 20 it rolls for Initiative.
+    const did: [string, unknown][] = [];
+    for (let decision = match.advance(); decision && did.length < 2; decision = match.advance()) {
+      const choice = seat.choose(match.request());
+      const index = typeof choice === 'number' ? choice : choice.index;
+      const { intent, params } = decision.options[index];
+      if (intent === 'keepDice' || intent === 'rerollDie') did.push([intent, params.die]);
+      match.submit(index, typeof choice === 'number' ? undefined : choice.values);
+    }
+    return did.at(-1);
+  };
+
+  it('rolls a poor die again, and keeps a good one', () => {
+    expect(asked([3, 12])).toEqual(['rerollDie', 1]);
+    expect(asked([19])).toEqual(['keepDice', undefined]);
+  });
+
+  it('spends it on the lower of two dice, and only when neither is any good', () => {
+    expect(asked([6, 2, 12], 'prone')).toEqual(['rerollDie', 2]);
+    expect(asked([18, 2], 'prone')).toEqual(['keepDice', undefined]);
   });
 });
 
