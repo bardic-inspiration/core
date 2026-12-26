@@ -259,7 +259,7 @@ export function apply(state: State, event: Write | Marker): State {
     case 'create': {
       const entities = withKey(state.entities, event.id, freeze({ kind: event.kind, fields: event.fields }, true));
       const kindIds = withKey(state.kindIds, event.kind, (own(state.kindIds, event.kind) ?? 0) + 1);
-      return Object.freeze({ ...state, entities, nextId: state.nextId + 1, kindIds });
+      return freeze({ ...state, entities, nextId: state.nextId + 1, kindIds }, true);
     }
     case 'destroy': {
       const links = { ...state.links };
@@ -267,19 +267,19 @@ export function apply(state: State, event: Write | Marker): State {
         const left = pairs.filter(([from, to]) => from !== event.id && to !== event.id);
         if (left.length < pairs.length) links[rel] = freeze(left);
       }
-      return Object.freeze({
+      return freeze({
         ...state, entities: withoutKey(state.entities, event.id), links: Object.freeze(links),
         ...(Object.hasOwn(state.experience, event.id) ? { experience: withoutKey(state.experience, event.id) } : {}),
-      });
+      }, true);
     }
     case 'link': {
       const pair: [string, string] = [event.from, event.to];
-      return Object.freeze({ ...state, links: withKey(state.links, event.rel, freeze([...own(state.links, event.rel) ?? [], freeze(pair)])) });
+      return freeze({ ...state, links: withKey(state.links, event.rel, freeze([...own(state.links, event.rel) ?? [], freeze(pair)])) }, true);
     }
     case 'global': {
       const value = event.key === undefined ? event.value : put(state.game[event.field] as Record<string, Value>, event.key, event.value);
       if (holds(state.game, event.field, value)) return state;
-      return Object.freeze({ ...state, game: withKey(state.game, event.field, freeze(value, true)) });
+      return freeze({ ...state, game: withKey(state.game, event.field, value) }, true);
     }
     case 'observe': {
       const held = heldOf(state, event.agent, event.report);
@@ -292,7 +292,7 @@ export function apply(state: State, event: Write | Marker): State {
       }
       // Told again what it holds, an agent holds what it held.
       if (known && sameValue(known, entry)) return state;
-      return Object.freeze({ ...state, experience: freeze(withHeld(state, event.agent, event.report, put(held, event.key, entry)), true) });
+      return freeze({ ...state, experience: withHeld(state, event.agent, event.report, put(held, event.key, entry)) }, true);
     }
     default:
       return draft(state, event);
