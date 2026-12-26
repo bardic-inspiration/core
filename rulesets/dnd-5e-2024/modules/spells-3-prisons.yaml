@@ -635,8 +635,11 @@ intents:
           - each: host
             in: "targets(target)"
             do:
+              - call: meet
+                with: { work: casting, target: host, origin: "actor.effects.exists(e, e.prison == 'jar') ? actor.effects.filter(e, e.prison == 'jar')[0].home : host.pos" }
+                as: { shut: stopped }
               - if: >-
-                  host.magicType == 'humanoid' && !host.defeated && !host.effects.exists(e, e.immuneSpell == 'magic-jar' || e.prison == 'possessed'
+                  !shut && host.magicType == 'humanoid' && !host.defeated && !host.effects.exists(e, e.immuneSpell == 'magic-jar' || e.prison == 'possessed'
                     || e.gives.exists(s, s.id == 'protection-from-evil-and-good'))
                     && !all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && sheltered(w, host))
                 then:

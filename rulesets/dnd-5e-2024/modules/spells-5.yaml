@@ -421,7 +421,7 @@ reactions:
   - on: blow.landed
     when: "weapon && attacker.effects.size() > 0 && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))"
     do:
-      - if: "attacker.cantripTier > 1 && !target.defeated"
+      - if: "attacker.cantripTier > 1 && !target.defeated && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith) && lends(e, target))"
         then:
           - roll: { as: bright, n: "(attacker.cantripTier - 1) * (critical ? 2 : 1)", d: 6 }
           - set: { game.sameHit: "true" }
@@ -456,7 +456,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.ablaze.size() > 0)"
         do:
-          - if: "work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
+          - if: "!keptOff(work, actor.pos, actor.takes) && work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
             then:
               - roll: { as: flames, n: 2, d: 4 }
               - call: harm

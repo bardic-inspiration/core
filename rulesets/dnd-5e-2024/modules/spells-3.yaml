@@ -73,7 +73,7 @@ kinds:
         type: bool
         doc: An aura of its own side guards it.
         value: >-
-          game.auras > 0 && all.ongoing.exists(w, w.spell.aura > 0 && !w.casting && allied(w.caster, self)
+          game.auras > 0 && all.ongoing.exists(w, w.spell.aura > 0 && !w.casting && !w.quelled && !keptOff(w, self.pos, self.takes) && allied(w.caster, self)
             && atFeet(w.caster, self, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, self.pos, self.takes))
       attackedWithDisadvantage: { sources: { aura: "self.guarded" } }
       ac:
@@ -314,7 +314,7 @@ reactions:
               - set: { casting.heated: one }
           - let: { thing: casting.heated, times: "max(0, casting.level - spell.level)" }
           - each: holder
-            in: "all.creature.filter(c, !c.defeated && (c.wields.exists(w, w.id == thing) || c.suit.exists(a, a.id == thing)))"
+            in: "all.creature.filter(c, !c.defeated && !keptOff(casting, c.pos, c.takes) && !parted(caster, c) && (c.wields.exists(w, w.id == thing) || c.suit.exists(a, a.id == thing)))"
             do:
               - roll: { as: heat, n: "spell.dice + spell.dicePerLevel * times", d: spell.die }
               - call: harm
@@ -439,7 +439,7 @@ reactions:
       - if: "target.guarded"
         then:
           - each: work
-            in: "all.ongoing.filter(w, attacker.magicType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
+            in: "all.ongoing.filter(w, attacker.magicType in w.spell.blinds && !w.quelled && !keptOff(w, attacker.pos, attacker.takes) && !parted(w.caster, attacker) && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
             do:
               - let: { by: work.caster, spell: work.spell }
               - set: { game.saveMagic: true }
@@ -643,7 +643,7 @@ intents:
       - call: takeBonus
         with: { who: actor }
       - each: foe
-        in: "targets(target)"
+        in: "targets(target).filter(c, flows(actor, c))"
         do:
           - call: savingThrow
             with: { creature: foe, ability: "'con'", dc: "actor.raisedBy[0].spellDc" }

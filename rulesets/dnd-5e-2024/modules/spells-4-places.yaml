@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-4-places, title: "Spells, Mending to Shillelagh: places" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, walls, spell-rules, spellcraft, spell-move, senses, spells-4]
+requires: [core, equipment, combat, magic, gear, lasting, zones, walls, spell-rules, spellcraft, spell-move, senses, spells-4]
 
 globals:
   prisms: { type: int, default: 0, doc: How many Prismatic Walls stand. }
@@ -305,16 +305,25 @@ reactions:
       - call: dazzle
         with: { who: creature }
   - on: attack.prepare
-    when: "game.prisms > 0 && ranged && all.ongoing.exists(w, w.spell.id == 'prismatic-wall' && (magical ? 'orange' : 'red') in w.layers && lineCells(attacker.pos, target.pos).exists(c, c in w.cells))"
+    when: "game.prisms > 0 && ranged && all.ongoing.exists(w, w.spell.id == 'prismatic-wall' && (magical || magicShot(attacker, using) ? 'orange' : 'red') in w.layers && lineCells(attacker.pos, target.pos).exists(c, c in w.cells))"
     do:
       - let: { lost: true }
   - on: spell.reaching
     when: "game.prisms > 0 && all.ongoing.exists(w, prismBars(w, spotOf(caster), target.pos))"
     do:
       - let: { stopped: true, shows: "'barrier'" }
+  - on: spell.placed
+    doc: Nor is a lasting area cast to the other side.
+    when: "game.prisms > 0 && !spell.follows && spell.id != 'prismatic-wall' && all.ongoing.exists(w, prismBars(w, castPoint(work), work.aim))"
+    do:
+      - call: endSpell
+        with: { work: work }
   - on: spell.touching
-    doc: Nor does one spread through it.
-    when: "game.prisms > 0 && !blocked && all.ongoing.exists(w, prismBars(w, origin, target.pos))"
+    doc: >-
+      Nor does one spread through it, or come to be beyond it. An area that stood there already goes on.
+    when: >-
+      game.prisms > 0 && !blocked && all.ongoing.exists(w, prismBars(w, origin, target.pos)
+        || (prismBars(w, from, origin) && !all.ongoing.exists(o, o.placed && o.caster == caster && o.spell.id == spell.id)))
     do:
       - let: { blocked: true, shows: "'barrier'" }
 
@@ -349,6 +358,13 @@ reactions:
           - withdraw: { to: who, report: rope, key: work.id }
 
 functions:
+  magicShot:
+    doc: Whether what a creature fires or throws is magic, by its weapon or by the piece of ammunition.
+    params: { who: creature, using: string }
+    type: bool
+    value: >-
+      !who.itemsNulled && all.weapon.exists(w, w.id == using && (w.magical || (w.ammunition != 'none'
+        && who.holds.exists(i, i.id == who.nocked && i.ammunitionKind == w.ammunition && i.pieces > 0))))
   prismBars:
     doc: Whether a Prismatic Wall whose indigo layer stands lies between two cells, as no spell goes through that layer.
     params: { work: ongoing, from: cell, to: cell }
@@ -503,13 +519,23 @@ intents:
                       - let:
                           modifier: >-
                             {'secondhand': 5, 'firsthand': 0, 'familiar': -5}[known] + {'nothing': 0, 'likeness': -2, 'garment': -4, 'body': -10}[holding]
-                      - set: { game.saveMagic: true, game.saveBy: actor.id }
-                      - call: savingThrow
-                        with: { creature: who, ability: "'wis'", dc: "actor.spellDc - modifier" }
-                        as: { saved: saved }
+                      # The sensor appears by it, and crosses nothing on the way.
+                      - call: touch
+                        with: { caster: actor, spell: spell, level: spell.level, target: who, from: spotOf(actor), side: spotTakes(actor), origin: who.pos }
+                        as: { shut: stopped }
+                      - let: { saved: shut }
+                      - if: "!shut"
+                        then:
+                          - set: { game.saveMagic: true, game.saveBy: actor.id }
+                          - call: savingThrow
+                            with: { creature: who, ability: "'wis'", dc: "actor.spellDc - modifier" }
+                            as: { resisted: saved }
+                          - let: { saved: resisted }
                       - if: saved
                         then:
-                          - set: { "actor.scryBlocked[who.id]": 86400 }
+                          - if: "!shut"
+                            then:
+                              - set: { "actor.scryBlocked[who.id]": 86400 }
                           - each: work
                             in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'scrying')"
                             do:

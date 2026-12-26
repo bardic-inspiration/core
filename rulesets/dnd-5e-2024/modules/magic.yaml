@@ -2129,19 +2129,6 @@ procedures:
               - call: tellStopped
                 with: { caster: caster, spell: spell, level: level, target: target, shows: shown }
 
-  meet:
-    doc: Whether something screens a creature from what a lasting spell now does to it, or the spell does nothing where its caster is.
-    params: { work: ongoing, target: creature }
-    returns: { stopped: bool }
-    do:
-      - let: { stopped: work.quelled }
-      - if: "!stopped"
-        then:
-          - call: touch
-            with: { caster: work.caster, spell: work.spell, level: work.level, target: target, from: castPoint(work), side: work.caster.takes, origin: target.pos }
-            as: { shut: stopped }
-          - let: { stopped: shut }
-
   tellStopped:
     doc: >-
       A caster whose spell was stopped short of a target it sees is told what it can tell of the ward. Of one it can't make

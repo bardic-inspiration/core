@@ -4,48 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readProject } from '../src/node.ts';
-import { choose, read as readState, rollSaves } from './helpers.ts';
-import { fields, offers, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
-
-const read = (match: Match, path: string): any => readState(match.registry, match.scenario, match.state, path);
-const cell = (x: number, y = 2, z = 0) => ({ x, y, z });
-/** Answers whatever a cast asks besides: it takes every creature, and aims at no more. */
-const settle = (match: Match) => {
-  for (;;) {
-    rollSaves(match);
-    const asked = match.advance();
-    const intents = asked?.options.map((option) => option.intent) ?? [];
-    if (intents.length === 0 || !intents.every((i) => ['include', 'stopAiming', 'aim', 'leapTo', 'addCube', 'stopStorm'].includes(i))) return;
-    if (intents.includes('include')) choose(match, asked!.seat, 'include', { take: true });
-    else choose(match, asked!.seat, intents.includes('stopAiming') ? 'stopAiming' : 'stopStorm');
-  }
-};
-const act = (match: Match, seat: string, intent: string, params: Record<string, unknown> = {}, more = true) => {
-  match.advance();
-  rollSaves(match);
-  choose(match, seat, intent, params);
-  rollSaves(match);
-  if (more) settle(match);
-};
-const end = (match: Match, ...seats: string[]) => seats.forEach((seat) => act(match, seat, 'endTurn'));
-const lost = (match: Match, id: string) => (value(match, id, 'hpMax') as number) - fields(match, id).hp;
-const has = (match: Match, id: string, condition: string) => (value(match, id, 'conditions') as string[]).includes(condition);
-const dice = (match: Match, d: number) => match.log.filter((event) => event.t === 'roll' && (event as { d: number }).d === d).length;
-const ongoing = (match: Match): any[] => Object.values(match.state.entities).filter((e) => e.kind === 'ongoing').map((e) => e.fields);
-
-const mage = (id: string, at: Who['at'], side: string, knows: string[], more: Partial<Who> = {}): Who =>
-  ({ id, side, at, knows, ...more, fields: { castsAs: 17, noMaterial: true, ...more.fields } });
-/** A battle whose creatures take their turns in the order given. Their spells, and what `also` names, are the content's. */
-const field = (who: Who[], { also = [], entities = [], ...more }: Table & { also?: string[] } = {}): Match => {
-  const ids = [...new Set([...who.flatMap((one) => [...(one.knows ?? []), ...(one.wields ?? [])]), ...also])].filter((id) => !['blast', 'hold', 'bolt', 'club', 'bow', ...entities.map((one) => one.id)].includes(id));
-  return table(who, { initiative: who.map((_, i) => 20 - i), ...more, entities: [...ids.map((from) => ({ from })), ...entities] });
-};
-const NULL = 'antimagic-field';
-const ward = (match: Match, seat: string, spell = NULL, slot = spell === NULL ? 8 : 6) => {
-  act(match, seat, 'cast', { spell, slot, target: seat }, false);
-  if (offers(match).includes('answer')) act(match, seat, 'answer', { one: 'here' });
-};
-const free = Array(60).fill(10);
+import { choose, rollSaves } from './helpers.ts';
+import { act, cell, dice, end, field, free, has, lost, mage, NULL, ongoing, read, settle, ward } from './dnd-screens.ts';
+import { fields, offers, rule, value, type Who } from './dnd-table.ts';
 
 describe('an Antimagic Field and the magic of items', () => {
   it('leaves a magic weapon the plain weapon it is one of', () => {
@@ -409,24 +370,67 @@ describe('an aura or a burst of a monster', () => {
 });
 
 describe('every rule by which a spell affects a creature', () => {
-  /** What only the parts themselves do, or what a casting that was already asked about goes on to do to the same target. */
-  const PARTS = ['strikeAttack', 'strikeSave', 'lingeringSave', 'orbStrike', 'castRider', 'eatBerry', 'switchOption'];
-  /** Those that don't ask yet. */
-  const SILENT = ['shineOnOne', 'strikeSymbol', 'wishForHealth', 'swordStrikes', 'probeThoughts', 'dismissOutsider', 'nightmare', 'spiritBreath', 'castSwarm', 'hurlFlame'];
-  it('asks what stops it, but for those listed', () => {
-    const { blocks, procedures, intents } = registry;
-    const called = (block: string, found = new Set<string>()): Set<string> => {
-      for (const fx of blocks.get(block)! as any[]) {
-        if (fx.op === 'call') found.add(fx.procedure);
-        for (const inner of [fx.do, fx.then, fx.else, fx.ifNone]) if (inner) called(inner, found);
+  // The rules as they are written, for a compiled reaction has no name of its own. One is named here by its module, its
+  // kind and its name, or the signal and the condition it reacts to.
+  const PARTS = ['strikeSave', 'strikeAttack', 'wound', 'saveAgainstSpell', 'afflict', 'healBySpell', 'lingeringSave', 'forcedSave', 'savingThrow', 'harm', 'attackRoll', 'rollAttack', 'impose', 'heal', 'thrust'];
+  const ASKS = /"call":"(touch|reach|meet)"|\b(takesIn|keptOff|flows|parted|lends|sealedIn|itemsNulled|empowered)\b/;
+  const SPELLS = /^(magic|lasting|zones|walls|wards|summons|readied|granted|ice-knife|wonders|item-|spell)/;
+  /** Why each of these needs not ask. */
+  const SPARED: Record<string, string[]> = {
+    'a part, asked about by what calls it': [
+      'magic saveAgainstSpell', 'magic healBySpell', 'magic wound', 'magic strikeAttack', 'magic strikeSave', 'spells-1-conjure shineOnOne', 'spells-1-conjure elementalSeize',
+      'spells-1-craft churn', 'spells-1 obey', 'spells-1 orbStrike', 'spells-2 lingeringSave', 'spells-2 forcedSave', 'spells-2 shakeGround', 'spells-4-places fallUp', 'spells-4 strikeRay',
+      'spells-plain-a swordBlow', 'spellcraft switchOption', 'spells-3 eatBerry',
+    ],
+    'what a spell goes on to do to the target it has reached': [
+      'spell-move spell.aimed hit && spell.push != 0', "spells-1 spell.aimed spell.id == 'acid-arrow'", "spells-1 spell.aimed hit && spell.form != 'attack'", 'spells-1 spell.aimed hit && spell.removes',
+      "spells-2 spell.riding spell.id == 'divine-smite'", "spells-2 spell.aimed hit && spell.id == 'divine-word'", "spells-2 spell.aimed spell.id == 'ensnaring-strike'",
+      "spells-2 spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'forbiddance'", 'spells-3-wards spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.gusts',
+      'spells-3 spell.aimed hit && spell.laughs', 'spells-3 spell.aimed spell.healPool', "spells-4-beings spell.aimed spell.id == 'prayer-of-healing'",
+      "spells-4 spell.aimed spell.id == 'ray-of-enfeeblement'", "spells-4 spell.aimed spell.id == 'power-word-heal'", "spells-4 spell.aimed spell.id == 'power-word-kill'",
+      'spells-5 spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.truth', "spells-plain-a spell.aimed spell.id == 'enhance-ability'",
+    ],
+    'an effect on the creature, which is not on it where it is suppressed': [
+      'spell-rules blow.landed target.effects', 'spellcraft turn.start actor.effects', 'spellcraft turn.end !actor.defeated && actor.effects', 'spells-1-areas shakeOff',
+      "spells-1-conjure turn.start actor.effects.exists(e, e.s1Tag == 'elemental')", "spells-1 turn.end actor.effects.exists(e, e.s1Tag == 'acid'", 'spells-1 turn.start actor.effects.size()',
+      'spells-1 blow.landed target.effects', 'spells-1 time.passed game.ongoings', "spells-1 turn.start actor.effects.exists(e, e.s1Tag == 'compelled')", 'spells-2 turn.start actor.effects',
+      'spells-2 creature.entered creature.effects', 'spells-3 collectSelf', 'spells-3 damage.landed target.effects', 'spells-4 turn.start game.ongoings', 'spells-4 turn.end !actor.defeated && actor.effects',
+      "spells-4 turn.start actor.effects.size() > 0 && afflictedBy(actor, 'searing-smite')", "spells-4 turn.start actor.effects.size() > 0 && afflictedBy(actor, 'regenerate')",
+      'spells-4 turn.start game.lingering', 'spells-4 challengeSanctuary', 'spells-5 turn.end !actor.defeated && actor.effects', 'spells-5 damage.landed target.effects', 'spells-plain-b geasDefied',
+      'spells-3-prisons hostDies', 'spells-3-prisons breakStone',
+    ],
+    'the caster itself, or a save the caster of none makes': [
+      'magic damage.landed !target.defeated && target.concentrating', "spells-1 spell.aimed spell.id == 'contact-other-plane'", 'spells-2 castDoor', 'spells-5-travel teleport', 'spells-5 spell.wounded spell.drains',
+      'item-powers scorch', 'spells-4-beings hp.gain game.lifeBond',
+    ],
+    'the blow of a creature that a spell brought, enlarged or animated, which is its own': [
+      "spells-1-conjure blow.landed attacker.animatedFrom", "spells-2 blow.landed game.swinging", 'spells-2 blow.landed attacker.effects', 'spells-3 blow.landed attacker.raisedBy',
+    ],
+    'a wall or a ward that a creature comes up against where it stands': [
+      'spells-2 creature.entered game.ongoings', 'spells-2 spell.arriving game.ongoings', 'spells-3-wards spell.arriving game.wardings', 'spells-4-places dazzle',
+      "spells-4-places spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'prismatic-wall'", 'spells-5-walls spell.placed spell.encloses',
+    ],
+    'no magic by then: falling masonry, and an hour at a workbench': ['spells-2 collapseStructure', 'spells-5-wish repairSimulacrum'],
+    'what turns a spell back, which is itself asked for': ['item-powers spell.reaching only && !stopped'],
+  };
+  it('asks what stops it, or needs not to', () => {
+    const calls = (part: unknown, found = new Set<string>()): Set<string> => {
+      if (Array.isArray(part)) part.forEach((one) => calls(one, found));
+      else if (part && typeof part === 'object') {
+        if (typeof (part as any).call === 'string') found.add((part as any).call);
+        Object.values(part).forEach((one) => calls(one, found));
       }
       return found;
     };
-    const rules: [string, string][] = [...[...procedures].map(([name, p]): [string, string] => [name, p.do]), ...[...intents].map(([name, i]): [string, string] => [name, i.effects])];
-    const silent = rules.filter(([, block]) => {
-      const calls = called(block);
-      return ['strikeSave', 'strikeAttack', 'wound', 'saveAgainstSpell', 'afflict', 'healBySpell', 'lingeringSave', 'forcedSave'].some((part) => calls.has(part)) && !['touch', 'reach', 'meet'].some((ask) => calls.has(ask));
-    }).map(([name]) => name);
-    expect(silent.filter((name) => !PARTS.includes(name)).sort()).toEqual([...SILENT].sort());
+    const modules = readProject('rulesets/dnd-5e-2024').modules as Record<string, any>;
+    const rules = Object.entries(modules).filter(([module]) => SPELLS.test(module)).flatMap(([module, { procedures = {}, intents = {}, reactions = [] }]): [string, unknown][] => [
+      ...Object.entries({ ...procedures, ...intents }).map(([name, made]): [string, unknown] => [`${module} ${name}`, made]),
+      ...reactions.map((made: any): [string, unknown] => [`${module} ${made.on} ${String(made.when ?? '').trim()}`, made]),
+    ]);
+    const silent = rules.filter(([, made]) => PARTS.some((part) => calls(made).has(part)) && !ASKS.test(JSON.stringify(made))).map(([name]) => name);
+    const spared = Object.values(SPARED).flat();
+    const covers = (name: string, rule: string) => (/ .* /.test(name) ? rule.startsWith(name) : rule === name);
+    expect(silent.length).toBeGreaterThan(60);
+    expect({ silent: silent.filter((name) => !spared.some((one) => covers(one, name))), idle: spared.filter((one) => !silent.some((name) => covers(one, name))) }).toEqual({ silent: [], idle: [] });
   });
 });

@@ -342,7 +342,7 @@ intents:
     gate: "reports.gift.exists(g, g.fields.gift == 'fiend') && reports.me[0].fields.bonus > 0"
     effects:
       - each: foe
-        in: "targets(target).filter(c, atFeet(actor, c, 60) && clearLine(actor.pos, actor.takes, c.pos, c.takes))"
+        in: "targets(target).filter(c, atFeet(actor, c, 60) && flows(actor, c) && !actor.itemsNulled && !c.itemsNulled)"
         do:
           - call: takeBonus
             with: { who: actor }
@@ -393,7 +393,7 @@ intents:
     gate: "reports.gift.exists(g, g.fields.gift == 'celestial') && reports.me[0].fields.bonus > 0"
     effects:
       - each: patient
-        in: "targets(target).filter(c, atFeet(actor, c, 5))"
+        in: "targets(target).filter(c, atFeet(actor, c, 5) && (c == actor || flows(actor, c)) && !actor.itemsNulled && !c.itemsNulled)"
         do:
           - call: takeBonus
             with: { who: actor }

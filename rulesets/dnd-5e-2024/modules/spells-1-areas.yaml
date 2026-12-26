@@ -68,6 +68,14 @@ reactions:
       - set: { game.nulls: "game.nulls + 1" }
       - call: hush
   - on: spell.ended
+    doc: A form that was out of effect as its spell ends doesn't come back.
+    when: "work.changes.exists(f, f.shelvedBy.size() > 0)"
+    do:
+      - each: worn
+        in: "work.changes.filter(f, f.shelvedBy.size() > 0)"
+        do:
+          - destroy: worn
+  - on: spell.ended
     when: "spell.nullifies && work.placed"
     do:
       - set: { game.nulls: "game.nulls - 1", work.placed: "false" }
@@ -396,6 +404,18 @@ procedures:
               - call: unsuppress
                 with: { held: held }
               - let: { changed: true }
+      - each: whom
+        in: "all.creature.filter(c, c.wears.size() > 0 && c.inNull && c.wears[0].changedBy.exists(w, !w.spell.instant && !w.spell.defiesNull))"
+        do:
+          - call: shelve
+            with: { creature: whom }
+          - let: { changed: true }
+      - each: whom
+        in: "all.creature.filter(c, c.shelves.size() > 0 && !c.inNull)"
+        do:
+          - call: unshelve
+            with: { creature: whom }
+          - let: { changed: true }
       - if: changed
         then:
           - each: grown
@@ -442,6 +462,7 @@ procedures:
                     in: >-
                       all.creature.filter(c, c.id != whom.id && !c.defeated && c.plane == whom.plane
                         && (string(c.magicType) == pull.s1Text || pull.s1Text in c.ownTags) && atFeet(c, whom, 120)
+                        && !c.sealedIn && !pull.upheldBy.exists(w, keptOff(w, c.pos, c.takes))
                         && !c.effects.exists(e, e.source == whom && e.s1Tag in ['drawn', 'repelled', 'swayProof']))
                     do:
                       # What one save sets off may end it before the next.

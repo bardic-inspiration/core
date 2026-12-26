@@ -93,6 +93,18 @@ functions:
     params: { work: ongoing, at: cell, side: int }
     type: bool
     value: "game.screens > 0 && all.ongoing.exists(w, screenOf(w) >= 0 && shutsOut(w, work) && zoneHolds(w, w.origin, w.aim, at, side))"
+  nulledAt:
+    doc: Whether no magic works at the cell where a lasting spell has made something, so that it does nothing.
+    params: { work: ongoing, at: cell }
+    type: bool
+    value: "game.screens > 0 && all.ongoing.exists(w, w.spell.nullifies && shutsOut(w, work) && zoneHolds(w, w.origin, w.aim, at, 1))"
+  lends:
+    doc: >-
+      Whether the magic of an effect adds to what its bearer does to another creature. It does nothing to one where no
+      magic works, or whom something screens from the spell.
+    params: { held: effect, to: creature }
+    type: bool
+    value: "game.screens == 0 || !(to.itemsNulled || held.upheldBy.exists(w, keptOff(w, to.pos, to.takes)))"
   takesIn:
     doc: >-
       Whether a creature is in a lasting area that works on it. A rule about who an area helps, hurts or holds asks this,
@@ -282,6 +294,21 @@ reactions:
             with: { work: work, target: actor, when: "'endTurn'" }
 
 procedures:
+  meet:
+    doc: >-
+      Whether something screens a creature from what a lasting spell now does to it. It comes from `origin`, where its caster
+      is or what it made, and does nothing if no magic works there. Force between the two stops it as well.
+    params: { work: ongoing, target: creature, origin: cell }
+    returns: { stopped: bool }
+    do:
+      - let: { stopped: "work.quelled || nulledAt(work, origin) || cutOff(origin, 1, target.pos, target.takes)" }
+      - if: "!stopped"
+        then:
+          - call: touch
+            with: { caster: work.caster, spell: work.spell, level: work.level, target: target, from: castPoint(work), side: work.caster.takes, origin: origin }
+            as: { shut: stopped }
+          - let: { stopped: shut }
+
   redraw:
     doc: What screens out spells has moved, come or gone, so the ground of every lasting area is laid again around it.
     do:

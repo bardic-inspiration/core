@@ -613,6 +613,7 @@ kinds:
       holds: { type: bool, default: false, carry: true, doc: It does not end when its Temporary Hit Points are gone. }
       form: statBlock
       timeLeft: { type: int, default: 0, carry: true }
+      tempWas: { type: int, default: 0, carry: true, doc: The Temporary Hit Points its wearer had as it went out of effect. }
 
   guise:
     doc: >-
@@ -671,6 +672,8 @@ relations:
   # creature finds it. `suppress` and `unsuppress` move it.
   stills: { from: effect, to: creature, inverse: stilled, carry: true }
   wears: { from: creature, to: shape, inverse: wearers, carry: true }
+  # And so is a form whose magic is suppressed, in place of `wears`. `shelve` and `unshelve` move it.
+  shelves: { from: creature, to: shape, inverse: shelvedBy, carry: true }
   offers: { from: catalogue, to: statBlock, inverse: offeredBy }
 
 reports:
@@ -923,6 +926,46 @@ procedures:
         do:
           - unlink: { rel: stills, from: held, to: whom }
           - link: { rel: affects, from: held, to: whom }
+
+  shelve:
+    doc: >-
+      Puts the form a creature is in out of effect, with the Temporary Hit Points it gave, until `unshelve` gives both back.
+      One with no room to be its own size stays as it is.
+    params: { creature: creature }
+    do:
+      - let: { stuck: false }
+      - if: "creature.ownSize != creature.curSize"
+        then:
+          - emit: creature.growing
+            with: { creature: creature, size: creature.ownSize, refused: false }
+            as: { full: refused }
+          - let: { stuck: full }
+      - each: worn
+        in: "creature.wears.filter(f, !stuck)"
+        do:
+          - if: "worn.keeps in ['polymorph', 'shapechange']"
+            then:
+              - set: { worn.tempWas: creature.tempHp, creature.tempHp: 0 }
+          - unlink: { rel: wears, from: creature, to: worn }
+          - link: { rel: shelves, from: creature, to: worn }
+
+  unshelve:
+    doc: Has a creature take on again the form that was out of effect, in place of any it took since. Death has ended it.
+    params: { creature: creature }
+    do:
+      - each: worn
+        in: creature.shelves
+        do:
+          - if: creature.dead
+            then:
+              - destroy: worn
+            else:
+              - call: shedShape
+                with: { creature: creature }
+              - unlink: { rel: shelves, from: creature, to: worn }
+              - link: { rel: wears, from: creature, to: worn }
+              - call: grantTemp
+                with: { creature: creature, amount: worn.tempWas }
 
   inspireDice:
     doc: Offers one with Heroic Inspiration a reroll of one of the damage or healing dice it rolled, all of one size.

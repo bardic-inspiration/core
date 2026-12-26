@@ -423,7 +423,7 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) > 25 && distance(actor.pos, w.aim) <= 50)"
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !keptOff(w, actor.pos, actor.takes) && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) > 25 && distance(actor.pos, w.aim) <= 50)"
         do:
           - call: drawnIn
             with: { who: actor, to: work.aim }
@@ -431,7 +431,7 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) <= 25)"
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !keptOff(w, actor.pos, actor.takes) && submerged(actor.pos, actor.takes) && distance(actor.pos, w.aim) <= 25)"
         do:
           - call: churn
             with: { work: work, target: actor }
@@ -439,7 +439,7 @@ reactions:
     when: "game.ongoings > 0"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && submerged(creature.pos, creature.takes) && distance(creature.pos, w.aim) <= 25 && distance(from, w.aim) > 25)"
+        in: "all.ongoing.filter(w, w.placed && w.spell.water == 'whirlpool' && !keptOff(w, creature.pos, creature.takes) && submerged(creature.pos, creature.takes) && distance(creature.pos, w.aim) <= 25 && distance(from, w.aim) > 25)"
         do:
           - call: churn
             with: { work: work, target: creature }

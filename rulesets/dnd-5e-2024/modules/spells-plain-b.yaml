@@ -145,7 +145,7 @@ procedures:
     do:
       - let: { caster: work.caster, level: work.level, at: work.aim }
       - call: meet
-        with: { work: work, target: target }
+        with: { work: work, target: target, origin: at }
         as: { held: stopped }
       - call: takeNumbers
         with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
@@ -228,8 +228,13 @@ intents:
               - each: foe
                 in: "targets(target)"
                 do:
-                  - call: strikeAttack
-                    with: { caster: actor, spell: form, level: 0, target: foe, damageType: "'fire'" }
+                  - call: meet
+                    with: { work: work, target: foe, origin: actor.pos }
+                    as: { shut: stopped }
+                  - if: "!shut"
+                    then:
+                      - call: strikeAttack
+                        with: { caster: actor, spell: form, level: 0, target: foe, damageType: "'fire'" }
           - call: takeNumbers
             with: { caster: actor, from: was, numbers: had }
       - call: refresh
