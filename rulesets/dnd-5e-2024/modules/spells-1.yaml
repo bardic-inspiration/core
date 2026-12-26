@@ -1,5 +1,734 @@
-# Empty: #325 fills it.
+# The rules that belong to one spell each, for the spells from Acid Arrow to Create Food and Water: here, those that
+# attack or afflict. `spells-1-areas`, `spells-1-conjure` and `spells-1-craft` hold the rest.
 format: 4
 module: { id: spells-1, title: "Spells, Acid Arrow to Create Food and Water" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic]
+requires: [core, equipment, combat, magic, lasting, zones, spell-move, spell-rules, spellcraft, toolbox]
+
+kinds:
+  spell:
+    fields:
+      acFloor: { type: int, default: 0, public: true, doc: The lowest Armor Class of one it is on. }
+      healsMax: { type: bool, default: false, public: true, doc: Healing on one it is on is as much as it could be. }
+      deathEdge: { type: bool, default: false, public: true, doc: One it is on has Advantage on Death Saving Throws. }
+      naturalType: { type: list<damageType>, default: [], public: true, doc: "A natural weapon it grows, by the damage type it deals." }
+      gills: { type: bool, default: false, public: true, doc: "One it is on breathes water and swims with its Speed." }
+      blurs: { type: bool, default: false, public: true, doc: Attack rolls against one it is on have Disadvantage unless the attacker needs no eyes. }
+      curse: { type: string, default: "", public: true, doc: "What a curse does that no other field says: `attacks`, `dodge` or `damage`." }
+      monthly: { type: bool, default: false, public: true, doc: One it is on saves again every 30 days. }
+      calms: { type: bool, default: false, public: true, doc: "Each it affects is calmed or made indifferent, as its caster chooses." }
+      charms: { type: bool, default: false, public: true, doc: "One it charms is Friendly, and knows it was charmed when the spell ends." }
+      stormDice: { type: string, default: "", public: true, doc: The id of the entry it takes on in a storm. }
+
+  creature:
+    fields:
+      calmedFrom: { type: string, default: "", carry: true, doc: The attitude it had before it was made indifferent. }
+      charmedFrom: { type: string, default: "", carry: true, doc: The attitude it had before it was charmed into being Friendly. }
+    derived:
+      acFloor: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.acFloor > 0) ? self.boons.map(b, b.acFloor).max() : 0" } }
+      healsMax: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.healsMax)" } }
+      curSwim: { sources: { gills: "self.effects.size() > 0 && self.boons.exists(b, b.gills) ? self.curSpeed : 0" } }
+      unhealable: { sources: { chilled: "self.effects.size() > 0 && self.effects.exists(e, e.s1Tag == 'chill') ? 1000000 : 0" } }
+
+  effect:
+    fields:
+      s1Tag: { type: string, default: "", carry: true, doc: What a spell from Acid Arrow to Create Food and Water left it for. }
+      s1Text: { type: string, default: "", carry: true }
+      s1Num: { type: int, default: 0, carry: true }
+      s1Due: { type: bool, default: false, carry: true }
+
+  ongoing:
+    fields:
+      s1Ids: { type: list<string>, default: [], carry: true, doc: "Ids of the creatures it has affected, where that outlasts its effect on them." }
+
+globals:
+  storm: { type: bool, default: false, doc: "The GM says the sky over the fight holds a storm." }
+
+reports:
+  # The things a spell may be cast on, told to its caster as it asks for one.
+  s1Things:
+    recall: false
+    fields: { spell: string, ids: "list<string>", left: int }
+  # What a spell lets its caster choose about one creature.
+  s1Ask:
+    recall: false
+    fields: { spell: string, target: string, ids: "list<string>" }
+  # One who was charmed learns by whom.
+  charmedBy:
+    fields: { by: string }
+  # Where its storm cloud is, keyed by the casting's id.
+  stormAt:
+    recall: false
+    fields: { at: cell }
+
+procedures:
+  stirUp:
+    doc: A creature made indifferent takes up its old attitude.
+    params: { who: creature }
+    do:
+      - if: "who.calmedFrom != ''"
+        then:
+          - set: { who.attitude: "who.calmedFrom == 'hostile' ? 'hostile' : (who.calmedFrom == 'friendly' ? 'friendly' : 'indifferent')", who.calmedFrom: "''" }
+
+  obey:
+    doc: What a commanded creature does on its turn, which ends it, save that one that only approaches may still act.
+    params: { who: creature, master: creature, word: string }
+    do:
+      - let: { over: "word != 'command-approach'" }
+      - if: "word == 'command-approach'"
+        then:
+          - call: drive
+            with: { who: who, from: master, toward: "true" }
+          - if: "atFeet(who, master, 5)"
+            then:
+              - let: { over: true }
+      - if: "word == 'command-flee'"
+        then:
+          - set: { who.movement: "who.movement + who.pace" }
+          - call: drive
+            with: { who: who, from: master, toward: "false" }
+      - if: "word == 'command-grovel'"
+        then:
+          - call: impose
+            with: { target: who, condition: "'prone'", source: master, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+      - if: "word == 'command-drop'"
+        then:
+          - each: thing
+            in: who.held
+            do:
+              - call: letGo
+                with: { from: who, weapon: thing, at: who.pos }
+      - if: over
+        then:
+          - set: { who.movement: "0", who.action: "0", who.bonus: "0" }
+
+  march:
+    doc: Moves a creature as far as it can one way along the level, by the steps it could take itself.
+    params: { who: creature, way: string }
+    do:
+      - let:
+          dx: "way.endsWith('east') ? 1 : (way.endsWith('west') ? -1 : 0)"
+          dy: "way.startsWith('south') ? 1 : (way.startsWith('north') ? -1 : 0)"
+          going: true
+      - while: "going && who.able && who.movement >= 5"
+        do:
+          - let:
+              mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')"
+              next: "who.pos.offset(dx, dy, 0)"
+              before: who.pos
+          - if: >-
+              mayStep(who.pos, next, mode, who.squares, who.digs, who.spider)
+                && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(next, who.takes, c.pos, c.takes))
+            then:
+              - call: step
+                with: { mover: who, mode: mode, to: next }
+          - if: "who.pos == before"
+            then:
+              - let: { going: false }
+
+  lashOut:
+    doc: One melee attack against a creature chosen at random from those within reach.
+    params: { who: creature }
+    do:
+      - let: { near: "all.creature.filter(c, c.id != who.id && !c.defeated && atFeet(who, c, 5))" }
+      - if: "near.size() > 0"
+        then:
+          - roll: { as: pick, d: "near.size()" }
+          - let: { victim: "near[pick - 1]", mauled: false }
+          - if: "who.statBlock.size() > 0"
+            then:
+              - each: blow
+                in: who.statBlock[0].strikes
+                do:
+                  - if: "!mauled && !blow.ranged"
+                    then:
+                      - let: { mauled: true }
+                      - call: maul
+                        with: { attacker: who, attack: blow, target: victim }
+          - if: "!mauled && who.held.exists(w, !w.ranged)"
+            then:
+              - let: { mauled: true }
+              - call: strike
+                with: { attacker: who, weapon: "who.held.filter(w, !w.ranged)[0]", target: victim, bare: "false" }
+          - if: "!mauled"
+            then:
+              - call: unarmedStrike
+                with: { attacker: who, target: victim }
+
+  orbStrike:
+    doc: One attack of a Chromatic Orb, its dice rolled one at a time. It leaps when two of them match.
+    params: { caster: creature, spell: spell, level: int, target: creature, kind: damageType }
+    returns: { leapt: bool }
+    do:
+      - let: { leapt: false }
+      - call: rollAttack
+        with:
+          { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, bonus: caster.spellAttack,
+            ranged: "true", normalRange: "spell.range", unwieldy: false, opportunity: false }
+        as: { landed: hit, critical: critical, edge: edge, natural: natural }
+      - if: landed
+        then:
+          - let: { rolled: "[0]" }
+          - each: i
+            in: "range((spell.dice + spell.dicePerLevel * max(0, level - spell.level)) * (critical ? 2 : 1))"
+            do:
+              - roll: { as: face, d: spell.die }
+              - let: { rolled: "rolled + [face]" }
+          - let: { leapt: "rolled.exists(v, v > 0 && rolled.filter(u, u == v).size() > 1)" }
+          - call: openBlow
+            with: { target: target }
+            as: { opened: opened, held: held, before: before }
+          - call: tallyHit
+            with:
+              { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: "true",
+                critical: critical, edge: edge, opportunity: false, damageType: "turned(caster.castTurns, kind)",
+                amount: "rolled.sum() + (natural == 20 ? caster.overwhelm : 0)", more: 0, moreType: "turned(caster.castTurns, spell.moreType)" }
+            as: { amount: total }
+          - set: { game.critical: critical }
+          - call: wound
+            with: { caster: caster, spell: spell, target: target, amount: amount, more: 0, damageType: kind }
+            as: { dealt: dealt, dealtMore: dealtMore }
+          - if: "!target.defeated"
+            then:
+              - emit: blow.landed
+                with:
+                  { attacker: caster, target: target, form: "'spell'", using: spell.id, ranged: "true", critical: critical, edge: edge,
+                    weapon: false, dealt: dealt, dealtMore: dealtMore }
+          - call: closeBlow
+            with: { by: caster, target: target, opened: opened, held: held, before: before }
+
+  s1Mark:
+    doc: Leaves a mark of a spell on a creature.
+    params: { caster: creature, target: creature, tag: string, text: string, num: int }
+    do:
+      - create: { kind: effect, as: mark, fields: { source: caster, s1Tag: tag, s1Text: text, s1Num: num } }
+      - link: { rel: affects, from: mark, to: target }
+
+reactions:
+  # Acid Arrow: a miss still splashes, and a hit burns on at the end of the target's next turn.
+  - on: spell.aimed
+    when: "spell.id == 'acid-arrow' && !target.defeated"
+    do:
+      - let: { up: "max(0, level - spell.level)" }
+      - if: hit
+        then:
+          - call: s1Mark
+            with: { caster: caster, target: target, tag: "'acid'", text: "''", num: "2 + up" }
+        else:
+          - roll: { as: splash, n: "spell.dice + up", d: spell.die }
+          - call: harm
+            with: { by: caster, target: target, amount: "floorDiv(splash, 2)", damageType: "'acid'" }
+  - on: turn.start
+    doc: What a mark does at the end of the next turn waits for that turn to begin.
+    when: "actor.effects.size() > 0"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, e.s1Tag == 'acid')"
+        do:
+          - set: { held.s1Due: "true" }
+  - on: turn.end
+    when: "actor.effects.exists(e, e.s1Tag == 'acid' && e.s1Due)"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, e.s1Tag == 'acid' && e.s1Due)"
+        do:
+          - roll: { as: burn, n: held.s1Num, d: 4 }
+          - call: harm
+            with: { by: held.source, target: actor, amount: burn, damageType: "'acid'" }
+          - destroy: held
+
+  - on: turn.start
+    doc: And a chill waits for its caster's next turn.
+    when: "all.effect.exists(e, e.s1Tag == 'chill' && e.source == actor)"
+    do:
+      - each: held
+        in: "all.effect.filter(e, e.s1Tag == 'chill' && e.source == actor)"
+        do:
+          - set: { held.s1Due: "true" }
+
+  # Chill Touch: no healing until the end of the caster's next turn.
+  - on: spell.aimed
+    when: "spell.id == 'chill-touch' && hit && !target.defeated"
+    do:
+      - call: s1Mark
+        with: { caster: caster, target: target, tag: "'chill'", text: "''", num: "0" }
+  - on: turn.end
+    when: "all.effect.exists(e, e.s1Tag == 'chill' && e.source == actor && e.s1Due)"
+    do:
+      - each: held
+        in: "all.effect.filter(e, e.s1Tag == 'chill' && e.source == actor && e.s1Due)"
+        do:
+          - destroy: held
+
+  # Beacon of Hope.
+  - on: d20.prepare
+    when: "test == 'death' && roller.effects.size() > 0"
+    do:
+      - if: "roller.boons.exists(b, b.deathEdge)"
+        then:
+          - let: { advantage: true }
+
+  # Alter Self, and other growths.
+  - on: weapon.striking
+    when: "weapon == '' && attacker.boons.exists(b, b.naturalType.size() > 0)"
+    do:
+      - let: { grown: "attacker.boons.filter(b, b.naturalType.size() > 0)[0]" }
+      - let: { from: "attacker.effects.filter(e, e.gives.exists(s, s.naturalType.size() > 0) && e.upheldBy.size() > 0).map(e, e.upheldBy[0].castFrom)" }
+      - let:
+          ability: "from.size() > 0 && from[0] in attacker.castingAs ? attacker.castingAs[from[0]] : attacker.ownCastingAbility"
+          toHit: "0"
+          damageBonus: "0"
+          dice: "1"
+          die: "6"
+          damageType: "grown.naturalType[0]"
+
+  # Blur.
+  - on: attack.prepare
+    when: "target.effects.size() > 0"
+    do:
+      - if: "target.boons.exists(b, b.blurs) && max(attacker.curBlindsight, attacker.curTruesight) < feetBetween(attacker.pos, attacker.takes, target.pos, target.takes)"
+        then:
+          - let: { disadvantage: true }
+  - on: attack.prepare
+    doc: A cursed creature has Disadvantage against the one who cursed it.
+    when: "attacker.effects.size() > 0"
+    do:
+      - if: "attacker.effects.exists(e, e.source == target && e.gives.exists(s, s.curse == 'attacks'))"
+        then:
+          - let: { disadvantage: true }
+
+  # Bestow Curse.
+  - on: spell.aimed
+    doc: A curse's effect is chosen once.
+    when: "spell.id.startsWith('bestow-curse')"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - set: { work.choices: "[]" }
+  - on: turn.start
+    when: "actor.effects.size() > 0"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, e.gives.exists(s, s.curse == 'dodge'))"
+        do:
+          - if: "actor.able"
+            then:
+              - call: savingThrow
+                with: { creature: actor, ability: "'wis'", dc: held.dc }
+                as: { saved: saved }
+              - if: "!saved"
+                then:
+                  - set: { actor.dodging: "true", actor.action: "0" }
+  - on: blow.landed
+    doc: The one who cursed it deals more with a hit.
+    when: "target.effects.size() > 0 && !target.defeated"
+    do:
+      - if: "target.effects.exists(e, e.source == attacker && e.gives.exists(s, s.curse == 'damage'))"
+        then:
+          - roll: { as: extra, n: "critical ? 2 : 1", d: 8 }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: extra, damageType: "'necrotic'" }
+          - set: { game.sameHit: "false" }
+  - on: spell.aimed
+    doc: And with a spell that needs no attack roll, which no blow is.
+    when: "hit && spell.form != 'attack' && spell.dice > 0 && !target.defeated && target.effects.size() > 0"
+    do:
+      - if: "target.effects.exists(e, e.source == caster && e.gives.exists(s, s.curse == 'damage'))"
+        then:
+          - roll: { as: extra, d: 8 }
+          - call: harm
+            with: { by: caster, target: target, amount: extra, damageType: "'necrotic'" }
+
+  # Befuddlement.
+  - on: spell.aimed
+    when: "spell.monthly && !hit"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id && w.upholds.size() == 0)"
+        do:
+          - call: endSpell
+            with: { work: work }
+  - on: time.passed
+    when: "game.ongoings > 0"
+    do:
+      - each: held
+        in: "all.effect.filter(e, e.gives.exists(s, s.monthly) && e.affects.size() > 0)"
+        do:
+          - set: { held.s1Num: "held.s1Num + seconds" }
+          - if: "held.s1Num >= 2592000"
+            then:
+              - set: { held.s1Num: "held.s1Num - 2592000" }
+              - each: whom
+                in: held.affects
+                do:
+                  - call: savingThrow
+                    with: { creature: whom, ability: held.save, dc: held.dc }
+                    as: { saved: saved }
+                  - if: saved
+                    then:
+                      - destroy: held
+
+  # Calm Emotions: each creature's way is its caster's to choose.
+  - on: spell.aimed
+    when: "spell.calms && hit && !target.defeated"
+    do:
+      - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: spell.id, target: target.id, ids: "[]" } }
+      - prompt:
+          agent: caster
+          offer: [calmWay]
+          as: { way: one }
+          default: { one: "'immunity'" }
+      - withdraw: { to: caster, report: s1Ask, key: "'ask'" }
+      # Stress is held off either way.
+      - each: strained
+        in: "target.effects.filter(e, e.stress != 'none')"
+        do:
+          - set: { strained.suppressedFor: 60 }
+      - if: "way == 'indifference'"
+        then:
+          - each: held
+            in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+            do:
+              - destroy: held
+          - set: { target.calmedFrom: "string(target.attitude)", target.attitude: "'indifferent'" }
+          - each: work
+            in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+            do:
+              - set: { work.s1Ids: "work.s1Ids + [target.id]" }
+  - on: damage.landed
+    doc: Indifference ends when it or an ally it sees is harmed.
+    when: "game.ongoings > 0 && all.ongoing.exists(w, w.spell.calms && w.s1Ids.size() > 0)"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.calms && w.s1Ids.size() > 0)"
+        do:
+          - each: calm
+            in: >-
+              all.creature.filter(c, c.id in work.s1Ids && (c.id == target.id || (c.side == target.side && sees(c, target))))
+            do:
+              - call: stirUp
+                with: { who: calm }
+              - set: { work.s1Ids: "work.s1Ids.filter(i, i != calm.id)" }
+  - on: spell.ended
+    when: "spell.calms"
+    do:
+      - each: calm
+        in: "all.creature.filter(c, c.id in work.s1Ids)"
+        do:
+          - call: stirUp
+            with: { who: calm }
+
+  # Charm Monster.
+  - on: spell.aimed
+    when: "spell.charms && hit && !target.defeated"
+    do:
+      - if: "target.charmedFrom == ''"
+        then:
+          - set: { target.charmedFrom: "string(target.attitude)" }
+      - set: { target.attitude: "'friendly'" }
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - set: { work.s1Ids: "work.s1Ids + [target.id]" }
+  - on: spell.ended
+    when: "spell.charms"
+    do:
+      - each: freed
+        in: "all.creature.filter(c, c.id in work.s1Ids)"
+        do:
+          # Another charm still on it keeps it Friendly.
+          - if: "!all.ongoing.exists(w, w.id != work.id && w.spell.charms && freed.id in w.s1Ids)"
+            then:
+              - set: { freed.attitude: "freed.charmedFrom == 'hostile' ? 'hostile' : (freed.charmedFrom == 'friendly' ? 'friendly' : 'indifferent')", freed.charmedFrom: "''" }
+          - observe: { to: freed, report: charmedBy, key: caster.id, with: { by: caster.id } }
+
+  # Call Lightning takes over a storm.
+  - on: spell.choosing
+    when: "game.storm && spell.stormDice != ''"
+    do:
+      - each: form
+        in: "all.spell.filter(s, s.id == spell.stormDice)"
+        do:
+          - let: { chosen: form }
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == who && w.spell.id.startsWith('call-lightning'))"
+        do:
+          - observe: { to: who, report: stormAt, key: work.id, with: { at: work.aim } }
+
+  # Chain Lightning.
+  - on: spell.aimed
+    when: "spell.id == 'chain-lightning' && !target.defeated"
+    do:
+      - let: { chosen: "[target.id]", bolts: "3 + max(0, level - spell.level)", more: true }
+      - while: "more && chosen.size() <= bolts && all.creature.exists(c, c.side != caster.side && !c.defeated && !(c.id in chosen) && atFeet(c, target, 30))"
+        do:
+          - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: spell.id, target: target.id, ids: chosen } }
+          - prompt:
+              agent: caster
+              offer: [leapTo, stopAiming]
+              as: { one: next }
+              default: { next: "''" }
+          - withdraw: { to: caster, report: s1Ask, key: "'ask'" }
+          - if: "one == ''"
+            then:
+              - let: { more: false }
+            else:
+              - let: { chosen: "chosen + [one]" }
+      - call: rollDamage
+        with: { caster: caster, spell: spell, level: level, times: 1 }
+        as: { total: total, extra: more }
+      - each: struck
+        in: "all.creature.filter(c, c.id in chosen && !c.defeated)"
+        do:
+          - call: strikeSave
+            with: { caster: caster, spell: spell, target: struck, from: caster.pos, side: caster.takes, total: total, more: extra, damageType: "'lightning'" }
+            as: { saved: saved }
+
+  # Chromatic Orb: rolled die by die, so that a matching pair can leap.
+  - on: spell.aimed
+    when: "spell.id == 'chromatic-orb' && !target.defeated"
+    do:
+      - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: spell.id, target: target.id, ids: "[]" } }
+      - prompt:
+          agent: caster
+          offer: [orbType]
+          as: { kind: one }
+          default: { one: "'fire'" }
+      - withdraw: { to: caster, report: s1Ask, key: "'ask'" }
+      - let: { hits: "[target.id]", last: "target.id", going: true, leaps: 0 }
+      - while: going
+        do:
+          - let: { going: false }
+          - each: struck
+            in: "all.creature.filter(c, c.id == last && !c.defeated)"
+            do:
+              - call: orbStrike
+                with: { caster: caster, spell: spell, level: level, target: struck, kind: kind }
+                as: { leapt: leapt }
+              - if: "leapt && leaps < level && all.creature.exists(c, c.side != caster.side && !c.defeated && !(c.id in hits) && atFeet(c, struck, 30))"
+                then:
+                  - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: spell.id, target: struck.id, ids: hits } }
+                  - prompt:
+                      agent: caster
+                      offer: [leapTo, stopAiming]
+                      as: { two: next }
+                      default: { next: "''" }
+                  - withdraw: { to: caster, report: s1Ask, key: "'ask'" }
+                  - if: "two != ''"
+                    then:
+                      - let: { last: two, hits: "hits + [two]", leaps: "leaps + 1", going: true }
+
+  # Command: followed on the target's next turn.
+  - on: spell.aimed
+    when: "spell.id.startsWith('command-') && hit && !target.defeated"
+    do:
+      - call: s1Mark
+        with: { caster: caster, target: target, tag: "'command'", text: spell.id, num: "0" }
+  - on: turn.start
+    when: "actor.effects.exists(e, e.s1Tag == 'command')"
+    do:
+      - each: order
+        in: "actor.effects.filter(e, e.s1Tag == 'command')"
+        do:
+          - if: "actor.able"
+            then:
+              - call: obey
+                with: { who: actor, master: order.source, word: order.s1Text }
+          - destroy: order
+
+  # Compulsion: after moving the way it is told, the target saves again.
+  - on: turn.start
+    when: "actor.effects.exists(e, e.s1Tag == 'compelled')"
+    do:
+      - each: order
+        in: "actor.effects.filter(e, e.s1Tag == 'compelled')"
+        do:
+          - if: "actor.able"
+            then:
+              - call: march
+                with: { who: actor, way: order.s1Text }
+              - each: held
+                in: "actor.effects.filter(e, e.source == order.source && e.gives.exists(s, s.id == 'compulsion'))"
+                do:
+                  - call: savingThrow
+                    with: { creature: actor, ability: "'wis'", dc: held.dc }
+                    as: { saved: saved }
+                  - if: saved
+                    then:
+                      - destroy: held
+          - destroy: order
+
+  # Confusion: a d10 at the start of each turn.
+  - on: turn.start
+    when: "actor.effects.exists(e, e.gives.exists(s, s.id == 'confusion'))"
+    do:
+      - if: "actor.able"
+        then:
+          - roll: { as: face, d: 10 }
+          - if: "face == 1"
+            then:
+              - roll: { as: way, d: 4 }
+              - set: { actor.action: "0" }
+              - call: march
+                with: { who: actor, way: "['north', 'east', 'south', 'west'][way - 1]" }
+              - set: { actor.movement: "0" }
+          - if: "face >= 2 && face <= 6"
+            then:
+              - set: { actor.action: "0", actor.movement: "0" }
+          - if: "face == 7 || face == 8"
+            then:
+              - set: { actor.movement: "0", actor.action: "0" }
+              - call: lashOut
+                with: { who: actor }
+
+  # Contact Other Plane: a failed save breaks the mind.
+  - on: spell.aimed
+    when: "spell.id == 'contact-other-plane'"
+    do:
+      - call: savingThrow
+        with: { creature: caster, ability: "'int'", dc: 15 }
+        as: { saved: saved }
+      - if: "!saved"
+        then:
+          - roll: { as: pain, n: 6, d: 6 }
+          - call: harm
+            with: { by: caster, target: caster, amount: pain, damageType: "'psychic'" }
+          - create: { kind: effect, as: broken, fields: { condition: "'incapacitated'", source: caster, s1Tag: "'mindBroken'" } }
+          - link: { rel: affects, from: broken, to: caster }
+          - link: { rel: gives, from: broken, to: spell }
+          - emit: condition.gained
+            with: { target: caster, condition: "'incapacitated'" }
+  - on: rest.finished
+    when: "long && creature.effects.size() > 0"
+    do:
+      - each: broken
+        in: "creature.effects.filter(e, e.s1Tag == 'mindBroken')"
+        do:
+          - destroy: broken
+
+  # Contagion: poisoned by a condition a cure has to work for.
+  - on: spell.aimed
+    when: "spell.id.startsWith('contagion') && hit && !target.defeated"
+    do:
+      - each: held
+        in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        do:
+          - set: { held.also: "'poisoned'", held.s1Tag: "'contagion'" }
+      - emit: condition.gained
+        with: { target: target, condition: "'poisoned'" }
+  - on: spell.aimed
+    when: "hit && spell.removes.size() > 0 && 'poisoned' in spell.removes"
+    do:
+      - each: held
+        in: "target.effects.filter(e, e.s1Tag == 'contagion')"
+        do:
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: held.dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - destroy: held
+
+
+intents:
+  calmWay:
+    doc: Choose what Calm Emotions does to one creature.
+    actor: creature
+    returns: { one: string }
+    params:
+      way: { type: string, in: "['immunity', 'indifference']" }
+    effects:
+      - let: { one: way }
+
+  orbType:
+    doc: Choose the orb's damage type.
+    actor: creature
+    returns: { one: damageType }
+    params:
+      kind: { type: damageType, in: "['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder']" }
+    effects:
+      - let: { one: kind }
+
+  leapTo:
+    doc: Name the creature a bolt or orb leaps to, within 30 feet of the one asked about.
+    actor: creature
+    returns: { next: string }
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          cel.bind(a, reports.s1Ask[0].fields,
+            reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.key != a.target && !(c.key in a.ids)
+              && reports.contact.exists(o, o.key == a.target && feetBetween(o.fields.pos, o.fields.takes, c.fields.pos, c.fields.takes) <= 30)).map(c, c.key))
+    effects:
+      - let: { next: target }
+
+  callBolt:
+    doc: Take a Magic action to call another bolt down under the storm cloud, on the space a creature it can see is in.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.stormAt.map(r, r.key)" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.stormAt.size() == 0 ? [] : cel.bind(at, reports.stormAt[0].fields.at,
+            reports.contact.filter(c, max(abs(c.fields.pos.x - at.x), abs(c.fields.pos.y - at.y)) * 5 <= 60).map(c, c.key))
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: takeNumbers
+                with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+                as: { was: was, had: had }
+              - call: spellArea
+                with: { caster: actor, spell: work.spell, level: work.level, from: victim.pos, aim: victim.pos, damageType: "'lightning'" }
+              - call: takeNumbers
+                with: { caster: actor, from: was, numbers: had }
+      - call: refresh
+        with: { who: actor }
+
+  stormGathers:
+    doc: Ruled by the GM. Say whether the fight is under a storm.
+    actor: creature
+    params:
+      up: { type: bool, in: "[true, false]" }
+    effects:
+      - set: { game.storm: up }
+
+  compelDirection:
+    doc: Take a Bonus Action to say which way those charmed by Compulsion move on their next turns.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'compulsion').map(r, r.key)" }
+      way: { type: string, in: "['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: held
+            in: work.upholds
+            do:
+              - each: whom
+                in: held.affects
+                do:
+                  - call: s1Mark
+                    with: { caster: actor, target: whom, tag: "'compelled'", text: way, num: "0" }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [callBolt, compelDirection]
