@@ -272,20 +272,24 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   not to the whole match: a ground write touches only the written cell, `set`
   updates only the changed entity's affected derived values and indexes, and
   report updates only the agents the rules tell. A list of an agent's evidence
-  is built again only after a write to that evidence. Held by
+  is built again only after a write to that evidence that changes it. Held by
   work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts).
+  Two costs do grow with the ruleset: a write to an entity copies all its
+  fields, and a prompt works out every intent it offers.
 - **Cost of a question asked again.** What a ruleset's
   [function](format.md#functions) gave is kept and given again for the same
   arguments. A function that reads only its arguments, the tables, and the map
   keeps its answers for as long as the ground stands, across every state and
   every match on that map; a write to the ground starts afresh. One that reads
   more of the state keeps them for that state, and one that reads an agent's
-  evidence keeps none. An answer never outlives what it was worked out from, so
-  no log depends on what was kept. Held by "what a function gave before" in
+  evidence keeps them for that state and that agent. An answer never outlives
+  what it was worked out from, so no log depends on what was kept. Held by "what a function gave before" in
   [`tests/functions.test.ts`](../tests/functions.test.ts). In the same way a
   fact is read from a state once, and what a driver is shown of an entity or
   a report type is made once and shown again until it changes, so a decision
-  doesn't cost more for content that nothing touches. Held by
+  doesn't cost more for content that nothing touches. An entry that changes no
+  fact a rule can read drops none of this: a signal, a roll, a choice, or a
+  report that says again what its agent holds. Held by
   [`tests/session.test.ts`](../tests/session.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:

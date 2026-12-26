@@ -26,7 +26,8 @@ export interface Frames {
   current(): Record<string, unknown>;
 }
 
-export function callFrames(): Frames {
+/** `carried` gives the variables of a caller that a body, and all it calls, can read. Unsaid, it is given every one. */
+export function callFrames(carried: (caller: Record<string, unknown>) => Record<string, unknown> = (caller) => ({ ...caller })): Frames {
   let frame: Record<string, unknown> = {};
   return {
     framed: (compiled) => ({
@@ -42,7 +43,7 @@ export function callFrames(): Frames {
       },
     }),
     call: (body, params, args) => {
-      const vars = { ...frame };
+      const vars = carried(frame);
       let index = 0;
       for (const param of params) vars[param] = args[index++];
       try {
