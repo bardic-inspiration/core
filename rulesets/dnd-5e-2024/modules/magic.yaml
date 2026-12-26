@@ -50,6 +50,11 @@ tables:
     "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
 
 functions:
+  screenOf:
+    doc: The highest level of spell a lasting spell's area screens out, or -1.
+    params: { work: ongoing }
+    type: int
+    value: "work.spell.screens < 0 ? -1 : work.spell.screens + work.spell.screensPerLevel * max(0, work.level - work.spell.level)"
   spanOf:
     doc: "The seconds a spell lasts when cast with a slot of `level`, or 0 for one that time doesn't end."
     params: { spell: spell, level: int }
@@ -551,6 +556,8 @@ kinds:
       seals: { type: bool, default: false, public: true, doc: No teleport or planar travel crosses into or out of its area. }
       staysIfHeld: { type: bool, default: false, public: true, doc: Concentrating for all its time makes it last until ended. }
       screens: { type: int, default: -1, public: true, doc: "The highest level of spell cast from outside its area that can't affect what is inside, or -1." }
+      screensPerLevel: { type: int, default: 0, public: true, doc: Levels more that it screens out for each slot level above the spell's. }
+      seenOnly: { type: bool, default: false, public: true, doc: Its area takes only those who can see where it is. }
       school: { type: school, default: none, public: true }
       form: { type: spellForm, public: true }
       time: { type: castTime, default: action, public: true }
@@ -1824,7 +1831,8 @@ procedures:
       - let:
           inside: >-
             all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
-              && (!all.ongoing.exists(w, w.spell.barrier) || !cutOff(spot, side, c.pos, c.takes)))
+              && (!all.ongoing.exists(w, w.spell.barrier) || !cutOff(spot, side, c.pos, c.takes))
+              && (!spell.seenOnly || (!c.blinded && !c.unconscious && lineOfSight(c.pos, origin))))
       - call: shapeCasting
         with: { caster: caster, spell: spell, level: level, damageType: damageType, targets: "inside.map(c, c.id)" }
       - let: { spares: caster.castSpares, hinders: caster.castHinders, turns: caster.castTurns, picks: caster.castPicked }
@@ -1840,7 +1848,7 @@ procedures:
         in: "inside.filter(c, strikes && !c.defeated)"
         do:
           - let: { take: true }
-          - if: "all.ongoing.exists(w, w.spell.screens >= level) || game.spellWards > 0"
+          - if: "all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0"
             then:
               - emit: spell.touching
                 with: { caster: caster, spell: spell, level: level, target: caught, blocked: false }
@@ -1907,7 +1915,7 @@ procedures:
         with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false }
         as: { no: stopped, turned: back }
       - let: { struck: "turned ? caster : target", stopped: no }
-      - if: "!stopped && (all.ongoing.exists(w, w.spell.screens >= level) || game.spellWards > 0)"
+      - if: "!stopped && (all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0)"
         then:
           - emit: spell.touching
             with: { caster: caster, spell: spell, level: level, target: target, blocked: false }

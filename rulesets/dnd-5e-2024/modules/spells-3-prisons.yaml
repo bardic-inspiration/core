@@ -1,0 +1,709 @@
+# Spells that shut a creature away or lift it, from Gate to Meld into Stone (SRD 5.2): Gate, Imprisonment, Levitate,
+# Magic Jar, Maze and Meld into Stone.
+format: 4
+module: { id: spells-3-prisons, title: "Prisons and portals, Gate to Meld into Stone" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spellcraft, spells-3, spells-3-wards, spells-3-objects]
+
+globals:
+  portals: { type: int, default: 0, doc: How many portals stand open. }
+
+kinds:
+  spell:
+    fields:
+      prison: { type: string, default: "", public: true, doc: "How it holds what it affects: `maze`, `burial`, `chaining`, `hedged`, `containment`, `slumber`, `stone` or `jar`." }
+      lifts: { type: int, default: 0, public: true, doc: "Cells it raises what it affects, or changes its height by." }
+      liftsObject: { type: bool, default: false, public: true, doc: It raises a loose object of 500 pounds or less. }
+      immunizes: { type: string, default: "", public: true, doc: One who saves against it is immune to this spell for 24 hours. }
+      gateway: { type: bool, default: false, public: true, doc: "A one-sided way off this plane for whatever enters its front." }
+
+  ongoing:
+    fields:
+      face: { type: string, default: "", doc: The side a portal's front faces. }
+
+  effect:
+    fields:
+      prison: { type: string, default: "", carry: true, doc: How it holds its creature. }
+      home: { type: cell, default: [0, 0], doc: Where its creature is held. }
+      immuneSpell: { type: string, default: "", doc: A spell its creature can't be affected by while this lasts. }
+      seatWas: { type: string, default: "", doc: "Whose the possessed body was." }
+      sideWas: { type: string, default: "" }
+      drainWas: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 } }
+      knewWas: { type: "list<string>", default: [], doc: The spells the body knew. }
+      castsAsWas: { type: int, default: 0 }
+      spentWas: { type: "map<string,int>", default: {} }
+
+  creature:
+    fields:
+      soulActs: { type: int, default: 0, carry: true, doc: "The action the soul in a jar has this turn." }
+    derived:
+      heldUp: { sources: { levitated: "self.effects.size() > 0 && self.effects.exists(e, e.prison == 'levitate')" } }
+
+reports:
+  # What holds a creature that may get out of it.
+  lost:
+    recall: false
+    fields: { dc: int }
+  # The stone it is merged with.
+  merged:
+    recall: false
+    fields: { work: string }
+  # Where the soul in a jar is, told while it is there.
+  jarred:
+    recall: false
+    fields: { at: cell, work: string, ready: bool }
+  # The body a soul is in, and the jar it can go back to.
+  possessing:
+    recall: false
+    fields: { at: cell, work: string }
+
+functions:
+  beside:
+    doc: "The cells around a cell on its level, filled ones among them."
+    params: { at: cell }
+    type: list<cell>
+    value: "range(9).map(i, at.offset(i % 3 - 1, i / 3 - 1, 0))"
+
+procedures:
+  shutAway:
+    doc: Leaves the effect of a prison on a creature.
+    params: { caster: creature, spell: spell, target: creature }
+    do:
+      - create:
+          kind: effect
+          as: mark
+          fields:
+            source: caster
+            prison: spell.prison
+            home: target.pos
+            veils: "spell.immunizes != ''"
+            stops: "spell.prison in ['maze', 'burial', 'chaining', 'hedged', 'containment']"
+            condition: "spell.prison == 'chaining' ? 'restrained' : (spell.prison == 'slumber' ? 'unconscious' : 'none')"
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: mark }
+      - link: { rel: affects, from: mark, to: target }
+      - if: "spell.prison in ['maze', 'burial', 'hedged', 'containment', 'stone']"
+        then:
+          - set: { target.plane: "'away'" }
+      - if: "spell.prison == 'chaining' || spell.prison == 'slumber'"
+        then:
+          - emit: condition.gained
+            with: { target: target, condition: mark.condition }
+
+  lower:
+    doc: A levitated creature floats down to what holds it up, unhurt.
+    params: { who: creature }
+    do:
+      - let:
+          down: >-
+            range(who.pos.z + 1).map(i, cell(who.pos.x, who.pos.y, who.pos.z - i)).filter(p, rests(p, who.takes))
+      - if: "down.size() > 0 && down[0] != who.pos"
+        then:
+          - let: { from: who.pos }
+          - set: { who.pos: "down[0]", who.hold: "'ground'" }
+          - emit: creature.entered
+            with: { creature: who, from: from }
+        else:
+          - set: { who.hold: "'ground'" }
+
+  restoreHost:
+    doc: Gives a possessed body back to its own soul, and returns what it spent.
+    params: { host: creature, held: effect }
+    do:
+      - let: { soul: held.source }
+      - set:
+          host.seat: held.seatWas
+          host.side: held.sideWas
+          host.abilityDrain: held.drainWas
+          host.castsAs: held.castsAsWas
+          soul.slotsSpent: host.slotsSpent
+          soul.soulActs: "0"
+          host.slotsSpent: held.spentWas
+      - each: lent
+        in: host.knows
+        do:
+          - unlink: { rel: knows, from: host, to: lent }
+      - each: own
+        in: "all.spell.filter(s, s.id in held.knewWas)"
+        do:
+          - link: { rel: knows, from: host, to: own }
+      - withdraw: { to: host, report: possessing, key: "'possessing'" }
+      - destroy: held
+      - call: refresh
+        with: { who: host }
+
+  hostDies:
+    params: { host: creature }
+    do:
+      - each: held
+        in: "host.effects.filter(e, e.prison == 'possessed')"
+        do:
+          - let: { body: held.source }
+          - each: work
+            in: "all.ongoing.filter(w, w.caster == body && w.spell.prison == 'jar')"
+            do:
+              - set: { game.saveMagic: true }
+              - call: savingThrow
+                with: { creature: body, ability: "'cha'", dc: work.spellDc }
+                as: { saved: saved }
+              - set: { game.saveMagic: false }
+              - let: { back: "saved && atFeet(body, host, 100)" }
+              - call: restoreHost
+                with: { host: host, held: held }
+              - if: "!back"
+                then:
+                  - call: die
+                    with: { creature: body }
+
+reactions:
+  - on: spell.aimed
+    doc: One that saves against a prison that says so is immune to the spell for a day.
+    when: "spell.immunizes != '' && !hit && !target.defeated"
+    do:
+      - create: { kind: effect, as: spared, fields: { source: caster, immuneSpell: spell.immunizes, timeLeft: 86400 } }
+      - link: { rel: affects, from: spared, to: target }
+  - on: spell.aimed
+    doc: A prison that was saved against leaves nothing to keep up.
+    when: "spell.immunizes != '' && !hit"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id && w.upholds.size() == 0)"
+        do:
+          - call: endSpell
+            with: { work: work }
+  - on: turn.start
+    doc: >-
+      The body a soul has left in a jar takes no action, Bonus Action or Reaction. The soul has one action, to leave the
+      jar.
+    when: "actor.effects.size() > 0"
+    do:
+      - if: "actor.effects.exists(e, e.prison == 'jar')"
+        then:
+          - set: { actor.action: "0", actor.bonus: "0", actor.reaction: "0", actor.soulActs: "1" }
+  - on: spell.reaching
+    when: "spell.immunizes != '' && target.effects.size() > 0"
+    do:
+      - if: "target.effects.exists(e, e.immuneSpell == spell.immunizes)"
+        then:
+          - let: { stopped: true }
+  - on: spell.aimed
+    when: "hit && spell.prison != '' && spell.prison != 'jar' && spell.prison != 'stone' && !target.defeated"
+    do:
+      - call: shutAway
+        with: { caster: caster, spell: spell, target: target }
+  - on: spell.ended
+    when: "spell.prison != '' || spell.lifts > 0"
+    do:
+      - each: held
+        in: "work.upholds.filter(e, e.prison != '')"
+        do:
+          - each: who
+            in: held.affects
+            do:
+              - let: { how: held.prison }
+              # Cleared first, so that nothing still holds it as it comes back.
+              - set: { held.prison: "''", held.veils: false }
+              - if: "how in ['maze', 'burial', 'hedged', 'containment', 'stone']"
+                then:
+                  - set: { who.plane: "'material'" }
+                  - call: arrive
+                    with: { who: who, to: who.pos }
+              - if: "how == 'levitate'"
+                then:
+                  - call: lower
+                    with: { who: who }
+  - on: spell.arriving
+    doc: An imprisoned creature can't teleport.
+    when: "who.effects.size() > 0"
+    do:
+      - if: "who.effects.exists(e, e.prison != '' && e.prison != 'levitate' && e.veils)"
+        then:
+          - let: { stopped: true }
+  - on: creature.entered
+    doc: Chains hold whatever would move the one they bind.
+    when: "creature.effects.size() > 0"
+    do:
+      - each: chain
+        in: "creature.effects.filter(e, e.prison == 'chaining' && creature.pos != e.home)"
+        do:
+          - set: { creature.pos: chain.home }
+  - on: creature.stepping
+    doc: One merged in stone or chained doesn't walk, and one levitated only pushes off surfaces.
+    when: "mover.effects.size() > 0"
+    do:
+      - if: "mover.effects.exists(e, e.prison in ['stone', 'levitate', 'chaining', 'jar'])"
+        then:
+          - let: { barred: true }
+  - on: spell.cast
+    doc: >-
+      Only a Dispel Magic from a level 9 slot ends an Imprisonment: as one is cast the prisons open to dispelling, until
+      the next spell is cast.
+    when: "game.ongoings > 0"
+    do:
+      - let: { sunders: "spell.id == 'dispel-magic' && level >= 9" }
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.immunizes != '' && w.sundered != sunders)"
+        do:
+          - set: { work.sundered: sunders }
+
+  # Meld into Stone.
+  - on: spell.aimed
+    when: "spell.prison == 'stone'"
+    do:
+      - if: "beside(target.pos).exists(c, onMap(c) && cellAt(c).terrain == 'rock')"
+        then:
+          - call: shutAway
+            with: { caster: caster, spell: spell, target: target }
+        else:
+          # There is no stone to step into, and the casting comes to nothing.
+          - each: work
+            in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+            do:
+              - call: endSpell
+                with: { work: work }
+  - on: d20.prepare
+    doc: One merged in stone hears what is outside with Disadvantage.
+    when: "test == 'check' && 'perception' in skills && roller.effects.size() > 0"
+    do:
+      - if: "roller.effects.exists(e, e.prison == 'stone')"
+        then:
+          - let: { disadvantage: true }
+
+  # Levitate.
+  - on: spell.aimed
+    when: "hit && spell.lifts > 0 && !spell.liftsObject && !target.defeated"
+    do:
+      - let:
+          up: >-
+            range(spell.lifts).map(i, cell(target.pos.x, target.pos.y, target.pos.z + spell.lifts - i))
+              .filter(p, fits(p, target.takes, false) && !all.creature.exists(c, c.id != target.id && !c.defeated && overlaps(p, target.takes, c.pos, c.takes)))
+      - create: { kind: effect, as: mark, fields: { source: caster, prison: "'levitate'" } }
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: mark }
+      - link: { rel: affects, from: mark, to: target }
+      - if: "up.size() > 0"
+        then:
+          - let: { from: target.pos }
+          - set: { target.pos: "up[0]", target.hold: "'flying'" }
+          - emit: creature.entered
+            with: { creature: target, from: from }
+  - on: spell.aimed
+    when: "spell.liftsObject"
+    do:
+      - call: ask
+        with:
+          who: caster
+          about: spell.id
+          options: >-
+            all.thing.filter(t, !t.held && !t.fixed && t.weight <= 500 && t.lies.size() > 0
+              && feetBetween(caster.pos, caster.takes, t.lies[0], 1) <= 60 && clearLine(caster.pos, caster.takes, t.lies[0], 1)).map(t, t.id)
+        as: { one: picked }
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id && w.thing == '')"
+        do:
+          - if: "one == ''"
+            then:
+              - call: endSpell
+                with: { work: work }
+            else:
+              - set: { work.thing: one }
+              - each: it
+                in: "all.thing.filter(t, t.id == one)"
+                do:
+                  - let:
+                      up: >-
+                        range(spell.lifts + 1).filter(k, range(k + 1).all(j,
+                          it.lies.all(c, inBounds(c.offset(0, 0, j)) && !solid(c.offset(0, 0, j))))).max()
+                  - set: { it.lies: "it.lies.map(c, c.offset(0, 0, up))" }
+  - on: spell.ended
+    doc: A levitated object floats down to what holds it up.
+    when: "spell.liftsObject && work.thing != ''"
+    do:
+      - each: it
+        in: "all.thing.filter(t, t.id == work.thing && t.lies.size() > 0)"
+        do:
+          - let:
+              low: "it.lies.map(c, c.z).min()"
+          - let:
+              down: >-
+                range(low + 1).filter(k, it.lies.exists(c, filled(c.offset(0, 0, -k - 1))) || k == low).min()
+          - set: { it.lies: "it.lies.map(c, c.offset(0, 0, -down))" }
+
+  # Gate.
+  - on: spell.aimed
+    when: "spell.gateway"
+    do:
+      - call: ask
+        with: { who: caster, about: spell.id, options: "['north', 'east', 'south', 'west']" }
+        as: { way: picked }
+      - call: ask
+        with: { who: caster, about: spell.id, options: "[5, 10, 15, 20, 30, 40, 50, 60].map(n, string(n))" }
+        as: { away: picked }
+      - call: ask
+        with: { who: caster, about: spell.id, options: "['5', '10', '15', '20']" }
+        as: { wide: picked }
+      - call: ask
+        with: { who: caster, about: spell.id, options: "['north', 'east', 'south', 'west']" }
+        as: { face: picked }
+      - let:
+          far: "[5, 10, 15, 20, 30, 40, 50, 60].filter(n, away == string(n))[0] / 5"
+          across: "[5, 10, 15, 20].filter(n, wide == string(n))[0] / 5"
+      - let:
+          at: >-
+            caster.pos.offset(way == 'east' ? far : (way == 'west' ? -far : 0), way == 'south' ? far : (way == 'north' ? -far : 0), 0)
+      - if: "inBounds(at) && !solid(at)"
+        then:
+          - call: spellArea
+            with: { caster: caster, spell: spell, level: level, from: at, aim: at, damageType: spell.damageType }
+          - each: work
+            in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id)"
+            do:
+              - set:
+                  work.face: face
+                  work.cells: >-
+                    range(across * across).map(i, at.offset(face in ['north', 'south'] ? i % across : 0,
+                      face in ['east', 'west'] ? i % across : 0, i / across)).filter(p, inBounds(p) && !solid(p))
+  - on: spell.lasting
+    when: "spell.gateway"
+    do:
+      - set: { game.portals: "game.portals + 1" }
+  - on: spell.ended
+    when: "spell.gateway"
+    do:
+      - set: { game.portals: "game.portals - 1" }
+  - on: creature.entered
+    doc: Whatever enters a portal's front goes through to the other plane, and out of the match.
+    when: "game.portals > 0"
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.gateway && w.cells.exists(c, overlaps(creature.pos, creature.takes, c, 1))
+            && (w.face == 'north' ? from.y < w.aim.y : (w.face == 'south' ? from.y > w.aim.y
+              : (w.face == 'west' ? from.x < w.aim.x : from.x > w.aim.x))))
+        then:
+          - set: { creature.plane: "'away'", creature.departed: true, creature.defeated: true, creature.movement: "0" }
+
+  - on: creature.told
+    when: "who.effects.size() > 0"
+    do:
+      - let: { held: "who.effects.filter(e, e.prison != '')" }
+      - if: "held.exists(e, e.prison == 'maze')"
+        then:
+          - observe: { to: who, report: lost, key: "'lost'", with: { dc: 20 } }
+        else:
+          - withdraw: { to: who, report: lost, key: "'lost'" }
+      - if: "held.exists(e, e.prison == 'stone' && e.upheldBy.size() > 0)"
+        then:
+          - observe: { to: who, report: merged, key: "'merged'", with: { work: "held.filter(e, e.prison == 'stone')[0].upheldBy[0].id" } }
+        else:
+          - withdraw: { to: who, report: merged, key: "'merged'" }
+      - if: >-
+          held.exists(e, e.prison == 'jar' && e.upheldBy.size() > 0)
+            && !all.effect.exists(e, e.prison == 'possessed' && e.source == who)
+        then:
+          - observe:
+              to: who
+              report: jarred
+              key: "'jarred'"
+              with:
+                at: "held.filter(e, e.prison == 'jar')[0].home"
+                work: "held.filter(e, e.prison == 'jar')[0].upheldBy[0].id"
+                ready: "who.soulActs > 0"
+        else:
+          - withdraw: { to: who, report: jarred, key: "'jarred'" }
+
+  # Magic Jar.
+  - on: spell.aimed
+    when: "spell.prison == 'jar'"
+    do:
+      - call: shutAway
+        with: { caster: caster, spell: spell, target: target }
+      - set: { target.action: "0", target.bonus: "0", target.reaction: "0" }
+  - on: spell.ended
+    doc: The souls go back to the bodies in reach of the container, and what can't dies.
+    when: "spell.prison == 'jar'"
+    do:
+      - let: { body: caster }
+      - each: held
+        in: "all.effect.filter(e, e.prison == 'possessed' && e.source == body)"
+        do:
+          - each: host
+            in: held.affects
+            do:
+              - let: { near: "atFeet(body, host, 100)" }
+              - call: restoreHost
+                with: { host: host, held: held }
+              - if: "!near"
+                then:
+                  - call: die
+                    with: { creature: body }
+      - each: jar
+        in: "body.holds.filter(i, i.componentFor == spell.id)"
+        do:
+          - destroy: jar
+  - on: creature.died
+    doc: A possessed body that dies takes its owner with it, and may take the soul in it.
+    when: "creature.effects.size() > 0"
+    do:
+      - call: hostDies
+        with: { host: creature }
+  - on: hp.empty
+    doc: As above, for one that 0 Hit Points takes straight out of the fight.
+    when: "target.effects.size() > 0 && !target.fallsAtZero"
+    do:
+      - call: hostDies
+        with: { host: target }
+
+intents:
+  seekExit:
+    doc: Take the Study action to find the way out of a Maze, with a DC 20 Intelligence (Investigation) check.
+    actor: creature
+    gate: "reports.lost.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: abilityTest
+        with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: 20, advantage: false, disadvantage: false }
+        as: { found: success }
+      - if: found
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.spell.prison == 'maze' && w.upholds.exists(e, e.affects.exists(c, c.id == actor.id)))"
+            do:
+              - call: endSpell
+                with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  leaveStone:
+    doc: Spend 5 feet of movement to step out of the stone where it was entered, which ends the spell.
+    actor: creature
+    gate: "reports.merged.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.movement >= 5"
+    effects:
+      - set: { actor.movement: "actor.movement - 5" }
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.prison == 'stone' && w.upholds.exists(e, e.affects.exists(c, c.id == actor.id)))"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  breakStone:
+    doc: >-
+      Ruled by the GM. The stone a creature is merged with is partly destroyed or reshaped so it no longer fits (6d6 Force
+      damage), or wholly destroyed (50), and it is expelled Prone.
+    actor: creature
+    params:
+      wholly: { type: bool, in: "[false, true]" }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.prison == 'stone' && w.upholds.exists(e, e.affects.exists(c, c.id == actor.id)))"
+        do:
+          - call: endSpell
+            with: { work: work }
+          - let: { hurtBy: 50 }
+          - if: "!wholly"
+            then:
+              - roll: { as: rolled, n: 6, d: 6 }
+              - let: { hurtBy: rolled }
+          - call: harm
+            with: { by: actor, target: actor, amount: hurtBy, damageType: "'force'" }
+          - if: "!actor.defeated"
+            then:
+              - call: impose
+                with: { target: actor, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+      - call: refresh
+        with: { who: actor }
+
+  haulAlong:
+    doc: While levitated, push or pull off a fixed surface within reach, moving as when climbing.
+    actor: creature
+    params:
+      to:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields,
+            me.hold != 'flying' ? [] : cellsWithin(me.pos, 5).filter(p, p != me.pos && p.z == me.pos.z && inBounds(p) && fits(p, me.takes, false)
+              && beside(p).exists(c, filled(c))
+              && !reports.contact.exists(c, c.key != reports.known[0].fields.self && overlaps(p, me.takes, c.fields.pos, c.fields.takes))))
+    gate: "reports.me[0].fields.able && reports.me[0].fields.movement >= 10"
+    effects:
+      - if: "actor.effects.exists(e, e.prison == 'levitate')"
+        then:
+          - let: { from: actor.pos }
+          - set: { actor.pos: to, actor.movement: "actor.movement - 10" }
+          - emit: creature.entered
+            with: { creature: actor, from: from }
+      - call: refresh
+        with: { who: actor }
+
+  shiftHeight:
+    doc: >-
+      Change the height of what a Levitate holds by up to 20 feet: part of its own move for the caster itself, and a Magic
+      action for another, which stays within the spell's range.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.lifts > 0)).map(r, r.key)" }
+      by: { type: int, in: "[20, 10, -10, -20]" }
+    gate: "reports.me[0].fields.able"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - if: "work.spell.liftsObject && actor.action > 0"
+            then:
+              - each: it
+                in: "all.thing.filter(t, t.id == work.thing && t.lies.size() > 0)"
+                do:
+                  - let:
+                      steps: "range(abs(by) / 5 + 1).map(i, by > 0 ? i : -i)"
+                  - let:
+                      shift: >-
+                        steps.filter(k, it.lies.all(c, inBounds(c.offset(0, 0, k)) && !solid(c.offset(0, 0, k))
+                          && feetBetween(actor.pos, actor.takes, c.offset(0, 0, k), 1) <= work.spell.range))
+                  - if: "shift.size() > 0"
+                    then:
+                      - set: { actor.action: "actor.action - 1", it.lies: "it.lies.map(c, c.offset(0, 0, shift[shift.size() - 1]))" }
+          - each: held
+            in: "work.upholds.filter(e, e.prison == 'levitate')"
+            do:
+              - each: who
+                in: held.affects
+                do:
+                  - let:
+                      mine: "who.id == actor.id"
+                      feet: "abs(by)"
+                  - if: "mine ? actor.movement >= feet : actor.action > 0 && atFeet(actor, who, work.spell.range)"
+                    then:
+                      - if: mine
+                        then:
+                          - set: { actor.movement: "actor.movement - feet" }
+                        else:
+                          - set: { actor.action: "actor.action - 1" }
+                      - let:
+                          path: >-
+                            range(feet / 5).map(i, cell(who.pos.x, who.pos.y, who.pos.z + (by > 0 ? i + 1 : -i - 1)))
+                              .filter(p, inBounds(p) && fits(p, who.takes, false)
+                                && (mine || feetBetween(actor.pos, actor.takes, p, who.takes) <= work.spell.range))
+                      - if: "path.size() > 0"
+                        then:
+                          - let: { from: who.pos }
+                          - set: { who.pos: "path[path.size() - 1]", who.hold: "'flying'" }
+                          - if: "rests(who.pos, who.takes)"
+                            then:
+                              - set: { who.hold: "'ground'" }
+                          - emit: creature.entered
+                            with: { creature: who, from: from }
+      - call: refresh
+        with: { who: actor }
+
+  jarPossess:
+    doc: >-
+      As a Magic action from the container, try to possess a Humanoid seen within 100 feet, which saves with Charisma.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.jarred.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && feetBetween(reports.jarred[0].fields.at, 1, c.fields.pos, c.fields.takes) <= 100).map(c, c.key)"
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
+    effects:
+      - set: { actor.soulActs: "0" }
+      - each: casting
+        in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.prison == 'jar')"
+        do:
+          - each: host
+            in: "targets(target)"
+            do:
+              - if: >-
+                  host.creatureType == 'humanoid' && !host.defeated && !host.effects.exists(e, e.immuneSpell == 'magic-jar' || e.prison == 'possessed'
+                    || e.gives.exists(s, s.id == 'protection-from-evil-and-good'))
+                    && !all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && sheltered(w, host))
+                then:
+                  - set: { game.saveMagic: true }
+                  - call: savingThrow
+                    with: { creature: host, ability: "'cha'", dc: casting.spellDc }
+                    as: { saved: saved }
+                  - set: { game.saveMagic: false }
+                  - if: saved
+                    then:
+                      - create: { kind: effect, as: spared, fields: { source: actor, immuneSpell: "'magic-jar'", timeLeft: 86400 } }
+                      - link: { rel: affects, from: spared, to: host }
+                    else:
+                      - create:
+                          kind: effect
+                          as: held
+                          fields:
+                            source: actor
+                            prison: "'possessed'"
+                            seatWas: host.seat
+                            sideWas: host.side
+                            drainWas: host.abilityDrain
+                            castsAsWas: host.castsAs
+                            spentWas: host.slotsSpent
+                            knewWas: host.knows.map(s, s.id)
+                      - link: { rel: affects, from: held, to: host }
+                      # It keeps its own mind and spells, and has the body's Hit Points, Strength, Dexterity, Constitution,
+                      # Speed and senses.
+                      - set:
+                          host.seat: actor.seat
+                          host.side: actor.side
+                          host.castsAs: actor.casterLevel
+                          host.slotsSpent: actor.slotsSpent
+                      - set:
+                          "host.abilityDrain['int']": "host.abilityDrain['int'] + host.curAbility['int'] - actor.curAbility['int']"
+                          "host.abilityDrain['wis']": "host.abilityDrain['wis'] + host.curAbility['wis'] - actor.curAbility['wis']"
+                          "host.abilityDrain['cha']": "host.abilityDrain['cha'] + host.curAbility['cha'] - actor.curAbility['cha']"
+                      - each: had
+                        in: host.knows
+                        do:
+                          - unlink: { rel: knows, from: host, to: had }
+                      - each: lent
+                        in: actor.knows
+                        do:
+                          - link: { rel: knows, from: host, to: lent }
+                      - observe: { to: host, report: possessing, key: "'possessing'", with: { at: "actor.effects.filter(e, e.prison == 'jar')[0].home", work: casting.id } }
+                      - call: refresh
+                        with: { who: host }
+      - call: refresh
+        with: { who: actor }
+
+  jarReturn:
+    doc: Take a Magic action to go back from the possessed body to the container, within 100 feet of it.
+    actor: creature
+    gate: "reports.possessing.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: held
+        in: "actor.effects.filter(e, e.prison == 'possessed')"
+        do:
+          - if: "atFeet(held.source, actor, 100)"
+            then:
+              - call: restoreHost
+                with: { host: actor, held: held }
+
+  jarLeave:
+    doc: As a Magic action from the container, go back to its own living body, which ends the spell.
+    actor: creature
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
+    effects:
+      - set: { actor.soulActs: "0" }
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.prison == 'jar')"
+        do:
+          - call: endSpell
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+  breakJar:
+    doc: Ruled by the GM. The container of a Magic Jar is destroyed, and its spell ends.
+    actor: creature
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == actor && w.spell.prison == 'jar')"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+menus:
+  turn: [seekExit, leaveStone, haulAlong, shiftHeight, jarPossess, jarReturn, jarLeave]

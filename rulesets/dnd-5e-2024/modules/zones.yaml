@@ -30,6 +30,7 @@ kinds:
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
       drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
       gloom: { type: bool, default: false, public: true, doc: It fills its area with magical darkness. }
+      daylight: { type: bool, default: false, public: true, doc: Its light no magical darkness of a lower level puts out. }
       hidden: { type: bool, default: false, public: true, doc: It is noticed only by a Perception check against the save DC. }
       sunlight: { type: bool, default: false, public: true, doc: The light it fills its area with is sunlight. }
       drag: { type: int, default: 0, public: true, doc: "Times 5 feet of movement that each 5 feet in its area costs more." }
@@ -83,6 +84,11 @@ functions:
               range(low.size() * floorDiv(work.spell.height, 5))
                 .map(k, low[k % low.size()].offset(0, 0, floorDiv(k, low.size())))))
             .filter(p, inBounds(p) && zoneHolds(work, work.origin, work.aim, p, 1)))
+  outshone:
+    doc: Whether daylight over a cell is of a higher level than a casting's darkness, which it then holds off.
+    params: { over: "list<ongoing>", work: ongoing }
+    type: bool
+    value: "over.exists(d, d.spell.daylight && d.level > work.level)"
   groundTerrain:
     params: { over: "list<ongoing>", p: cell }
     type: terrain
@@ -106,7 +112,7 @@ functions:
     params: { over: "list<ongoing>", prisms: "list<ongoing>", p: cell }
     type: light
     value: >-
-      cel.bind(lit, over.filter(w, w.spell.illumines || w.spell.darkens || w.glows),
+      cel.bind(lit, over.filter(w, w.spell.illumines || (w.spell.darkens && !outshone(over, w)) || w.glows),
         cel.bind(under, lit.size() == 0 ? cellAt(p).underLight
             : cel.bind(w, lit[lit.size() - 1], w.glows ? w.glow : (w.spell.darkens ? 'dark' : 'bright')),
           prisms.exists(w, distance(w.aim, p) <= 200 && w.cells.exists(c, distance(c, p) <= 100)) ? 'bright'
@@ -351,7 +357,7 @@ procedures:
               underBarrier: "cellAt(square).barrier == (cellAt(square).underBarrier || over.exists(w, w.spell.barrier)) ? cellAt(square).underBarrier : cellAt(square).barrier"
               underSnag: "cellAt(square).snag == groundSnag(over, square) ? cellAt(square).underSnag : cellAt(square).snag"
               underSealed: "cellAt(square).sealed == (cellAt(square).underSealed || over.exists(w, w.spell.seals)) ? cellAt(square).underSealed : cellAt(square).sealed"
-              underGloom: "cellAt(square).gloom == (cellAt(square).underGloom || over.exists(w, w.spell.gloom)) ? cellAt(square).underGloom : cellAt(square).gloom"
+              underGloom: "cellAt(square).gloom == (cellAt(square).underGloom || over.exists(w, w.spell.gloom && !outshone(over, w))) ? cellAt(square).underGloom : cellAt(square).gloom"
               underSunlit: "cellAt(square).sunlit == (cellAt(square).underSunlit || over.exists(w, w.spell.sunlight)) ? cellAt(square).underSunlit : cellAt(square).sunlit"
               underDrag: >-
                 cellAt(square).drag == ([cellAt(square).underDrag] + over.map(w, w.spell.drag)).max()
@@ -376,7 +382,7 @@ procedures:
               barrier: "cellAt(square).underBarrier || over.exists(w, w.spell.barrier)"
               snag: "groundSnag(over, square)"
               sealed: "cellAt(square).underSealed || over.exists(w, w.spell.seals)"
-              gloom: "cellAt(square).underGloom || over.exists(w, w.spell.gloom)"
+              gloom: "cellAt(square).underGloom || over.exists(w, w.spell.gloom && !outshone(over, w))"
               sunlit: "cellAt(square).underSunlit || over.exists(w, w.spell.sunlight)"
               drag: "([cellAt(square).underDrag] + over.map(w, w.spell.drag)).max()"
 

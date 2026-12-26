@@ -1,0 +1,523 @@
+# Spells that guard a place, from Gate to Meld into Stone (SRD 5.2): Glyph of Warding, Guardian of Faith, Gust of
+# Wind, Hallow and Magic Circle. Each is a lasting area that `zones` lays, with a rule of its own.
+format: 4
+module: { id: spells-3-wards, title: "Warding spells, Gate to Meld into Stone" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, summons, gear, spell-move, wards, spells-3]
+
+globals:
+  wardings: { type: int, default: 0, doc: How many areas that ward against kinds of creature are laid. }
+  winds: { type: int, default: 0, doc: How many gusts of wind are blowing. }
+
+reports:
+  # A wind it keeps blowing, which it may turn, keyed by the casting's id.
+  blowing:
+    recall: false
+    fields: { at: cell }
+
+kinds:
+  spell:
+    fields:
+      wardTypes: { type: list<creatureType>, default: [], public: true, doc: "The creature types its caster may choose to ward against." }
+      reversed: { type: bool, default: false, public: true, doc: It keeps them in rather than out. }
+      wardsTeleport: { type: bool, default: false, public: true, doc: "A warded creature saves to teleport across, and attacks into it with Disadvantage." }
+      consecrates: { type: bool, default: false, public: true, doc: No two overlap. }
+      inside: { type: string, default: "", public: true, doc: "What it does besides to those inside: `courage`, `fear`, `silence`, `resistance` or `vulnerability`." }
+      peaceful: { type: bool, default: false, public: true, doc: The dead inside it can't be made Undead. }
+      guardDamage: { type: int, default: 0, public: true, doc: "Damage a spectral guardian deals to one who fails the save, half on a success." }
+      guardPool: { type: int, default: 0, public: true, doc: The damage after which the guardian is gone. }
+      gusts: { type: bool, default: false, public: true, doc: "Wind that pushes, slows who walks into it and puts out flames." }
+      drawn: { type: bool, default: false, public: true, doc: "Its area is laid where its caster stands, or a step from there, with no one in it." }
+      bursts: { type: string, default: "", public: true, doc: The entry that bursts where this is set off. }
+      stores: { type: bool, default: false, public: true, doc: It holds a spell that is cast on whoever sets it off. }
+
+  ongoing:
+    fields:
+      warded: { type: list<creatureType>, default: [], doc: The creature types it wards against. }
+      favoured: { type: list<creatureType>, default: [], doc: The creature types its further effect is on. }
+      dealt: { type: int, default: 0, carry: true, doc: Damage its guardian has dealt. }
+      struck: { type: int, default: 0, carry: true, doc: "The Hit Points and Temporary Hit Points of one its guardian is striking." }
+      sprung: { type: bool, default: false, carry: true, doc: Its glyph has been set off. }
+      stored: { type: string, default: "", doc: The id of the spell it holds. }
+      storedLevel: { type: int, default: 0 }
+
+  effect:
+    fields:
+      hushedBy: { type: string, default: "", carry: true, doc: The id of the ward that keeps it from holding. }
+      laidOn: { type: string, default: "", doc: "The id of the casting that left it on one inside, while it stays." }
+
+  creature:
+    derived:
+      noUndead:
+        type: bool
+        combine: any
+        doc: Its remains can't be made Undead.
+        sources:
+          rest: "game.wardings > 0 && all.ongoing.exists(w, w.spell.peaceful && w.placed && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))"
+      resisting:
+        sources:
+          hallowed: >-
+            game.wardings > 0 && all.ongoing.exists(w, w.placed && w.spell.inside == 'resistance' && w.damageType == t
+              && self.creatureType in w.favoured && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))
+      immuneToCondition:
+        sources:
+          courage: >-
+            c == 'frightened' && game.wardings > 0 && all.ongoing.exists(w, w.placed && w.spell.inside == 'courage'
+              && self.creatureType in w.favoured && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))
+
+functions:
+  crosses:
+    doc: Whether a creature of a warded type going from `from` to `to` crosses the ward the way it forbids.
+    params: { work: ongoing, who: creature, from: cell, to: cell }
+    type: bool
+    value: >-
+      who.creatureType in work.warded && (work.spell.reversed
+        ? zoneHolds(work, work.origin, work.aim, from, who.takes) && !zoneHolds(work, work.origin, work.aim, to, who.takes)
+        : !zoneHolds(work, work.origin, work.aim, from, who.takes) && zoneHolds(work, work.origin, work.aim, to, who.takes))
+  sheltered:
+    doc: Whether a ward protects a creature, one inside it, or outside one that keeps its kinds in.
+    params: { work: ongoing, who: creature }
+    type: bool
+    value: "zoneHolds(work, work.origin, work.aim, who.pos, who.takes) != work.spell.reversed"
+
+procedures:
+  chooseKinds:
+    doc: Asks a caster which creature types, one at a time, until it takes no more.
+    params: { who: creature, spell: spell, from: "list<creatureType>" }
+    returns: { chosen: "list<creatureType>" }
+    do:
+      - let: { left: "from.map(t, string(t))", kinds: "['']", more: true }
+      - while: more
+        do:
+          - call: ask
+            with: { who: who, about: spell.id, options: "left + ['']" }
+            as: { one: picked }
+          - if: "one == ''"
+            then:
+              - let: { more: false }
+            else:
+              - let: { left: "left.filter(t, t != one)", kinds: "kinds + [one]", more: "left.size() > 1" }
+      - let: { chosen: "from.filter(t, string(t) in kinds)" }
+
+  keepWard:
+    doc: What one ward does to one creature as it stands now.
+    params: { work: ongoing, who: creature }
+    do:
+      - let: { inside: "zoneHolds(work, work.origin, work.aim, who.pos, who.takes)" }
+      # A charm or fear from a warded kind doesn't hold on one the ward protects.
+      - each: held
+        in: >-
+          who.effects.filter(e, (e.condition in ['charmed', 'frightened'] || e.also in ['charmed', 'frightened'])
+            && e.laidOn == '' && e.source.creatureType in work.warded)
+        do:
+          - if: "sheltered(work, who)"
+            then:
+              - if: "held.suppressedFor == 0"
+                then:
+                  - set: { held.suppressedFor: "1000000000", held.hushedBy: work.id }
+            else:
+              - if: "held.hushedBy == work.id"
+                then:
+                  - set: { held.suppressedFor: "0", held.hushedBy: "''" }
+      - if: "work.spell.inside == 'fear' || work.spell.inside == 'silence'"
+        then:
+          - let:
+              mine: "who.effects.filter(e, e.laidOn == work.id)"
+              takes: "inside && (work.spell.inside == 'silence' || who.creatureType in work.favoured)"
+          - if: "takes && mine.size() == 0"
+            then:
+              - let: { given: "work.spell.inside == 'fear' ? 'frightened' : 'silenced'" }
+              - if: "!who.immuneToCondition[given]"
+                then:
+                  - create:
+                      kind: effect
+                      as: mark
+                      fields:
+                        condition: given
+                        also: "work.spell.inside == 'silence' ? 'deafened' : 'none'"
+                        source: work.caster
+                        laidOn: work.id
+                  - link: { rel: affects, from: mark, to: who }
+                  - emit: condition.gained
+                    with: { target: who, condition: given }
+          - if: "!takes"
+            then:
+              - each: old
+                in: mine
+                do:
+                  - destroy: old
+
+  blow:
+    doc: "The wind disperses gas and vapor and puts out the flames it reaches, a protected one half the time."
+    params: { work: ongoing }
+    do:
+      - each: cloud
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.disperses && w.id != work.id
+            && zoneCells(work).exists(p, zoneHolds(w, w.origin, w.aim, p, 1)))
+        do:
+          - call: endSpell
+            with: { work: cloud }
+      - each: who
+        in: "all.creature.filter(c, c.id != work.caster.id && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+        do:
+          - call: douse
+            with: { creature: who }
+          - each: flame
+            in: "who.holds.filter(i, i.lit)"
+            do:
+              - let: { out: true }
+              - if: "flame.hoods || flame.cone || flame.name.startsWith('Lamp')"
+                then:
+                  - roll: { as: coin, d: 2 }
+                  - let: { out: "coin == 1" }
+              - if: out
+                then:
+                  - set: { flame.lit: false }
+
+  endWard:
+    params: { work: ongoing }
+    do:
+      - each: held
+        in: "all.effect.filter(e, e.hushedBy == work.id)"
+        do:
+          - set: { held.suppressedFor: "0", held.hushedBy: "''" }
+      - each: left
+        in: "all.effect.filter(e, e.laidOn == work.id)"
+        do:
+          - destroy: left
+
+reactions:
+  # Magic Circle and Hallow.
+  - on: spell.placed
+    when: "spell.wardTypes.size() > 0 || spell.inside != '' || spell.peaceful || spell.consecrates"
+    do:
+      - set: { game.wardings: "game.wardings + 1" }
+      - let:
+          overlapped: >-
+            spell.consecrates && all.ongoing.exists(o, o.id != work.id && o.placed && o.spell.consecrates
+              && zoneCells(work).exists(p, zoneHolds(o, o.origin, o.aim, p, 1)))
+      - if: overlapped
+        then:
+          - call: endSpell
+            with: { work: work }
+        else:
+          - if: "spell.wardTypes.size() > 0"
+            then:
+              - call: chooseKinds
+                with: { who: caster, spell: spell, from: spell.wardTypes }
+                as: { kinds: chosen }
+              - set: { work.warded: kinds }
+          - if: "spell.inside in ['courage', 'fear', 'resistance', 'vulnerability']"
+            then:
+              - call: chooseKinds
+                with:
+                  who: caster
+                  spell: spell
+                  from: "['aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead']"
+                as: { liked: chosen }
+              - set: { work.favoured: liked }
+          - if: "spell.inside in ['resistance', 'vulnerability']"
+            then:
+              - call: ask
+                with:
+                  who: caster
+                  about: spell.id
+                  options: "['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']"
+                as: { one: picked }
+              - each: form
+                in: "['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'].filter(d, d == one)"
+                do:
+                  - set: { work.damageType: form }
+          - each: who
+            in: "all.creature.filter(c, !c.defeated)"
+            do:
+              - call: keepWard
+                with: { work: work, who: who }
+  - on: spell.ended
+    when: "work.placed && (spell.wardTypes.size() > 0 || spell.inside != '' || spell.peaceful || spell.consecrates)"
+    do:
+      - set: { game.wardings: "game.wardings - 1" }
+      - call: endWard
+        with: { work: work }
+  - on: creature.entered
+    when: "game.wardings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && (w.warded.size() > 0 || w.spell.inside != ''))"
+        do:
+          - call: keepWard
+            with: { work: work, who: creature }
+  - on: condition.gained
+    when: "game.wardings > 0 && (condition == 'charmed' || condition == 'frightened')"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.warded.size() > 0)"
+        do:
+          - call: keepWard
+            with: { work: work, who: target }
+  - on: creature.stepping
+    when: "game.wardings > 0"
+    do:
+      - if: "all.ongoing.exists(w, w.placed && w.warded.size() > 0 && crosses(w, mover, from, to))"
+        then:
+          - let: { barred: true }
+  - on: creature.shoved
+    doc: >-
+      A reversed Magic Circle keeps its kinds from leaving by any push, and no push moves a creature into a Guardian's
+      space. Other wards stop only what goes in willingly.
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && ((w.spell.reversed && w.spell.wardsTeleport && crosses(w, target, from, to))
+            || (w.spell.guardDamage > 0 && overlaps(to, target.takes, w.aim, 2))))
+        then:
+          - let: { barred: true }
+  - on: spell.arriving
+    doc: No teleport arrives in the space a Guardian holds.
+    when: "game.ongoings > 0"
+    do:
+      - if: "all.ongoing.exists(w, w.placed && w.spell.guardDamage > 0 && overlaps(to, who.takes, w.aim, 2))"
+        then:
+          - let: { stopped: true }
+  - on: spell.arriving
+    doc: A warded creature saves to teleport across a Magic Circle.
+    when: "game.wardings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.wardsTeleport && crosses(w, who, from, to))"
+        do:
+          - if: "!stopped"
+            then:
+              - set: { game.saveMagic: true }
+              - call: savingThrow
+                with: { creature: who, ability: "'cha'", dc: work.spellDc }
+                as: { saved: saved }
+              - set: { game.saveMagic: false }
+              - let: { stopped: "!saved" }
+  - on: attack.prepare
+    doc: A warded creature has Disadvantage attacking one a Magic Circle protects.
+    when: "game.wardings > 0"
+    do:
+      - if: "all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && attacker.creatureType in w.warded && sheltered(w, target))"
+        then:
+          - let: { disadvantage: true }
+  - on: wound.incoming
+    when: "game.wardings > 0"
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.inside == 'vulnerability' && w.damageType == damageType
+            && target.creatureType in w.favoured && zoneHolds(w, w.origin, w.aim, target.pos, target.takes))
+            && !(damageType in target.curVulnerable)
+        then:
+          - let: { amount: "amount * 2" }
+  # Globe of Invulnerability: an immobile Emanation, with what stands at its origin inside it.
+  - on: spell.placed
+    when: "spell.screens >= 0 && spell.shape == 'emanation'"
+    do:
+      - set:
+          work.cells: >-
+            cellsWithin(work.origin, zoneSize(work) + 5 * caster.takes).filter(p, inBounds(p) && (within(p, work.origin, caster.takes)
+              || (feetBetween(work.origin, caster.takes, p, 1) <= zoneSize(work) && clearLine(work.origin, caster.takes, p, 1))))
+
+  # Guardian of Faith.
+  - on: spell.placed
+    doc: It appears in an unoccupied space, the nearest to where it was aimed.
+    when: "spell.guardDamage > 0"
+    do:
+      - let:
+          free: >-
+            cellsWithin(work.aim, 15).filter(p, fits(p, 2, false) && rests(p, 2)
+              && !all.creature.exists(c, !c.defeated && overlaps(p, 2, c.pos, c.takes)))
+      - if: "free.size() > 0"
+        then:
+          - let: { spot: "sortBy(free, free.map(p, distance(work.aim, p))).first()" }
+          - set: { work.aim: spot, work.origin: spot }
+  - on: creature.stepping
+    doc: The guardian occupies its space, which no one enters.
+    when: "game.ongoings > 0"
+    do:
+      - if: "all.ongoing.exists(w, w.placed && w.spell.guardDamage > 0 && overlaps(to, mover.takes, w.aim, 2))"
+        then:
+          - let: { barred: true }
+
+  # Gust of Wind.
+  - on: spell.placed
+    when: "spell.gusts"
+    do:
+      - set: { game.winds: "game.winds + 1" }
+      - call: blow
+        with: { work: work }
+  - on: spell.ended
+    when: "spell.gusts && work.placed"
+    do:
+      - set: { game.winds: "game.winds - 1" }
+  - on: creature.entered
+    doc: Each foot moved toward the caster through the wind costs two.
+    when: "game.winds > 0"
+    do:
+      - if: >-
+          creature.movement > 0 && distance(from, creature.pos) <= 5 && all.ongoing.exists(w, w.placed && w.spell.gusts
+            && w.caster.id != creature.id && zoneHolds(w, w.origin, w.aim, from, creature.takes)
+            && feetBetween(w.caster.pos, w.caster.takes, creature.pos, creature.takes)
+              < feetBetween(w.caster.pos, w.caster.takes, from, creature.takes))
+        then:
+          - set: { creature.movement: "max(0, creature.movement - 5)" }
+
+  - on: creature.told
+    when: "game.winds > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.gusts && w.caster == who)"
+        do:
+          - observe: { to: who, report: blowing, key: work.id, with: { at: work.aim } }
+  - on: spell.ended
+    when: "spell.gusts && work.placed"
+    do:
+      - withdraw: { to: caster, report: blowing, key: work.id }
+
+  # Glyph of Warding.
+  - on: spell.placed
+    when: "spell.stores"
+    do:
+      - call: ask
+        with:
+          who: caster
+          about: spell.id
+          options: >-
+            caster.prepared.filter(s, s.level <= level && s.form in ['attack', 'save', 'area', 'special', 'summon']
+              && s.targets == 1 && s.count == 1 && s.id != spell.id && s.id in caster.castable
+              && (s.level == 0 || slotsFor(caster.slotsLeft, caster.pactLeft, caster.pactAt, false, [], s.id, s.level).size() > 0)).map(s, s.id)
+        as: { one: picked }
+      - each: held
+        in: "caster.prepared.filter(s, s.id == one)"
+        do:
+          - let: { at: "held.level == 0 ? 0 : slotsFor(caster.slotsLeft, caster.pactLeft, caster.pactAt, false, [], held.id, held.level).min()" }
+          - set: { work.stored: one, work.storedLevel: at }
+          - if: "at > 0"
+            then:
+              - if: "caster.slotsLeft[at] > 0"
+                then:
+                  - set: { "caster.slotsSpent[string(at)]": "1 + (string(at) in caster.slotsSpent ? caster.slotsSpent[string(at)] : 0)" }
+                else:
+                  - set: { caster.pactSpent: "caster.pactSpent + 1" }
+  # What an area of these does to one it affects. Other rules read the casting after this signal, so a glyph ends by
+  # `springs` and the guardian by its damage, once the area is done with them.
+  - on: spell.area
+    when: "work.spell.guardDamage > 0"
+    do:
+      - set: { work.struck: "target.hp + target.tempHp" }
+  - on: spell.aimed
+    when: "spell.guardDamage > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id && w.struck > 0)"
+        do:
+          - set: { work.dealt: "work.dealt + max(0, work.struck - target.hp - target.tempHp)", work.struck: "0" }
+          - if: "work.dealt >= work.spell.guardPool"
+            then:
+              - call: endSpell
+                with: { work: work }
+  - on: spell.area
+    when: "work.spell.gusts"
+    do:
+      - let: { used: work.spell, caster: work.caster }
+      - set: { game.saveMagic: true }
+      - call: savingThrow
+        with: { creature: target, ability: used.save, dc: caster.spellDc }
+        as: { saved: saved }
+      - set: { game.saveMagic: false }
+      - if: "!saved"
+        then:
+          - call: thrust
+            with: { by: caster, target: target, feet: used.push }
+  - on: spell.area
+    when: "(work.spell.bursts != '' || work.spell.stores) && !work.sprung"
+    do:
+      - set: { work.sprung: true }
+      - let: { used: work.spell, caster: work.caster, where: work.aim, level: work.level, kind: work.damageType, held: work.stored, at: work.storedLevel, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+      # An explosive rune bursts where it was drawn.
+      - if: "used.bursts != ''"
+        then:
+          - each: burst
+            in: "all.spell.filter(s, s.id == used.bursts)"
+            do:
+              - call: spellArea
+                with: { caster: caster, spell: burst, level: level, from: where, aim: where, damageType: kind }
+      # A spell glyph casts what it holds on whoever set it off, with no Concentration.
+      - if: "used.stores"
+        then:
+          - each: spell
+            in: "all.spell.filter(s, s.id == held)"
+            do:
+              - call: takeNumbers
+                with: { caster: caster, from: from, numbers: numbers }
+                as: { was: was, had: had }
+              - set: { game.unheld: true }
+              - call: declare
+                with: { caster: caster, spell: spell, level: at, pool: "'none'", via: "''", heard: false, shown: false }
+                as: { works: works }
+              - if: works
+                then:
+                  - if: "spell.form == 'area'"
+                    then:
+                      - call: spellArea
+                        with: { caster: caster, spell: spell, level: at, from: target.pos, aim: target.pos, damageType: spell.damageType }
+                    else:
+                      - if: "spell.form == 'summon'"
+                        then:
+                          - if: "spell.variants.size() > 0"
+                            then:
+                              - call: summon
+                                with: { caster: caster, spell: spell, variant: "spell.variants[0]", to: target.pos }
+                        else:
+                          - call: resolveSpell
+                            with: { caster: caster, spell: spell, level: at, target: target }
+              - set: { game.unheld: false }
+              - call: takeNumbers
+                with: { caster: caster, from: was, numbers: had }
+
+  # A ward or a mark drawn where its caster stands, or beside them.
+  - on: spell.aimed
+    when: "spell.drawn"
+    do:
+      - let: { at: caster.pos, way: "''" }
+      - if: "spell.reach != 'self' || spell.range > 0"
+        then:
+          - call: ask
+            with: { who: caster, about: spell.id, options: "['here', 'north', 'east', 'south', 'west']" }
+            as: { one: picked }
+          - let:
+              way: one
+          - let:
+              at: >-
+                caster.pos.offset(way == 'east' ? 1 : (way == 'west' ? -1 : 0), way == 'south' ? 1 : (way == 'north' ? -1 : 0), 0)
+          - if: "!inBounds(at) || solid(at)"
+            then:
+              - let: { at: caster.pos }
+      - call: spellArea
+        with: { caster: caster, spell: spell, level: level, from: at, aim: at, damageType: spell.damageType }
+
+intents:
+  turnWind:
+    doc: As a Bonus Action, turn the wind of a Gust of Wind to blow toward another point.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.blowing.map(r, r.key)" }
+      to:
+        type: cell
+        in: "cellsWithin(reports.me[0].fields.pos, 10).filter(p, p != reports.me[0].fields.pos && p.z == reports.me[0].fields.pos.z && inBounds(p))"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - set: { actor.bonus: "actor.bonus - 1", work.hit: "[]" }
+          - call: shiftArea
+            with: { work: work, to: to }
+          - call: blow
+            with: { work: work }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [turnWind]

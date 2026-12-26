@@ -47,6 +47,9 @@ modules:
   - spells-2
 
   - spells-3
+  - spells-3-wards
+  - spells-3-prisons
+  - spells-3-objects
 
   - spells-4
   - spells-4-places
