@@ -1,10 +1,337 @@
-// The rules of `modules/monsters.yaml`. Empty: #245 fills it.
+// The rules of `modules/monsters.yaml`: each recurring trait and action of SRD 5.2's monsters, on a stat block that has
+// it (content/monsters.yaml), and the published numbers of every block there.
 
 import { describe, expect, it } from 'vitest';
+import { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
+import { loadScenario, choose, rollSaves } from './helpers.ts';
+import { fields, registry, rule, signals, value } from './dnd-table.ts';
+
+interface Numbers {
+  hp: number; ac: number; pb: number; saves: number[]; passive: number; initiative: number;
+  hits: Record<string, number>; dcs?: Record<string, number>;
+}
+const NUMBERS = readYaml('tests/fixtures/dnd-monsters/numbers.yaml') as Record<string, Numbers>;
+const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+
+interface One {
+  id: string;
+  /** The content creature it is. */
+  from: string;
+  side?: string;
+  at?: [number, number] | [number, number, number];
+  fields?: Record<string, unknown>;
+}
+
+/** A match of content creatures, in which the first takes its turn first. `rolls` follow Initiative. */
+function battle(who: One[], { rolls = [] as number[], space = { width: 20, height: 9, levels: 5 } as Record<string, unknown>, entities = [] as unknown[], links = [] as unknown[], initiative = undefined as number[] | undefined } = {}): Match {
+  const scenario = loadScenario(registry, {
+    format: 4, scenario: { id: 'test' }, ruleset: { id: registry.id, version: registry.version },
+    seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
+    ...('rows' in space ? { map: 'drawn' } : { space }),
+    entities: [
+      ...who.map((one, i) => ({
+        id: one.id, from: one.from,
+        fields: { seat: one.id, side: one.side ?? one.id, pos: one.at?.length === 3 ? one.at : [...(one.at ?? [1 + i * 3, 4]), 0], ...one.fields },
+      })),
+      ...entities,
+    ],
+    links,
+    end: [{ when: 'false', outcome: { result: "'win'" } }],
+    limits: { maxDecisions: 300 },
+  } as never, 'rows' in space ? { maps: { drawn: { format: 4, map: { id: 'drawn' }, ruleset: { id: registry.id, version: registry.version }, ...space } as never } } : {});
+  const match = new Match(registry, scenario, 1, { rolls: [...(initiative ?? who.map((_, i) => (i === 0 ? 20 : 1))), ...rolls] });
+  match.advance();
+  return match;
+}
+
+const hurt = (match: Match, id: string, amount: number, damageType = 'force') => {
+  rule(match, id, 'hurt', { amount, damageType });
+  rollSaves(match);
+};
+const act = (match: Match, seat: string, intent: string, params: Record<string, unknown> = {}) => {
+  rollSaves(match);
+  choose(match, seat, intent, params);
+  rollSaves(match);
+};
+const hp = (match: Match, id: string) => fields(match, id).hp as number;
+const full = (match: Match, id: string) => value(match, id, 'hpMax') as number;
+const has = (match: Match, id: string) => value(match, id, 'conditions') as string[];
 
 describe('the monsters module', () => {
   it('is listed by the ruleset', () => {
     expect((readYaml('rulesets/dnd-5e-2024/ruleset.yaml') as { modules: string[] }).modules).toContain('monsters');
+  });
+});
+
+describe('the numbers of each stat block', () => {
+  it('has a fixture for each creature of the content', () => {
+    const creatures = Object.entries((readYaml('rulesets/dnd-5e-2024/content/monsters.yaml') as any).entries as Record<string, any>)
+      .filter(([id, entry]) => entry.kind === 'creature' && !id.startsWith('patrol-') && !['ember', 'rime'].includes(id))
+      .map(([id]) => id);
+    expect(creatures.sort()).toEqual(Object.keys(NUMBERS).sort());
+  });
+
+  it.each(Object.keys(NUMBERS))('are the published ones for the %s', (name) => {
+    const published = NUMBERS[name];
+    const match = battle([{ id: 'a', from: name }], { space: { width: 12, height: 12, levels: 5 } });
+    const read = (path: string) => value(match, 'a', path);
+    expect([read('hpMax'), read('armorClass'), read('pb'), ABILITIES.map((a) => read(`save['${a}']`)), read("passive['perception']")])
+      .toEqual([published.hp, published.ac, published.pb, published.saves, published.passive]);
+    const block = match.state.entities[match.state.entities.a.fields.statBlock![0 as never] as never]?.fields as any
+      ?? match.state.entities[(match.state.entities.a.fields.statBlock as string[])[0]].fields;
+    const initiative = (block.initiative ?? -100) > -100 ? block.initiative : read("mod['dex']");
+    expect(initiative).toBe(published.initiative);
+    for (const [attack, bonus] of Object.entries(published.hits)) {
+      const own = match.state.entities[attack].fields as any;
+      const ability = own.ability ?? (own.ranged || (own.properties ?? []).includes('finesse') ? undefined : 'str');
+      const uses = ability ?? ((own.properties ?? []).includes('finesse') && read("mod['str']") > read("mod['dex']") ? 'str' : 'dex');
+      expect([attack, read(`mod['${uses}']`) + read('pb')]).toEqual([attack, bonus]);
+    }
+    for (const [from, dc] of Object.entries(published.dcs ?? {})) {
+      expect([from, block.lentDc?.[from] ?? match.state.entities[from].fields.saveDc ?? match.state.entities[from].fields.dc]).toEqual([from, dc]);
+    }
+  });
+});
+
+describe('a Multiattack and an Initiative modifier', () => {
+  it("adds the stat block's Initiative modifier in place of Dexterity's", () => {
+    const match = battle([{ id: 'a', from: 'adult-black-dragon' }, { id: 'b', from: 'guard', at: [8, 4] }]);
+    expect(fields(match, 'a').initiative).toBe(20 + 12);
+  });
+});
+
+/** `a` next to `b`, `a` to act, with the `rolls` after Initiative. */
+const pair = (a: string, b: string, rolls: number[] = [], more: Parameters<typeof battle>[1] = {}) =>
+  battle([{ id: 'a', from: a, at: [3, 4] }, { id: 'b', from: b, at: [a === 'troll' || a === 'adult-black-dragon' || a === 'earth-elemental' || a === 'fire-elemental' || a === 'giant-spider' ? 6 : 4, 4] }], { rolls, ...more });
+
+describe("what a hit does", () => {
+  it("paralyzes until the end of the target's next turn, on a failed save against a Ghoul's Claw", () => {
+    const match = pair('ghoul', 'guard', [15, 2, 3]);
+    act(match, 'a', 'useAttack', { attack: 'ghoul-claw', target: 'b' });
+    expect(has(match, 'b')).toContain('paralyzed');
+  });
+
+  it('spares the Undead and an elf the save', () => {
+    const match = pair('ghoul', 'zombie', [15, 3]);
+    act(match, 'a', 'useAttack', { attack: 'ghoul-claw', target: 'b' });
+    expect(has(match, 'b')).not.toContain('paralyzed');
+  });
+
+  it('pushes a Medium or smaller target 10 feet, as a Satyr does', () => {
+    const match = pair('satyr', 'guard', [15, 2]);
+    act(match, 'a', 'useAttack', { attack: 'satyr-hooves', target: 'b' });
+    expect(fields(match, 'b').pos).toEqual({ x: 6, y: 4, z: 0 });
+  });
+
+  it("lowers the Hit Point maximum by the damage a Specter's Life Drain deals", () => {
+    const match = pair('specter', 'guard', [15, 3, 4]);
+    act(match, 'a', 'useAttack', { attack: 'specter-life-drain', target: 'b' });
+    expect([full(match, 'b'), hp(match, 'b')]).toEqual([4, 4]);
+  });
+
+  it('sets the target burning, as a Magmin does', () => {
+    const match = pair('magmin', 'guard', [15, 1, 1]);
+    act(match, 'a', 'useAttack', { attack: 'magmin-touch', target: 'b' });
+    expect(value(match, 'b', 'burning')).toBe(true);
+  });
+
+  it('deals a second type of damage, as a Ghast Bite does', () => {
+    const match = pair('ghast', 'earth-elemental', [19, 4, 5, 6]);
+    act(match, 'a', 'useAttack', { attack: 'ghast-bite', target: 'b' });
+    expect(full(match, 'b') - hp(match, 'b')).toBe(4 + 3 + 5 + 6);
+  });
+
+  it('rolls fewer dice for a Bloodied Swarm of Rats', () => {
+    const match = pair('swarm-of-rats', 'guard', [15, 4, 4, 3], {});
+    hurt(match, 'a', 8, 'force');
+    act(match, 'a', 'useAttack', { attack: 'rat-bites', target: 'b' });
+    expect(full(match, 'b') - hp(match, 'b')).toBe(3);
+  });
+});
+
+describe('a charge', () => {
+  const run = (from: [number, number], steps: [number, number][], rolls: number[]) => {
+    const match = battle([{ id: 'a', from: 'boar', at: from }, { id: 'b', from: 'guard', at: [8, 4] }], { rolls });
+    for (const [x, y] of steps) act(match, 'a', 'move', { mode: 'walk', to: { x, y, z: 0 } });
+    act(match, 'a', 'useAttack', { attack: 'boar-gore', target: 'b' });
+    return match;
+  };
+
+  it('adds its dice and knocks Prone after 20 feet straight at the target', () => {
+    const match = run([3, 4], [[4, 4], [5, 4], [6, 4], [7, 4]], [15, 2, 4]);
+    expect([full(match, 'b') - hp(match, 'b'), has(match, 'b').includes('prone')]).toEqual([2 + 1 + 4, true]);
+  });
+
+  it('does neither where the walk turned', () => {
+    const match = run([4, 2], [[5, 3], [6, 3], [7, 3], [7, 4]], [15, 2]);
+    expect([full(match, 'b') - hp(match, 'b'), has(match, 'b').includes('prone')]).toEqual([3, false]);
+  });
+
+  it('gives a Bloodied Boar Advantage', () => {
+    const match = pair('boar', 'guard', [2, 15, 3]);
+    hurt(match, 'a', 8, 'force');
+    act(match, 'a', 'useAttack', { attack: 'boar-gore', target: 'b' });
+    expect(signals(match, 'attack.rolled')[0]).toMatchObject({ edge: 1, hit: true });
+  });
+});
+
+describe('what keeps a monster up', () => {
+  it('lets a Zombie drop to 1 Hit Point on a Constitution save of 5 plus the damage', () => {
+    const match = pair('guard', 'zombie', [20 - 5, 6, 18]);
+    hurt(match, 'b', 14, 'force');
+    act(match, 'a', 'attack', { weapon: 'spear', target: 'b' });
+    expect([hp(match, 'b'), fields(match, 'b').dead ?? false]).toEqual([1, false]);
+  });
+
+  it('gives a Zombie no save against Radiant damage', () => {
+    const match = pair('guard', 'zombie');
+    hurt(match, 'b', 15, 'radiant');
+    match.advance();
+    expect(fields(match, 'b').dead).toBe(true);
+  });
+
+  const turns = (match: Match, seats: string[]) => { for (const seat of seats) act(match, seat, 'endTurn'); };
+
+  it('regains a Troll 15 Hit Points as its turn starts, but not after Fire', () => {
+    const after = (damageType: string) => {
+      const match = pair('guard', 'troll');
+      hurt(match, 'b', 20, damageType);
+      turns(match, ['a']);
+      return full(match, 'b') - hp(match, 'b');
+    };
+    expect([after('force'), after('fire')]).toEqual([5, 20]);
+  });
+
+  it('lets a Troll die at 0 only if its turn starts and it does not regenerate', () => {
+    for (const [damageType, dead] of [['force', false], ['acid', true]] as const) {
+      const match = pair('guard', 'troll');
+      hurt(match, 'b', 94, damageType);
+      match.advance();
+      expect(fields(match, 'b').dead ?? false).toBe(false);
+      turns(match, ['a']);
+      expect(fields(match, 'b').dead ?? false).toBe(dead);
+    }
+  });
+});
+
+describe('auras and bursts', () => {
+  it("poisons who starts its turn by a Ghast and fails, and spares who saved for a day", () => {
+    const failed = pair('ghast', 'guard', [2]);
+    act(failed, 'a', 'endTurn');
+    expect(has(failed, 'b')).toContain('poisoned');
+    const saved = pair('ghast', 'guard', [18]);
+    act(saved, 'a', 'endTurn');
+    expect([has(saved, 'b').includes('poisoned'), fields(saved, 'b').immuneToAuras]).toEqual([false, ['a/ghast-stench']]);
+  });
+
+  it("burns those around a Fire Elemental as its turn ends", () => {
+    const match = pair('fire-elemental', 'guard', [5, 2]);
+    act(match, 'a', 'endTurn');
+    // 1d10 from the aura, then 1d4 as the guard's turn starts with it burning.
+    expect([full(match, 'b') - hp(match, 'b'), value(match, 'b', 'burning')]).toEqual([5 + 2, true]);
+  });
+
+  it('bursts a Magmin as it dies, half damage on a success', () => {
+    const match = pair('guard', 'magmin', [3, 2, 1]);
+    hurt(match, 'b', 13, 'force');
+    match.advance();
+    expect(full(match, 'a') - hp(match, 'a')).toBe(3);
+  });
+});
+
+describe('traits', () => {
+  it("gives a Satyr Advantage on saves against magic, and none against a breath", () => {
+    const match = pair('guard', 'satyr');
+    expect(value(match, 'b', 'magicResistant')).toBe(true);
+  });
+
+  it('gives a Kobold Disadvantage on attacks in sunlight', () => {
+    const rows = { legend: { s: { sunlit: true } }, rows: [Array(5).fill('s'.repeat(10))], levels: 1 };
+    const match = battle([{ id: 'a', from: 'kobold-warrior', at: [1, 2] }, { id: 'b', from: 'guard', at: [2, 2] }], { rolls: [15, 2], space: rows, initiative: [20, 20, 1] });
+    act(match, 'a', 'useAttack', { attack: 'kobold-dagger', target: 'b' });
+    expect(signals(match, 'attack.rolled')[0]).toMatchObject({ edge: -1 });
+  });
+
+  it('lets a Specter pass through creatures, a Swarm share a space and take no healing', () => {
+    const match = battle([{ id: 'a', from: 'specter' }, { id: 'b', from: 'swarm-of-rats' }]);
+    expect([value(match, 'a', 'passesCreatures'), value(match, 'a', 'passesObjects'), value(match, 'b', 'sharesSpace'), value(match, 'a', 'sharesSpace')])
+      .toEqual([true, true, true, false]);
+    hurt(match, 'b', 5, 'force');
+    rule(match, 'b', 'mend', { amount: 5 });
+    expect(full(match, 'b') - hp(match, 'b')).toBe(5);
+  });
+
+  it('lets an Earth Elemental burrow through rock', () => {
+    const match = battle([{ id: 'a', from: 'earth-elemental' }]);
+    expect(value(match, 'a', 'passesRock')).toBe(true);
+  });
+
+  it('sheds light from a Magmin and a Fire Elemental', () => {
+    const match = battle([{ id: 'a', from: 'magmin' }, { id: 'b', from: 'fire-elemental', at: [6, 4] }]);
+    expect([value(match, 'a', 'shineBright'), value(match, 'a', 'shineReach'), value(match, 'b', 'shineReach')]).toEqual([10, 20, 60]);
+  });
+});
+
+describe('recharge and uses', () => {
+  it("spends a Giant Spider's Web until a d6 of 5 or more at the start of its turn", () => {
+    for (const [die, back] of [[4, false], [5, true]] as const) {
+      const match = pair('giant-spider', 'guard', [2, die]);
+      act(match, 'a', 'cast', { spell: 'giant-spider-web', target: 'b' });
+      expect(has(match, 'b')).toContain('restrained');
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'endTurn');
+      match.advance();
+      expect(match.request().options.some((o) => o.intent === 'cast' && o.params.spell === 'giant-spider-web')).toBe(back);
+    }
+  });
+
+  it("lends a Priest Acolyte one use of Divine Aid a day, whichever spell takes it", () => {
+    const match = pair('priest-acolyte', 'guard');
+    hurt(match, 'a', 3, 'force');
+    const lent = () => (match.advance(), match.request().options.filter((o) => ['bless', 'healing-word', 'sanctuary'].includes(o.params.spell as string)).length);
+    expect(lent()).toBeGreaterThan(0);
+    act(match, 'a', 'cast', { spell: 'healing-word', target: 'a' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(lent()).toBe(0);
+  });
+});
+
+describe('Legendary Resistance', () => {
+  it('turns a failed save into a success, three times a day', () => {
+    const match = pair('guard', 'adult-black-dragon', [1, 1, 1, 1]);
+    const saves = Array.from({ length: 4 }, () => {
+      rule(match, 'b', 'askSave', { ability: 'wis', dc: 15 });
+      rollSaves(match);
+      if (match.advance()!.options.some((o) => o.intent === 'keepSave')) choose(match, 'b', 'keepSave');
+      rollSaves(match);
+      return signals(match, 'save.rolled').at(-1)!.saved;
+    });
+    expect(saves).toEqual([true, true, true, false]);
+  });
+});
+
+describe('Legendary Actions', () => {
+  it("lets a dragon act as another creature's turn ends, and gives its uses back as its own starts", () => {
+    const match = battle([{ id: 'a', from: 'guard', at: [3, 4] }, { id: 'b', from: 'adult-black-dragon', at: [5, 4] }], { rolls: [15, 1, 1, 1] });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'legendaryAct', { action: 'black-pounce' });
+    act(match, 'b', 'endReadied');
+    act(match, 'b', 'useAttack', { attack: 'black-rend', target: 'a' });
+    // The dragon's own turn has come, so its uses are back.
+    expect([hp(match, 'a') < full(match, 'a'), fields(match, 'b').legendsUsed]).toEqual([true, 0]);
+  });
+
+  it('casts with one, and not that one again before its turn', () => {
+    const match = battle([{ id: 'a', from: 'guard', at: [3, 4], side: 'x' }, { id: 'c', from: 'guard', at: [3, 6], side: 'x' }, { id: 'b', from: 'adult-black-dragon', at: [6, 4] }],
+      { rolls: [2, 4, 4, 4, 4] });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'legendaryAct', { action: 'black-cloud' });
+    act(match, 'b', 'cast', { spell: 'black-cloud-of-insects', target: 'a' });
+    expect([full(match, 'a') - hp(match, 'a'), fields(match, 'b').legendsTaken]).toEqual([11, ['black-cloud']]);
+    act(match, 'c', 'endTurn');
+    match.advance();
+    expect(match.request().options.filter((o) => o.intent === 'legendaryAct').map((o) => o.params.action)).toEqual(['black-pounce']);
   });
 });

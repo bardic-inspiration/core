@@ -1,12 +1,11 @@
 # Each monster is a `statBlock` of its published numbers and a creature that
 # uses it, which a scenario places with its seat, side and position. What play
-# spends, such as spell slots, is the creature's. Stat-block inputs follow
-# SRD 5.2, written from the published blocks and not yet checked against
-# ttrpg-library, except the worg's and the scout's, which are the ones there
-# (content/dnd-5e-2024/creature/). The acolyte's healing is given as two level 1
-# slots, where the stat block gives uses per day. Ember and Rime are written
-# for the mage duel, not taken from a stat block: casters with slots for levels
-# 1 to 3, built on the creature rules.
+# spends, such as spell slots and uses a day, is the creature's. Stat-block
+# inputs follow SRD 5.2, and tests/dnd-monsters.test.ts holds their numbers to
+# it; the worg's and the scout's are also the ones in ttrpg-library
+# (content/dnd-5e-2024/creature/), and the rest aren't checked against it.
+# Ember and Rime are written for the mage duel, not taken from a stat block:
+# casters with slots for levels 1 to 3, built on the creature rules.
 # A `patrol-` entry is one the GM lets make Death Saving Throws as a character does.
 format: 4
 content: { id: monsters, version: 0.2.0, title: Monsters }
@@ -18,18 +17,20 @@ entries:
       { name: Tough, size: medium, cr: "1/2", hitDice: 5, ac: 12, speed: 30, ability: { str: 15, dex: 12, con: 14, int: 10, wis: 10, cha: 11 }, packTactics: true }
   tough:
     kind: creature
-    fields: { name: Tough, statBlock: [tough-stats] }
+    fields: { name: Tough, statBlock: [tough-stats], ammo: { none: 0, arrow: 0, bolt: 20, bullet: 0, needle: 0 } }
     links:
       - { rel: wields, to: mace }
+      - { rel: wields, to: heavy-crossbow }
   patrol-tough:
     kind: creature
-    fields: { name: Tough, statBlock: [tough-stats], fallsAtZero: true }
+    fields: { name: Tough, statBlock: [tough-stats], fallsAtZero: true, ammo: { none: 0, arrow: 0, bolt: 20, bullet: 0, needle: 0 } }
     links:
       - { rel: wields, to: mace }
+      - { rel: wields, to: heavy-crossbow }
   guard-stats:
     kind: statBlock
     fields:
-      { name: Guard, size: medium, cr: "1/8", hitDice: 2, ac: 16, speed: 30, ability: { str: 13, dex: 12, con: 12, int: 10, wis: 11, cha: 10 } }
+      { name: Guard, size: medium, cr: "1/8", hitDice: 2, ac: 16, speed: 30, ability: { str: 13, dex: 12, con: 12, int: 10, wis: 11, cha: 10 }, skills: [perception] }
   guard:
     kind: creature
     fields: { name: Guard, statBlock: [guard-stats] }
@@ -43,7 +44,8 @@ entries:
   scout-stats:
     kind: statBlock
     fields:
-      { name: Scout, size: medium, cr: "1/2", hitDice: 3, ac: 13, speed: 30, ability: { str: 11, dex: 14, con: 12, int: 11, wis: 13, cha: 11 }, multiattack: [[[shortsword, longbow], [shortsword, longbow]]] }
+      { name: Scout, size: medium, cr: "1/2", hitDice: 3, ac: 13, speed: 30, ability: { str: 11, dex: 14, con: 12, int: 11, wis: 13, cha: 11 }, multiattack: [[[shortsword, longbow], [shortsword, longbow]]],
+        skills: [nature, perception, stealth, survival], expertise: [nature, perception, stealth, survival] }
   scout:
     kind: creature
     fields: { name: Scout, statBlock: [scout-stats], ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } }
@@ -59,31 +61,42 @@ entries:
   priest-acolyte-stats:
     kind: statBlock
     fields:
-      { name: Priest Acolyte, size: medium, cr: "1/4", hitDice: 2, ac: 13, speed: 30, ability: { str: 14, dex: 10, con: 12, int: 10, wis: 14, cha: 11 }, castingAbility: wis }
+      { name: Priest Acolyte, size: medium, cr: "1/4", hitDice: 2, ac: 13, speed: 30, ability: { str: 14, dex: 10, con: 12, int: 10, wis: 14, cha: 11 }, castingAbility: wis, skills: [medicine, religion],
+        lendsKnown: [healing-word, bless, sanctuary], daily: { divineAid: 1 }, dailyAs: { healing-word: divineAid, bless: divineAid, sanctuary: divineAid } }
+    links:
+      - { rel: strikes, to: acolyte-mace }
+      - { rel: strikes, to: radiant-flame }
   priest-acolyte:
     kind: creature
-    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], castsAs: 1 }
+    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats] }
     links:
-      - { rel: wields, to: mace }
-      - { rel: knows, to: sacred-flame }
       - { rel: knows, to: healing-word }
+      - { rel: knows, to: bless }
+      - { rel: knows, to: sanctuary }
   patrol-priest-acolyte:
     kind: creature
-    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fallsAtZero: true, castsAs: 1 }
+    fields: { name: Priest Acolyte, statBlock: [priest-acolyte-stats], fallsAtZero: true }
     links:
-      - { rel: wields, to: mace }
-      - { rel: knows, to: sacred-flame }
       - { rel: knows, to: healing-word }
+      - { rel: knows, to: bless }
+      - { rel: knows, to: sanctuary }
+  acolyte-mace:
+    kind: attack
+    fields: { name: Mace, die: 6, damageType: bludgeoning, moreDice: 1, moreDie: 4, moreType: radiant }
+  # It adds no modifier to its damage, which a negative `flat` takes off again.
+  radiant-flame:
+    kind: attack
+    fields: { name: Radiant Flame, ability: wis, dice: 2, die: 6, flat: -2, damageType: radiant, ranged: true, range: 60, longRange: 60 }
   worg-bite:
     kind: attack
     fields: { name: Bite, die: 8, damageType: piercing, exposes: true }
   wolf-bite:
     kind: attack
-    fields: { name: Bite, die: 6, damageType: piercing, knocksProne: true }
+    fields: { name: Bite, die: 6, damageType: piercing, knocksProne: true, proneUpTo: medium }
   worg-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Worg, creatureType: fey, size: large, cr: "1/2", hitDice: 4, ac: 13, speed: 50, ability: { str: 16, dex: 13, con: 13, int: 7, wis: 11, cha: 8 } }
+      { darkvision: 60, name: Worg, creatureType: fey, size: large, cr: "1/2", hitDice: 4, ac: 13, speed: 50, ability: { str: 16, dex: 13, con: 13, int: 7, wis: 11, cha: 8 }, skills: [perception], expertise: [perception] }
     links:
       - { rel: strikes, to: worg-bite }
   worg:
@@ -92,6 +105,9 @@ entries:
   skeleton-shortsword:
     kind: attack
     fields: { name: Shortsword, ability: dex, die: 6, damageType: piercing }
+  skeleton-shortbow:
+    kind: attack
+    fields: { name: Shortbow, ability: dex, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320 }
   skeleton-stats:
     kind: statBlock
     fields:
@@ -99,10 +115,14 @@ entries:
         immune: [poison], vulnerable: [bludgeoning], conditionImmunities: [exhaustion, poisoned] }
     links:
       - { rel: strikes, to: skeleton-shortsword }
+      - { rel: strikes, to: skeleton-shortbow }
+  skeleton:
+    kind: creature
+    fields: { name: Skeleton, statBlock: [skeleton-stats], ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } }
   wolf-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Wolf, creatureType: beast, size: medium, cr: "1/4", hitDice: 2, ac: 12, speed: 40, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, packTactics: true }
+      { darkvision: 60, name: Wolf, creatureType: beast, size: medium, cr: "1/4", hitDice: 2, ac: 12, speed: 40, ability: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, packTactics: true, skills: [perception, stealth], expertise: [perception] }
     links:
       - { rel: strikes, to: wolf-bite }
   wolf:
@@ -111,7 +131,7 @@ entries:
   goblin-warrior-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Goblin Warrior, creatureType: fey, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true }
+      { darkvision: 60, name: Goblin Warrior, creatureType: fey, size: small, cr: "1/4", hitDice: 3, ac: 15, speed: 30, ability: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }, nimbleEscape: true, skills: [stealth], expertise: [stealth] }
   goblin-warrior:
     kind: creature
     fields: { name: Goblin Warrior, statBlock: [goblin-warrior-stats], ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } }
@@ -150,3 +170,239 @@ entries:
       - { rel: knows, to: hold-person }
       - { rel: knows, to: misty-step }
       - { rel: knows, to: counterspell }
+  # The stat blocks below each use a recurring trait or action of modules/monsters.yaml.
+  troll-rend:
+    kind: attack
+    fields: { name: Rend, dice: 2, die: 6, damageType: slashing, reach: 10 }
+  troll-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Troll, creatureType: giant, size: large, cr: "5", hitDice: 9, ac: 15, speed: 30, ability: { str: 18, dex: 13, con: 20, int: 7, wis: 9, cha: 7 },
+        skills: [perception], expertise: [perception], multiattack: [[[troll-rend], [troll-rend], [troll-rend]]],
+        regenerates: 15, regenerationStops: [acid, fire], traits: [diesOnlyUnregenerated], charger: true }
+    links:
+      - { rel: strikes, to: troll-rend }
+  troll:
+    kind: creature
+    fields: { name: Troll, statBlock: [troll-stats] }
+  zombie-slam:
+    kind: attack
+    fields: { name: Slam, die: 8, damageType: bludgeoning }
+  zombie-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Zombie, creatureType: undead, size: medium, cr: "1/4", hitDice: 2, ac: 8, speed: 20, ability: { str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5 },
+        saves: [wis], immune: [poison], conditionImmunities: [exhaustion, poisoned], traits: [undeadFortitude] }
+    links:
+      - { rel: strikes, to: zombie-slam }
+  zombie:
+    kind: creature
+    fields: { name: Zombie, statBlock: [zombie-stats] }
+  ghoul-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, die: 6, damageType: piercing, moreDice: 1, moreDie: 6, moreType: necrotic }
+  ghoul-claw:
+    kind: attack
+    fields: { name: Claw, ability: dex, die: 4, damageType: slashing, inflicts: paralyzed, inflictsEnds: targetTurnEnd, saveDc: 10, spares: [undead], sparesTags: [elf] }
+  ghoul-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Ghoul, creatureType: undead, size: medium, cr: "1", hitDice: 5, ac: 12, speed: 30, ability: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 },
+        immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned], multiattack: [[[ghoul-bite], [ghoul-bite]]] }
+    links:
+      - { rel: strikes, to: ghoul-bite }
+      - { rel: strikes, to: ghoul-claw }
+  ghoul:
+    kind: creature
+    fields: { name: Ghoul, statBlock: [ghoul-stats] }
+  ghast-bite:
+    kind: attack
+    fields: { name: Bite, die: 8, damageType: piercing, moreDice: 2, moreDie: 8, moreType: necrotic }
+  ghast-claw:
+    kind: attack
+    fields: { name: Claw, dice: 2, die: 6, damageType: slashing, inflicts: paralyzed, inflictsEnds: targetTurnEnd, saveDc: 10, spares: [undead] }
+  ghast-stench:
+    kind: monsterAura
+    fields: { name: Stench, at: turnStart, radius: 5, save: con, dc: 10, inflicts: poisoned, immunizes: true }
+  ghast-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Ghast, creatureType: undead, size: medium, cr: "2", hitDice: 8, ac: 13, speed: 30, ability: { str: 16, dex: 17, con: 10, int: 11, wis: 10, cha: 8 },
+        saves: [wis], resists: [necrotic], immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned], auras: [ghast-stench] }
+    links:
+      - { rel: strikes, to: ghast-bite }
+      - { rel: strikes, to: ghast-claw }
+  ghast:
+    kind: creature
+    fields: { name: Ghast, statBlock: [ghast-stats] }
+  specter-life-drain:
+    kind: attack
+    fields: { name: Life Drain, ability: dex, dice: 2, die: 6, flat: -2, damageType: necrotic, drains: true }
+  specter-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Specter, creatureType: undead, size: medium, cr: "1", hitDice: 5, ac: 12, speed: 30, fly: 50, hover: true,
+        ability: { str: 1, dex: 14, con: 11, int: 10, wis: 10, cha: 11 },
+        resists: [acid, bludgeoning, cold, fire, lightning, piercing, slashing, thunder], immune: [necrotic, poison],
+        conditionImmunities: [charmed, exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious],
+        traits: [incorporeal, sunlightSensitivity] }
+    links:
+      - { rel: strikes, to: specter-life-drain }
+  specter:
+    kind: creature
+    fields: { name: Specter, statBlock: [specter-stats] }
+  rat-bites:
+    kind: attack
+    fields: { name: Bites, ability: dex, dice: 2, die: 4, damageType: piercing, bloodiedDice: 1 }
+  swarm-of-rats-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 30, name: Swarm of Rats, creatureType: beast, size: medium, cr: "1/4", hitDice: 4, ac: 10, speed: 30, climb: 30,
+        ability: { str: 9, dex: 11, con: 9, int: 2, wis: 10, cha: 3 }, saves: [dex], resists: [bludgeoning, piercing, slashing],
+        conditionImmunities: [charmed, frightened, grappled, paralyzed, petrified, prone, restrained, stunned], traits: [swarm] }
+    links:
+      - { rel: strikes, to: rat-bites }
+  swarm-of-rats:
+    kind: creature
+    fields: { name: Swarm of Rats, statBlock: [swarm-of-rats-stats] }
+  magmin-touch:
+    kind: attack
+    fields: { name: Touch, ability: dex, dice: 2, die: 4, damageType: fire, ignites: true }
+  magmin-burst:
+    kind: monsterAura
+    fields: { name: Death Burst, at: death, radius: 10, save: dex, dc: 11, dice: 2, die: 6, damageType: fire, half: true }
+  magmin-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Magmin, creatureType: elemental, size: small, cr: "1/2", hitDice: 3, ac: 14, speed: 30, ability: { str: 7, dex: 15, con: 12, int: 8, wis: 11, cha: 10 },
+        immune: [fire], auras: [magmin-burst], sheds: 10, shedsDim: 10 }
+    links:
+      - { rel: strikes, to: magmin-touch }
+  magmin:
+    kind: creature
+    fields: { name: Magmin, statBlock: [magmin-stats] }
+  kobold-dagger:
+    kind: attack
+    fields: { name: Dagger, ability: dex, die: 4, damageType: piercing, thrown: true, range: 20, longRange: 60 }
+  kobold-warrior-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Kobold Warrior, creatureType: dragon, size: small, cr: "1/8", hitDice: 3, ac: 14, speed: 30, ability: { str: 7, dex: 15, con: 9, int: 8, wis: 7, cha: 8 },
+        packTactics: true, traits: [sunlightSensitivity] }
+    links:
+      - { rel: strikes, to: kobold-dagger }
+  kobold-warrior:
+    kind: creature
+    fields: { name: Kobold Warrior, statBlock: [kobold-warrior-stats] }
+  satyr-hooves:
+    kind: attack
+    fields: { name: Hooves, ability: dex, die: 4, damageType: bludgeoning, pushes: 10, upTo: medium }
+  satyr-mockery:
+    kind: spell
+    fields: { name: Mockery, level: 0, form: save, range: 90, save: wis, dice: 1, die: 6, flat: 2, damageType: psychic, magical: false, verbal: false, somatic: false }
+  satyr-stats:
+    kind: statBlock
+    fields:
+      { name: Satyr, creatureType: fey, size: medium, cr: "1/2", hitDice: 7, ac: 13, speed: 40, ability: { str: 12, dex: 16, con: 11, int: 12, wis: 10, cha: 14 },
+        skills: [perception, performance, stealth], expertise: [performance], traits: [magicResistance], castingAbility: cha,
+        lends: [satyr-mockery], lentDc: { satyr-mockery: 12 } }
+    links:
+      - { rel: strikes, to: satyr-hooves }
+  satyr:
+    kind: creature
+    fields: { name: Satyr, statBlock: [satyr-stats] }
+  earth-slam:
+    kind: attack
+    fields: { name: Slam, dice: 2, die: 8, damageType: bludgeoning, reach: 10 }
+  earth-rock-launch:
+    kind: attack
+    fields: { name: Rock Launch, die: 6, damageType: bludgeoning, ranged: true, range: 60, longRange: 60, knocksProne: true, proneUpTo: large }
+  earth-elemental-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, tremorsense: 60, name: Earth Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 14, ac: 17, speed: 30, burrow: 30,
+        ability: { str: 20, dex: 8, con: 20, int: 5, wis: 10, cha: 5 }, vulnerable: [thunder], immune: [poison],
+        conditionImmunities: [exhaustion, paralyzed, petrified, poisoned, unconscious],
+        multiattack: [[[earth-slam, earth-rock-launch], [earth-slam, earth-rock-launch]]], traits: [earthGlide] }
+    links:
+      - { rel: strikes, to: earth-slam }
+      - { rel: strikes, to: earth-rock-launch }
+  earth-elemental:
+    kind: creature
+    fields: { name: Earth Elemental, statBlock: [earth-elemental-stats] }
+  fire-burn:
+    kind: attack
+    fields: { name: Burn, ability: dex, dice: 2, die: 6, damageType: fire, ignites: true }
+  fire-aura:
+    kind: monsterAura
+    fields: { name: Fire Aura, at: turnEnd, radius: 10, dice: 1, die: 10, damageType: fire, ignites: true }
+  fire-elemental-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Fire Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 11, ac: 13, speed: 50,
+        ability: { str: 10, dex: 17, con: 16, int: 6, wis: 10, cha: 7 }, resists: [bludgeoning, piercing, slashing], immune: [fire, poison],
+        conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious],
+        multiattack: [[[fire-burn], [fire-burn]]], auras: [fire-aura], sheds: 30, shedsDim: 30, traits: [fireForm] }
+    links:
+      - { rel: strikes, to: fire-burn }
+  fire-elemental:
+    kind: creature
+    fields: { name: Fire Elemental, statBlock: [fire-elemental-stats] }
+  boar-gore:
+    kind: attack
+    fields: { name: Gore, die: 6, damageType: piercing, upTo: medium, chargeFeet: 20, chargeDice: 1, chargeDie: 6, chargeProne: true }
+  boar-stats:
+    kind: statBlock
+    fields:
+      { name: Boar, creatureType: beast, size: medium, cr: "1/4", hitDice: 2, ac: 11, speed: 40, ability: { str: 13, dex: 11, con: 14, int: 2, wis: 9, cha: 5 }, traits: [bloodiedFury] }
+    links:
+      - { rel: strikes, to: boar-gore }
+  boar:
+    kind: creature
+    fields: { name: Boar, statBlock: [boar-stats] }
+  giant-spider-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, die: 8, damageType: piercing, moreDice: 2, moreDie: 6, moreType: poison }
+  giant-spider-web:
+    kind: spell
+    fields: { name: Web, level: 0, form: save, range: 60, save: dex, applies: restrained, escapes: true, escapeSkill: athletics, magical: false, verbal: false, somatic: false, lasts: 3600 }
+  giant-spider-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Giant Spider, creatureType: beast, size: large, cr: "1", hitDice: 4, ac: 14, speed: 30, climb: 30, spiderClimb: true,
+        ability: { str: 14, dex: 16, con: 12, int: 2, wis: 11, cha: 4 }, skills: [perception, stealth], expertise: [perception, stealth],
+        lends: [giant-spider-web], lentDc: { giant-spider-web: 13 }, recharge: { giant-spider-web: 5 } }
+    links:
+      - { rel: strikes, to: giant-spider-bite }
+  giant-spider:
+    kind: creature
+    fields: { name: Giant Spider, statBlock: [giant-spider-stats] }
+  # The Adult Black Dragon without its Spellcasting, whose spells no module has built.
+  black-rend:
+    kind: attack
+    fields: { name: Rend, dice: 2, die: 6, damageType: slashing, reach: 10, moreDice: 1, moreDie: 8, moreType: acid }
+  black-acid-breath:
+    kind: spell
+    fields: { name: Acid Breath, level: 0, form: area, shape: line, size: 60, width: 5, reach: self, save: dex, dice: 12, die: 8, damageType: acid, half: true, magical: false, verbal: false, somatic: false }
+  black-cloud-of-insects:
+    kind: spell
+    fields: { name: Cloud of Insects, level: 0, form: save, range: 120, save: dex, dice: 4, die: 10, damageType: poison, magical: false, verbal: false, somatic: false }
+  black-cloud:
+    kind: legendaryAction
+    fields: { name: Cloud of Insects, casts: black-cloud-of-insects, again: false }
+  black-pounce:
+    kind: legendaryAction
+    fields: { name: Pounce, attack: black-rend, moves: true }
+  adult-black-dragon-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 120, blindsight: 60, name: Adult Black Dragon, creatureType: dragon, size: huge, cr: "14", hitDice: 17, ac: 19, speed: 40, fly: 80, swim: 40,
+        ability: { str: 23, dex: 14, con: 21, int: 14, wis: 13, cha: 19 }, saves: [dex, wis], skills: [perception, stealth], expertise: [perception],
+        immune: [acid], initiative: 12, multiattack: [[[black-rend], [black-rend], [black-rend]]], traits: [amphibious],
+        castingAbility: cha, lends: [black-acid-breath, black-cloud-of-insects], lentDc: { black-acid-breath: 18, black-cloud-of-insects: 17 },
+        recharge: { black-acid-breath: 5 }, legendaryResistance: 3, legendaryUses: 3, legendary: [black-cloud, black-pounce] }
+    links:
+      - { rel: strikes, to: black-rend }
+  adult-black-dragon:
+    kind: creature
+    fields: { name: Adult Black Dragon, statBlock: [adult-black-dragon-stats] }
