@@ -1340,16 +1340,41 @@ intents:
                         then:
                           - call: letGo
                             with: { from: actor, weapon: blade, at: victim.pos }
-                      - call: attackRoll
+                      - let: { ability: "thrown ? 'dex' : 'str'" }
+                      - call: rollAttack
                         with:
-                          { attacker: actor, target: victim, ability: "thrown ? 'dex' : 'str'", bonus: "actor.mod[thrown ? 'dex' : 'str']",
-                            ranged: thrown, normalRange: "thrown ? 20 : 5", unwieldy: false }
-                        as: { hit: hit, critical: critical }
+                          { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, bonus: "actor.mod[ability]",
+                            ranged: thrown, normalRange: "thrown ? 20 : 5", unwieldy: false, opportunity: false }
+                        as: { hit: hit, critical: critical, edge: edge }
+                      - let: { dealt: 0 }
                       - if: hit
                         then:
                           - roll: { as: rolled, n: "critical ? 2 : 1", d: 4 }
+                          - call: openBlow
+                            with: { target: victim }
+                            as: { opened: opened, held: held, before: before }
+                          - call: tallyHit
+                            with:
+                              { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown,
+                                critical: critical, edge: edge, opportunity: false, damageType: blade.damageType,
+                                amount: "rolled + actor.mod[ability]", more: 0, moreType: blade.damageType }
+                            as: { total: total }
+                          - set: { game.melee: "!thrown", game.critical: critical }
                           - call: harm
-                            with: { by: actor, target: victim, amount: "rolled + actor.mod[thrown ? 'dex' : 'str']", damageType: blade.damageType }
+                            with: { by: actor, target: victim, amount: total, damageType: blade.damageType }
+                            as: { dealt: dealt }
+                          - if: "!victim.defeated"
+                            then:
+                              - emit: blow.landed
+                                with:
+                                  { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ranged: thrown, critical: critical,
+                                    edge: edge, weapon: true, dealt: dealt, dealtMore: 0 }
+                          - call: closeBlow
+                            with: { by: actor, target: victim, opened: opened, held: held, before: before }
+                      - if: actor.followsAttacks
+                        then:
+                          - emit: attack.over
+                            with: { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: 0, opportunity: false }
 
   use:
     doc: Use an item it holds, on itself or, where the item may be given, on one within 5 feet.
