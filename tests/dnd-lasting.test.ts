@@ -679,10 +679,10 @@ describe('the spells in content', () => {
     expect([offered(100), offered(500)]).toEqual([false, true]);
   });
 
-  it('Light makes what it touches shine', () => {
+  it('Light makes what its caster holds shine', () => {
     const match = knowing('light');
-    act(match, 'a', 'cast', { spell: 'light', target: 'c' });
-    expect([value(match, 'c', 'shineBright'), value(match, 'c', 'shineReach')]).toEqual([20, 40]);
+    act(match, 'a', 'cast', { spell: 'light', target: 'a' });
+    expect([value(match, 'a', 'shineBright'), value(match, 'a', 'shineReach')]).toEqual([20, 40]);
   });
 
   it('Bless takes up to three, and Invisibility hides until its target attacks', () => {

@@ -56,10 +56,18 @@ point, an object or a creature that bears it, and Daylight ends magical darkness
 difference which was there first, or which of them moved: `contendLights` asks whenever one is placed or shifted, a spell
 gives a creature light, one that bears it moves, or a rule says that light is somewhere new (`light.shed`).
 
-## Dispel Magic at a place
+## Dispel Magic
 
-`castDispelArea` ends what is at a cell: an area over it, a light of Dancing Lights, a thing a spell conjured there, such
-as the Arcane Hand, and a spell on an object that lies there or that a creature there holds.
+`castDispel` ends each spell on one creature. A spell on others too, such as Bless, goes on for them, and is over once it
+is on nobody. `endFor` moves what the spell does to that creature to a casting of its own and ends that one, so all that
+happens as the spell ends happens to that creature. A rule that keeps more on a casting for each creature moves it over
+on `spell.parted`. A spell that is `onCaster`, as Eyebite is, or an aura that `follows` its caster ends when its caster is
+the one chosen, and goes on when it is one it affects.
+
+`castDispelArea` ends one thing at a cell: an area over it, the Dancing Lights, a thing a spell conjured there, such as
+the Arcane Hand, or every spell on one object that lies there or that a creature there holds. Where there are several
+its caster is told of each (`dispellable`) and chooses with `choosePart`. One it may not have noticed, being `hidden`, is
+not among them, and is met only where there is nothing else.
 
 ## Feather Fall
 

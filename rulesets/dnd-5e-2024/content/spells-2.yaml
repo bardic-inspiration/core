@@ -205,19 +205,19 @@ entries:
   eyebite-asleep:
     kind: spell
     fields:
-      { name: Eyebite (asleep), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: unconscious, slumber: true, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
+      { name: Eyebite (asleep), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: unconscious, slumber: true, endsOn: [anyDamage, shaken], onCaster: true, concentration: true, lasts: 60 }
   eyebite-panicked:
     kind: spell
     fields:
-      { name: Eyebite (panicked), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: frightened, compels: away, concentration: true, lasts: 60 }
+      { name: Eyebite (panicked), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: frightened, compels: away, onCaster: true, concentration: true, lasts: 60 }
   eyebite-sickened:
     kind: spell
     fields:
-      { name: Eyebite (sickened), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: poisoned, concentration: true, lasts: 60 }
+      { name: Eyebite (sickened), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: poisoned, onCaster: true, concentration: true, lasts: 60 }
   eyebite:
     kind: spell
     fields:
-      { classes: [bard, sorcerer, warlock, wizard], name: Eyebite, level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, options: [eyebite-asleep, eyebite-panicked, eyebite-sickened], concentration: true, lasts: 60 }
+      { classes: [bard, sorcerer, warlock, wizard], name: Eyebite, level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, options: [eyebite-asleep, eyebite-panicked, eyebite-sickened], onCaster: true, concentration: true, lasts: 60 }
     links:
       - { rel: forms, to: eyebite-asleep }
       - { rel: forms, to: eyebite-panicked }

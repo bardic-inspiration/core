@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-2, title: "Spells, Create or Destroy Water to Gaseous Form" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, walls, summons, gear, toolbox, spell-move, revival, spell-rules, spellcraft, senses]
+requires: [core, equipment, combat, magic, lasting, zones, walls, summons, gear, toolbox, spell-move, revival, spell-rules, spellcraft, senses, spells-3]
 
 enums:
   spellForm: [kindle, door, firestorm, dispel, feather, resize]
@@ -69,6 +69,10 @@ relations:
   resizes: { from: ongoing, to: thing, inverse: resizedBy, carry: true }
 
 reports:
+  # The magical effects at the cell Dispel Magic is cast on, of which its caster chooses one, keyed by the casting's id.
+  dispellable:
+    recall: false
+    fields: { spell: string, at: cell }
   # What a detecting spell senses, keyed by a creature's id, or by what was sensed.
   sensed:
     recall: false
@@ -145,6 +149,18 @@ functions:
         || (work.spell.lightsThing && all.glow.exists(g, g.item == work.thing && cells.exists(p, distance(g.pos, p) <= g.reach && lineOfSight(g.pos, p))))
         || ((work.spell.sheds > 0 || work.spell.shedsDim > 0) && work.upholds.exists(e, e.suppressedFor == 0 && e.affects.exists(c,
           cells.exists(p, feetBetween(c.pos, c.takes, p, 1) <= work.spell.sheds + work.spell.shedsDim && lineOfSight(c.pos, p)))))
+  bornBy:
+    doc: Whether a casting is on its caster, whomever it affects besides, as an aura or the eyes of Eyebite are.
+    params: { work: ongoing }
+    type: bool
+    value: "work.spell.onCaster || work.spell.follows"
+  isUnder:
+    doc: Whether a creature is under a casting, which holds up an effect on it, shaped it, brought it, slows its fall or is on it as its caster.
+    params: { work: ongoing, who: creature }
+    type: bool
+    value: >-
+      work.upholds.exists(e, e.affects.exists(c, c == who)) || work.raises.exists(b, b == who) || who.id in work.falling
+        || work.changes.exists(f, who.wears.exists(x, x == f)) || (bornBy(work) && work.caster == who)
   spellAt:
     doc: Whether a casting's effect, or the object it is on or conjured, is at a cell.
     params: { work: ongoing, at: cell }
@@ -296,21 +312,78 @@ procedures:
         with: { who: who }
 
   dispelOne:
-    doc: One ongoing spell that Dispel Magic meets, at the slot's level or by a check against 10 plus its level.
-    params: { caster: creature, work: ongoing, level: int }
+    doc: >-
+      One ongoing spell that Dispel Magic meets, at the slot's level or by a check against 10 plus its level. It ends for
+      the creature whose id is `on` alone, or as a whole where that is ''.
+    params: { caster: creature, work: ongoing, level: int, on: string }
     do:
-      - if: "work.level <= max(3, level)"
+      - let: { ends: "work.level <= max(3, level)" }
+      - if: "!ends"
         then:
-          - call: dispelWork
-            with: { work: work }
-        else:
           - call: abilityTest
             with: { creature: caster, ability: caster.ownCastingAbility, skills: "[]", dc: 10 + work.level, advantage: false, disadvantage: false }
             as: { ended: success }
-          - if: ended
+          - let: { ends: ended }
+      - if: "ends && on == ''"
+        then:
+          - call: dispelWork
+            with: { work: work }
+      - if: "ends && on != ''"
+        then:
+          - each: who
+            in: "all.creature.filter(c, c.id == on)"
+            do:
+              - call: endFor
+                with: { work: work, who: who }
+
+  endFor:
+    doc: >-
+      Ends a casting for one creature, and as a whole when it is on no one else. What it was doing to that creature is
+      made a casting of its own (`spell.parted`) and ended, so that it ends as any spell does.
+    params: { work: ongoing, who: creature }
+    do:
+      - if: "dispellable(work)"
+        then:
+          - if: >-
+              (bornBy(work) && work.caster == who)
+                || (!work.placed && !bornBy(work) && !all.creature.exists(c, c.id != who.id && isUnder(work, c)))
             then:
               - call: dispelWork
                 with: { work: work }
+            else:
+              - create:
+                  kind: ongoing
+                  as: part
+                  fields:
+                    spell: work.spell
+                    caster: work.caster
+                    level: work.level
+                    left: work.left
+                    castDc: work.castDc
+                    castAttack: work.castAttack
+                    castMod: work.castMod
+                    castTier: work.castTier
+                    castFrom: work.castFrom
+                    damageType: work.damageType
+              - set: { game.ongoings: "game.ongoings + 1" }
+              - each: mark
+                in: "work.upholds.filter(e, e.affects.exists(c, c == who))"
+                do:
+                  - unlink: { rel: upholds, from: work, to: mark }
+                  - link: { rel: upholds, from: part, to: mark }
+              - each: worn
+                in: "work.changes.filter(f, who.wears.exists(x, x == f))"
+                do:
+                  - unlink: { rel: changes, from: work, to: worn }
+                  - link: { rel: changes, from: part, to: worn }
+              - if: "work.raises.exists(b, b == who)"
+                then:
+                  - unlink: { rel: raises, from: work, to: who }
+                  - link: { rel: raises, from: part, to: who }
+              - emit: spell.parted
+                with: { work: work, part: part, who: who }
+              - call: endSpell
+                with: { work: part }
 
   dance:
     doc: Puts down the lights of Dancing Lights, up to four, each within 20 feet of another.
@@ -1022,6 +1095,10 @@ reactions:
             then:
               - call: endSpell
                 with: { work: work }
+  - on: spell.parted
+    when: "who.id in work.falling"
+    do:
+      - set: { work.falling: "work.falling.filter(i, i != who.id)", part.falling: "[who.id]" }
   - on: spell.ended
     doc: One it still held falls the rest of the way.
     when: "work.falling.size() > 0"
@@ -1691,7 +1768,9 @@ intents:
 
   # ---- Dispel Magic -----------------------------------------------------------------------------------------
   castDispel:
-    doc: Cast Dispel Magic on a creature, ending the spells on it, among them one that summoned or shaped it.
+    doc: >-
+      Cast Dispel Magic on a creature, ending the spells on it, among them one that summoned or shaped it. A spell that is
+      on others too goes on for them.
     actor: creature
     params:
       spell:
@@ -1725,18 +1804,18 @@ intents:
             in: "targets(target)"
             do:
               - each: work
-                in: >-
-                  all.ongoing.filter(w, !w.casting && (w.upholds.exists(e, e.affects.exists(c, c == victim)) || w.raises.exists(b, b == victim)
-                    || w.changes.exists(f, victim.wears.exists(x, x == f))))
+                in: "all.ongoing.filter(w, !w.casting && isUnder(w, victim))"
                 do:
                   - call: dispelOne
-                    with: { caster: actor, work: work, level: slot }
+                    with: { caster: actor, work: work, level: slot, on: victim.id }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
         with: { who: actor }
   castDispelArea:
-    doc: Cast Dispel Magic on a magical effect or an object at a cell, such as a wall, a cloud, a flame or a locked chest.
+    doc: >-
+      Cast Dispel Magic on one magical effect or object at a cell, such as a wall, a cloud, a flame or a locked chest. Its
+      caster is asked which where there are several.
     actor: creature
     params:
       spell:
@@ -1767,11 +1846,31 @@ intents:
             as: { works: works }
           - if: works
             then:
+              - let: { there: "all.ongoing.filter(w, !w.casting && spellAt(w, at))" }
+              # What its caster has not noticed is no choice of its own, and is met only where there is nothing else.
+              - let: { plain: "there.filter(w, !w.spell.hidden || allied(actor, w.caster))" }
+              - let: { met: "(plain.size() > 0 ? plain : there).map(w, w.thing != '' ? w.thing : w.id)" }
+              - let: { met: "range(met.size()).filter(i, !range(i).exists(j, met[j] == met[i])).map(i, met[i])" }
+              - let: { chosen: "met.size() > 0 ? met[0] : ''" }
+              - if: "plain.size() > 0 && met.size() > 1"
+                then:
+                  - each: work
+                    in: "plain.filter(w, w.thing == '')"
+                    do:
+                      - observe: { to: actor, report: dispellable, key: work.id, with: { spell: work.spell.id, at: work.aim } }
+                  - call: ask
+                    with: { who: actor, about: spell.id, options: met }
+                    as: { one: picked }
+                  - let: { chosen: one }
+                  - each: work
+                    in: "plain.filter(w, w.thing == '')"
+                    do:
+                      - withdraw: { to: actor, report: dispellable, key: work.id }
               - each: work
-                in: "all.ongoing.filter(w, !w.casting && spellAt(w, at))"
+                in: "all.ongoing.filter(w, !w.casting && (w.id == chosen || (w.thing != '' && w.thing == chosen)))"
                 do:
                   - call: dispelOne
-                    with: { caster: actor, work: work, level: slot }
+                    with: { caster: actor, work: work, level: slot, on: "''" }
           - call: finish
             with: { caster: actor, via: via, was: was, had: had }
           - call: refresh

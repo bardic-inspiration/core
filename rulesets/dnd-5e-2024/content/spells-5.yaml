@@ -67,7 +67,7 @@ entries:
     fields: { classes: [bard, sorcerer, warlock, wizard], name: True Strike, level: 0, school: divination, form: special, reach: self, verbal: false, material: true, strikesWith: true, lasts: 6 }
   vampiric-touch:
     kind: spell
-    fields: { classes: [sorcerer, warlock, wizard], name: Vampiric Touch, level: 3, school: necromancy, form: attack, reach: touch, range: 5, dice: 3, die: 6, dicePerLevel: 1, damageType: necrotic, again: action, watched: true, drains: true, concentration: true, lasts: 60 }
+    fields: { classes: [sorcerer, warlock, wizard], name: Vampiric Touch, onCaster: true, level: 3, school: necromancy, form: attack, reach: touch, range: 5, dice: 3, die: 6, dicePerLevel: 1, damageType: necrotic, again: action, watched: true, drains: true, concentration: true, lasts: 60 }
   warding-bond:
     kind: spell
     fields: { classes: [cleric, paladin], name: Warding Bond, willing: true, level: 2, school: abjuration, form: bestow, reach: touch, material: true, component: true, acBonus: 1, saveBonus: 1, resist: [bludgeoning, piercing, slashing, fire, cold, force, radiant, acid, lightning, necrotic, poison, psychic, thunder], bond: true, tether: 60, lasts: 3600 }

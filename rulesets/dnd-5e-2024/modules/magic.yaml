@@ -904,6 +904,11 @@ reports:
     fields: { target: string, spell: string, level: int, whole: bool, at: int }
 
 signals:
+  spell.parted:
+    params: { work: ongoing, part: ongoing, who: creature }
+    doc: >-
+      A casting is about to end for one creature and go on for others. `part` is the casting that ends, which has what
+      was on that creature. A rule that keeps more on a casting for each creature moves it over.
   spell.arriving:
     params: { who: creature, from: cell, to: cell }
     returns: { stopped: bool }

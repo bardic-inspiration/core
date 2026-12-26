@@ -440,6 +440,10 @@ reactions:
         in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
         do:
           - set: { work.s1Ids: "work.s1Ids + [target.id]" }
+  - on: spell.parted
+    when: "who.id in work.s1Ids"
+    do:
+      - set: { work.s1Ids: "work.s1Ids.filter(i, i != who.id)", part.s1Ids: "[who.id]" }
   - on: spell.ended
     when: "spell.charms"
     do:

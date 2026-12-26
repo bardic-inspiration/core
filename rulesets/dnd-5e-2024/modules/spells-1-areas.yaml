@@ -218,6 +218,9 @@ reactions:
     when: "spell.noReturn.size() > 0"
     do:
       - set: { work.s1Begun: "game.time" }
+  - on: spell.parted
+    do:
+      - set: { part.s1Begun: work.s1Begun }
   - on: spell.ended
     doc: One of another plane, sent away for the full minute, stays there. It runs after `senses` has brought it back.
     when: "spell.noReturn.size() > 0 && game.time - work.s1Begun >= 60"

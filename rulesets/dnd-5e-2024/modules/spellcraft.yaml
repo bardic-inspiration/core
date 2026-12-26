@@ -15,6 +15,7 @@ kinds:
       again: { type: castTime, default: reaction, public: true, doc: "What using it again on a later turn takes, `action` or `bonus`, or `reaction` for never." }
       sunMote: { type: int, default: 0, public: true, doc: "Feet of sunlight a mote above its caster sheds while the spell lasts." }
       atThing: { type: bool, default: false, public: true, doc: "What it uses again strikes from the thing it conjured, within 5 feet of it." }
+      onCaster: { type: bool, default: false, public: true, doc: "It is on its caster, whomever it affects from there." }
       undispellable: { type: bool, default: false, public: true, doc: Dispelling does not end it. }
       lightsThing: { type: bool, default: false, public: true, doc: The object it is on sheds its light. }
       switches: { type: bool, default: false, public: true, doc: "A Magic action swaps the option it took for another." }
@@ -49,6 +50,11 @@ kinds:
       due: { type: bool, default: false, carry: true, doc: Its creature has begun the turn at whose end the later damage comes. }
 
 functions:
+  dispellable:
+    doc: Whether Dispel Magic can end a casting.
+    params: { work: ongoing }
+    type: bool
+    value: "!work.spell.undispellable || work.sundered"
   atFeetOf:
     params: { a: cell, b: cell, feet: int }
     type: bool
@@ -146,7 +152,7 @@ procedures:
     doc: Ends a spell that is dispelled, unless it can't be.
     params: { work: ongoing }
     do:
-      - if: "all.ongoing.exists(w, w.id == work.id && (!w.spell.undispellable || w.sundered))"
+      - if: "all.ongoing.exists(w, w.id == work.id && dispellable(w))"
         then:
           - call: endSpell
             with: { work: work }

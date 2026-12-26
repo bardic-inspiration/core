@@ -320,6 +320,101 @@ describe('Dispel Magic at an object', () => {
   });
 });
 
+describe('Dispel Magic on one of several under a spell', () => {
+  /** `c`, on `b`'s side, casts `spell` on the creatures named, and then `a` dispels at each of `at` in turn. */
+  const party = (spell: string, slot: number, on: string[], more: Cast = {}) => {
+    const match = cast([spell, 'dispel-magic'], {
+      ...more, a: { at: [1, 4], ...more.a }, b: { at: [4, 2], ...more.b },
+      others: [
+        { id: 'c', side: 'blue', at: [6, 2], knows: [spell], fields: { castsAs: 17, noMaterial: true } },
+        { id: 'd', side: 'blue', at: [5, 3] }, ...(more.others ?? []),
+      ],
+      links: [{ rel: 'holds', from: 'c', to: 'relic' }, ...(more.links ?? [])],
+      entities: [{ id: 'relic', kind: 'item', fields: { name: 'relic', holySymbol: true, price: 5000, componentFor: spell } }, ...(more.entities ?? [])],
+    });
+    end(match, 'a', 'b');
+    act(match, 'c', 'cast', { spell, slot, target: on[0] });
+    for (const target of on.slice(1)) act(match, 'c', 'aim', { target });
+    took(match, 'stopAiming');
+    end(match, 'c', 'd', ...(more.others ?? []).map((one) => one.id));
+    return match;
+  };
+  const dispels = (match: Match, target: string, slot = 3) => act(match, 'a', 'castDispel', { spell: 'dispel-magic', slot, target });
+  const blessed = (match: Match) => ['b', 'c', 'd'].filter((id) => read(match, `all.effect.exists(e, e.affects.exists(c, c.id == '${id}') && e.gives.exists(s, s.id == 'bless'))`));
+
+  it('frees that creature alone, and the casting ends once it is on nobody', () => {
+    const match = party('bless', 1, ['b', 'c', 'd']);
+    expect(blessed(match)).toEqual(['b', 'c', 'd']);
+    dispels(match, 'b');
+    expect([blessed(match), spells(match), value(match, 'c', 'concentrating')]).toEqual([['c', 'd'], ['bless'], true]);
+    for (const target of ['c', 'd']) {
+      end(match, 'a', 'b', 'c', 'd');
+      dispels(match, target);
+    }
+    expect([blessed(match), spells(match), value(match, 'c', 'concentrating'), read(match, 'game.ongoings')]).toEqual([[], [], false, 0]);
+  });
+
+  it('does to that creature all that the spell does as it ends', () => {
+    // Aid's Hit Points go, and one that flew by Fly falls.
+    const aid = party('aid', 2, ['b', 'c', 'd']);
+    const most = value(aid, 'b', 'hpMax');
+    dispels(aid, 'b');
+    expect([value(aid, 'b', 'hpMax'), fields(aid, 'b').hp <= most - 5, value(aid, 'c', 'hpMax')]).toEqual([most - 5, true, most]);
+    const charm = party('charm-monster', 5, ['a', 'e'], { others: [{ id: 'e', side: 'red', at: [2, 4] }], rolls: [1, 1] });
+    dispels(charm, 'e', 5);
+    expect([has(charm, 'a'), has(charm, 'e'), fields(charm, 'e').charmedFrom, fields(charm, 'a').charmedFrom === '']).toEqual([['charmed'], [], '', false]);
+  });
+
+  it('ends a spell on its caster from the caster, and not from one it affects', () => {
+    const gaze = (target: string) => {
+      const match = cast(['eyebite', 'dispel-magic'], {
+        a: { knows: ['dispel-magic'] }, rolls: [1, 20, 20], others: [{ id: 'c', side: 'blue', at: [6, 2], knows: ['eyebite'], fields: { castsAs: 17, noMaterial: true } }, { id: 'd', side: 'red', at: [6, 4] }],
+      });
+      end(match, 'a', 'b');
+      act(match, 'c', 'cast', { spell: 'eyebite', slot: 6, target: 'd' });
+      act(match, 'c', 'pickOption', { choice: 'eyebite-sickened' });
+      expect(has(match, 'd')).toEqual(['poisoned']);
+      end(match, 'c', 'd');
+      dispels(match, target, 6);
+      return [has(match, 'd'), spells(match)];
+    };
+    expect([gaze('d'), gaze('c')]).toEqual([[[], ['eyebite-sickened']], [[], []]]);
+    const aura = cast(['spirit-guardians', 'dispel-magic'], {});
+    act(aura, 'a', 'castAtPoint', { spell: 'spirit-guardians' });
+    while (took(aura, 'singleNoMore') || took(aura, 'include', { take: true }));
+    end(aura, 'a', 'b');
+    dispels(aura, 'a');
+    expect(spells(aura)).toEqual([]);
+  });
+
+  it('at a cell, ends the one effect its caster chooses, and every spell on one object', () => {
+    const clouds = cast(['fog-cloud', 'daylight', 'dispel-magic'], { b: { at: [8, 2] } });
+    for (const [spell, mark] of [['daylight', 'a'], ['fog-cloud', 'b']]) {
+      act(clouds, 'a', 'castAt', { spell, slot: 3, mark });
+      end(clouds, 'a', 'b');
+    }
+    act(clouds, 'a', 'castDispelArea', { spell: 'dispel-magic', slot: 3 });
+    placeAt(clouds, 'a', cell(8, 2));
+    clouds.advance();
+    const choices = offered(clouds, 'choosePart').map((p) => p.choice);
+    expect(choices).toHaveLength(2);
+    const daylight = (clouds.experience('a').reports.dispellable as any[]).find((r) => r.fields.spell === 'daylight').key;
+    act(clouds, 'a', 'choosePart', { choice: daylight });
+    expect(spells(clouds)).toEqual(['fog-cloud']);
+
+    const chest = cast(['continual-flame', 'arcane-lock', 'dispel-magic'], { b: { at: [14, 4] }, entities: [thing('chest', 2)] });
+    for (const spell of ['continual-flame', 'arcane-lock']) {
+      act(chest, 'a', 'cast', { spell, slot: 2, target: 'a' });
+      act(chest, 'a', 'pickThing', { thing: 'chest' });
+      end(chest, 'a', 'b');
+    }
+    act(chest, 'a', 'castDispelArea', { spell: 'dispel-magic', slot: 3 });
+    placeAt(chest, 'a', cell(2, 2));
+    chest.advance();
+    expect([offers(chest).includes('choosePart'), spells(chest)]).toEqual([false, []]);
+  });
+});
+
 /** A referee that carries a creature off to a cell. */
 const referee = withModule({
   requires: ['core', 'combat'],

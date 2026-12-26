@@ -251,7 +251,7 @@ entries:
     fields: {classes: [bard, sorcerer, warlock, wizard], name: Suggestion, level: 2, school: enchantment, form: save, range: 30, somatic: false, material: true, save: wis, applies: charmed, endsOn: [allyDamage], mustHear: true, concentration: true, lasts: 28800}
   sunbeam:
     kind: spell
-    fields: {classes: [cleric, druid, sorcerer, wizard], name: Sunbeam, level: 6, school: evocation, form: area, reach: self, shape: line, size: 60, width: 5, material: true, save: con, dice: 6, die: 8, damageType: radiant, half: true, applies: blinded, ends: sourceTurnStart, sunMote: 30, concentration: true, lasts: 60}
+    fields: {classes: [cleric, druid, sorcerer, wizard], name: Sunbeam, onCaster: true, level: 6, school: evocation, form: area, reach: self, shape: line, size: 60, width: 5, material: true, save: con, dice: 6, die: 8, damageType: radiant, half: true, applies: blinded, ends: sourceTurnStart, sunMote: 30, concentration: true, lasts: 60}
     links:
       - { rel: forms, to: sunbeam-mote }
   sunbeam-mote:

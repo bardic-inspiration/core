@@ -130,6 +130,10 @@ reactions:
         do:
           - call: beastShape
             with: { caster: caster, work: work, target: target, first: true }
+  - on: spell.parted
+    when: "who.id in work.plainShaped"
+    do:
+      - set: { work.plainShaped: "work.plainShaped.filter(i, i != who.id)", part.plainShaped: "[who.id]" }
   - on: spell.ended
     doc: The Temporary Hit Points of an Animal Shapes form vanish with the spell.
     when: "spell.id == 'animal-shapes'"
