@@ -489,4 +489,19 @@ describe('two castings of one spell, where something keeps one of them off', () 
     act(match, 'f', 'dismiss');
     expect([before, during, force()]).toEqual([[['a'], 2, 0], [[], 0, 2], [['a'], 2, 0]]);
   });
+
+  it('leave the one cast later of two alike, in whatever order they came back', () => {
+    const match = field([mage('a', [1, 2], 'red', ['gift']), mage('c', [1, 4], 'red', ['gift']), { id: 'b', side: 'red', at: [2, 2] }], {
+      entities: [{ id: 'gift', kind: 'spell', fields: { name: 'gift', level: 1, form: 'bestow', range: 30, acBonus: 2, lasts: 600 } }],
+    });
+    act(match, 'a', 'cast', { spell: 'gift', slot: 1, target: 'b' });
+    end(match, 'a');
+    act(match, 'c', 'cast', { spell: 'gift', slot: 1, target: 'b' });
+    const held = value(match, 'b', 'effects.map(e, e.id)') as string[];
+    const force = () => value(match, 'b', 'inForce.map(e, e.source.id)');
+    const before = force();
+    match.author('referee', [{ unlink: { rel: 'affects', from: held[0], to: 'b' } }, { link: { rel: 'affects', from: held[0], to: 'b' } }] as never);
+    expect(value(match, 'b', 'effects.map(e, e.id)')).toEqual([held[1], held[0]]);
+    expect([before, force()]).toEqual([['c'], ['c']]);
+  });
 });
