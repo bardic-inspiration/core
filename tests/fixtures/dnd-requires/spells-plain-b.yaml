@@ -1,0 +1,2 @@
+# What the modules of this place require (tests/dnd-modules.test.ts).
+spells-plain-b: [core, equipment, combat, magic, lasting, zones, spellcraft, spell-rules, revival, senses]

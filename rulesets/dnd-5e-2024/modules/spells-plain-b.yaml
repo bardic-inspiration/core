@@ -1,0 +1,342 @@
+# What the spells from G to Z of content/spells-plain-b.yaml say that no shared part does.
+format: 4
+module: { id: spells-plain-b, title: "Spells, Geas to Vitriolic Sphere" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, spellcraft, spell-rules, revival, senses]
+
+kinds:
+  spell:
+    fields:
+      huddle: { type: int, default: 0, public: true, doc: "The most feet any two of its targets are apart, as those of one sphere are, or 0 for any." }
+      mustHear: { type: bool, default: false, public: true, doc: It does nothing to one that can't hear its caster. }
+      needsSpeech: { type: bool, default: false, public: true, doc: It does nothing to one that can't communicate. }
+      briefly: { type: bool, default: false, public: true, doc: Its area ends with its caster's next turn. }
+      floats: { type: bool, default: false, public: true, doc: Its point is a weapon its caster attacks with. }
+
+  effect:
+    fields:
+      punishedAt: { type: int, default: -100000, carry: true, doc: When Geas last dealt its damage. }
+
+  ongoing:
+    fields:
+      closing: { type: bool, default: false, carry: true, doc: Its caster's next turn has begun. }
+
+  creature:
+    fields:
+      huddled: { type: list<string>, default: [], carry: true, doc: The targets reached by the casting under way of a spell that holds them together. }
+
+reports:
+  # The floating weapon a creature has out.
+  floatingWeapon:
+    fields: { at: cell }
+
+reactions:
+  # ---- Mass Cure Wounds, Suggestion, Telepathic Bond -------------------------------------------------------------------
+  - on: spell.cast
+    when: "spell.huddle > 0"
+    do:
+      - set: { caster.huddled: "[]" }
+  - on: spell.reaching
+    when: "spell.huddle > 0"
+    do:
+      - if: "all.creature.exists(c, c.id in caster.huddled && feetBetween(c.pos, c.takes, target.pos, target.takes) > spell.huddle)"
+        then:
+          - let: { stopped: true }
+        else:
+          - set: { caster.huddled: "caster.huddled + [target.id]" }
+  - on: spell.reaching
+    when: "(spell.mustHear && target.deafened) || (spell.needsSpeech && target.speechless)"
+    do:
+      - let: { stopped: true }
+
+  # ---- Ice Storm -------------------------------------------------------------------------------------------------------
+  - on: turn.start
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.briefly && w.caster == actor)"
+        do:
+          - set: { work.closing: true }
+  - on: turn.end
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.closing && w.caster == actor)"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  # ---- Nondetection ----------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    when: "hit && spell.id == 'nondetection'"
+    do:
+      - each: mark
+        in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == 'nondetection'))"
+        do:
+          - set: { mark.veils: true }
+
+  # ---- Protection from Poison ------------------------------------------------------------------------------------------
+  - on: d20.prepare
+    when: "test == 'save' && roller.effects.size() > 0 && savesAgainst('poisoned')"
+    do:
+      - if: "roller.boons.exists(b, b.id == 'protection-from-poison')"
+        then:
+          - let: { advantage: true }
+
+  # ---- Geas ------------------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: What lifts curses, and what Greater Restoration ends, ends a Geas.
+    when: "hit && (spell.removesCurse || spell.id.startsWith('restore-')) && target.effects.size() > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'geas' && w.upholds.exists(e, e.affects.exists(c, c == target)))"
+        do:
+          - call: endSpell
+            with: { work: work }
+
+  # ---- Hellish Rebuke --------------------------------------------------------------------------------------------------
+  - on: damage.landed
+    when: >-
+      target.reaction > 0 && amount > 0 && by.id != target.id && !by.defeated && target.able
+        && target.prepared.size() > 0 && target.prepared.exists(s, s.id == 'hellish-rebuke') && 'hellish-rebuke' in target.castable
+        && slotsFor(target.slotsLeft, target.pactLeft, target.pactAt, target.slotSpent, target.freeCasts, 'hellish-rebuke', 1).size() > 0
+        && feetBetween(target.pos, target.takes, by.pos, by.takes) <= 60 && sees(target, by)
+    do:
+      - call: refresh
+        with: { who: target }
+      - observe: { to: target, report: aiming, key: "'aiming'", with: { spell: "'hellish-rebuke'", chosen: "[by.id]", distinct: false } }
+      - prompt:
+          agent: target
+          offer: [castRebuke, holdReaction]
+      - withdraw: { to: target, report: aiming, key: "'aiming'" }
+
+  # ---- Spiritual Weapon ------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.floats"
+    do:
+      - observe: { to: caster, report: floatingWeapon, key: work.id, with: { at: work.aim } }
+      - call: refresh
+        with: { who: caster }
+      - prompt:
+          agent: caster
+          offer: [weaponStrike, holdReaction]
+  - on: spell.ended
+    when: "spell.floats"
+    do:
+      - withdraw: { to: caster, report: floatingWeapon, key: work.id }
+
+  # ---- Sunbeam ---------------------------------------------------------------------------------------------------------
+  - on: spell.placed
+    doc: A mote of sunlight shines above its caster.
+    when: "spell.id == 'sunbeam'"
+    do:
+      - each: form
+        in: "all.spell.filter(s, s.id == 'sunbeam-mote')"
+        do:
+          - create: { kind: effect, as: mote, fields: { source: caster } }
+          - link: { rel: gives, from: mote, to: form }
+          - link: { rel: affects, from: mote, to: caster }
+          - link: { rel: upholds, from: work, to: mote }
+
+procedures:
+  weaponHit:
+    doc: The floating weapon's melee spell attack, made from where it is.
+    params: { work: ongoing, target: creature }
+    do:
+      - let: { caster: work.caster }
+      - call: takeNumbers
+        with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+        as: { was: was, had: had }
+      - each: form
+        in: "all.spell.filter(s, s.id == 'spiritual-weapon-strike')"
+        do:
+          - set: { game.spellRoll: "true", game.attackFrom: "[work.aim]" }
+          - call: attackRoll
+            with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
+            as: { landed: hit, keen: critical }
+          - set: { game.spellRoll: "false" }
+          - if: landed
+            then:
+              - call: rollDamage
+                with: { caster: caster, spell: form, level: work.level, times: "keen ? 2 : 1" }
+                as: { total: total }
+              - set: { game.critical: keen }
+              - call: harm
+                with: { by: caster, target: target, amount: "total + max(0, caster.castingModifier)", damageType: "'force'" }
+      - call: takeNumbers
+        with: { caster: caster, from: was, numbers: had }
+
+intents:
+  castRebuke:
+    doc: A Reaction to being damaged, which answers with Hellish Rebuke.
+    actor: creature
+    params:
+      spell: { type: spell, in: "all.spell.filter(s, s.id == 'hellish-rebuke' && s.id in reports.spellbook[0].fields.spells)" }
+      via: { type: string, in: "ownWays(spell)" }
+      slot:
+        type: int
+        in: "castLevels(spell, via)"
+      pool:
+        type: slotPool
+        in: "castPools(spell, via, slot)"
+      victim: { type: string, contact: contact, in: "[reports.aiming[0].fields.chosen[0]]" }
+    gate: "reports.me[0].fields.able"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: declare
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+        as: { works: works, level: cast }
+      - if: works
+        then:
+          - each: foe
+            in: "targets(victim)"
+            do:
+              - call: resolveSpell
+                with: { caster: actor, spell: spell, level: level, target: foe }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  hurlFlame:
+    doc: Take a Magic action to hurl the flame of Produce Flame at a creature within 60 feet.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'produce-flame').map(r, r.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60
+          && clearLine(me.pos, me.takes, there.pos, there.takes)))
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - call: takeCasting
+            with: { work: work }
+            as: { was: was, had: had }
+          - each: form
+            in: "all.spell.filter(s, s.id == 'produce-flame-hurl')"
+            do:
+              - each: foe
+                in: "targets(target)"
+                do:
+                  - call: strikeAttack
+                    with: { caster: actor, spell: form, level: 0, target: foe, damageType: "'fire'" }
+          - call: takeNumbers
+            with: { caster: actor, from: was, numbers: had }
+      - call: refresh
+        with: { who: actor }
+
+  weaponStrike:
+    doc: Attack a creature within 5 feet of the floating weapon just made.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.floatingWeapon.map(r, r.key)" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          cel.bind(s, reports.floatingWeapon.filter(r, r.key == which),
+            s.size() == 0 ? [] : reports.contact.filter(c, c.fields.side != reports.known[0].fields.side
+              && feetBetween(s[0].fields.at, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key))
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: foe
+            in: "targets(target)"
+            do:
+              - call: weaponHit
+                with: { work: work, target: foe }
+      - call: refresh
+        with: { who: actor }
+
+  weaponMove:
+    doc: Take a Bonus Action to move the floating weapon up to 20 feet and attack a creature within 5 feet of it.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.floatingWeapon.map(r, r.key)" }
+      to:
+        type: cell
+        in: >-
+          cel.bind(s, reports.floatingWeapon.filter(r, r.key == which),
+            s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 20).filter(p, inBounds(p) && !solid(p)
+              && reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)))
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - set: { work.aim: to, work.origin: to }
+          - observe: { to: actor, report: floatingWeapon, key: work.id, with: { at: to } }
+          - each: foe
+            in: "targets(target)"
+            do:
+              - call: weaponHit
+                with: { work: work, target: foe }
+      - call: refresh
+        with: { who: actor }
+
+  sunbeamAgain:
+    doc: Take a Magic action to create a new Line of radiance while Sunbeam lasts, through the creature named.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'sunbeam').map(r, r.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
+        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60))
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - call: takeCasting
+            with: { work: work }
+            as: { was: was, had: had }
+          - each: foe
+            in: "targets(target)"
+            do:
+              - call: spellArea
+                with: { caster: actor, spell: work.spell, level: work.level, from: actor.pos, aim: foe.pos, damageType: work.damageType }
+          - call: takeNumbers
+            with: { caster: actor, from: was, numbers: had }
+      - call: refresh
+        with: { who: actor }
+
+  geasDefied:
+    doc: "Ruled by the GM. One under a Geas acts directly against its command, and takes 5d10 Psychic damage, once a day."
+    actor: creature
+    gate: "true"
+    effects:
+      - each: mark
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'geas') && game.time - e.punishedAt >= 86400)"
+        do:
+          - set: { mark.punishedAt: game.time }
+          - roll: { as: hurtBy, n: 5, d: 10 }
+          - call: harm
+            with: { by: mark.source, target: actor, amount: hurtBy, damageType: "'psychic'" }
+
+  suggestionDone:
+    doc: "Ruled by the GM. One that has done what was suggested to it is free of the Suggestion."
+    actor: creature
+    effects:
+      - each: mark
+        in: "actor.effects.filter(e, e.gives.exists(s, s.id in ['suggestion', 'mass-suggestion']))"
+        do:
+          - destroy: mark
+      - call: lapse
+
+menus:
+  turn: [hurlFlame, weaponMove, sunbeamAgain]

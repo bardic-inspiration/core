@@ -1,0 +1,235 @@
+# The spells from G to Z that no part of the SRD's spells has. Those with a rule no shared part says take it from
+# modules/spells-plain-b.yaml. Rules from SRD 5.2.1.
+format: 4
+content: { id: spells-plain-b, version: 0.1.0, title: "Spells, Geas to Vitriolic Sphere" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+entries:
+  geas:
+    kind: spell
+    fields: {classes: [bard, cleric, druid, paladin, wizard], name: Geas, level: 5, school: enchantment, form: save, range: 60, somatic: false, save: wis, applies: charmed, castSeconds: 60, lasts: 2592000, lastsBySlot: {'7': 31536000, '9': 1000000000}}
+  greater-invisibility:
+    kind: spell
+    fields: {classes: [bard, sorcerer, wizard], name: Greater Invisibility, level: 4, school: illusion, form: bestow, reach: touch, applies: invisible, concentration: true, lasts: 60}
+  guidance:
+    kind: spell
+    fields: {classes: [cleric, druid], name: Guidance, level: 0, school: divination, form: bestow, reach: touch, options: [guidance-acrobatics, guidance-animalHandling, guidance-arcana, guidance-athletics, guidance-deception, guidance-history, guidance-insight, guidance-intimidation, guidance-investigation, guidance-medicine, guidance-nature, guidance-perception, guidance-performance, guidance-persuasion, guidance-religion, guidance-sleightOfHand, guidance-stealth, guidance-survival], concentration: true, lasts: 60}
+  guidance-acrobatics:
+    kind: spell
+    fields: {name: 'Guidance: Acrobatics', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [acrobatics], concentration: true, lasts: 60}
+  guidance-animalHandling:
+    kind: spell
+    fields: {name: 'Guidance: Animal Handling', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [animalHandling], concentration: true, lasts: 60}
+  guidance-arcana:
+    kind: spell
+    fields: {name: 'Guidance: Arcana', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [arcana], concentration: true, lasts: 60}
+  guidance-athletics:
+    kind: spell
+    fields: {name: 'Guidance: Athletics', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [athletics], concentration: true, lasts: 60}
+  guidance-deception:
+    kind: spell
+    fields: {name: 'Guidance: Deception', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [deception], concentration: true, lasts: 60}
+  guidance-history:
+    kind: spell
+    fields: {name: 'Guidance: History', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [history], concentration: true, lasts: 60}
+  guidance-insight:
+    kind: spell
+    fields: {name: 'Guidance: Insight', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [insight], concentration: true, lasts: 60}
+  guidance-intimidation:
+    kind: spell
+    fields: {name: 'Guidance: Intimidation', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [intimidation], concentration: true, lasts: 60}
+  guidance-investigation:
+    kind: spell
+    fields: {name: 'Guidance: Investigation', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [investigation], concentration: true, lasts: 60}
+  guidance-medicine:
+    kind: spell
+    fields: {name: 'Guidance: Medicine', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [medicine], concentration: true, lasts: 60}
+  guidance-nature:
+    kind: spell
+    fields: {name: 'Guidance: Nature', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [nature], concentration: true, lasts: 60}
+  guidance-perception:
+    kind: spell
+    fields: {name: 'Guidance: Perception', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [perception], concentration: true, lasts: 60}
+  guidance-performance:
+    kind: spell
+    fields: {name: 'Guidance: Performance', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [performance], concentration: true, lasts: 60}
+  guidance-persuasion:
+    kind: spell
+    fields: {name: 'Guidance: Persuasion', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [persuasion], concentration: true, lasts: 60}
+  guidance-religion:
+    kind: spell
+    fields: {name: 'Guidance: Religion', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [religion], concentration: true, lasts: 60}
+  guidance-sleightOfHand:
+    kind: spell
+    fields: {name: 'Guidance: Sleight of Hand', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [sleightOfHand], concentration: true, lasts: 60}
+  guidance-stealth:
+    kind: spell
+    fields: {name: 'Guidance: Stealth', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [stealth], concentration: true, lasts: 60}
+  guidance-survival:
+    kind: spell
+    fields: {name: 'Guidance: Survival', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [survival], concentration: true, lasts: 60}
+  guiding-bolt:
+    kind: spell
+    fields: {classes: [cleric], name: Guiding Bolt, level: 1, school: evocation, form: attack, range: 120, dice: 4, die: 6, dicePerLevel: 1, damageType: radiant, attackers: advantage, once: true, ends: sourceTurnEnd, lasts: 12}
+  heal:
+    kind: spell
+    fields: {classes: [cleric, druid], name: Heal, level: 6, school: abjuration, form: heal, range: 60, flat: 70, flatPerLevel: 10, removes: [blinded, deafened, poisoned]}
+  hellish-rebuke:
+    kind: spell
+    fields: {classes: [warlock], name: Hellish Rebuke, level: 1, school: evocation, form: save, time: reaction, range: 60, save: dex, dice: 2, die: 10, dicePerLevel: 1, damageType: fire, half: true}
+  hex:
+    kind: spell
+    fields: {classes: [warlock], name: Hex, level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, options: [hex-str, hex-dex, hex-con, hex-int, hex-wis, hex-cha], concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+  hex-str:
+    kind: spell
+    fields: {name: 'Hex: Strength', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [str], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+  hex-dex:
+    kind: spell
+    fields: {name: 'Hex: Dexterity', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [dex], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+  hex-con:
+    kind: spell
+    fields: {name: 'Hex: Constitution', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [con], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+  hex-int:
+    kind: spell
+    fields: {name: 'Hex: Intelligence', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [int], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+  hex-wis:
+    kind: spell
+    fields: {name: 'Hex: Wisdom', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [wis], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+  hex-cha:
+    kind: spell
+    fields: {name: 'Hex: Charisma', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [cha], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+  hold-monster:
+    kind: spell
+    fields: {classes: [bard, sorcerer, warlock, wizard], name: Hold Monster, level: 5, school: enchantment, form: save, range: 90, material: true, targetsPerLevel: 1, save: wis, applies: paralyzed, ends: saveAtTurnEnd, concentration: true, lasts: 60}
+  ice-storm:
+    kind: spell
+    fields: {classes: [druid, sorcerer, wizard], name: Ice Storm, level: 4, school: evocation, form: area, shape: cylinder, size: 20, height: 40, range: 300, material: true, save: dex, dice: 2, die: 10, dicePerLevel: 1, damageType: bludgeoning, moreDice: 4, moreDie: 6, moreType: cold, half: true, leaves: difficult, briefly: true, lasts: 60}
+  incendiary-cloud:
+    kind: spell
+    fields: {classes: [druid, sorcerer, wizard], name: Incendiary Cloud, level: 8, school: conjuration, form: area, shape: sphere, size: 20, range: 150, shroud: heavy, disperses: true, save: dex, dice: 10, die: 8, damageType: fire, half: true, triggers: [moved, enter, endTurn], drift: 10, concentration: true, lasts: 60}
+  inflict-wounds:
+    kind: spell
+    fields: {classes: [cleric], name: Inflict Wounds, level: 1, school: necromancy, form: save, reach: touch, save: con, dice: 2, die: 10, dicePerLevel: 1, damageType: necrotic, half: true}
+  insect-plague:
+    kind: spell
+    fields: {classes: [cleric, druid, sorcerer], name: Insect Plague, level: 5, school: conjuration, form: area, shape: sphere, size: 20, range: 300, material: true, shroud: light, leaves: difficult, save: con, dice: 4, die: 10, dicePerLevel: 1, damageType: piercing, half: true, triggers: [enter, endTurn], concentration: true, lasts: 600}
+  legend-lore:
+    kind: spell
+    fields: {classes: [bard, cleric, wizard], name: Legend Lore, level: 5, school: divination, form: special, reach: self, material: true, component: true, consumesComponent: true, castSeconds: 600}
+  lesser-restoration:
+    kind: spell
+    fields: {classes: [bard, cleric, druid, paladin, ranger], name: Lesser Restoration, level: 2, school: abjuration, form: special, time: bonus, reach: touch, friendly: true, options: [lesser-restoration-blinded, lesser-restoration-deafened, lesser-restoration-paralyzed, lesser-restoration-poisoned]}
+  lesser-restoration-blinded:
+    kind: spell
+    fields: {name: 'Lesser Restoration: Blinded', level: 2, school: abjuration, form: special, time: bonus, reach: touch, friendly: true, removes: [blinded]}
+  lesser-restoration-deafened:
+    kind: spell
+    fields: {name: 'Lesser Restoration: Deafened', level: 2, school: abjuration, form: special, time: bonus, reach: touch, friendly: true, removes: [deafened]}
+  lesser-restoration-paralyzed:
+    kind: spell
+    fields: {name: 'Lesser Restoration: Paralyzed', level: 2, school: abjuration, form: special, time: bonus, reach: touch, friendly: true, removes: [paralyzed]}
+  lesser-restoration-poisoned:
+    kind: spell
+    fields: {name: 'Lesser Restoration: Poisoned', level: 2, school: abjuration, form: special, time: bonus, reach: touch, friendly: true, removes: [poisoned]}
+  lightning-bolt:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Lightning Bolt, level: 3, school: evocation, form: area, reach: self, shape: line, size: 100, width: 5, material: true, save: dex, dice: 8, die: 6, dicePerLevel: 1, damageType: lightning, half: true}
+  locate-animals-or-plants:
+    kind: spell
+    fields: {classes: [bard, druid, ranger], name: Locate Animals or Plants, level: 2, school: divination, form: special, reach: self, material: true, ritual: true}
+  longstrider:
+    kind: spell
+    fields: {classes: [bard, druid, ranger, wizard], name: Longstrider, level: 1, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, speed: 10, lasts: 3600}
+  mass-cure-wounds:
+    kind: spell
+    fields: {classes: [bard, cleric, druid], name: Mass Cure Wounds, level: 5, school: abjuration, form: heal, range: 60, targets: 6, huddle: 60, dice: 5, die: 8, dicePerLevel: 1, addsModifier: true}
+  mass-healing-word:
+    kind: spell
+    fields: {classes: [bard, cleric], name: Mass Healing Word, level: 3, school: abjuration, form: heal, time: bonus, somatic: false, range: 60, targets: 6, dice: 2, die: 4, dicePerLevel: 1, addsModifier: true}
+  mass-suggestion:
+    kind: spell
+    fields: {classes: [bard, sorcerer, wizard], name: Mass Suggestion, level: 6, school: enchantment, form: save, range: 60, somatic: false, material: true, save: wis, targets: 12, applies: charmed, endsOn: [allyDamage], mustHear: true, lasts: 86400, lastsBySlot: {'7': 864000, '8': 2592000, '9': 31622400}}
+  nondetection:
+    kind: spell
+    fields: {classes: [bard, ranger, wizard], name: Nondetection, level: 3, school: abjuration, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, lasts: 28800}
+  poison-spray:
+    kind: spell
+    fields: {classes: [druid, sorcerer, warlock, wizard], name: Poison Spray, level: 0, school: necromancy, form: attack, range: 30, dice: 1, die: 12, damageType: poison}
+  produce-flame:
+    kind: spell
+    fields: {classes: [druid], name: Produce Flame, level: 0, school: conjuration, form: special, time: bonus, reach: self, friendly: true, sheds: 20, shedsDim: 20, endsOnRecast: true, lasts: 600}
+  produce-flame-hurl:
+    kind: spell
+    fields: {name: 'Produce Flame: hurl', level: 0, school: conjuration, form: attack, range: 60, dice: 1, die: 8, damageType: fire}
+  protection-from-energy:
+    kind: spell
+    fields: {classes: [cleric, druid, ranger, sorcerer, wizard], name: Protection from Energy, level: 3, school: abjuration, form: bestow, reach: touch, options: [protection-from-energy-acid, protection-from-energy-cold, protection-from-energy-fire, protection-from-energy-lightning, protection-from-energy-thunder], concentration: true, lasts: 3600}
+  protection-from-energy-acid:
+    kind: spell
+    fields: {name: 'Protection from Energy: Acid', level: 3, school: abjuration, form: bestow, reach: touch, resist: [acid], concentration: true, lasts: 3600}
+  protection-from-energy-cold:
+    kind: spell
+    fields: {name: 'Protection from Energy: Cold', level: 3, school: abjuration, form: bestow, reach: touch, resist: [cold], concentration: true, lasts: 3600}
+  protection-from-energy-fire:
+    kind: spell
+    fields: {name: 'Protection from Energy: Fire', level: 3, school: abjuration, form: bestow, reach: touch, resist: [fire], concentration: true, lasts: 3600}
+  protection-from-energy-lightning:
+    kind: spell
+    fields: {name: 'Protection from Energy: Lightning', level: 3, school: abjuration, form: bestow, reach: touch, resist: [lightning], concentration: true, lasts: 3600}
+  protection-from-energy-thunder:
+    kind: spell
+    fields: {name: 'Protection from Energy: Thunder', level: 3, school: abjuration, form: bestow, reach: touch, resist: [thunder], concentration: true, lasts: 3600}
+  protection-from-poison:
+    kind: spell
+    fields: {classes: [cleric, druid, paladin, ranger], name: Protection from Poison, level: 2, school: abjuration, form: bestow, reach: touch, removes: [poisoned], resist: [poison], lasts: 3600}
+  raise-dead:
+    kind: spell
+    fields: {classes: [bard, cleric, paladin], name: Raise Dead, level: 5, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600, longCast: true, deadWithin: 864000, reviveHp: 1, neutralizesPoison: true, ordeal: 4}
+  revivify:
+    kind: spell
+    fields: {classes: [cleric, druid, paladin, ranger], name: Revivify, level: 3, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, deadWithin: 60, reviveHp: 1, raisesUndead: true}
+  shatter:
+    kind: spell
+    fields: {classes: [bard, sorcerer, wizard], name: Shatter, level: 2, school: evocation, form: area, shape: sphere, size: 10, range: 60, material: true, save: con, dice: 3, die: 8, dicePerLevel: 1, damageType: thunder, half: true, disadvantaged: [construct], harmsObjects: true}
+  shield-of-faith:
+    kind: spell
+    fields: {classes: [cleric, paladin], name: Shield of Faith, level: 1, school: abjuration, form: bestow, time: bonus, range: 60, material: true, acBonus: 2, concentration: true, lasts: 600}
+  shining-smite:
+    kind: spell
+    fields: {classes: [paladin], name: Shining Smite, level: 2, school: transmutation, form: rider, time: bonus, reach: self, somatic: false, dice: 2, die: 6, dicePerLevel: 1, damageType: radiant, sheds: 5, attackers: advantage, unveils: true, concentration: true, lasts: 60}
+  spiritual-weapon:
+    kind: spell
+    fields: {classes: [cleric], name: Spiritual Weapon, level: 2, school: evocation, form: area, time: bonus, shape: sphere, size: 5, range: 60, floats: true, onAppear: false, concentration: true, lasts: 60}
+  starry-wisp:
+    kind: spell
+    fields: {classes: [bard, druid], name: Starry Wisp, level: 0, school: evocation, form: attack, range: 60, dice: 1, die: 8, damageType: radiant, atObjects: true, shedsDim: 10, unveils: true, ends: sourceTurnEnd, lasts: 12}
+  stoneskin:
+    kind: spell
+    fields: {classes: [druid, ranger, sorcerer, wizard], name: Stoneskin, level: 4, school: transmutation, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, resist: [bludgeoning, piercing, slashing], concentration: true, lasts: 3600}
+  suggestion:
+    kind: spell
+    fields: {classes: [bard, sorcerer, warlock, wizard], name: Suggestion, level: 2, school: enchantment, form: save, range: 30, somatic: false, material: true, save: wis, applies: charmed, endsOn: [allyDamage], mustHear: true, concentration: true, lasts: 28800}
+  sunbeam:
+    kind: spell
+    fields: {classes: [cleric, druid, sorcerer, wizard], name: Sunbeam, level: 6, school: evocation, form: area, reach: self, shape: line, size: 60, width: 5, material: true, save: con, dice: 6, die: 8, damageType: radiant, half: true, applies: blinded, ends: sourceTurnStart, sunMote: 30, concentration: true, lasts: 60}
+  sunbeam-mote:
+    kind: spell
+    fields: {name: 'Sunbeam: mote', level: 6, school: evocation, form: bestow, reach: self, sheds: 30, shedsDim: 30}
+  telepathic-bond:
+    kind: spell
+    fields: {classes: [bard, wizard], name: Telepathic Bond, level: 5, school: divination, form: bestow, range: 30, material: true, ritual: true, targets: 8, needsSpeech: true, lasts: 3600}
+  tongues:
+    kind: spell
+    fields: {classes: [bard, cleric, sorcerer, warlock, wizard], name: Tongues, level: 3, school: divination, form: bestow, reach: touch, somatic: false, material: true, lasts: 3600}
+  true-seeing:
+    kind: spell
+    fields: {classes: [bard, cleric, sorcerer, warlock, wizard], name: True Seeing, level: 6, school: divination, form: bestow, reach: touch, material: true, component: true, consumesComponent: true, grantsTruesight: 120, lasts: 3600}
+  vicious-mockery:
+    kind: spell
+    fields: {classes: [bard], name: Vicious Mockery, level: 0, school: enchantment, form: save, range: 60, somatic: false, save: wis, dice: 1, die: 6, damageType: psychic, disadvantageOn: [attack], once: true, ends: targetTurnEnd, lasts: 12}
+  vitriolic-sphere:
+    kind: spell
+    fields: {classes: [sorcerer, wizard], name: Vitriolic Sphere, level: 4, school: evocation, form: area, shape: sphere, size: 20, range: 150, material: true, save: dex, dice: 10, die: 4, dicePerLevel: 2, damageType: acid, half: true, laterDice: 5}
+  # What Spiritual Weapon strikes with.
+  spiritual-weapon-strike:
+    kind: spell
+    fields: {name: 'Spiritual Weapon: strike', level: 2, school: evocation, form: attack, reach: touch, dice: 1, die: 8, dicePerLevel: 1, damageType: force}

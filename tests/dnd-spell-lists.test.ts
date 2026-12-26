@@ -18,16 +18,6 @@ const listed = content.filter((spell) => spell.classes?.length);
 /** A spell that works one of several ways may list each, named for it: `Levitate (object)`. */
 const nameOf = (spell: Spell) => spell.name.replace(/ \([^)]*\)$/, '');
 
-/** The spells no content has yet: those from G to Z (#402). */
-const TO_COME = [
-  'Geas', 'Greater Invisibility', 'Guidance', 'Guiding Bolt', 'Heal', 'Hellish Rebuke', 'Hex', 'Hold Monster', 'Ice Storm',
-  'Incendiary Cloud', 'Inflict Wounds', 'Insect Plague', 'Legend Lore', 'Lesser Restoration', 'Lightning Bolt', 'Locate Animals or Plants',
-  'Longstrider', 'Mass Cure Wounds', 'Mass Healing Word', 'Mass Suggestion', 'Nondetection', 'Poison Spray', 'Produce Flame',
-  'Protection from Energy', 'Protection from Poison', 'Raise Dead', 'Revivify', 'Shatter', 'Shield of Faith', 'Shining Smite',
-  'Spiritual Weapon', 'Starry Wisp', 'Stoneskin', 'Suggestion', 'Sunbeam', 'Telepathic Bond', 'Tongues', 'True Seeing', 'Vicious Mockery',
-  'Vitriolic Sphere',
-];
-
 describe('the SRD’s spell lists', () => {
   it('has all 339 spells in the fixture', () => {
     expect([srd.length, new Set(srd.map((spell) => spell.name)).size]).toEqual([339, 339]);
@@ -35,7 +25,7 @@ describe('the SRD’s spell lists', () => {
 
   it('content has every spell of the SRD', () => {
     const has = new Set(listed.map(nameOf));
-    expect(srd.map((spell) => spell.name).filter((name) => !has.has(name))).toEqual(TO_COME);
+    expect(srd.map((spell) => spell.name).filter((name) => !has.has(name))).toEqual([]);
   });
 
   it('each is of its level and school, and on the lists the SRD puts it on and no other', () => {
