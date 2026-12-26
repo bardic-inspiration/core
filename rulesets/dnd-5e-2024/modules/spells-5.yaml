@@ -59,6 +59,8 @@ kinds:
       questionedWait: { type: int, default: 0, carry: true, doc: "Seconds before Speak with Dead can question its corpse again." }
     derived:
       noOpportunity: { sources: { struck: "self.effects.size() > 0 && self.effects.exists(e, e.hobbled)" } }
+      eitherAct: { sources: { slowed: "self.boons.exists(b, b.oneOf)" } }
+      oneAttack: { sources: { slowed: "self.boons.exists(b, b.oneAttack)" } }
       beastSpeech: { sources: { spells: "self.boons.exists(b, b.speaksBeasts)" } }
       breathesWater: { sources: { spells: "self.boons.exists(b, b.breathesWater)" } }
       surfaceWalker: { sources: { spells: "self.effects.size() > 0 && !self.effects.exists(e, e.dipped) && self.boons.exists(b, b.walksWater)" } }
@@ -88,17 +90,6 @@ reports:
     fields: { who: string, questions: int }
 
 procedures:
-  turnOneOf:
-    doc: One under a spell that leaves it an action or a Bonus Action, and has spent one, loses the other.
-    params: { who: creature }
-    do:
-      - if: "who.boons.exists(b, b.oneOf) && (who.action < 1 || who.bonus < 1)"
-        then:
-          - set: { who.action: 0, who.bonus: 0 }
-      - if: "who.attacksLeft > 0 && who.boons.exists(b, b.oneAttack)"
-        then:
-          - set: { who.attacksLeft: 0 }
-
   hushAll:
     doc: >-
       Gives Deafened and silence to those wholly inside an area of silence, and takes it from those no longer. `gone` is
@@ -230,11 +221,6 @@ reactions:
         in: "roller.boons.filter(b, b.saveBonus != 0 && (b.saveBonusTo.size() == 0 || ability in b.saveBonusTo))"
         do:
           - let: { bonus: "bonus + boon.saveBonus" }
-  - on: creature.told
-    when: "who.effects.size() > 0 && who.acting"
-    do:
-      - call: turnOneOf
-        with: { who: who }
   - on: spell.cast
     doc: A gesture made too slowly loses the spell. An item's spell needs no gesture of its holder.
     when: "spell.somatic && pool != 'item' && caster.effects.size() > 0"
