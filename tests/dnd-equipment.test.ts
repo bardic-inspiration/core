@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
-import { readYaml } from '../src/load.ts';
+import { readContent, readYaml } from '../src/load.ts';
 import { choose, loadScenario, read as readState, refusal, rollSaves } from './helpers.ts';
 import { d20s, fields, inflict, offers, registry, rule, signals, table, time, value, withModule, type Table, type Who } from './dnd-table.ts';
 
@@ -873,6 +873,11 @@ describe('magic weapons and armor', () => {
   it('deals extra damage only against the creature types it names', () => {
     expect(lost(swing('dragon-slayer', [10, 4]))).toBe(4 + 3 + 1);
     expect(lost(swing('dragon-slayer', [10, 4, 1, 2, 3], { fields: { creatureType: 'dragon', hitDice: 20 } }))).toBe(8 + 6);
+  });
+
+  it('marks every weapon with a power of its own as magical', () => {
+    const content = readContent(registry, 'dnd-5e-2024');
+    for (const id of ['longsword-plus-1', 'flame-tongue', 'dragon-slayer', 'sun-blade']) expect([id, content.entries.get(id)!.fields.magical]).toEqual([id, true]);
   });
 
   it('deals the damage type the weapon says', () => {
