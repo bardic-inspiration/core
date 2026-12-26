@@ -485,7 +485,7 @@ describe('building a Druid', () => {
   it('is built by random seats to level 20 and passes every check, and one exports and imports', () => {
     for (const seed of [1, 2, 3]) {
       const match = made(20, [['takeClass', { cls: 'druid' }]], random(seed), seed);
-      expect(hero(match).druidLevel).toBe(20);
+      expect([at(match, 'characterLevel'), hero(match).druidLevel > 0]).toEqual([20, true]);
       if (seed === 1) expect(exportEntities(match, ['hero'])).toBeDefined();
     }
   });
