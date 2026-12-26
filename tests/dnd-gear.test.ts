@@ -659,6 +659,14 @@ describe('what ends', () => {
     expect(fields(match, 'b').choking).toBe(true);
   });
 
+  it('leaves breath to one in a closed space who wears a Necklace of Adaptation', () => {
+    const chest = { id: 'chest', kind: 'item', fields: { name: 'chest', air: 600, airMax: 600 } };
+    const match = kit(['necklace-of-adaptation'], { fields: { attuned: ['necklace-of-adaptation'] } }, {}, { entities: [chest] });
+    for (const who of ['a', 'b']) rule(match, who, 'shutIn', { item: 'chest' });
+    rule(match, 'a', 'advanceTime', { seconds: 600 });
+    expect(['a', 'b'].map((who) => fields(match, who).choking)).toEqual([false, true]);
+  });
+
   it('cures nothing with a potion lost to miscibility', () => {
     const tonic = { id: 'tonic', kind: 'item', fields: { name: 'tonic', category: 'potion', consumable: true, useCost: 'free', removes: ['poisoned'] } };
     const earlier = { id: 'old', kind: 'effect', fields: { source: 'a', potion: true } };

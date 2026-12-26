@@ -17,7 +17,7 @@ entries:
     fields: { name: Horseshoes of Speed, category: wondrous, rarity: rare, wonders: [horseshoes] }
   necklace-of-adaptation:
     kind: item
-    fields: { name: Necklace of Adaptation, attunement: true, category: wondrous, rarity: uncommon, waterBreathing: true, saveAdvantage: [poisoned] }
+    fields: { name: Necklace of Adaptation, attunement: true, category: wondrous, rarity: uncommon, waterBreathing: true, breathesAnywhere: true, saveAdvantage: [poisoned] }
   bracers-of-archery:
     kind: item
     fields: { name: Bracers of Archery, attunement: true, category: wondrous, rarity: uncommon, slot: bracers, wonders: [archery] }

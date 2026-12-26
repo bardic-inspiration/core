@@ -197,6 +197,7 @@ kinds:
       focusesSunlight: { type: bool, default: false, doc: A magnifying glass. }
       air: { type: int, default: -1, carry: true, doc: "Seconds of air a closed space has left for one creature, or -1 when it holds none." }
       airMax: { type: int, default: -1 }
+      breathesAnywhere: { type: bool, default: false, doc: "Its bearer needs no air of a closed space, as with `waterBreathing` none of the water's." }
       fuel: { type: bool, default: false, doc: A flask of it fuels a lamp. }
       coats: { type: bool, default: false, doc: A vial that coats a weapon or ammunition. }
       coatDie: { type: int, default: 4 }
@@ -797,7 +798,7 @@ reactions:
           - if: "vault.air == 0"
             then:
               - each: inside
-                in: vault.shuts
+                in: "vault.shuts.filter(c, !c.activeItems.exists(i, i.breathesAnywhere))"
                 do:
                   - set: { inside.breathLeft: "0", inside.choking: true }
       - each: over
