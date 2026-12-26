@@ -712,3 +712,85 @@ entries:
   gold-dragon-wyrmling:
     kind: creature
     fields: { name: Gold Dragon Wyrmling, statBlock: [gold-dragon-wyrmling-stats] }
+  gorgon-stone:
+    kind: monsterAffliction
+    fields: { name: Petrifying Breath, condition: petrified }
+  gorgon-stiffening:
+    kind: monsterAffliction
+    fields: { name: Petrifying Breath, condition: restrained, repeats: true, worse: [gorgon-stone] }
+  gorgon-petrifying-breath:
+    kind: monsterAura
+    fields: { name: Petrifying Breath, at: action, radius: 0, cone: 30, save: con, dc: 15, fresh: true, leaves: [gorgon-stiffening] }
+  gorgon-trample:
+    kind: monsterAura
+    fields: { name: Trample, at: action, radius: 0, range: 5, bonus: true, needs: [prone], save: dex, dc: 16, dice: 2, die: 10, flat: 5, damageType: bludgeoning, half: true }
+  gorgon-gore:
+    kind: attack
+    fields: { name: Gore, dice: 2, die: 12, damageType: piercing, upTo: large, chargeFeet: 20, chargeProne: true }
+  gorgon-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, name: Gorgon, creatureType: construct, size: large, cr: "5", hitDice: 12, ac: 19, speed: 40, ability: { str: 20, dex: 11, con: 18, int: 2, wis: 12, cha: 7 },
+        skills: [perception], expertise: [perception], conditionImmunities: [exhaustion, petrified], auras: [gorgon-petrifying-breath, gorgon-trample], recharge: { gorgon-petrifying-breath: 5 } }
+    links:
+      - { rel: strikes, to: gorgon-gore }
+  gorgon:
+    kind: creature
+    fields: { name: Gorgon, statBlock: [gorgon-stats] }
+  ghost-touch:
+    kind: attack
+    fields: { name: Withering Touch, ability: cha, dice: 3, die: 10, damageType: necrotic }
+  ghost-visage:
+    kind: monsterAura
+    fields: { name: Horrific Visage, at: action, radius: 0, cone: 60, spares: [undead], sight: true, save: wis, dc: 13, dice: 2, die: 6, flat: 3, damageType: psychic, inflicts: frightened, ends: sourceTurnStart, immunizes: true }
+  ghost-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, name: Ghost, creatureType: undead, size: medium, cr: "4", hitDice: 10, ac: 11, speed: 5, fly: 40, hover: true, ability: { str: 7, dex: 13, con: 10, int: 10, wis: 12, cha: 17 },
+        resists: [acid, bludgeoning, cold, fire, lightning, piercing, slashing, thunder], immune: [necrotic, poison], traits: [incorporeal], auras: [ghost-visage],
+        conditionImmunities: [charmed, exhaustion, frightened, grappled, paralyzed, petrified, poisoned, prone, restrained], multiattack: [[[ghost-touch], [ghost-touch]]] }
+    links:
+      - { rel: strikes, to: ghost-touch }
+  ghost:
+    kind: creature
+    fields: { name: Ghost, statBlock: [ghost-stats] }
+  hag-claw:
+    kind: attack
+    fields: { name: Claw, dice: 2, die: 6, damageType: slashing }
+  hag-death-glare:
+    kind: monsterAura
+    fields: { name: Death Glare, at: action, radius: 0, range: 30, needs: [frightened], save: wis, dc: 11, fallsAt: 20, dice: 3, die: 8, damageType: psychic }
+  sea-hag-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, name: Sea Hag, creatureType: fey, size: medium, cr: "2", hitDice: 7, ac: 14, speed: 30, swim: 40, ability: { str: 16, dex: 13, con: 16, int: 12, wis: 12, cha: 13 },
+        traits: [amphibious], auras: [hag-death-glare], recharge: { hag-death-glare: 5 } }
+    links:
+      - { rel: strikes, to: hag-claw }
+  sea-hag:
+    kind: creature
+    fields: { name: Sea Hag, statBlock: [sea-hag-stats] }
+  merrow-bitten:
+    kind: monsterAffliction
+    fields: { name: Bite, condition: poisoned, ends: sourceTurnEnd }
+  merrow-bite:
+    kind: attack
+    fields: { name: Bite, die: 4, damageType: piercing, leaves: [merrow-bitten] }
+  merrow-claw:
+    kind: attack
+    fields: { name: Claw, dice: 2, die: 4, damageType: slashing }
+  merrow-harpoon:
+    kind: attack
+    fields: { name: Harpoon, dice: 2, die: 6, damageType: piercing, thrown: true, range: 20, longRange: 60, upTo: large, pulls: 15 }
+  merrow-stats:
+    kind: statBlock
+    fields: 
+      { darkvision: 60, name: Merrow, creatureType: monstrosity, size: large, cr: "2", hitDice: 6, ac: 13, speed: 10, swim: 40, ability: { str: 18, dex: 15, con: 15, int: 8, wis: 10, cha: 9 },
+        traits: [amphibious], multiattack: [[[merrow-bite, merrow-claw, merrow-harpoon], [merrow-bite, merrow-claw, merrow-harpoon]]] }
+    links:
+      - { rel: strikes, to: merrow-bite }
+      - { rel: strikes, to: merrow-claw }
+      - { rel: strikes, to: merrow-harpoon }
+  merrow:
+    kind: creature
+    fields: { name: Merrow, statBlock: [merrow-stats] }

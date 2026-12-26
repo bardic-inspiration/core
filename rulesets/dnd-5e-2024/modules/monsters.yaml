@@ -35,6 +35,7 @@ kinds:
       dc: { type: int, default: 0, doc: "The save DC, or 0 for no save." }
       dice: { type: int, default: 0 }
       die: { type: int, default: 6 }
+      flat: { type: int, default: 0, doc: Added to the dice of its damage. }
       damageType: { type: damageType, default: fire }
       half: { type: bool, default: false, doc: A success takes half the damage. }
       inflicts: { type: condition, default: none }
@@ -48,7 +49,6 @@ kinds:
       multiattack: { type: list<string>, default: [], doc: "The attacks its Multiattack makes beside this use, which then costs no action of its own." }
       only: { type: list<creatureType>, default: [], doc: "The only types it affects, or none for all." }
       spares: { type: list<creatureType>, default: [] }
-      failing: { type: list<creatureType>, default: [], doc: Types that fail the save without a roll. }
       sight: { type: bool, default: false, doc: It affects only a creature that sees the monster. }
       foes: { type: bool, default: false, doc: It affects only creatures of other sides. }
       needs: { type: list<condition>, default: [], doc: "It affects only a creature with one of these, or any where it is empty." }
@@ -57,8 +57,6 @@ kinds:
       pulls: { type: int, default: 0, doc: Feet a failed target is pulled straight toward the monster. }
       exhausts: { type: int, default: 0, doc: Exhaustion levels a failure gives. }
       leaves: { type: list<monsterAffliction>, default: [], doc: What a failure leaves. }
-      always: { type: list<monsterAffliction>, default: [], doc: What a failure or a success leaves. }
-      badly: { type: list<monsterAffliction>, default: [], doc: What a failure by 5 or more leaves beside `leaves`. }
 
   # What a hit leaves on its target until something ends it.
   monsterAffliction:
@@ -161,6 +159,7 @@ kinds:
       save: { type: ability, default: con }
       grapples: { type: int, default: 0, doc: "A hit Grapples the target, with this escape DC." }
       pushes: { type: int, default: 0, doc: Feet a hit pushes the target straight away. }
+      pulls: { type: int, default: 0, doc: Feet a hit pulls the target straight toward the monster. }
       drains: { type: bool, default: false, doc: "The target's Hit Point maximum drops by the damage it takes." }
       ignites: { type: bool, default: false }
       chargeFeet: { type: int, default: 0, doc: "Feet it must have just walked straight for the charge's effects." }
@@ -232,7 +231,7 @@ reports:
   # The actions of its stat block it may take, told as its turn starts and after each. `reach` is the feet to the one it
   # picks, or 0, `cone` the length of its Cone, or 0, and `multi` whether it is made with the Multiattack.
   acts:
-    fields: { id: string, reach: int, cone: int, line: int, quick: bool, multi: bool }
+    fields: { id: string, reach: int, cone: int, line: int, quick: bool, multi: bool, prone: bool }
   # A creature it sees beside it that an action would rouse, told to it as its turn starts.
   dozing:
     fields: { yes: bool }
@@ -302,7 +301,8 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, c.fields.seen && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes,
-            c.fields.pos, c.fields.takes) <= reports.acts.filter(d, d.key == deed)[0].fields.reach).map(c, c.key)
+            c.fields.pos, c.fields.takes) <= reports.acts.filter(d, d.key == deed)[0].fields.reach
+            && (c.fields.prone || !reports.acts.filter(d, d.key == deed)[0].fields.prone)).map(c, c.key)
     gate: >-
       reports.me[0].fields.able && reports.legends.size() == 0
         && (reports.acts.filter(d, d.key == deed)[0].fields.quick ? reports.me[0].fields.bonus > 0
@@ -859,6 +859,10 @@ reactions:
                 then:
                   - call: thrust
                     with: { by: attacker, target: target, feet: hit.pushes }
+              - if: "hit.pulls > 0"
+                then:
+                  - call: pullToward
+                    with: { by: attacker, target: target, feet: hit.pulls }
           - if: "hit.drains && dealtMore + dealt > 0"
             then:
               - set: { target.hpDrain: "target.hpDrain + dealt", target.hp: "min(target.hp, target.hpMax)" }
@@ -1073,7 +1077,7 @@ procedures:
                   to: who
                   report: acts
                   key: deed.id
-                  with: { id: deed.id, reach: deed.range, cone: deed.cone, line: deed.line, quick: deed.bonus, multi: "deed.multiattack.size() > 0" }
+                  with: { id: deed.id, reach: deed.range, cone: deed.cone, line: deed.line, quick: deed.bonus, multi: "deed.multiattack.size() > 0", prone: "deed.needs == ['prone']" }
 
   spendDeed:
     doc: What a monster pays for one of its actions.
@@ -1191,22 +1195,28 @@ procedures:
     doc: One creature caught by an aura, a burst or an action.
     params: { owner: creature, target: creature, aura: monsterAura }
     do:
-      - let: { passed: false, short: 0 }
-      - if: "aura.dc > 0 && !(target.ownCreatureType in aura.failing)"
+      - let: { passed: false }
+      - if: "aura.dc > 0"
         then:
           - set: { game.saveAgainst: aura.inflicts, game.saveBy: owner.id }
           - call: savingThrow
             with: { creature: target, ability: aura.save, dc: aura.dc }
-            as: { held: saved, by: margin }
-          - let: { passed: held, short: "-by" }
+            as: { held: saved }
+          - let: { passed: held }
       - if: "passed && aura.immunizes"
         then:
           - set: { target.immuneToAuras: "target.immuneToAuras + [owner.id + '/' + aura.id]" }
-      - if: "aura.dice > 0 && (!passed || aura.half)"
+      - let: { felled: false }
+      - if: "!passed && aura.fallsAt > 0 && target.hp <= aura.fallsAt"
+        then:
+          - let: { felled: true }
+          - emit: hp.lose
+            with: { target: target, amount: target.hp }
+      - if: "!felled && aura.dice > 0 && (!passed || aura.half)"
         then:
           - roll: { as: rolled, n: aura.dice, d: aura.die }
           - call: harm
-            with: { by: owner, target: target, amount: "passed ? floorDiv(rolled, 2) : rolled", damageType: aura.damageType }
+            with: { by: owner, target: target, amount: "passed ? floorDiv(rolled + aura.flat, 2) : rolled + aura.flat", damageType: aura.damageType }
       - if: "!passed && aura.inflicts != 'none' && !target.defeated"
         then:
           - call: impose
@@ -1218,7 +1228,7 @@ procedures:
       - if: "!target.defeated"
         then:
           - each: mark
-            in: "passed ? aura.always : aura.always + aura.leaves + (short >= 5 ? aura.badly : [])"
+            in: "passed ? [] : aura.leaves"
             do:
               - call: leaveAffliction
                 with: { target: target, by: owner, mark: mark, save: aura.save, dc: aura.dc, from: aura.id }
@@ -1230,10 +1240,6 @@ procedures:
             then:
               - call: pullToward
                 with: { by: owner, target: target, feet: aura.pulls }
-          - if: "!passed && aura.fallsAt > 0 && target.hp <= aura.fallsAt"
-            then:
-              - emit: hp.lose
-                with: { target: target, amount: target.hp }
 
   pullToward:
     doc: >-

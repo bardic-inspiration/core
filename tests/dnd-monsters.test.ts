@@ -748,7 +748,7 @@ describe('the actions a stat block has beside its attacks', () => {
   it("slows with a Copper Dragon's Slowing Breath until the target's next turn ends", () => {
     const match = pair('copper-dragon-wyrmling', 'guard', [1]);
     breathe(match, 'copper-slowing-breath');
-    expect([value(match, 'b', 'speedNow'), fields(match, 'b').reaction]).toEqual([15, 0]);
+    expect([value(match, 'b', 'speedNow'), fields(match, 'b').reaction, value(match, 'b', 'effects.exists(e, e.eitherAct)')]).toEqual([15, 0, true]);
     act(match, 'a', 'endTurn');
     act(match, 'b', 'endTurn');
     expect([value(match, 'b', 'speedNow'), fields(match, 'b').reaction]).toEqual([30, 1]);
@@ -761,6 +761,7 @@ describe('the actions a stat block has beside its attacks', () => {
     act(match, 'a', 'endTurn');
     act(match, 'b', 'attack', { weapon: 'spear', target: 'a' });
     expect(match.log.filter((e) => e.t === 'roll' && (e as { d: number }).d === 4).length).toBe(1);
+    expect(match.log.filter((e) => e.t === 'roll' && (e as { d: number }).d === 20).length).toBeGreaterThanOrEqual(3);
   });
 
   it("burns a Cone with a Gold Dragon's Fire Breath, half on a success, and spends it until it recharges", () => {
@@ -771,5 +772,80 @@ describe('the actions a stat block has beside its attacks', () => {
     act(match, 'b', 'endTurn');
     const deeds = (rollSaves(match), match.request().options.filter((o) => o.intent === 'monsterBreathe').map((o) => o.params.deed));
     expect([...new Set(deeds)]).toEqual(['gold-weakening-breath']);
+  });
+});
+
+describe('what an action of a stat block asks of its target', () => {
+  const breathe = (match: Match, deed: string) => {
+    const option = (rollSaves(match), match.request().options.find((o) => o.intent === 'monsterBreathe' && o.params.deed === deed && o.params.mark === 'b'))!;
+    act(match, 'a', 'monsterBreathe', option.params as Record<string, unknown>);
+  };
+  const around = (match: Match) => {
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+  };
+
+  it('turns to stone who fails the repeat of a Gorgon\'s Petrifying Breath', () => {
+    const match = battle([{ id: 'a', from: 'gorgon', at: [3, 4] }, { id: 'b', from: 'guard', at: [6, 4] }], { rolls: [1, 1] });
+    breathe(match, 'gorgon-petrifying-breath');
+    expect(has(match, 'b')).toContain('restrained');
+    around(match);
+    expect([has(match, 'b').includes('petrified'), has(match, 'b').includes('restrained')]).toEqual([true, false]);
+  });
+
+  it('passes over a creature still under the breath', () => {
+    const match = pair('gold-dragon-wyrmling', 'guard', [1, 1, 6]);
+    breathe(match, 'gold-weakening-breath');
+    around(match);
+    breathe(match, 'gold-weakening-breath');
+    expect(value(match, 'b', 'effects.filter(e, e.strengthSapped).size()')).toBe(1);
+  });
+
+  it('lets a creature shake off the Weakening Breath after a minute', () => {
+    const match = pair('gold-dragon-wyrmling', 'guard', [1]);
+    breathe(match, 'gold-weakening-breath');
+    rule(match, 'b', 'advanceTime', { seconds: 60 });
+    expect(value(match, 'b', 'effects.filter(e, e.strengthSapped).size()')).toBe(0);
+  });
+
+  it('gives a Gorgon its Trample only against a Prone creature', () => {
+    const match = battle([{ id: 'a', from: 'gorgon', at: [3, 4] }, { id: 'b', from: 'guard', at: [5, 4] }], { rolls: [1, 3, 3] });
+    expect(offered(match, 'monsterTarget')).toBe(0);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'dropProne');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'monsterTarget', { deed: 'gorgon-trample', target: 'b' });
+    expect([full(match, 'b') - hp(match, 'b'), fields(match, 'a').bonus]).toEqual([11, 0]);
+  });
+
+  it("frightens those who see a Ghost's Horrific Visage, and spares the Undead", () => {
+    const match = pair('ghost', 'guard', [1, 1, 2]);
+    breathe(match, 'ghost-visage');
+    expect([has(match, 'b').includes('frightened'), full(match, 'b') - hp(match, 'b')]).toEqual([true, 6]);
+    const dead = pair('ghost', 'skeleton', []);
+    breathe(dead, 'ghost-visage');
+    expect([has(dead, 'b').includes('frightened'), d20Saves(dead)]).toEqual([false, 0]);
+  });
+
+  it("leaves a creature that can't see a Ghost out of its Horrific Visage", () => {
+    const match = pair('ghost', 'guard', []);
+    rule(match, 'b', 'inflict', { condition: 'blinded', by: '', lasts: 0 });
+    breathe(match, 'ghost-visage');
+    expect([has(match, 'b').includes('frightened'), d20Saves(match)]).toEqual([false, 0]);
+  });
+
+  it.each([['guard', 0, 0], ['troll', 82, 94]])("gives a Sea Hag's Death Glare a Frightened %s, and drops one of 20 Hit Points or fewer", (who, left) => {
+    const match = battle([{ id: 'a', from: 'sea-hag', at: [3, 4] }, { id: 'b', from: who as string, at: [6, 4] }], { rolls: [1, 4, 4, 4] });
+    act(match, 'a', 'endTurn');
+    rule(match, 'b', 'inflict', { condition: 'frightened', by: 'a', lasts: 0 });
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'monsterTarget', { deed: 'hag-death-glare', target: 'b' });
+    expect(hp(match, 'b')).toBe(left);
+  });
+
+  it("pulls a creature toward a Merrow with its Harpoon", () => {
+    const match = battle([{ id: 'a', from: 'merrow', at: [3, 4] }, { id: 'b', from: 'guard', at: [8, 4] }], { rolls: [19, 1, 1] });
+    act(match, 'a', 'useAttack', { attack: 'merrow-harpoon', target: 'b' });
+    expect(fields(match, 'b').pos).toEqual({ x: 5, y: 5, z: 0 });
   });
 });

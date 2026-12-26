@@ -39,3 +39,7 @@ mummy: { hp: 58, ac: 11, pb: 2, saves: [3, -1, 2, -2, 3, 1], passive: 11, initia
 brass-dragon-wyrmling: { hp: 22, ac: 15, pb: 2, saves: [2, 2, 1, 0, 2, 1], passive: 14, initiative: 2, hits: { brass-rend: 4 }, dcs: { brass-fire-breath: 11, brass-sleep-breath: 11 } }
 copper-dragon-wyrmling: { hp: 22, ac: 16, pb: 2, saves: [2, 3, 1, 2, 2, 1], passive: 14, initiative: 3, hits: { copper-rend: 4 }, dcs: { copper-slowing-breath: 11 } }
 gold-dragon-wyrmling: { hp: 60, ac: 17, pb: 2, saves: [4, 4, 3, 2, 2, 3], passive: 14, initiative: 4, hits: { gold-rend: 6 }, dcs: { gold-fire-breath: 13, gold-weakening-breath: 13 } }
+gorgon: { hp: 114, ac: 19, pb: 3, saves: [5, 0, 4, -4, 1, -2], passive: 17, initiative: 0, hits: { gorgon-gore: 8 }, dcs: { gorgon-petrifying-breath: 15, gorgon-trample: 16 } }
+ghost: { hp: 45, ac: 11, pb: 2, saves: [-2, 1, 0, 0, 1, 3], passive: 11, initiative: 1, hits: { ghost-touch: 5 }, dcs: { ghost-visage: 13 } }
+sea-hag: { hp: 52, ac: 14, pb: 2, saves: [3, 1, 3, 1, 1, 1], passive: 11, initiative: 1, hits: { hag-claw: 5 }, dcs: { hag-death-glare: 11 } }
+merrow: { hp: 45, ac: 13, pb: 2, saves: [4, 2, 2, -1, 0, -1], passive: 10, initiative: 2, hits: { merrow-bite: 6, merrow-claw: 6, merrow-harpoon: 6 } }
