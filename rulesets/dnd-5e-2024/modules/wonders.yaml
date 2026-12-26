@@ -81,11 +81,12 @@ kinds:
       curFly: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'aloft' in i.wonders) ? self.curSpeed : 0" } }
       canHover: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'aloft' in i.wonders)" } }
       curSwim: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'tidal' in i.wonders) ? 60 : 0" } }
-      # Not `activeItems`, which asks where an Antimagic Field is, and so how much room its bearer takes.
-      earthen:
+      # Not `activeItems`, which asks how much room its bearer takes, as this decides.
+      earthRing:
         type: bool
-        doc: It moves through solid earth and rock as Difficult Terrain, by a ring.
+        doc: It wears a ring that has it move through solid earth and rock, where magic works.
         value: "self.attuned.size() > 0 && !self.shaped && self.holds.exists(i, 'earthen' in i.wonders && i.id in self.attuned && !(i.id in self.doffed) && !i.mundane)"
+      earthen: { type: bool, doc: "It moves through solid earth and rock as Difficult Terrain, by a ring.", value: "self.earthRing && !self.gripNulled" }
       curBurrow: { sources: { wonders: "self.earthen ? self.curSpeed : 0" } }
       passesRock: { sources: { wonders: self.earthen } }
       plods: { sources: { wonders: self.earthen } }
@@ -494,7 +495,7 @@ reactions:
       - set: { actor.lentSeat: "''", actor.lentSide: "''" }
   - on: creature.entered
     doc: Where one goes into solid ground from is where it comes back to if it stops there.
-    when: "creature.earthen && !spaceAt(from, creature.takes).exists(c, filled(c)) && spaceAt(creature.pos, creature.takes).exists(c, filled(c))"
+    when: "creature.earthRing && !spaceAt(from, creature.takes).exists(c, filled(c)) && spaceAt(creature.pos, creature.takes).exists(c, filled(c))"
     do:
       - set: { creature.clearAt: "[from]" }
   - on: turn.end

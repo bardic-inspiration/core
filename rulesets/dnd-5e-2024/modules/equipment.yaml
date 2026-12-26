@@ -294,6 +294,7 @@ kinds:
       armorClass: { type: int, value: "max(self.armorSum, self.acFloor)" }
       acFloor: { type: int, combine: max, sources: { none: "0" }, doc: "The lowest its Armor Class is while something holds it up." }
       itemsNulled: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic items' properties don't work for it, an Artifact's aside." }
+      gripNulled: { type: bool, combine: any, sources: { none: "false" }, doc: "`itemsNulled` by its own size alone, for what decides how much room it takes and so can't ask that. A module that adds to the one adds to both." }
       clings:
         type: list<string>
         doc: The cursed weapons it is attuned to and carries, which it is unwilling to part with.

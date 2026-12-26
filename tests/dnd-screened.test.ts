@@ -69,6 +69,36 @@ describe('an Antimagic Field and the magic of items', () => {
     expect(drink(true)).toBe(5);
     expect(drink(false)).toBeGreaterThan(5);
   });
+
+  describe('and a ring that moves its wearer through rock', () => {
+    const RING = 'ring-of-elemental-command-earth';
+    /** `f` stands at the west end of the last row, and its field, or none, takes in the open squares within 10 feet. */
+    const wearer = (nulled: boolean, rows: string[], x: number, more: Record<string, unknown> = {}) => {
+      const match = field([mage('f', [0, rows.length - 1, 1], 'blue', [NULL]), { id: 'a', side: 'red', at: [x, 0, 1], fields: { attuned: [RING], ...more } }], {
+        entities: [{ id: RING, from: RING }], links: [{ rel: 'holds', from: 'a', to: RING }],
+        space: { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 3, rows: [rows.map((row) => '#'.repeat(row.length)), rows, rows] },
+      });
+      if (nulled) ward(match, 'f');
+      end(match, 'f');
+      return match;
+    };
+    const burrows = (match: Match) => match.request().options.filter((o) => o.intent === 'move' && o.params.mode === 'burrow').length > 0;
+    it('leaves its wearer no way into the rock beside it', () => {
+      expect([false, true].map((nulled) => burrows(wearer(nulled, ['..#.....'], 1)))).toEqual([true, false]);
+    });
+
+    it('stops a Large one half in rock at the field, from where it is shunted out', () => {
+      const run = (nulled: boolean) => {
+        const match = wearer(nulled, ['.##.....', '........'], 3, { size: 'large' });
+        act(match, 'a', 'move', { mode: 'burrow', to: cell(2, 0, 1) });
+        const onward = burrows(match);
+        end(match, 'a');
+        match.advance();
+        return [onward, fields(match, 'a').pos.x];
+      };
+      expect([run(false), run(true)]).toEqual([[true, 3], [false, 3]]);
+    });
+  });
 });
 
 describe('an Antimagic Field and what spells go on doing', () => {
