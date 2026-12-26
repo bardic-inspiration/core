@@ -24,4 +24,7 @@ behaviors:
       divineStrike: "damage == 'radiant' ? 31 : 30"
       vitality: "!friend(target) ? -5 : bloodied(target) ? 20 : 10"
       clericIntervention: 40
-      clericTurnUndead: -1
+      # Each Undead it sees near enough may flee for a minute.
+      clericTurnUndead: >-
+        cel.bind(n, reports.contact.filter(c, c.key in seen() && c.fields.creatureType == 'undead' && c.fields.able && gap(reports.me[0].fields.pos, c.key) <= 30).size(),
+          n == 0 ? -1 : 40 + 65 * n)

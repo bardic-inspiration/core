@@ -65,6 +65,19 @@ describe('Bardic Inspiration', () => {
     expect(pending(match).filter((one) => one.intent === 'inspireAlly')).toEqual([]);
   });
 
+  it('is offered no more this turn to one it did nothing for', () => {
+    const match = duel(1, { b: ally });
+    inspire(match);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(asked(match)).toContain('inspireAlly');
+    inspire(match);
+    expect(asked(match)).not.toContain('inspireAlly');
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(asked(match)).toContain('inspireAlly');
+  });
+
   it('is had once for each point of Charisma modifier, and at least once', () => {
     const match = duel(1, { a: { fields: { ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 8 } } } });
     expect(left(match)).toBe(1);

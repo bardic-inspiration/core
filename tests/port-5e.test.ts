@@ -379,8 +379,10 @@ describe('INV-6: a fact it has not been told', () => {
   });
 
   it('gives the caster different requests once a report tells it: a resistance it has seen at work', () => {
-    const plain = run({});
-    const resisting = run({ fields: { ...sturdy, resists: ['fire'] } });
+    // At full Hit Points neither is Bloodied by the bolt, so only the resistance tells them apart.
+    const whole = { statedAc: 5, hitDice: 12 };
+    const plain = run({ fields: whole });
+    const resisting = run({ fields: { ...whole, resists: ['fire'] } });
     const found = firstDifference(plain.seen, resisting.seen)!;
     // Nothing differs at the first decision, or before the bolt lands: the next decision is the first to see it.
     expect(found.index).toBe(1);

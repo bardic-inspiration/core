@@ -310,6 +310,38 @@ describe('what a creature is told of others', () => {
   });
 });
 
+describe('the creature type another looks to be', () => {
+  const kind = (match: Match) => told(match, 'contact').find((r) => r.key === 'a').fields.creatureType;
+
+  it('is told by whoever sees it, and not of one it only hears', () => {
+    const walks = pair({}, { fields: { creatureType: 'undead' } });
+    act(walks, 'a', 'endTurn');
+    driver(walks);
+    expect(kind(walks)).toBe('undead');
+    const blind = pair({ has: 'blinded' }, { fields: { creatureType: 'undead' } });
+    act(blind, 'a', 'endTurn');
+    driver(blind);
+    expect(told(blind, 'contact').find((r) => r.key === 'a').fields).toMatchObject({ seen: false, creatureType: '' });
+  });
+
+  it('is what has a medic turn the Undead it sees near it, and nobody else', () => {
+    const medic = behaviorsFor(registry).byName.get('medic')!;
+    const turning = (creatureType: string, at: [number, number]) => {
+      const match = table([
+        { id: 'a', at: [1, 2], fields: { clericLevel: 5, classOrder: ['cleric'], hitDice: 20 } },
+        { id: 'b', at, fields: { creatureType, hitDice: 20 } },
+      ]);
+      match.advance();
+      rollSaves(match);
+      const { request, scores } = captureDecision(match, medic) as any;
+      return scores[request.options.findIndex((o: any) => o.intent === 'clericTurnUndead')];
+    };
+    expect(turning('undead', [4, 2])).toBeGreaterThan(1);
+    expect(turning('fiend', [4, 2])).toBeLessThan(1);
+    expect(turning('undead', [9, 2])).toBeLessThan(1);
+  });
+});
+
 describe('what a creature has found out', () => {
   it('may be exported with it, and is forgotten on another map', () => {
     for (const field of ['feels', 'toldForce', 'snags', 'seesThrough', 'imagines', 'beholds']) expect([field, registry.kinds.get('creature')!.fields.get(field)!.carry]).toEqual([field, true]);
@@ -507,7 +539,8 @@ describe('the shipped behaviors', () => {
     act(image, 'a', 'endTurn');
     driver(image);
     expect(offered(image, 'move').some((o) => (o.params.to as any).x === 7 && (o.params.to as any).y === 2)).toBe(true);
-    expect(steps(image)).toEqual([]);
+    // It looks for a way round along what looks solid, and never steps into it.
+    expect(steps(image).filter((step: string) => !step.startsWith('8,'))).toEqual([]);
 
     const bow = wall(pair({ wields: ['bow'], fields: { attacksPerAction: 2, ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } } }), 'force');
     const shot = () => {

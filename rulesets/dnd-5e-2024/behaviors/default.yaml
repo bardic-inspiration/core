@@ -84,6 +84,15 @@ helpers:
     type: int
     value: >-
       gap(at, who) + (recall.contact.exists(c, c.key == who && clearLine(at, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)) ? 0 : 20)
+  askew:
+    doc: >-
+      How far a cell is out of line with a creature, on each axis in turn. Of two steps that leave as many feet to go, the one
+      less out of line is the way there.
+    params: { at: cell, who: string }
+    type: int
+    value: >-
+      cel.bind(side, reports.me[0].fields.takes, recall.contact.filter(c, c.key == who).map(c, abs(at.x * 2 + side - c.fields.pos.x * 2 - c.fields.takes)
+        + abs(at.y * 2 + side - c.fields.pos.y * 2 - c.fields.takes) + abs(at.z * 2 + side - c.fields.pos.z * 2 - c.fields.takes)).sum())
   near:
     doc: The feet from a cell to the nearest enemy.
     params: { at: cell }
@@ -162,7 +171,8 @@ helpers:
     type: int
     value: >-
       cel.bind(mid, cell(floorDiv(space.width, 2), floorDiv(space.height, 2), 0),
-        cel.bind(at, reports.me[0].fields.pos, distance(cell(at.x, at.y, 0), mid) - distance(cell(to.x, to.y, 0), mid) > 0 ? 6 : -1))
+        cel.bind(at, reports.me[0].fields.pos, cel.bind(nearer, distance(cell(at.x, at.y, 0), mid) - distance(cell(to.x, to.y, 0), mid),
+          nearer > 0 ? 6 : nearer == 0 && abs(to.x - mid.x) + abs(to.y - mid.y) < abs(at.x - mid.x) + abs(at.y - mid.y) ? 5 : -1)))
   toil:
     doc: What a way of moving costs beside the distance, so that nobody climbs or flies where walking gets it as far.
     params: { mode: moveMode }
@@ -179,6 +189,7 @@ helpers:
         cel.bind(here, way(me.pos, mark), cel.bind(there, way(to, mark),
           here <= reach ? -1
             : there < here ? (here - reach <= me.movement ? 1000 : 10) + here - there - toil(mode)
+            : there == here && askew(to, mark) < askew(me.pos, mark) ? (here - reach <= me.movement ? 1000 : 10) - toil(mode)
             : there == here && mode == 'walk' && me.action > 0 ? 5
             : -1))))
   keepOff:
@@ -194,7 +205,7 @@ helpers:
           : seen().size() > 0 && here < off && there > here && me.action == 0 && me.attacksLeft == 0 ? 20 + there - here - toil(mode)
           : aimed(me.pos, within) || here <= 5 || (me.action == 0 && here <= within) ? -1
           : aimed(to, within) ? 1000 - toil(mode)
-          : here <= off ? -1
+          : seen().size() > 0 && here <= off ? -1
           : there < here ? 10 + here - there - toil(mode)
           : there == here && mode == 'walk' && me.action > 0 ? 5
           : -1)))
@@ -367,6 +378,23 @@ helpers:
     value: >-
       cel.bind(sum, caught(shape, at, size, extra).map(who, who == reports.known[0].fields.self ? 0 : friend(who) ? -2 * each : who in foes() ? each : 0).sum(),
         sum <= 0 ? -1 : 30 + sum)
+  fan:
+    doc: The most enemies that a Cone or Line from a cell would take in, less two for each friend.
+    params: { shape: areaShape, from: cell, size: int, extra: int }
+    type: int
+    value: >-
+      cel.bind(side, reports.me[0].fields.takes, cel.bind(them, reports.contact.filter(c, c.key != reports.known[0].fields.self),
+        ([0] + them.filter(a, a.key in seen()).map(a, cel.bind(o, beamFrom(shape, from, side, a.fields.pos),
+          them.filter(c, catches(shape, o, a.fields.pos, size, extra, c.fields.pos, c.fields.takes)).map(c, friend(c.key) ? -2 : c.key in seen() ? 1 : 0).sum()))).max()))
+  breadth:
+    doc: The most enemies a breath it has ready would take in from a cell.
+    params: { from: cell }
+    type: int
+    value: >-
+      cel.bind(side, reports.me[0].fields.takes,
+        ([0] + reports.acts.map(a, a.fields).filter(a, a.cone + a.line > 0).map(a, fan(a.line > 0 ? 'line' : 'cone', from, a.cone + a.line, a.line > 0 ? 5 : side))
+          + all.spell.filter(s, reports.itemSpell.exists(i, i.fields.spell == s.id) && s.reach == 'self' && s.shape in ['cone', 'line'])
+              .map(s, fan(s.shape, from, s.size, s.shape == 'line' ? s.width : side))).max())
   crowd:
     doc: The enemies near a cell, unless one of its own side is there too.
     params: { at: cell, feet: int }
@@ -460,7 +488,7 @@ behaviors:
       # Rather than stand about, it waits for whoever comes, or keeps its guard up.
       ready: >-
         response != 'attack' ? -1 : trigger == 'approach' ? (seen().size() > 0 && near(reports.me[0].fields.pos) <= 60 ? 4 : -1)
-          : seen().size() == 0 && foes().size() > 0 ? 4 : -1
+          : seen().size() == 0 ? 4 : -1
       dodge: "seen().size() > 0 ? 3 : -1"
       disengage: -1
       nimbleEscape: -1
@@ -639,7 +667,6 @@ behaviors:
       attacks more often than a cautious one, and never Dodges, Disengages or keeps back.
     intents:
       dodge: -1
-      ready: -1
 
   mindless:
     extends: reckless
@@ -647,6 +674,7 @@ behaviors:
       Walks at whatever is nearest and hits it. It doesn't pick out the wounded or the spellcaster, and nothing makes it
       keep back.
     intents:
+      ready: -1
       attack:
         terms:
           - { use: wounded, weight: 0 }
@@ -675,16 +703,16 @@ behaviors:
   defender:
     extends: company
     doc: >-
-      Holds the line. Fights whoever comes, waits with its weapon ready for one that is coming, and doesn't leave a friend who
-      has an enemy near.
+      Holds the line. Fights whoever comes, waits with its weapon ready for one that is coming, and stays within 15 feet of a
+      friend who is Bloodied, or else of the nearest with an enemy near.
     intents:
       ready: "response == 'attack' && trigger == 'approach' && seen().size() > 0 && near(reports.me[0].fields.pos) <= 60 ? 45 : -1"
     goals:
       - name: stay by its friends
         when: >-
-          cel.bind(at, reports.me[0].fields.pos, cel.bind(wards, mates().filter(m, foes().exists(f, between(m, f) <= 30)),
+          cel.bind(at, reports.me[0].fields.pos, cel.bind(wards, mates().filter(m, bloodied(m) || foes().exists(f, between(m, f) <= 30)),
             wards.size() > 0 && cel.bind(ward, sortBy(wards, wards.map(m, gap(at, m) + (bloodied(m) ? 0 : 1000))).first(),
-              gap(to, ward) > 20 && gap(to, ward) > gap(at, ward))))
+              gap(to, ward) >= 20 && gap(to, ward) > gap(at, ward))))
         scale: { move: 0 }
 
   skirmisher:
@@ -728,8 +756,12 @@ behaviors:
       move: >-
         cel.bind(at, reports.me[0].fields.pos, cel.bind(fallen, reports.contact.filter(c, friend(c.key) && c.fields.down).map(c, c.key),
           fallen.size() > 0 && fallen.map(f, gap(at, f)).min() > 5 && fallen.map(f, gap(to, f)).min() < fallen.map(f, gap(at, f)).min()
-            ? 1000 - toil(mode) : keepOff(mode, to, 20, min(60, span()))))
+            ? 1000 - toil(mode)
+            // Whoever is Bloodied is seen to before it goes anywhere.
+            : min(keepOff(mode, to, 20, min(60, span())), mates().exists(m, bloodied(m)) && reports.me[0].fields.action + reports.me[0].fields.bonus > 0 ? 29 : 2000)))
       dash: -1
+      cast: >-
+        cel.bind(value, worth(spell, slot, target), value > 0 && spell.form == 'heal' && bloodied(target) && !down(target) ? 400 + min(value, 299) : value)
       stow: &freeHand >-
         reports.spellbook.size() > 0 && !practised() && seen().size() > 0 && beset(reports.me[0].fields.pos) == 0
           && !all.spell.exists(s, s.level == 0 && s.dice > 0 && s.id in reports.spellbook[0].fields.spells) ? 1006 : -1
@@ -759,9 +791,11 @@ behaviors:
   dragon:
     extends: hunter
     doc: >-
-      Breathes when its breath would catch enough of them, tears at the nearest, and takes to the air again between
-      its turns when nobody beside it could strike at it for that.
+      Lines up its breath where it catches the most of them, tears at the nearest, takes to the air again when nobody beside it
+      could strike at it for that, and stoops from there between its turns.
     intents:
       move: >-
-        cel.bind(me, reports.me[0].fields, me.action > 0 || me.attacksLeft > 0 || me.left.size() > 0 ? charge(mode, to, prey('near'))
-          : mode == 'fly' && to.z > me.pos.z && !provokes(to) ? 5 : -1)
+        cel.bind(me, reports.me[0].fields,
+          me.action > 0 && breadth(to) >= 2 && breadth(to) > breadth(me.pos) && !provokes(to) ? 1010 + breadth(to) - toil(mode)
+            : me.action > 0 || me.attacksLeft > 0 || me.left.size() > 0 || reports.legends.size() > 0 ? charge(mode, to, prey('near'))
+            : mode == 'fly' && to.z > me.pos.z && near(to) <= 20 && !provokes(to) ? 5 : -1)

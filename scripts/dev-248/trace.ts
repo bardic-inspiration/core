@@ -4,20 +4,13 @@
 import { Match, bindSeats, UtilitySeat } from '../../src/index.ts';
 import { scoreRequest } from '../../src/runtime/request.ts';
 import { loadProject, readProject } from '../../src/node.ts';
-import { loadScenario } from '../../src/index.ts';
+import { scenarioOf } from './arena.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 const [name, range='1', ...f] = process.argv.slice(2);
 const p: any = loadProject('rulesets/dnd-5e-2024');
 const flag=(n:string)=>f.includes(n); const val=(n:string)=>{const i=f.indexOf(n);return i<0?undefined:f[i+1];};
-const HEROES=['cleric','fighter','wizard','rogue','barbarian','paladin','monk','ranger','druid','bard','warlock','sorcerer'];
-const BEH:any={cleric:'medic',fighter:'defender',wizard:'artillery',rogue:'skirmisher',barbarian:'reckless',paladin:'defender',monk:'hunter',ranger:'sniper',druid:'controller',bard:'controller',warlock:'artillery',sorcerer:'artillery'};
-function arena(spec:string){ const [mon,beh,n]=spec.slice(6).split(','); const N=Number(n??2); const k=[...mon].reduce((a,c)=>a+c.charCodeAt(0),0); const hs=[0,1,2].map(i=>HEROES[(k+i*5)%12]);
- const at=[[2,4,2],[1,2,2],[1,6,2]], mt=[[12,7,2],[12,2,3],[10,4,2],[13,9,2]];
- return {format:4,scenario:{id:'arena'},ruleset:{id:p.registry.id,version:p.registry.version},map:'gatehouse',seats:{...Object.fromEntries(hs.map((h,i)=>['h'+i,{behavior:BEH[h]}])),m:{behavior:beh??'hunter'},referee:{referee:true}},
- entities:[...hs.map((h,i)=>({id:h,from:'hero-'+h,fields:{seat:'h'+i,side:'heroes',pos:at[i]}})),...Array.from({length:N},(_,i)=>({id:'m'+i,from:mon,fields:{seat:'m',side:'monsters',pos:mt[i]}}))],
- end:[{when:"!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))",outcome:{result:"'win'",winner:"all.creature.filter(c, c.fighting).map(c, c.side).first()",rounds:'game.round'}},{at:'round',when:'game.round > 8',outcome:{result:"'draw'",rounds:'game.round'}}],limits:{maxDecisions:3000}}; }
-const sc = name.startsWith('arena:') ? loadScenario(p.registry, arena(name) as any, { content: p.content, maps: (readProject('rulesets/dnd-5e-2024') as any).maps }) : p.scenarios[name] ?? loadScenario(p.registry, parse(readFileSync(name,'utf8')), { content: p.content, maps: (readProject('rulesets/dnd-5e-2024') as any).maps });
+const sc = scenarioOf(p, name);
 const QUIET=new Set(['rollSave','keepDice','rerollDie','keepSummed','rerollSummed','keepDamage','savageReroll','finishOff','alertKeep','alertSwap','alertAccept','alertRefuse','holdReaction']);
 const log=flag('--log'), who=val('--who'), top=Number(val('--top')??3);
 const [a,b]=range.split('-').map(Number);
@@ -40,7 +33,7 @@ for(let seed=a;seed<=(b??a);seed++){
     else { const F=ent?.fields??{};
       (freq[id]??={})[o.intent]=((freq[id]??={})[o.intent]??0)+1;
       const key=id+'/'+round; if(key!==turnKey){turnKey=key;counts=new Map();} const sh=show(o); counts.set(sh,(counts.get(sh)??0)+1); if(counts.get(sh)===6) loops.push(`seed ${seed} r${round} ${id} ${sh}`);
-      if(o.intent==='endTurn' && req.options.some((q:any)=>q.intent==='dodge'||q.intent==='attack'||q.intent==='useAttack') && ((F.action??0)>0||(F.attacksLeft??0)>0)){ (passes[id]??=0); passes[id]++; if(passEx.length<12) passEx.push(`seed ${seed} r${round} ${id} act=${F.action} atk=${F.attacksLeft} hp=${F.hp} pos=${xy(F.pos)}`); }
+      if(o.intent==='endTurn' && req.options.some((q:any)=>q.intent==='dodge'||q.intent==='attack'||q.intent==='useAttack') && ((F.action??0)>0||(F.attacksLeft??0)>0)){ (passes[id]??=0); passes[id]++; if(passEx.length<12) passEx.push(`seed ${seed} r${round} ${id} act=${F.action} atk=${F.attacksLeft} hp=${F.hp} pos=${xy(F.pos)} m=${F.movement} | `+[...new Set(req.options.map((q:any,i:number)=>q.intent))].map((k:any)=>{let b=-99;req.options.forEach((q:any,i:number)=>{if(q.intent===k)b=Math.max(b,sco[i]);});return k+'='+Math.round(b);}).filter((x:string)=>!/=-1$/.test(x)).join(' ')); }
       if(log&&(!who||who===id)&&!QUIET.has(o.intent)){ const best=new Map<string,[number,string]>(); req.options.forEach((o:any,i:number)=>{const k=o.intent; if(!best.has(k)||best.get(k)![0]<sco[i]) best.set(k,[sco[i],show(o)]);});
         const alt=[...best.values()].sort((x,y)=>y[0]-x[0]).filter(x=>x[1]!==sh).slice(0,top).map(x=>`${x[1]}=${Math.round(x[0]*10)/10}`).join('  ');
         console.log(`r${round} ${id}@${xy(F.pos)} hp${F.hp} a${F.action} b${F.bonus} m${F.movement}: ${sh} =${Math.round(sco[idx]*10)/10}   | ${alt}`);} }

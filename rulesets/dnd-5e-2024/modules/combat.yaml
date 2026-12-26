@@ -1295,10 +1295,10 @@ reports:
   # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
   # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
   # nothing there. `marked` says that the next attack roll against it has Advantage. Of its Hit Points it shows whether it is
-  # `bloodied`, and `down` at 0.
+  # `bloodied`, and `down` at 0. `creatureType` is what it looks to be, which is that of the form it wears.
   contact:
     subject: creature
-    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
+    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool, creatureType: string }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false
@@ -2869,13 +2869,14 @@ procedures:
                     seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
                       && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
                   trained: "seen && c.trained"
+                  looks: "!seen ? '' : c.shaped ? string(c.wears[0].form.creatureType) : string(c.ownCreatureType)"
               # Told only when it is new to the creature's notice, or says something new.
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
                     && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
                     && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
                     && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
-                    && r.fields.rideable == rideable && r.fields.trained == trained)
+                    && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks)
                 then:
                   - observe:
                       to: who
@@ -2900,6 +2901,7 @@ procedures:
                         rank: tables.sizeRank[c.curSize]
                         rideable: rideable
                         trained: trained
+                        creatureType: looks
                   - link: { rel: sees, from: who, to: c }
             else:
               - withdraw: { to: who, report: contact, key: c.id }

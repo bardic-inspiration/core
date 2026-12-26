@@ -205,7 +205,8 @@ describe('behaviors', () => {
     expect(score({ x: 8, y: 8, z: 0 })).toBeGreaterThan(0); // 15 feet away: fine
     take(match, 'move', { to: { x: 8, y: 8, z: 0 } });
     expect(score({ x: 9, y: 8, z: 0 })).toBe(0); // 20 feet away: the goal holds it back
-    expect(score({ x: 8, y: 7, z: 0 })).not.toBeGreaterThan(0);
+    expect(score({ x: 9, y: 7, z: 0 })).toBe(0);
+    expect(score({ x: 8, y: 7, z: 0 })).toBeGreaterThan(0); // still 15 feet away, and straighter toward the enemy
     // With nobody Bloodied it stays by the nearest, the tough, which is 10 feet from there.
     const unhurt = guard(false);
     take(unhurt.match, 'move', { to: { x: 8, y: 8, z: 0 } });
