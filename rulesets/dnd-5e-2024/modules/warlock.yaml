@@ -4,7 +4,7 @@
 format: 4
 module: { id: warlock, title: Warlock }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, characters, spell-move, senses, item-powers, summons, spells-2, feats]
+requires: [core, equipment, combat, magic, characters, spell-move, senses, item-powers, summons, spells-2, feats, toolbox]
 
 enums:
   className: [warlock]
@@ -48,7 +48,7 @@ functions:
     doc: Whether it has an invocation.
     params: { who: creature, id: string }
     type: bool
-    value: "who.invocations.size() > 0 && id in who.invocations"
+    value: "who.invocations.size() > 0 && !who.featureless && id in who.invocations"
   warlockUnused:
     params: { who: creature, feature: string }
     type: bool
@@ -69,6 +69,8 @@ kinds:
       pactDc: { type: int, default: 0 }
       pactApplies: { type: string, default: "", doc: The condition a familiar's attack gives. }
       pactSaveOnly: { type: bool, default: false, doc: It takes no attack roll. }
+      pactLasts: { type: int, default: 0, doc: "Seconds the condition lasts, or 0 until the familiar's next turn starts." }
+      pactSleeps: { type: bool, default: false, doc: "Failing by 5 or more, one is Unconscious as long, until damage or a shake wakes it." }
 
   effect:
     fields:
@@ -77,7 +79,7 @@ kinds:
   creature:
     fields:
       # Its level in the class, and what it chose. None says `carry`: an import replays the build to prove them.
-      warlockLevel: { type: int, default: 0 }
+      ownWarlockLevel: { type: int, default: 0, doc: "Its levels in the class, as it took them." }
       warlockPath: { type: warlockPath, default: none }
       warlockPreset: { type: bool, default: false, doc: The level being gained is taken with the preset. }
       invocations: { type: "list<string>", default: [] }
@@ -91,6 +93,7 @@ kinds:
       drank: { type: bool, default: false, carry: true, doc: Lifedrinker has been used this turn. }
       hurlUsed: { type: bool, default: false, carry: true, doc: Hurl Through Hell has been tried this turn. }
       hurledBy: { type: string, default: "", carry: true, doc: Who has hurled it through Hell. }
+      sheltered: { type: bool, default: false, carry: true, doc: Its master's Reaction halves the blow under way. }
       hurlFresh: { type: bool, default: false, carry: true, doc: The turn that hurled it has not ended. }
       wasStanding: { type: bool, default: false, carry: true }
       struckBy: { type: string, default: "", carry: true }
@@ -101,22 +104,23 @@ kinds:
       lendVia: { type: string, default: "", carry: true, doc: What the casting under way was lent by. }
       chainSpeed: { type: string, default: "", carry: true, doc: "The speed Investment of the Chain Master gives a familiar." }
     derived:
-      classLevels: { sources: { warlock: "c == 'warlock' ? self.warlockLevel : 0" } }
+      warlockLevel: { type: int, value: "self.featureless ? 0 : self.ownWarlockLevel", doc: "Its level in the class, as the class's features take it: 0 in a form that has none of them." }
+      classLevels: { sources: { warlock: "c == 'warlock' ? self.ownWarlockLevel : 0" } }
       classHitDie: { sources: { warlock: "c == 'warlock' ? 8 : 0" } }
       classPrimary: { sources: { warlock: "c == 'warlock' && self.ability['cha'] >= 13" } }
-      pactLevel: { sources: { warlock: self.warlockLevel } }
-      prepareLevel: { sources: { warlock: "s == 'warlock' ? min(5, ceilDiv(self.warlockLevel, 2)) : s == 'warlockTome' && self.warlockLevel > 0 ? 1 : 0" } }
+      pactLevel: { sources: { warlock: self.ownWarlockLevel } }
+      prepareLevel: { sources: { warlock: "s == 'warlock' ? min(5, ceilDiv(self.ownWarlockLevel, 2)) : s == 'warlockTome' && self.ownWarlockLevel > 0 ? 1 : 0" } }
       prepareMax:
         sources:
-          warlock: "s == 'warlock' ? tables.warlockPrepared[string(self.warlockLevel)] : s == 'warlockTome' && warlockHas(self, 'pactOfTheTome') ? 2 : 0"
+          warlock: "s == 'warlock' ? tables.warlockPrepared[string(self.ownWarlockLevel)] : s == 'warlockTome' && 'pactOfTheTome' in self.invocations ? 2 : 0"
       cantripMax:
         sources:
           warlock: >-
-            s == 'warlock' && self.warlockLevel > 0 ? (self.warlockLevel >= 10 ? 4 : self.warlockLevel >= 4 ? 3 : 2)
-              : s == 'warlockTome' && warlockHas(self, 'pactOfTheTome') ? 3 : 0
+            s == 'warlock' && self.ownWarlockLevel > 0 ? (self.ownWarlockLevel >= 10 ? 4 : self.ownWarlockLevel >= 4 ? 3 : 2)
+              : s == 'warlockTome' && 'pactOfTheTome' in self.invocations ? 3 : 0
       keepsBook: { sources: { warlock: "s == 'warlockTome'" } }
-      longSwaps: { sources: { warlock: "s == 'warlockTome' && warlockHas(self, 'pactOfTheTome') ? 99 : 0" } }
-      cantripSwaps: { sources: { warlock: "s == 'warlockTome' && warlockHas(self, 'pactOfTheTome') ? 99 : 0" } }
+      longSwaps: { sources: { warlock: "s == 'warlockTome' && 'pactOfTheTome' in self.invocations ? 99 : 0" } }
+      cantripSwaps: { sources: { warlock: "s == 'warlockTome' && 'pactOfTheTome' in self.invocations ? 99 : 0" } }
       featureUses:
         sources:
           warlock: >-
@@ -133,7 +137,7 @@ kinds:
         sources:
           warlock: "self.warlockLevel > 0 && (self.warlockLevel >= 9 || self.invocations.exists(i, i.startsWith('agonizingBlast:') || i == 'fiendishVigor'))"
       fitsSpells: { sources: { warlock: "self.warlockLevel > 0 && (self.gazeOn != '' || self.farther.size() > 0)" } }
-      resisting: { sources: { fiend: "self.fiendResists != '' && self.fiendResists == string(t)" } }
+      resisting: { sources: { fiend: "self.fiendResists != '' && !self.featureless && self.fiendResists == string(t)" } }
       # Devil's Sight and Witch Sight.
       ownDarkvision: { sources: { devil: "warlockHas(self, 'devilsSight') ? 120 : 0" } }
       ownTruesight: { sources: { witch: "warlockHas(self, 'witchSight') ? 30 : 0" } }
@@ -185,7 +189,7 @@ reactions:
     doc: A level of Warlock. The level is set first, then what that level brings.
     when: "cls == 'warlock'"
     do:
-      - set: { creature.warlockLevel: level }
+      - set: { creature.ownWarlockLevel: level }
       - if: "level == 1"
         then:
           - call: grantCasting
@@ -335,18 +339,18 @@ reactions:
     doc: Fiendish Vigor takes the most its dice could.
     when: "caster.lendVia == 'fiendishVigor'"
     do:
-      - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
+      - let: { dice: "dice.map(d, sides)", moreDice: "moreDice.map(d, moreSides)" }
 
   - on: spell.rolled
     doc: Agonizing Blast.
-    when: "!heals && ('agonizingBlast:' + spell.id) in caster.invocations && classOf(caster, caster.castFrom) == 'warlock'"
+    when: "!heals && !caster.featureless && ('agonizingBlast:' + spell.id) in caster.invocations && classOf(caster, caster.castFrom) == 'warlock'"
     do:
       - let: { bonus: "bonus + caster.mod['cha']" }
 
   - on: blow.landed
     doc: Repelling Blast.
     when: >-
-      form == 'spell' && ('repellingBlast:' + using) in attacker.invocations && !target.defeated
+      form == 'spell' && !attacker.featureless && ('repellingBlast:' + using) in attacker.invocations && !target.defeated
         && tables.sizeRank[target.curSize] <= tables.sizeRank['large']
     do:
       - prompt: { agent: attacker, offer: [repel, holdReaction], as: { chose: push }, default: { push: false } }
@@ -421,12 +425,12 @@ reactions:
       - each: blade
         in: "all.weapon.filter(w, w.id == weapon)"
         do:
-          - if: "!attacker.weaponTrained[blade.category]"
+          - if: "!proficientWith(attacker, blade)"
             then:
               - let: { toHit: "toHit + attacker.pb" }
       - if: "attacker.mod['cha'] > attacker.mod[ability]"
         then:
-          - let: { toHit: "toHit + attacker.mod['cha'] - attacker.mod[ability]", ability: "'cha'" }
+          - let: { ability: "'cha'" }
       - if: "attacker.pactDamage != 'normal'"
         then:
           - let: { damageType: "string(attacker.pactDamage)" }
@@ -550,9 +554,13 @@ reactions:
                     with: { by: attacker, target: target, amount: agony, damageType: "'psychic'" }
               - if: "!target.defeated && !target.dead"
                 then:
-                  - create: { kind: effect, as: hold, fields: { source: attacker, condition: "'incapacitated'", ends: "'never'", hurled: true } }
+                  - create: { kind: effect, as: hold, fields: { source: attacker, condition: "'incapacitated'", ends: "'never'", hurled: true, stops: true } }
                   - link: { rel: affects, from: hold, to: target }
-                  - set: { target.plane: "'away'", target.hurledBy: attacker.id, target.hurlFresh: attacker.acting }
+                  - set: { target.hurledBy: attacker.id, target.hurlFresh: attacker.acting }
+                  - call: shiftPlane
+                    with: { who: target, plane: "'away'", forced: true }
+                  - emit: condition.gained
+                    with: { target: target, condition: "'incapacitated'" }
 
   - on: turn.end
     doc: "A creature hurled through Hell returns at the end of its hurler's next turn."
@@ -567,6 +575,15 @@ reactions:
             else:
               - call: warlockReturn
                 with: { who: gone }
+
+  - on: creature.departed
+    doc: One that has left for another plane has no next turn to wait for, as a dead one has none.
+    do:
+      - each: gone
+        in: "all.creature.filter(c, c.hurledBy == who.id)"
+        do:
+          - call: warlockReturn
+            with: { who: gone }
 
   - on: hp.dropping
     doc: Gift of the Protectors.
@@ -620,7 +637,7 @@ reactions:
 
   - on: creature.summoned
     doc: Investment of the Chain Master gives a familiar a Fly or a Swim Speed.
-    when: "work.spell.id == 'find-familiar' && warlockHas(work.caster, 'investmentOfTheChainMaster')"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-familiar' && warlockHas(work.caster, 'investmentOfTheChainMaster')"
     do:
       - prompt: { agent: work.caster, offer: [aerialFamiliar, aquaticFamiliar], as: { chose: speed }, default: { speed: "'fly'" } }
       - set: { creature.chainSpeed: chose }
@@ -630,6 +647,16 @@ reactions:
     when: "game.pactStriker != '' && attacker.id == game.pactStriker"
     do:
       - let: { lost: false }
+
+  - on: wound.incoming
+    doc: "What a familiar was sheltered from is halved in all its parts."
+    when: "target.sheltered"
+    do:
+      - if: same
+        then:
+          - let: { amount: "floorDiv(amount, 2)" }
+        else:
+          - set: { target.sheltered: false }
 
   - on: wound.incoming
     doc: "Investment of the Chain Master: a Reaction halves what its familiar takes."
@@ -643,7 +670,7 @@ reactions:
               - prompt: { agent: w, offer: [shelter, holdReaction], as: { chose: yes }, default: { yes: false } }
               - if: chose
                 then:
-                  - set: { w.reaction: "w.reaction - 1" }
+                  - set: { w.reaction: "w.reaction - 1", target.sheltered: true }
                   - let: { amount: "floorDiv(amount, 2)" }
 
   - on: turn.end
@@ -783,7 +810,7 @@ procedures:
       - each: feat
         in: "tables.featList['all'].filter(f, 'lessonsOfTheFirstOnes:' + f == id)"
         do:
-          - set: { creature.feats: "creature.feats.filter(h, string(h) != feat)" }
+          - set: { creature.ownFeats: "creature.ownFeats.filter(h, string(h) != feat)" }
       - if: "id == 'pactOfTheTome'"
         then:
           - each: held
@@ -891,7 +918,9 @@ procedures:
           - if: "free.size() > 0"
             then:
               - set: { who.pos: "sortBy(free, free.map(p, distance(p, who.pos)))[0]" }
-      - set: { who.plane: "'material'", who.hurledBy: "''" }
+      - set: { who.hurledBy: "''" }
+      - call: shiftPlane
+        with: { who: who, plane: "'material'", forced: false }
 
   familiarStrike:
     doc: One attack of a familiar, made on its master's word, with the master's save DC under Investment of the Chain Master.
@@ -901,7 +930,7 @@ procedures:
       - each: attack
         in: "[pet.attacks[min(n, pet.attacks.size() - 1)]]"
         do:
-          - let: { modifier: "pet.mod[attack.ability]", ranged: "attack.ranged && !atFeet(pet, target, attack.reach)", hit: attack.pactSaveOnly, critical: false, edge: 0 }
+          - let: { modifier: "pet.mod[attack.ability]", ranged: "attack.ranged && !atFeet(pet, target, attack.reach)", hit: attack.pactSaveOnly, critical: false, edge: 0, short: 0 }
           - let: { dc: "warlockHas(master, 'investmentOfTheChainMaster') ? dcOf(master, 'warlock') : attack.pactDc" }
           - let:
               dealsAs: "kind != 'normal' && string(attack.damageType) in ['bludgeoning', 'piercing', 'slashing'] ? string(kind) : string(attack.damageType)"
@@ -917,8 +946,8 @@ procedures:
               - set: { game.saveBy: pet.id }
               - call: savingThrow
                 with: { creature: target, ability: attack.pactSave, dc: dc }
-                as: { held: saved }
-              - let: { hit: "!held" }
+                as: { held: saved, missed: margin }
+              - let: { hit: "!held", short: missed }
           - if: hit
             then:
               - let: { damage: attack.flat, second: 0 }
@@ -933,6 +962,7 @@ procedures:
               - call: openBlow
                 with: { target: target }
                 as: { opened: opened, kept: held, before: before }
+              - set: { game.melee: "!ranged && !attack.pactSaveOnly", game.critical: critical }
               - call: harm
                 with: { by: pet, target: target, amount: damage, damageType: dealsAs }
               - if: "second > 0 && !target.defeated"
@@ -942,7 +972,28 @@ procedures:
                     with: { by: pet, target: target, amount: second, damageType: attack.moreType }
               - call: closeBlow
                 with: { by: pet, target: target, opened: opened, held: kept, before: before }
-              - if: "attack.pactApplies != '' && !target.defeated"
+              - if: "attack.pactApplies != '' && !target.defeated && attack.pactLasts > 0 && !target.immuneToCondition[attack.pactApplies]"
+                then:
+                  - let: { sleeps: "attack.pactSleeps && short >= 5 && !target.immuneToCondition['unconscious']" }
+                  - create:
+                      kind: effect
+                      as: given
+                      fields:
+                        condition: attack.pactApplies
+                        also: "sleeps ? 'unconscious' : 'none'"
+                        source: pet
+                        ends: "'never'"
+                        left: attack.pactLasts
+                        wakeful: sleeps
+                        shakable: sleeps
+                  - link: { rel: affects, from: given, to: target }
+                  - emit: condition.gained
+                    with: { target: target, condition: attack.pactApplies }
+                  - if: sleeps
+                    then:
+                      - emit: condition.gained
+                        with: { target: target, condition: "'unconscious'" }
+              - if: "attack.pactApplies != '' && !target.defeated && attack.pactLasts == 0"
                 then:
                   - call: impose
                     with: { target: target, condition: attack.pactApplies, source: pet, ends: "'sourceTurnStart'", lasts: 0, knockedOut: false, asleep: false }
@@ -1069,7 +1120,7 @@ intents:
     doc: A Bonus Action bonds a Melee weapon, conjured into its hand or already there.
     actor: creature
     params:
-      weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && ((w.bonus == 0 && reports.pact.exists(r, w.id in r.fields.offered)) || w.id in reports.known[0].fields.weapons)) : []" }
+      weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && ((w.bonus == 0 && !w.magical && reports.pact.exists(r, w.id in r.fields.offered)) || w.id in reports.known[0].fields.weapons)) : []" }
     # A weapon not already in hand needs a free one, which a conjured weapon it replaces leaves.
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0
@@ -1078,7 +1129,7 @@ intents:
             reports.me[0].fields.hands - (reports.pact.exists(r, r.fields.conjured in reports.me[0].fields.held) ? 1 : 0),
             reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 1)
     effects:
-      - if: "weapon.bonus == 0 || !all.creature.exists(c, c.id != actor.id && (c.pactWeapon == weapon.id || c.wields.exists(w, w.id == weapon.id)))"
+      - if: "(weapon.bonus == 0 && !weapon.magical) || !all.creature.exists(c, c.id != actor.id && (c.pactWeapon == weapon.id || c.wields.exists(w, w.id == weapon.id)))"
         then:
           - set: { actor.bonus: "actor.bonus - 1" }
           - call: warlockUnbond
@@ -1237,7 +1288,7 @@ intents:
     actor: creature
     params:
       named: { type: string, contact: contact, in: "reports.pact.exists(r, 'giftOfTheProtectors' in r.fields.has) ? reports.contact.map(c, c.key) : []" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
     effects:
       - each: one
         in: "targets(named).filter(c, c.protector == actor.id)"

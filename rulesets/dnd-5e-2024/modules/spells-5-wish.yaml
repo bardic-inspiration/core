@@ -104,9 +104,8 @@ procedures:
 
   wishAtOne:
     doc: >-
-      The effect of a spell a Wish duplicates, with none of its requirements, on the creature aimed at. `variant` is the
-      shape, for a spell that gives one.
-    params: { caster: creature, spell: spell, variant: string, target: string }
+      The effect of a spell a Wish duplicates, with none of its requirements, on the creature aimed at.
+    params: { caster: creature, spell: spell, target: string }
     do:
       - call: wishFor
         with: { caster: caster, spell: spell }
@@ -133,8 +132,8 @@ procedures:
                   damageType: damageType
           - if: "form.form == 'shape'"
             then:
-              - call: reshape
-                with: { caster: caster, spell: form, variant: variant, target: victim }
+              - call: transform
+                with: { caster: caster, spell: form, level: form.level, target: victim }
           - if: "!(form.form in ['area', 'shape'])"
             then:
               - call: resolveSpell
@@ -197,23 +196,29 @@ procedures:
         in: "range(min(chosen.size(), 21))"
         do:
           - let: { one: "chosen[who]" }
-          - set: { one.hpDrain: 0, one.exhaustion: 0 }
-          - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
-          - each: ill
-            in: "one.effects.filter(e, e.condition == 'charmed' || e.condition == 'petrified')"
-            do:
-              - destroy: ill
-          - call: liftCurse
-            with: { target: one }
-          - call: healBySpell
-            with: { caster: caster, spell: wish, level: slot, target: one, amount: one.hpMax }
+          - call: touch
+            with: { caster: caster, spell: wish, level: wish.level, target: one, from: spotOf(caster), side: spotTakes(caster), origin: spotOf(caster) }
+            as: { shut: stopped }
+          - if: "!shut"
+            then:
+              - set: { one.hpDrain: 0, one.exhaustion: 0 }
+              - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
+              - each: ill
+                in: "['charmed', 'petrified']"
+                do:
+                  - call: liftCondition
+                    with: { target: one, condition: ill }
+              - call: liftCurse
+                with: { target: one }
+              - call: healBySpell
+                with: { caster: caster, spell: wish, level: slot, target: one, amount: one.hpMax }
       - call: enduresWish
         with: { caster: caster }
 
   wishForResistance:
     doc: >-
       Up to ten creatures it can see gain Resistance to a damage type for good.
-    params: { caster: creature, harm: damageType }
+    params: { caster: creature, wish: spell, harm: damageType }
     do:
       - let:
           chosen: >-
@@ -222,14 +227,19 @@ procedures:
         in: "range(min(chosen.size(), 10))"
         do:
           - let: { one: "chosen[who]" }
-          - set: { one.wished: "one.wished + [harm]" }
+          - call: touch
+            with: { caster: caster, spell: wish, level: wish.level, target: one, from: spotOf(caster), side: spotTakes(caster), origin: spotOf(caster) }
+            as: { shut: stopped }
+          - if: "!shut"
+            then:
+              - set: { one.wished: "one.wished + [harm]" }
       - call: enduresWish
         with: { caster: caster }
 
   wishForImmunity:
     doc: >-
       Up to ten creatures it can see are immune to one spell for 8 hours.
-    params: { caster: creature, against: spell }
+    params: { caster: creature, wish: spell, against: spell }
     do:
       - let:
           chosen: >-
@@ -238,10 +248,15 @@ procedures:
         in: "range(min(chosen.size(), 10))"
         do:
           - let: { one: "chosen[who]" }
-          - if: "one.wishWardLeft == 0"
+          - call: touch
+            with: { caster: caster, spell: wish, level: wish.level, target: one, from: spotOf(caster), side: spotTakes(caster), origin: spotOf(caster) }
+            as: { shut: stopped }
+          - if: "!shut"
             then:
-              - set: { game.spellWards: "game.spellWards + 1" }
-          - set: { one.wishWard: "one.wishWard + [against.id]", one.wishWardLeft: 28800 }
+              - if: "one.wishWardLeft == 0"
+                then:
+                  - set: { game.spellWards: "game.spellWards + 1" }
+              - set: { one.wishWard: "one.wishWard + [against.id]", one.wishWardLeft: 28800 }
       - call: enduresWish
         with: { caster: caster }
 
@@ -376,7 +391,7 @@ intents:
           - if: "works && use == 'spell'"
             then:
               - call: wishAtOne
-                with: { caster: actor, spell: copied, variant: form, target: target }
+                with: { caster: actor, spell: copied, target: target }
           - if: "works && use == 'place'"
             then:
               - call: wishAtPlace
@@ -392,11 +407,11 @@ intents:
           - if: "works && use == 'resistance'"
             then:
               - call: wishForResistance
-                with: { caster: actor, harm: kind }
+                with: { caster: actor, wish: spell, harm: kind }
           - if: "works && use == 'immunity'"
             then:
               - call: wishForImmunity
-                with: { caster: actor, against: copied }
+                with: { caster: actor, wish: spell, against: copied }
           - call: finish
             with: { caster: actor, via: via, was: was, had: had }
           - call: refresh
@@ -406,19 +421,18 @@ intents:
   wishSpell:
     doc: >-
       Wish's basic use: the effect of any other spell of level 8 or lower, with none of its requirements, at a creature
-      it can see, which is asked for next. It lasts, and takes Concentration, as that spell does. `variant` is the shape,
-      for a spell that gives one.
+      it can see, which is asked for next. It lasts, and takes Concentration, as that spell does. The shape a spell gives is
+      asked for after that.
     actor: creature
-    returns: { use: wishUse, copied: spell, form: string }
+    returns: { use: wishUse, copied: spell }
     params:
       spell:
         type: spell
         in: >-
           all.spell.filter(s, s.level <= 8 && s.id != 'wish' && s.id in reports.wishable[0].fields.spells
             && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape'])
-      variant: { type: string, in: "spell.form == 'shape' ? spell.variants : ['']" }
     effects:
-      - let: { use: "'spell'", copied: spell, form: variant }
+      - let: { use: "'spell'", copied: spell }
 
   wishAt:
     doc: The creature a spell that Wish duplicates is aimed at.

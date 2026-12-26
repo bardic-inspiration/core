@@ -171,7 +171,7 @@ describe('hidden cards', () => {
 
   it('will not compile a behavior that reads another player\'s cards', () => {
     const cheat = {
-      format: 4, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.6.0' },
+      format: 4, behaviorSet: { id: 'cheat' }, ruleset: { id: 'holdem', version: '0.7.0' },
       behaviors: { cheat: { scores: { call: 'all.player.map(p, p.hole.size()).max()' } } },
     };
     expect(() => compileBehaviors(registry, [readYaml('rulesets/holdem/behaviors/default.yaml'), cheat])).toThrow(/player\.hole is private/);
@@ -233,6 +233,44 @@ describe('all-in and side pots', () => {
     const west = match.advance()!;
     expect(west.seat).toBe('west');
     expect(west.options.map((option) => option.intent)).toEqual(['fold', 'call']);
+  });
+
+  it('lets two short all-ins that add up to a full raise reopen it (TDA rule 47)', () => {
+    const doc = scenarioDoc();
+    doc.entities[0].fields.chips = 150;
+    doc.entities[1].fields.chips = 200;
+    const match = new Match(registry, loadScenario(registry, doc), 1);
+    choose(match, 'west', 'raise', { to: 100 }); // a raise of 80
+    choose(match, 'north', 'allIn'); // 50 more
+    choose(match, 'east', 'allIn'); // 50 more again
+    choose(match, 'south', 'call');
+    const west = match.advance()!;
+    expect(west.options.map((option) => option.intent)).toEqual(['fold', 'call', 'raise']);
+    expect(west.options[2].ranges!.to.min).toBe(280);
+  });
+
+  it('gives no player the big blind twice running as a match comes down to two', () => {
+    // North has the button, east and south the blinds. North and west are out after this hand.
+    const doc = scenarioDoc();
+    doc.entities[3].fields.chips = 20;
+    doc.entities[0].fields.chips = 20;
+    let seen = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const match = new Match(registry, loadScenario(registry, doc), seed);
+      choose(match, 'west', 'call');
+      choose(match, 'north', 'call');
+      choose(match, 'east', 'call');
+      choose(match, 'south', 'check');
+      while (match.state.game.hand === 1 && match.advance() && match.state.game.hand === 1) {
+        match.submit(match.advance()!.options.findIndex((option) => option.intent === 'check'));
+      }
+      if (['p-north', 'p-west'].some((id) => !match.state.entities[id].fields.folded)) continue;
+      seen++;
+      expect(match.state.entities['p-south'].fields).toMatchObject({ staked: 10 });
+      expect(match.state.entities['p-east'].fields).toMatchObject({ staked: 20 });
+      expect(match.state.game.button).toBe(2);
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it('has the button post the small blind when two are left', () => {

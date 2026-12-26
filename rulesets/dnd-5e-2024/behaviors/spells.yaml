@@ -22,7 +22,7 @@ behaviors:
       orbType: 1
       pickElement: 1
       pickAbility: 1
-      pickBeast: 1
+      pickShape: 1
       calmWay: "way == 'indifference' ? 2 : 1"
       pickThing: "thing == '' ? 0 : 1"
       nameKind: 1
@@ -117,6 +117,7 @@ behaviors:
       tendPlants: -1
       shapeStone: -1
       reshapeBeasts: -1
+      changeForm: -1
       shedBeast: -1
       castMoveEarth: -1
       castPasswall: -1

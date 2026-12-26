@@ -95,10 +95,10 @@ describe('a background', () => {
 
   it('gives its Origin feat, two skills and a tool', () => {
     const match = made(background('criminal'));
-    expect([hero(match).feats, hero(match).skills.slice(2), hero(match).toolTraining])
+    expect([hero(match).ownFeats, hero(match).skills.slice(2), hero(match).toolTraining])
       .toEqual([['alert'], ['sleightOfHand', 'stealth'], ['thieves']]);
     const soldier = made(background('soldier', ['skilledTool', { tool: 'playingCards' }]));
-    expect([hero(soldier).feats, hero(soldier).toolTraining]).toEqual([['savageAttacker'], ['playingCards']]);
+    expect([hero(soldier).ownFeats, hero(soldier).toolTraining]).toEqual([['savageAttacker'], ['playingCards']]);
   });
 
   it('gives its equipment package, or 50 GP to spend at once', () => {
@@ -117,7 +117,7 @@ describe('a background', () => {
       ['pickSkill', { skill: 'medicine' }], ['pickSkill', { skill: 'nature' }], ['skilledTool', { tool: 'lute' }],
       ['buyKitWeapon', { weapon: 'dagger' }], ['buyKitItem', { gear: 'all/crowbar' }], ['doneOutfitting'])]);
     expect([hero(match).ability.dex, hero(match).ability.wis, hero(match).ability.cha]).toEqual([15, 11, 9]);
-    expect(hero(match).feats).toEqual(['skilled']);
+    expect(hero(match).ownFeats).toEqual(['skilled']);
     expect(hero(match).skills).toEqual(expect.arrayContaining(['arcana', 'medicine', 'nature']));
     expect(hero(match).toolTraining).toContain('lute');
     // The class's 110 GP, and what is left of 50 after 2 for the Dagger and 2 for the Crowbar.
@@ -208,7 +208,7 @@ describe('a species', () => {
 
   it('gives a Human Heroic Inspiration, a skill and an Origin feat', () => {
     const match = made(species('human', ['pickSkill', { skill: 'medicine' }], ...feat('skilled', ['skilledSkill', { skill: 'arcana' }])));
-    expect([hero(match).inspiration, hero(match).skills.includes('medicine'), hero(match).feats.includes('skilled')]).toEqual([true, true, true]);
+    expect([hero(match).inspiration, hero(match).skills.includes('medicine'), hero(match).ownFeats.includes('skilled')]).toEqual([true, true, true]);
   });
 });
 
@@ -229,7 +229,7 @@ describe('a feat', () => {
 
   it('that is Repeatable may be taken again, and no other', () => {
     const match = made([...feat('skilled'), ...feat('skilled')], 8);
-    expect(hero(match).feats.filter((f: string) => f === 'skilled')).toHaveLength(2);
+    expect(hero(match).ownFeats.filter((f: string) => f === 'skilled')).toHaveLength(2);
     expect(() => made([...feat('alert'), ...feat('alert')], 8)).toThrow(/never offered/);
   });
 
@@ -267,7 +267,7 @@ describe('a feat', () => {
 
   it('may be taken again as Magic Initiate of another list', () => {
     const match = made([...background('acolyte'), ...feat('magicInitiateWizard')], 4);
-    expect(hero(match).feats).toEqual(['magicInitiateCleric', 'magicInitiateWizard']);
+    expect(hero(match).ownFeats).toEqual(['magicInitiateCleric', 'magicInitiateWizard']);
   });
 });
 
@@ -304,7 +304,7 @@ describe('a preset', () => {
       menus: { originStart: ['quickMine'], levelStart: ['quickAdept'] },
     }]);
     const match = made([['quickAdept'], ['quickMine']], 1, 1, undefined, extra);
-    expect([hero(match).adeptLevel, hero(match).species, hero(match).background]).toEqual([1, 'orc', 'none']);
+    expect([hero(match).adeptLevel, hero(match).ownSpecies, hero(match).background]).toEqual([1, 'orc', 'none']);
   });
 });
 

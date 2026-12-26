@@ -25,7 +25,7 @@ function duel(level: number, spells: Record<string, any>[], rolls: number[] = []
     {
       id: 'a', at: [1, 2], knows: ids, ...a,
       fields: {
-        ability: { str: 8, dex: 14, con: 12, int: 16, wis: 12, cha: 10 }, hitDice: 20, wizardLevel: level, wizardPath: level >= 3 ? 'evoker' : 'none',
+        ability: { str: 8, dex: 14, con: 12, int: 16, wis: 12, cha: 10 }, hitDice: 20, ownWizardLevel: level, wizardPath: level >= 3 ? 'evoker' : 'none',
         castingAs: { wizard: 'int' }, sourceClass: { wizard: 'wizard' }, preparedBy: { wizard: ids }, ...a.fields,
       },
     },
@@ -90,6 +90,14 @@ describe('Sculpt Spells', () => {
     expect(lost(match, 'c')).toBeGreaterThan(0);
   });
 
+  it('asks nothing for an evocation that calls for no saving throw', () => {
+    const zap = spell('zap', { form: 'attack', level: 1, dice: 1, die: 10 });
+    const match = duel(6, [zap], [15, 1], { others: [ally('c', [6, 2])] });
+    choose(match, 'a', 'cast', { spell: 'zap' });
+    match.advance();
+    expect(asked(match)).not.toContain('singleOut');
+  });
+
   it('counts the level of the slot spent', () => {
     const others = ['c', 'd', 'e', 'f', 'g'].map((id, i) => ally(id, [4 + (i % 3), 1 + 2 * Math.floor(i / 3)]));
     const match = duel(9, [ball], Array(20).fill(1), { others });
@@ -129,7 +137,6 @@ describe('Empowered Evocation', () => {
     const rays = spell('rays', { form: 'attack', level: 2, count: 3, dice: 1, die: 6 });
     const match = duel(10, [rays], [15, 1, 15, 1, 15, 1]);
     choose(match, 'a', 'cast', { spell: 'rays' });
-    act(match, 'a', 'singleNoMore');
     while (asked(match).includes('aim')) choose(match, 'a', 'aim', { target: 'b' });
     // Three rays of 1 each, and 3 once.
     expect([lost(match, 'b'), fields(match, 'a').empowered]).toEqual([6, false]);
@@ -347,6 +354,23 @@ describe('Spell Mastery', () => {
     expect(pending(match).filter((one) => one.intent === 'masterSpell').map((one) => one.params.spell)).toEqual(['other']);
     act(match, 'a', 'masterSpell', { spell: 'other' });
     expect(fields(match, 'a').preparedBy.wizardMastery).toEqual(['second', 'other']);
+    // One change a Long Rest: its level 2 spell is not asked about.
+    expect(asked(match)).not.toContain('keepMastery');
+  });
+});
+
+describe('Spell Mastery’s second level', () => {
+  it('is asked about when the first is kept', () => {
+    const [first, second, other] = [spell('first'), spell('second', { level: 2 }), spell('other', { level: 2 })];
+    const match = duel(18, [first, second], [], {
+      a: { fields: { castingAs: { wizard: 'int', wizardMastery: 'int' }, sourceClass: { wizard: 'wizard', wizardMastery: 'wizard' },
+        learnedBy: { wizard: ['first', 'second', 'other'], wizardMastery: ['first', 'second', 'other'] }, preparedBy: { wizardMastery: ['first', 'second'] } } },
+      more: { entities: [other], links: ['first', 'second', 'other'].map((to) => ({ rel: 'learned', from: 'a', to })) },
+    });
+    ruled(match, 'longRest');
+    while (!asked(match).includes('masterSpell')) choose(match, 'a', ['holdPrepared', 'keepHitDice', 'stopRecovering'].find((one) => asked(match).includes(one))!);
+    act(match, 'a', 'masterSpell', { spell: 'other' });
+    expect(fields(match, 'a').preparedBy.wizardMastery).toEqual(['first', 'other']);
   });
 });
 
@@ -443,7 +467,7 @@ describe('a built Wizard', () => {
   it('is offered its subclass and features by hand too', () => {
     // A level of Wizard three times, as other classes are offered beside it.
     const match = made(3, Array.from({ length: 3 }, (): Pick => ['takeClass', { cls: 'wizard' }]), (count) => 0);
-    expect(hero(match).wizardLevel).toBe(3);
+    expect(hero(match).ownWizardLevel).toBe(3);
     expect(hero(match).wizardPath).toBe('evoker');
   });
 
@@ -462,7 +486,7 @@ describe('a built Wizard', () => {
       ['chooseSpread', { spread: 'twoAndOne' }], ['raiseScore', { of: 'int' }], ['raiseScore', { of: 'con' }], ['takeClass', { cls: 'wizard' }],
     ]);
     const of = (path: string) => read(match.registry, match.scenario, match.state, `all.creature.filter(c, c.id == 'hero')[0].${path}`);
-    expect([of("classHitDie['wizard']"), hero(match).wizardLevel, hero(match).saves.includes('int'), of("cantripMax['wizard']")]).toEqual([6, 1, false, 3]);
+    expect([of("classHitDie['wizard']"), hero(match).ownWizardLevel, hero(match).saves.includes('int'), of("cantripMax['wizard']")]).toEqual([6, 1, false, 3]);
     expect(hero(match).weaponTraining).toEqual(['simple', 'martial']);
     expect(hero(match).learnedBy.wizard).toHaveLength(6);
   });
@@ -492,12 +516,12 @@ describe('a built Wizard', () => {
     } as never, { content, entrants: { hero: doc } });
     const match = new Match(registry, loaded, 1);
     match.advance();
-    expect(hero(match).wizardLevel).toBe(20);
+    expect(hero(match).ownWizardLevel).toBe(20);
   });
 
   it.each([2, 3, 5, 7])('is built by a seat choosing at random, to level 20 (seed %i)', (seed) => {
     const match = made(20, [['takeClass', { cls: 'wizard' }], ...Array.from({ length: 19 }, (): Pick => ['takeClass', { cls: 'wizard' }])], random(seed), seed);
-    expect(hero(match).wizardLevel).toBe(20);
+    expect(hero(match).ownWizardLevel).toBe(20);
     expect(() => exported(match)).not.toThrow();
   });
 });

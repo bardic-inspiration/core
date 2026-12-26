@@ -1,7 +1,7 @@
 # How the checkers AI seats play.
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: checkers, version: 0.4.1 }
+ruleset: { id: checkers, version: 0.5.0 }
 
 behaviors:
   simple:

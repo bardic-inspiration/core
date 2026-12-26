@@ -90,7 +90,7 @@ describe('anyone in reach', () => {
 
   it('may be named among those a Paladin abjures', () => {
     const match = table([
-      { id: 'a', side: 'red', at: [5, 2], fields: { paladinLevel: 9, classOrder: ['paladin'], hpBase: 60, ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 16 } } },
+      { id: 'a', side: 'red', at: [5, 2], fields: { ownPaladinLevel: 9, classOrder: ['paladin'], hpBase: 60, ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 16 } } },
       { id: 'b', side: 'red', at: [4, 2] },
       { id: 'c', side: 'blue', at: [6, 2] },
     ], { initiative: [20, 1, 1] });
@@ -162,7 +162,7 @@ describe('the shipped behaviors', () => {
 
   it('share what Preserve Life restores among the Bloodied of their side', () => {
     const match = table([
-      { id: 'a', side: 'red', at: [5, 2], fields: { clericLevel: 6, classOrder: ['cleric'], hpBase: 60 } },
+      { id: 'a', side: 'red', at: [5, 2], fields: { ownClericLevel: 6, classOrder: ['cleric'], hpBase: 60 } },
       { id: 'b', side: 'red', at: [4, 2], fields: { hp: 2 } },
       { id: 'd', side: 'red', at: [4, 3], fields: { hp: 9 } },
       { id: 'c', side: 'blue', at: [6, 2], fields: { hp: 2 } },

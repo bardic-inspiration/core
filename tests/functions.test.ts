@@ -435,6 +435,17 @@ describe('what is refused', () => {
     expect(walk({ walk: { cost: '1' } })).toMatch(/expressions already have a function "reachable"/);
   });
 
+  it('may take the name of a path function where the ruleset has no path, and be called from every scope', () => {
+    for (const name of ['pathCost', 'pathCells', 'reachable']) {
+      const registry = compile((d) => {
+        d.functions[name] = { params: { a: 'cell', b: 'cell' }, type: 'bool', value: 'distance(a, b) <= 5' };
+        d.intents.wait.gate = `${name}(reports.me[0].fields.at, cell(0, 0))`;
+        d.intents.wait.effects = [{ if: `${name}(actor.pos, cell(8, 8))`, then: [{ set: { 'actor.shots': '9' } }] }];
+      });
+      expect(registry.intents.has('wait')).toBe(true);
+    }
+  });
+
   it('refuses a name and a param that CEL reserves, and a param with a name every expression reads (INV-2)', () => {
     for (const name of ['if', 'in', 'true', 'null', 'while', 'package']) {
       expect(declaring({ value: '1' }, name), name).toMatch(new RegExp(`functions\\.${name}: "${name}" is a reserved name`));

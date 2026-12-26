@@ -301,6 +301,8 @@ export interface PathDoc {
   step?: Expr;
   /** `int` over `from`, `to`, `route`, and the params; more than 0 when it runs. */
   cost: Expr;
+  /** The least a step costs for each cell it covers, which lets a search head for its target. */
+  least?: number;
   /** `bool` over the same. */
   passable?: Expr;
   /** A small state carried along a route and read as `route`: an int or an enum. */

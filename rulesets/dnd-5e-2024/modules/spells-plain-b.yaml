@@ -144,25 +144,27 @@ procedures:
     params: { work: ongoing, target: creature }
     do:
       - let: { caster: work.caster, level: work.level, at: work.aim }
+      - call: meet
+        with: { work: work, target: target, origin: at }
+        as: { held: stopped }
       - call: takeNumbers
         with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
         as: { was: was, had: had }
       - each: form
-        in: "all.spell.filter(s, s.id == 'spiritual-weapon-strike')"
+        in: "all.spell.filter(s, s.id == 'spiritual-weapon-strike' && !held)"
         do:
           - set: { game.spellRoll: "true", game.attackFrom: "[at]" }
           - call: attackRoll
             with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
-            as: { landed: hit, keen: critical }
+            as: { landed: hit, keen: critical, edge: edge }
           - set: { game.spellRoll: "false" }
           - if: landed
             then:
               - call: rollDamage
                 with: { caster: caster, spell: form, level: level, times: "keen ? 2 : 1" }
                 as: { total: total }
-              - set: { game.critical: keen }
-              - call: harm
-                with: { by: caster, target: target, amount: "total + max(0, caster.castingModifier)", damageType: "'force'" }
+              - call: spellBlow
+                with: { caster: caster, target: target, using: "'spiritual-weapon'", critical: keen, edge: edge, amount: "total + max(0, caster.castingModifier)", damageType: "'force'" }
       - call: takeNumbers
         with: { caster: caster, from: was, numbers: had }
 
@@ -209,7 +211,7 @@ intents:
       target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
-        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60
+        me.able && me.magic && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60
           && clearLine(me.pos, me.takes, there.pos, there.takes)))
     effects:
       - set: { actor.action: "actor.action - 1" }
@@ -225,8 +227,13 @@ intents:
               - each: foe
                 in: "targets(target)"
                 do:
-                  - call: strikeAttack
-                    with: { caster: actor, spell: form, level: 0, target: foe, damageType: "'fire'" }
+                  - call: meet
+                    with: { work: work, target: foe, origin: actor.pos }
+                    as: { shut: stopped }
+                  - if: "!shut"
+                    then:
+                      - call: strikeAttack
+                        with: { caster: actor, spell: form, level: 0, target: foe, damageType: "'fire'" }
           - call: takeNumbers
             with: { caster: actor, from: was, numbers: had }
       - call: refresh
@@ -296,7 +303,7 @@ intents:
       target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
-        me.able && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60))
+        me.able && me.magic && me.action > 0 && feetBetween(me.pos, me.takes, there.pos, there.takes) <= 60))
     effects:
       - set: { actor.action: "actor.action - 1" }
       - each: work
@@ -324,9 +331,15 @@ intents:
         in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'geas') && game.time - e.punishedAt >= 86400)"
         do:
           - set: { mark.punishedAt: game.time }
-          - roll: { as: hurtBy, n: 5, d: 10 }
-          - call: harm
-            with: { by: mark.source, target: actor, amount: hurtBy, damageType: "'psychic'" }
+          - let: { sworn: mark.source }
+          - each: geas
+            in: mark.gives
+            do:
+              - call: rollSpell
+                with: { caster: sworn, spell: geas, level: geas.level, n: 5, die: 10, damageType: "'psychic'", heals: false }
+                as: { hurtBy: total }
+              - call: harmStill
+                with: { by: sworn, target: actor, amount: hurtBy, damageType: "'psychic'" }
 
   suggestionDone:
     doc: "Ruled by the GM. One that has done what was suggested to it is free of the Suggestion."

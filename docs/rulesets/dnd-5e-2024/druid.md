@@ -16,7 +16,8 @@ Beasts for its [Wild Shape](#wild-shape).
 `wildShape` (a Bonus Action and a use) takes one of `knownForms`, and `leaveShape` leaves it. The form lasts half the
 level in hours and gives [Temporary Hit Points](../dnd-5e-2024.md#damage-and-healing) equal to the level. What it goes
 on wearing is asked as for any [form](../dnd-5e-2024.md#changed-forms), and the rest merges. Letting it fall to the
-ground instead is not offered: the Druid drops it before shifting. Forms are chosen from the stat blocks a catalogue offers that
+ground instead is not offered: the Druid drops it before shifting. A form with no room where the Druid stands is not
+offered, so no use is spent on one. Extra Attack works in the form, and species' traits don't. Forms are chosen from the stat blocks a catalogue offers that
 are Beasts within the level's Challenge Rating, with no Fly Speed before level 8, and one is replaced after a Long
 Rest. `druid-beasts` in [`content/druid.yaml`](../../../rulesets/dnd-5e-2024/content/druid.yaml) offers some, with the
 Wolf of `monsters`, the familiars of `spells-2` and Find Familiar, which Wild Companion lends.

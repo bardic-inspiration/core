@@ -139,6 +139,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.spell.id == 'phantasmal-force' && w.caster == actor)"
         do:
+          - let: { wielded: work.spell, slotLevel: work.level }
           - let: { at: work.aim }
           - each: mark
             in: work.upholds
@@ -148,7 +149,9 @@ reactions:
                 do:
                   - if: "!prey.defeated && prey.plane == actor.plane && distance(prey.pos, at) <= 10"
                     then:
-                      - roll: { as: hurtBy, n: 2, d: 8 }
+                      - call: rollSpell
+                        with: { caster: actor, spell: wielded, level: slotLevel, n: 2, die: 8, damageType: "'psychic'", heals: false }
+                        as: { hurtBy: total }
                       - call: harm
                         with: { by: actor, target: prey, amount: hurtBy, damageType: "'psychic'" }
   - on: spell.ended
@@ -176,7 +179,7 @@ reactions:
     when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: mark
-        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'phantasmal-killer'))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.id == 'phantasmal-killer'))"
         do:
           - call: resave
             with: { target: actor, held: mark }
@@ -195,7 +198,7 @@ reactions:
                       - call: rollDamage
                         with: { caster: work.caster, spell: work.spell, level: work.level, times: 1 }
                         as: { total: total, second: more }
-                      - call: harm
+                      - call: harmStill
                         with: { by: work.caster, target: actor, amount: total, damageType: "'psychic'" }
 
   # Modify Memory.
@@ -300,12 +303,12 @@ reactions:
         do:
           - set: { mark.wardType: chose }
   - on: wound.incoming
-    when: "target.effects.size() > 0 && target.effects.exists(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
+    when: "target.effects.size() > 0 && target.inForce.exists(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
     do:
       - roll: { as: less, d: 4 }
       - let: { amount: "max(0, amount - less)" }
       - each: mark
-        in: "target.effects.filter(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
+        in: "target.inForce.filter(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
         do:
           - set: { mark.used: true }
 
@@ -337,14 +340,16 @@ reactions:
     when: "actor.effects.size() > 0 && afflictedBy(actor, 'searing-smite')"
     do:
       - each: mark
-        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'searing-smite'))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.id == 'searing-smite'))"
         do:
           - let: { by: mark.source }
           - each: work
             in: mark.upheldBy
             do:
-              - roll: { as: burn, n: "1 + max(0, work.level - 1)", d: 6 }
-              - call: harm
+              - call: rollSpell
+                with: { caster: by, spell: work.spell, level: work.level, n: "1 + max(0, work.level - 1)", die: 6, damageType: "'fire'", heals: false }
+                as: { burn: total }
+              - call: harmStill
                 with: { by: by, target: actor, amount: burn, damageType: "'fire'" }
               - if: "all.effect.exists(e, e.id == mark.id) && !actor.defeated"
                 then:
@@ -378,7 +383,7 @@ reactions:
     when: "attacker.effects.size() > 0 && afflictedBy(attacker, 'shillelagh')"
     do:
       - each: work
-        in: "all.ongoing.filter(w, w.caster == attacker && w.spell.id == 'shillelagh' && weapon in w.choices)"
+        in: "all.ongoing.filter(w, !w.quelled && w.caster == attacker && w.spell.id == 'shillelagh' && weapon in w.choices)"
         do:
           - if: "attacker.wields.exists(w, w.id == weapon) && !(weapon in attacker.stowed)"
             then:
@@ -443,7 +448,9 @@ reactions:
           - call: die
             with: { creature: target }
         else:
-          - roll: { as: hurtBy, n: 12, d: 12 }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: level, n: 12, die: 12, damageType: "'psychic'", heals: false }
+            as: { hurtBy: total }
           - call: harm
             with: { by: caster, target: target, amount: hurtBy, damageType: "'psychic'" }
   - on: spell.aimed
@@ -578,7 +585,8 @@ reactions:
               - set: { game.lingering: "max(0, game.lingering - 1)" }
               - if: "!saved"
                 then:
-                  - set: { who.plane: "'away'" }
+                  - call: depart
+                    with: { who: who, forced: true }
 
 procedures:
   endTrance:
@@ -608,7 +616,9 @@ procedures:
     do:
       - if: "face <= 5 && !target.defeated"
         then:
-          - roll: { as: beam, n: 12, d: 6 }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: spell.level, n: 12, die: 6, damageType: "['fire', 'acid', 'lightning', 'poison', 'cold'][face - 1]", heals: false }
+            as: { beam: total }
           - call: harm
             with:
               by: caster
@@ -700,12 +710,21 @@ intents:
           - each: caught
             in: "all.creature.filter(c, !c.defeated && c.plane == actor.plane && spots.exists(p, catches('sphere', p, p, spell.size, 0, c.pos, c.takes)))"
             do:
-              - let: { from: "spots.filter(p, catches('sphere', p, p, spell.size, 0, caught.pos, caught.takes))[0]" }
-              - call: strikeSave
-                with: { caster: actor, spell: spell, target: caught, from: from, side: 1, total: total, more: more2, damageType: spell.damageType }
-                as: { saved: saved }
-              - emit: spell.aimed
-                with: { caster: actor, spell: spell, level: slot, target: caught, hit: "!saved" }
+              - let: { from: "spots.filter(p, catches('sphere', p, p, spell.size, 0, caught.pos, caught.takes) && !cutOff(p, 1, caught.pos, caught.takes))" }
+              - let: { shut: "from.size() == 0" }
+              - if: "!shut"
+                then:
+                  - call: touch
+                    with: { caster: actor, spell: spell, level: slot, target: caught, from: spotOf(actor), side: spotTakes(actor), origin: "from[0]" }
+                    as: { kept: stopped }
+                  - let: { shut: kept }
+              - if: "!shut"
+                then:
+                  - call: strikeSave
+                    with: { caster: actor, spell: spell, target: caught, from: "from[0]", side: 1, total: total, more: more2, damageType: spell.damageType }
+                    as: { saved: saved }
+                  - emit: spell.aimed
+                    with: { caster: actor, spell: spell, level: slot, target: caught, hit: "!saved" }
           - each: thing
             in: "all.thing.filter(t, !t.held && t.lies.exists(q, spots.exists(p, catches('sphere', p, p, spell.size, 0, q, 1))))"
             do:

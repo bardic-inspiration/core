@@ -87,7 +87,7 @@ entries:
     kind: spell
     fields:
       { classes: [cleric, wizard], name: Animate Dead, level: 3, school: necromancy, form: summon, range: 10, material: true, castSeconds: 60, variants: [skeleton-stats, raised-zombie-stats],
-        commandCosts: true, outlives: true, lasts: 86400, bringsPerLevel: 2, reasserts: 4 }
+        commandCosts: true, outlives: true, lasts: 86400, bringsPerLevel: 2, reasserts: 4, instant: true }
     links:
       - { rel: calls, to: skeleton-stats }
       - { rel: calls, to: raised-zombie-stats }
@@ -105,10 +105,14 @@ entries:
   polymorph:
     kind: spell
     fields:
-      { classes: [bard, druid, sorcerer, wizard], name: Polymorph, level: 4, school: transmutation, form: shape, range: 60, material: true, variants: [wolf-stats], save: wis, crLimit: true,
+      { classes: [bard, druid, sorcerer, wizard], name: Polymorph, level: 4, school: transmutation, form: shape, range: 60, material: true, save: wis, crLimit: true, shapeTypes: [beast],
         concentration: true, lasts: 3600 }
+    # Whatever else the match holds, there is a Beast of low and of middling Challenge Rating to choose.
     links:
+      - { rel: calls, to: deer-stats }
       - { rel: calls, to: wolf-stats }
+      - { rel: calls, to: lion-stats }
+      - { rel: calls, to: giant-crocodile-stats }
   wall-of-stone:
     kind: spell
     fields:
@@ -117,7 +121,7 @@ entries:
   wall-of-force:
     kind: spell
     fields:
-      { classes: [wizard], name: Wall of Force, level: 5, school: evocation, form: wall, range: 120, material: true, length: 100, ring: 20, tall: 10, barrier: true, undispellable: true, concentration: true, lasts: 600 }
+      { classes: [wizard], name: Wall of Force, level: 5, school: evocation, form: wall, range: 120, material: true, length: 100, dome: 20, tall: 10, barrier: true, undispellable: true, concentration: true, lasts: 600 }
   silent-image:
     kind: spell
     fields:

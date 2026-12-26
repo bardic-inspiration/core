@@ -473,7 +473,7 @@ describe('what a hidden creature is not given away by', () => {
 
   it('is whom a feature may spare: Careful Spell asks of those it knows the place of', () => {
     const careful = (at: [number, number]) => {
-      const match = hidden(at, { fields: { castsAs: 9, sorcererLevel: 5, metaPick: ['careful'] }, knows: ['blast'] });
+      const match = hidden(at, { fields: { castsAs: 9, ownSorcererLevel: 5, metaPick: ['careful'] }, knows: ['blast'] });
       match.adjudicate('referee', 'a', 'castAt', { spell: 'blast', via: '', slot: 3, pool: 'slot', mark: 'a', at: cell(8) });
       match.advance();
       return captureDecision(match);

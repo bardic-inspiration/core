@@ -114,7 +114,7 @@ describe('what observe refuses', () => {
   it('a dead observer', () => refuses([{ let: { a: first } }, { destroy: 'a' }, shot('a')]));
   it('an empty key', () => refuses([{ let: { a: first } }, shot('a', "''")]));
   it('a field value its type does not hold', () =>
-    refuses([{ let: { a: first } }, { observe: { to: 'a', report: 'seen', key: "'k'", with: { color: "'green'" } } }]));
+    refuses([{ let: { a: first } }, { observe: { to: 'a', report: 'seen', key: "'k'", with: { color: "'gre' + 'en'" } } }]));
   it('a dead subject', () =>
     refuses([
       { let: { a: first, r: 'all.rock[0]' } }, { destroy: 'r' },

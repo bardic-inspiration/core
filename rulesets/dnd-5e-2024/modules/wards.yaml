@@ -109,7 +109,7 @@ reactions:
       - each: work
         in: >-
           all.ongoing.filter(w, w.placed && w.spell.onSound && w.caster != caster
-            && zoneHolds(w, w.origin, w.aim, caster.pos, caster.takes))
+            && takesIn(w, caster))
         do:
           - call: affectArea
             with: { work: work, target: caster, when: "'enter'" }

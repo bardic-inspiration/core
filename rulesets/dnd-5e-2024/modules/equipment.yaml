@@ -8,7 +8,7 @@ requires: [core]
 uses:
   # Armor Class is a base calculation and a Shield, plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: armorSum, base: self.curAc, source: "self.effects.map(e, e.acBonus) + [self.acExtra]", rule: sum }
+    with: { kind: creature, name: armorSum, base: self.curAc, source: "self.inForce.map(e, e.acBonus) + [self.acExtra]", rule: sum }
 
 enums:
   weaponCategory: [simple, martial, improvised]
@@ -50,11 +50,35 @@ relations:
   doubles: { from: item, to: weapon, inverse: doubledBy, carry: true }
 
 functions:
+  enchanted:
+    doc: Whether an item's properties are magic, which stops where an Antimagic Field is. An Artifact's never stop.
+    params: { it: item }
+    type: bool
+    value: "it.rarity != 'mundane' && it.rarity != 'artifact' && !it.mundane"
+  dulled:
+    doc: Whether an item's magic does not work for a creature where it is.
+    params: { who: creature, it: item }
+    type: bool
+    value: "who.itemsNulled && enchanted(it)"
+  empowered:
+    doc: >-
+      Whether what a weapon adds beyond the plain one works when a creature strikes another with it. A rule that reads a
+      weapon's bonus, its extra damage or what its hits do asks this.
+    params: { weapon: weapon, by: creature, on: creature }
+    type: bool
+    value: "!weapon.magical || !(by.itemsNulled || on.itemsNulled)"
   meetsAttunement:
     doc: Whether a creature satisfies an item's prerequisites.
     params: { who: creature, it: item }
     type: bool
     value: "(it.classes.size() == 0 || it.classes.exists(c, who.classed[c])) && (!it.spellcasters || who.spellcaster)"
+  proficientWith:
+    doc: Whether an attack with the weapon adds its Proficiency Bonus.
+    params: { who: creature, weapon: weapon }
+    type: bool
+    value: >-
+      weapon.category != 'improvised' && (who.weaponTrained[weapon.category]
+        || (weapon.category == 'martial' && weapon.properties.exists(p, who.martialWith[p])))
   masterable:
     doc: >-
       Whether a class's feature may unlock the mastery of a weapon's kind: one its training makes it proficient with, and
@@ -138,13 +162,13 @@ kinds:
       ownAc: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].ac : self.statedAc" }
       # A form merges what is worn, except for what it wears itself.
       suit: { type: list<armor>, value: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed) && (!self.shaped || a.id in self.wears[0].worn))" }
-      shieldHeld: { type: bool, value: "!self.shaped && self.dons.exists(a, a.category == 'shield' && !(a.id in self.doffed))" }
+      shieldHeld: { type: bool, value: "self.dons.exists(a, a.category == 'shield' && !(a.id in self.doffed) && (!self.shaped || a.id in self.wears[0].worn))" }
       bare:
         type: bool
         doc: >-
-          It wears no armor and has the use of its class features, as an Unarmored Defense asks. One Polymorphed has not,
-          and one with a published Armor Class has no use for it.
-        value: "self.ownAc == 0 && !self.polymorphed && self.suit.size() == 0"
+          It wears no armor and has the use of its class features, as an Unarmored Defense asks. One in a form that
+          keeps none of those has not, and one with a published Armor Class has no use for it.
+        value: "self.ownAc == 0 && !self.featureless && self.suit.size() == 0"
       attuneMax: { type: int, combine: max, sources: { everyone: "3" }, doc: "How many items it can be attuned to. A module that raises it adds a source." }
       savesCharges: { type: bool, combine: any, sources: { none: "false" }, doc: "It may use an item without spending the charges. A module that lets it adds a source, and reacts to `charges.spending`." }
       masteryMax:
@@ -169,7 +193,7 @@ kinds:
         type: list<string>
         doc: "The ids of the weapons whose mastery property it can use: every one of a kind it has mastered, a magic one among them."
         value: >-
-          self.masteredBy.size() == 0 && self.mastered.size() == 0 ? []
+          self.featureless || (self.masteredBy.size() == 0 && self.mastered.size() == 0) ? []
             : all.weapon.filter(w, w.id in self.mastered || w.sort in self.mastered
               || self.masteredBy.exists(k, w.sort in self.masteredBy[k])).map(w, w.id)
       hands: { type: int, value: "self.wields.size() + self.extra.size() - self.stowed.size()", doc: How many weapons its hands hold. }
@@ -208,13 +232,13 @@ kinds:
           stated: "self.shaped ? self.wears[0].form.ac : self.ownAc"
           unarmored: "self.ownAc == 0 && !self.shaped && self.suit.size() == 0 ? 10 + self.mod['dex'] : 0"
           armor: >-
-            self.suit.size() == 0 ? 0 : self.suit[0].ac + self.suit[0].bonus
+            self.suit.size() == 0 ? 0 : self.suit[0].ac + (self.itemsNulled ? 0 : self.suit[0].bonus)
               + (self.suit[0].category == 'light' ? self.mod['dex'] : self.suit[0].category == 'medium' ? min(self.mod['dex'], 2) : 0)
       shieldBonus:
         type: int
         value: >-
           self.ownAc == 0 && self.shieldHeld && self.armorTrained['shield']
-            ? 2 + self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed))[0].bonus : 0
+            ? 2 + (self.itemsNulled ? 0 : self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed))[0].bonus) : 0
       curAc:
         type: int
         value: "self.ac + self.shieldBonus + ([0] + self.activeItems.map(i, i.acBonus)).sum()"
@@ -255,13 +279,13 @@ kinds:
       hilts:
         type: list<string>
         doc: The weapons it carries whose blade is not there.
-        value: "self.wields.filter(w, w.needsBlade && !(w.id in self.ablaze)).map(w, w.id)"
+        value: "self.wields.filter(w, w.needsBlade && (self.itemsNulled || !(w.id in self.ablaze))).map(w, w.id)"
       elusive: { type: bool, value: "self.activeItems.exists(i, i.eludes)" }
       activeItems:
         type: list<item>
         doc: "The items that work for it. One that needs Attunement works only once attuned, and in a form only those the form wears."
         value: >-
-          self.shaped && self.wears[0].worn.size() == 0 ? [] : self.holds.filter(i, (!self.shaped || i.id in self.wears[0].worn) && !i.mundane && (!self.itemsNulled || i.rarity == 'artifact') && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+          self.shaped && self.wears[0].worn.size() == 0 ? [] : self.holds.filter(i, (!self.shaped || i.id in self.wears[0].worn) && !i.mundane && !dulled(self, i) && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
             && (i.pair == '' || self.holds.filter(j, j.pair == i.pair && !(j.id in self.doffed)).size() >= 2))
       abilityScore:
         sources:

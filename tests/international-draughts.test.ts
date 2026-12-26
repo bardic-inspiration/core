@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { Match, type Decision } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readMaps } from '../src/load.ts';
-import { choose, loadScenario } from './helpers.ts';
+import { behaviorsFor, choose, loadScenario, play } from './helpers.ts';
 
 const registry = loadRuleset('international-draughts');
 const standard = loadScenarioFile(registry, 'international-draughts', 'standard');
@@ -20,7 +20,7 @@ const position = (pieces: Piece[], game: Record<string, unknown> = {}) =>
   loadScenario(registry, {
     format: 4,
     scenario: { id: 'position' },
-    ruleset: { id: 'international-draughts', version: '0.1.0' },
+    ruleset: { id: 'international-draughts', version: '0.1.2' },
     seats: { white: {}, black: {} },
     game,
     entities: pieces.map(([owner, x, y, king = false], i) => ({ id: `${owner[0]}${i}`, kind: 'piece', fields: { owner, pos: [x, y], king } })),
@@ -212,4 +212,23 @@ describe('perft', () => {
   it('gives the published counts to depth 4', () => {
     expect([1, 2, 3, 4].map((depth) => count(new Match(registry, standard, 1), depth))).toEqual([9, 81, 658, 4265]);
   }, 120_000);
+});
+
+describe('the shipped players', () => {
+  const behaviors = behaviorsFor(registry);
+
+  it.each(['runner', 'keeper'])('%s does not step beside a man that could take it', (name) => {
+    // From (4, 4), (5, 5) is beside the man on (6, 6) with (4, 4) left empty behind it, and (3, 5) is free.
+    const match = start([W(4, 4), B(6, 6), B(9, 9)]);
+    const options = match.advance()!.options;
+    const scores = match.scores(behaviors.byName.get(name)!, 'white', options);
+    expect(options.map((option) => option.params.to)).toEqual(expect.arrayContaining([at(5, 5), at(3, 5)]));
+    expect(options[scores.indexOf(Math.max(...scores))].params.to).toEqual(at(3, 5));
+  });
+
+  it('leave neither to win every game', () => {
+    const results = [1, 2, 3, 4, 5, 6].map((seed) => play(registry, standard, seed).outcome.winner);
+    expect(results).toContain('white');
+    expect(results).toContain('black');
+  }, 60_000);
 });

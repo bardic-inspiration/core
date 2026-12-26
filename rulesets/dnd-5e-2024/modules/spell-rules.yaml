@@ -91,14 +91,10 @@ reactions:
     when: "hit"
     do:
       - each: ended
-        in: "target.effects.filter(e, e.condition != 'none' && e.condition in spell.removes)"
-        do:
-          - destroy: ended
-      - each: stopped
         in: spell.removes
         do:
-          - emit: condition.ended
-            with: { target: target, condition: stopped }
+          - call: liftCondition
+            with: { target: target, condition: ended }
       - if: "spell.removesExhaustion > 0"
         then:
           - set: { target.exhaustion: "max(0, target.exhaustion - spell.removesExhaustion)" }
@@ -137,7 +133,18 @@ reactions:
       - each: mark
         in: "target.effects.filter(e, e.extraDice > 0 && e.source == attacker)"
         do:
-          - roll: { as: extra, n: "mark.extraDice * (critical ? 2 : 1)", d: mark.extraDie }
+          # A mark that names its spell is rolled as that spell's damage.
+          - let: { extra: 0 }
+          - each: marking
+            in: mark.gives
+            do:
+              - call: rollSpell
+                with: { caster: attacker, spell: marking, level: marking.level, n: "mark.extraDice * (critical ? 2 : 1)", die: mark.extraDie, damageType: mark.extraType, heals: false }
+                as: { extra: total }
+          - if: "mark.gives.size() == 0"
+            then:
+              - roll: { as: plain, n: "mark.extraDice * (critical ? 2 : 1)", d: mark.extraDie }
+              - let: { extra: plain }
           - set: { game.sameHit: "true" }
           - call: harm
             with: { by: attacker, target: target, amount: extra, damageType: mark.extraType }
@@ -163,13 +170,13 @@ reactions:
 
   - on: blow.landed
     doc: A spell that is cast on a hit is offered to its caster.
-    when: "weapon && attacker.acting && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
+    when: "weapon && attacker.acting && attacker.bonus > 0 && attacker.prepared.size() > 0 && attacker.prepared.exists(s, s.form == 'rider' && s.id in attacker.castable && (!ranged || !s.meleeRider || all.weapon.exists(w, w.id == using && !w.ranged)) && slotsFor(attacker.slotsLeft, attacker.pactLeft, attacker.pactAt, attacker.slotSpent, attacker.freeCasts, s.id, s.level).size() > 0)"
     do:
       - if: "!target.defeated"
         then:
           - call: refresh
             with: { who: attacker }
-          - observe: { to: attacker, report: aiming, key: "'aiming'", with: { spell: "string(critical)", chosen: "['', target.id]", distinct: ranged } }
+          - observe: { to: attacker, report: aiming, key: "'aiming'", with: { spell: "string(critical)", chosen: "['', target.id]", distinct: "ranged && !all.weapon.exists(w, w.id == using && !w.ranged)" } }
           - prompt:
               agent: attacker
               offer: [castRider, holdReaction]
@@ -298,21 +305,26 @@ intents:
           - each: foe
             in: "targets(victim).filter(c, !c.defeated)"
             do:
-              - call: shapeCasting
-                with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[foe.id]" }
-              - call: rollDamage
-                with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
-                as: { total: total, second: more }
-              - set: { game.sameHit: "true" }
-              - call: wound
-                with: { caster: actor, spell: spell, target: foe, amount: "total + spell.flat", more: second, damageType: spell.damageType }
-              - set: { game.sameHit: "false" }
-              - emit: spell.riding
-                with: { caster: actor, spell: spell, level: slot, target: foe, critical: "roll == 'true'" }
-              - call: afflict
-                with: { caster: actor, spell: spell, target: foe }
-              - emit: spell.aimed
-                with: { caster: actor, spell: spell, level: slot, target: foe, hit: true }
+              - call: touch
+                with: { caster: actor, spell: spell, level: slot, target: foe, from: spotOf(actor), side: spotTakes(actor), origin: actor.pos }
+                as: { shut: stopped }
+              - if: "!shut"
+                then:
+                  - call: shapeCasting
+                    with: { caster: actor, spell: spell, level: slot, damageType: spell.damageType, targets: "[foe.id]" }
+                  - call: rollDamage
+                    with: { caster: actor, spell: spell, level: slot, times: "roll == 'true' ? 2 : 1" }
+                    as: { total: total, second: more }
+                  - set: { game.sameHit: "true" }
+                  - call: wound
+                    with: { caster: actor, spell: spell, target: foe, amount: "total + spell.flat", more: second, damageType: spell.damageType }
+                  - set: { game.sameHit: "false" }
+                  - emit: spell.riding
+                    with: { caster: actor, spell: spell, level: slot, target: foe, critical: "roll == 'true'" }
+                  - call: afflict
+                    with: { caster: actor, spell: spell, target: foe }
+                  - emit: spell.aimed
+                    with: { caster: actor, spell: spell, level: slot, target: foe, hit: true }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

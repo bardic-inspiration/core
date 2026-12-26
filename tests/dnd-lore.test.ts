@@ -94,7 +94,7 @@ describe('a creature in a fight', () => {
   const druid = (more: Table = {}, beside: string[] = []) => table([
     {
       id: 'a', at: [2, 2], fields: {
-        ability: { str: 10, dex: 14, con: 14, int: 10, wis: 16, cha: 8 }, hitDice: 2, druidLevel: 2, classOrder: ['druid'], knownForms: forms,
+        ability: { str: 10, dex: 14, con: 14, int: 10, wis: 16, cha: 8 }, hitDice: 2, ownDruidLevel: 2, classOrder: ['druid'], knownForms: forms,
       },
     },
     { id: 'b', at: [9, 2] },
@@ -146,7 +146,7 @@ describe('a creature in a fight', () => {
       const match = table([
         {
           id: 'a', at: [2, 2], fields: {
-            ability: { str: 10, dex: 10, con: 10, int: 10, wis: 16, cha: 10 }, hitDice: 5, clericLevel: 5, classOrder: ['cleric'],
+            ability: { str: 10, dex: 10, con: 10, int: 10, wis: 16, cha: 10 }, hitDice: 5, ownClericLevel: 5, classOrder: ['cleric'],
             castingAs: { cleric: 'wis' }, sourceClass: { cleric: 'cleric' },
           },
         },

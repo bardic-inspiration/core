@@ -28,7 +28,7 @@ const me = (match: Match, ...names: string[]) => names.map((name) => fields(matc
 
 /** `a`, a Fighter of a level, with a club beside `b`, who can take a beating. */
 const fighter = (level: number, a: Partial<Who> = {}): Who =>
-  ({ id: 'a', wields: ['club'], ...a, fields: { fighterLevel: level, classOrder: ['fighter'], hpBase: 40, ...a.fields } });
+  ({ id: 'a', wields: ['club'], ...a, fields: { ownFighterLevel: level, classOrder: ['fighter'], hpBase: 40, ...a.fields } });
 const pair = (level: number, rolls: number[], a: Partial<Who> = {}, b: Partial<Who> = {}, more: Table = {}) =>
   table([fighter(level, a), { id: 'b', ...b, fields: { hitDice: 40, ...b.fields } }], { rolls, initiative: level >= 3 ? [20, 20, 1] : [20, 1], ...more });
 const swing = (match: Match, weapon = 'club') => act(match, 'attack', { weapon, target: 'b' });
@@ -343,7 +343,7 @@ describe('a Fighter being built', () => {
     const able: Pick[] = ['str', 'dex', 'wis', 'cha', 'con', 'int'].map((to) => ['assignScore', { to }]);
     const match = created({ startLevel: 2 }, [['takeClass', { cls: 'adept' }], ...able, ['takeClass', { cls: 'fighter' }]], 1, undefined, both);
     const h = sheet(match);
-    expect([h.fighterLevel, h.saves, h.armorTraining, h.fighterStyle !== '']).toEqual([1, ['str', 'con'], ['light', 'medium', 'shield'], true]);
+    expect([h.ownFighterLevel, h.saves, h.armorTraining, h.fighterStyle !== '']).toEqual([1, ['str', 'con'], ['light', 'medium', 'shield'], true]);
     expect(h.armorTraining).not.toContain('heavy');
   });
 
@@ -359,20 +359,20 @@ describe('a Fighter being built', () => {
 
   it('may replace its Fighting Style feat at a later level', () => {
     const match = made(2, [first, ['pickFeat', { feat: 'archery' }], first, ['changeStyle', { style: 'defense' }]]);
-    expect([sheet(match).feats, sheet(match).fighterStyle]).toEqual([['magicInitiateCleric', 'defense'], 'defense']);
+    expect([sheet(match).ownFeats, sheet(match).fighterStyle]).toEqual([['magicInitiateCleric', 'defense'], 'defense']);
   });
 
   // Its background, the builder's acolyte, gives one feat more.
   it('has a feat at 4, 6, 8, 12, 14 and 16, an Epic Boon at 19 and a second Fighting Style at 7', () => {
     // The class is picked at every level: the ruleset offers others beside it.
-    const feats = (level: number) => sheet(made(level, Array<Pick>(level).fill(first))).feats.length;
+    const feats = (level: number) => sheet(made(level, Array<Pick>(level).fill(first))).ownFeats.length;
     expect([3, 4, 6, 7, 8, 12, 14, 16, 19].map(feats)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it('can be built quickly with chain mail, a greatsword and the Defense style', () => {
     const match = made(1, [['quickFighter']]);
     const h = sheet(match);
-    expect([h.fighterLevel, h.feats.includes('defense'), h.saves]).toEqual([1, true, ['str', 'con']]);
+    expect([h.ownFighterLevel, h.ownFeats.includes('defense'), h.saves]).toEqual([1, true, ['str', 'con']]);
     expect(links(match, 'wields').concat(links(match, 'holds'), links(match, 'dons')).join()).toContain('chain-mail');
   });
 

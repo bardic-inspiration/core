@@ -2,7 +2,7 @@
 # live here: a player who cannot move loses, and the rest are draws.
 format: 4
 scenario: { id: standard, title: Standard game }
-ruleset: { id: international-draughts, version: 0.1.1 }
+ruleset: { id: international-draughts, version: 0.1.2 }
 
 seats:
   white: { behavior: runner }

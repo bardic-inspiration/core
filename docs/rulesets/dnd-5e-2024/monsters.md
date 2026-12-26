@@ -110,7 +110,8 @@ listed, where `true` is its own.
 A `monsterAura` reaches the creatures within `radius` feet: as one of them starts its turn (`at: turnStart`), the
 first time each turn the monster enters its space (`enter`), as the monster's turn ends (`turnEnd`) or as it dies
 (`death`). It may call for a save, deal damage, inflict a condition, set them burning, and make one that saved immune
-to that monster's (`immunizes`). A monster that can't act has none, but for the one as it dies.
+to that monster's (`immunizes`). A monster that can't act has none, but for the one as it dies. Solid rock, force and what
+encloses a creature stop it, as they do the breaths and other areas below (`flows`).
 
 ## Actions that call for a save
 

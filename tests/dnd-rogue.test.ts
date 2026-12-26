@@ -14,7 +14,7 @@ const kit = (id: string, tool: string) => ({ id, kind: 'item', fields: { name: i
 
 const cell = (x: number, y = 2, z = 0) => ({ x, y, z });
 const rogue = (level: number, more: Record<string, unknown> = {}) =>
-  ({ rogueLevel: level, rogueSubclass: level >= 3 ? 'thief' : 'none', skills: ['stealth', 'sleightOfHand'], ...more });
+  ({ ownRogueLevel: level, rogueSubclass: level >= 3 ? 'thief' : 'none', skills: ['stealth', 'sleightOfHand'], ...more });
 
 const act = (match: Match, intent: string, params: Record<string, unknown> = {}, seat = 'a') => {
   rollSaves(match);
@@ -70,6 +70,33 @@ describe('Sneak Attack', () => {
     swing(match);
     swing(match);
     expect(dice(match, 6)).toEqual([1, 1, 1]);
+  });
+});
+
+describe('Cunning Strike through cover', () => {
+  it('gives the target its bonus to a Dexterity save', () => {
+    const tripped = (cover: number) => {
+      const walled = { legend: { '.': {}, h: { cover } }, rows: [['........', '........', '..h.....']], levels: 1 };
+      const match = table([{ id: 'a', at: [1, 2], wields: ['bow'], fields: rogue(5) }, { id: 'b', at: [4, 2], has: 'restrained', fields: { hitDice: 40 } }],
+        { rolls: [19, 19, 2, 2, 2, 8, 8], space: walled });
+      swing(match, 'bow');
+      act(match, 'cunningStrike', { effect: 'trip' });
+      return signals(match, 'save.rolled').at(-1)!.saved;
+    };
+    expect([tripped(0), tripped(2)]).toEqual([false, true]);
+  });
+});
+
+describe('a Rogue’s weapons', () => {
+  it('is proficient with Finesse and Light Martial weapons only if it began as a Rogue', () => {
+    const attack = (classOrder: string[]) => {
+      const martial = weapon('rapier', { category: 'martial', properties: ['finesse'], damageType: 'piercing' });
+      const match = table([{ id: 'a', wields: ['rapier'], fields: rogue(1, { classOrder, weaponTraining: ['simple'] }) }, { id: 'b', fields: { statedAc: 15 } }], { rolls: [10, 1], entities: [martial] });
+      swing(match);
+      return signals(match, 'attack.rolled')[0].hit;
+    };
+    // 10 + Dexterity 3, and 2 with proficiency, against Armor Class 15.
+    expect([attack(['rogue']), attack(['wizard', 'rogue'])]).toEqual([true, false]);
   });
 });
 
@@ -155,8 +182,11 @@ describe('Cunning Strike', () => {
 
     it('Knocks Out until the target takes damage', () => {
       // Seven dice less six for Knock Out leave one.
-      const match = strike('knockOut', [15, 15, 2, 2, 1, 15, 15, 1]);
+      const match = strike('knockOut', [15, 15, 2, 2, 1, 15, 15, 1], { fields: { immune: ['poison'] } });
       expect([conditions(match).includes('unconscious'), dice(match, 6).at(-1)]).toEqual([true, 1]);
+      // None of it gets through, so it is no damage.
+      rule(match, 'b', 'hurt', { amount: 5, damageType: 'poison' });
+      expect(conditions(match)).toContain('unconscious');
       rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
       expect(conditions(match)).not.toContain('unconscious');
     });
@@ -429,6 +459,11 @@ describe('what a Rogue starts with', () => {
       { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } }],
   } as never, { content: library });
 
+  it('has as many languages built by the preset as built by hand', () => {
+    const count = (pick: Pick) => (hero(build(new Match(reg, scene, 1), [pick])).languages as string[]).length;
+    expect(count(['quickRogue'])).toBe(count(['takeClass', { cls: 'rogue' }]));
+  });
+
   it('is Leather Armor, two Daggers, a Shortsword, a Shortbow with 20 Arrows, Thieves’ Tools, a pack and 8 GP', () => {
     const match = build(new Match(reg, scene, 1), [['quickRogue']]);
     const h = hero(match);
@@ -450,7 +485,7 @@ describe('a character built as a Rogue', () => {
     expect(h.saves).toEqual(expect.arrayContaining(['dex', 'int']));
     expect([h.weaponTraining, h.armorTraining, h.toolTraining.includes('thieves'), h.languages.includes('thievesCant')])
       .toEqual([['simple'], ['light'], true, true]);
-    expect([h.expertise.length, h.rogueLevel]).toEqual([2, 1]);
+    expect([h.expertise.length, h.ownRogueLevel]).toEqual([2, 1]);
   });
 
   it('takes a d8 Hit Die, four skills of the class, and a feat at each feat level', () => {
@@ -468,23 +503,23 @@ describe('a character built as a Rogue', () => {
     const match = build(new Match(two, load(creation({ startLevel: 2 }, two), undefined, two), 1),
       [['takeClass', { cls: 'adept' }], ['takeClass', { cls: 'rogue' }]]);
     const h = hero(match);
-    expect([h.rogueLevel, h.adeptLevel, h.saves.includes('int'), h.toolTraining.includes('thieves')]).toEqual([1, 1, false, true]);
+    expect([h.ownRogueLevel, h.adeptLevel, h.saves.includes('int'), h.toolTraining.includes('thieves')]).toEqual([1, 1, false, true]);
   });
 
   it('passes every check from level 1 to 20 with random choices, and exports and imports', () => {
     for (const seed of [1, 2, 3]) {
       const match = made(20, seed);
-      expect([hero(match).rogueLevel, hero(match).rogueSubclass, hero(match).saves.length]).toEqual([20, 'thief', 4]);
+      expect([hero(match).ownRogueLevel, hero(match).rogueSubclass, hero(match).saves.length]).toEqual([20, 'thief', 4]);
       expect(hero(match).expertise.length).toBeGreaterThanOrEqual(4);
       const again = new Match(reg, load(playing(reg), { hero: exported(match) }, reg), 1);
       again.advance();
-      expect(fields(again, 'hero').rogueLevel).toBe(20);
+      expect(fields(again, 'hero').ownRogueLevel).toBe(20);
     }
   });
 
   it('is built quickly by its preset, a Thief with Expertise in Stealth and Sleight of Hand', () => {
     const match = build(new Match(reg, load(creation({ startLevel: 6 }, reg), undefined, reg), 1), Array(6).fill(['quickRogue']));
     const h = hero(match);
-    expect([h.rogueLevel, h.rogueSubclass, h.expertise.includes('stealth'), h.expertise.includes('sleightOfHand')]).toEqual([6, 'thief', true, true]);
+    expect([h.ownRogueLevel, h.rogueSubclass, h.expertise.includes('stealth'), h.expertise.includes('sleightOfHand')]).toEqual([6, 'thief', true, true]);
   });
 });

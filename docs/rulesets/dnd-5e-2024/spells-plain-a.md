@@ -20,6 +20,7 @@ two, and `enhance-ability-str`, `-dex`, `-int`, `-wis` and `-cha`. Animal Shapes
 - **Augury, Commune and Divination** are the GM's to answer. Each is prepared and cast, and may go unanswered.
 - **Cone of Cold** makes no frozen statue.
 - **Faerie Fire** outlines creatures, not objects.
-- **Arcane Sword** hovers in the space of the creature it last struck, and moves only to strike.
+- **Arcane Sword** moves only to strike, to the space beside its target nearest to its caster that its caster sees and that
+  nothing blocks from the target.
 - **Conjure Minor Elementals** charges an enemy 5 feet more as it comes into a space of the Emanation, which its plan of a
   move does not count.

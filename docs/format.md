@@ -88,6 +88,13 @@ other key is checked when it is used: a computed one, one of a map held in a
 local, and a seat where the scenario names the seats. Writing one the map cannot
 hold, or reading one it does not hold, stops the match with an error.
 
+So is a literal value that isn't in the enum it is given to, or isn't one of the
+seats the ruleset fixes, such as `'trun'` in
+`set: { game.street: "'trun'" }`. It is looked for in every value an effect writes, makes, tells or passes, a
+param's `in`, an `init` and a derived value, through both branches of `? :`,
+lists, maps, `map` and `cel.bind`. A string worked out in any other way is
+checked when it is written.
+
 ## Expressions
 
 Expressions are [CEL](https://github.com/google/cel-spec). They are typed and
@@ -212,8 +219,9 @@ intents:
   and replaces one where it opens that function. The `params` it gives replace
   the base's whole, since a call gives arguments by position: params that differ
   from the base's, in order too, are refused as `closed` where they aren't open. So it is with a
-  [path](#paths)'s. Within one layer, a pattern and the document that uses it give a function or a path
-  the same `params`, in order too, or it is a `duplicate`. A function belongs
+  [path](#paths)'s, and with the `min` and `max` of the space's [`size`](#space), which are lists by
+  position too. Within one layer, a pattern and the document that uses it give each of these the same
+  list, in order too, or it is a `duplicate`. A function belongs
   to the [module](#modules) that declares it: another module calls it only when
   it `requires` that module, and can't declare it again.
 
@@ -245,13 +253,22 @@ A kind's `content` says what a match makes of a
 
 - `template`: each placement is an entity of its own.
 - `shared`: an entry is one entity of a match, which every placement refers to,
-  such as a spell's definition. So that no user of it can change it for
+  such as a spell's definition. A [public kind](#public-kinds) that says
+  `shared` is a [catalogue](#catalogues). So that no user of it can change it for
   another, `compile` refuses a `create` or `destroy` of a `shared` kind, a
   `set` on a field of one, and a `link` or `unlink` from one, and a referee's
   like change throws `RuleError` (`INV-2`). A link *to* one is made and broken
   as any other. A `destroy` of an ordinary entity removes its links with a
   shared one in both directions. Content and a scenario's starting
   state are what give a shared entity its fields and links.
+
+A field takes the value its creator gives, or its `default`, or what its
+`init` works out from `self`, once, when the entity is made. An `init` may read any
+field of the entity, given or not, and any derived value: one that reads a field whose own `init` has not
+been worked out waits for it, whichever is written first. A circle of `init`s, each
+read by the last or by itself, straight or through derived values, is refused at compile
+time (`cycle`), whoever might give one of them a value. One that the compiler cannot see, as
+through `all.<kind>`, stops the creation with a `RuleError` (`cycle`) that names the fields.
 
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
@@ -522,7 +539,8 @@ syntactic static checks on a ruleset:
   such an intent. It is also refused where the flow leads to it, by calls, signals
   and prompts that do not repeat, with no `repeat: true` prompt on the way: an
   intent offered both ways may not hold it unless each prompt that asks once is
-  itself inside a repeating one. A referee can still rule such an intent where
+  itself inside a repeating one. So an intent that runs `done`, offered by a
+  repeating prompt and also by a one-off prompt in the `flow`, is refused. A referee can still rule such an intent where
   nothing repeats, and the `done` is then a `RuleError` (`not-allowed`).
 - **Unconditional recursion.** Any cycle across `procedure -> call -> procedure`,
   `signal -> reaction (without when) -> emit -> signal`, or mixed
@@ -1006,6 +1024,7 @@ state, as an effect does, and its params.
 | `params` | What a call gives after its cells, by name and type, in the order written. None may be named `from`, `to`, or `route`. | |
 | `step` | `list<cell>`: where a step from `from` may end. `neighbors(from)` when absent. A listed cell that is not `inBounds` is left out. | `from`, params |
 | `cost` | `int`: what the step costs. More than 0 when it runs. | `from`, `to`, `route`, params |
+| `least` | A whole number above 0: the least a step costs for each cell it covers, which makes [a far target](#how-far-a-search-sees) quick to find. | |
 | `passable` | `bool`: whether the step may be taken. | the same |
 | `state` | `{ type, init }`: a small state a route carries, an int or an enum, read as `route`. | |
 | `nextState` | `route` after the step. Given with `state`, and never without it. | as `cost` |
@@ -1041,23 +1060,40 @@ route.
 
 A node of a search is a cell, or a cell with a value of `route`. A search stops
 the match with a `RuleError` when a step costs 0 or less (`invalid-value`), when
-it reaches a ninth value of `route` at one cell, or would expand more than 4096
-nodes (`limit`), and when it asks for itself (`cycle`). A `from` off the map is
+it reaches a ninth value of `route` at one cell, or would expand more than 32,768
+nodes in one search (`limit`), when a step costs less than `least` for a cell it covers
+(`invalid-value`), and when it asks for itself (`cycle`). A `from` off the map is
 an error, as for `cellAt`.
 
-A search expands no node at or past the farthest cost, since every step from one
-costs more than that. The limit counts the nodes cheaper than the answer, so it
-bounds how far a query sees, not how large a map is. A route that isn't there is
-known to be missing only once every node within the farthest cost is expanded,
-or every node that can be reached where the call gives none, so where those
-number more than 4096 the query is refused instead of answered -1. In open air
-on a vertical map this is near: the cells within 8 of one, in every direction,
-number 4,913. A farthest cost keeps a query short only when it is itself short of
-the limit.
+#### How far a search sees
 
 A search is made at most once per state, path, start, and params, and serves
 all three functions, whatever farthest cost each gives: it goes on only as far
-as each call needs. [Evidence
+as each call needs, and expands no node at or past the farthest cost. It spreads
+evenly, so it sees every node cheaper than the answer. In open air on a vertical
+map those are many: the cells within 12 of one, in every direction, number 15,625.
+
+So once it has expanded 1,024 nodes without reaching what `pathCost` or
+`pathCells` asks for, a second search heads for that one cell, and passes over
+each node through which no route could be as cheap as the answer. What is left
+of a route costs at least `least` for each cell of the distance. A path that
+steps to `neighbors(from)` and says no `least` counts 1 for each cell, and a path
+with a `step` of its own and no `least` has the first search alone. The second
+search gives the same answer as the first would, the route included.
+
+```yaml
+paths:
+  fly:
+    cost: "cellAt(to).thick ? 10 : 5"
+    least: 5          # 60 feet through open air: some 1,700 nodes, and 7,900 without it
+```
+
+A route that isn't there is known to be missing only once every node that could
+be on one is expanded, so give a farthest cost where there is one, such as the
+movement a creature has left. Where a search would pass its limit, the query is
+refused and not answered -1.
+
+[Evidence
 scope](#evidence-scope) has none of the three.
 
 ## Maps
@@ -1115,7 +1151,8 @@ it as the plain data a host is given ([`host.md`](host.md#the-map)). Refused:
 rows of different widths, a symbol not in the legend, a size that disagrees
 with the picture (a [vertical](#vertical-space) map's `levels` may be more) or
 with what the ruleset allows, a cell off the map or given twice, an undeclared layer, a value of the wrong type, a cell that
-fails a check, a place off the map, and a missing place the ruleset needs.
+fails a check, a place off the map, and a missing place the ruleset needs. A
+legend entry is held to all this whether or not a picture draws it.
 
 What a cell's values mean is the ruleset's. The 5e ruleset gives each cell a
 `terrain`, among other layers; its `space` says rock blocks movement and sight,
@@ -1208,7 +1245,7 @@ act. A ruleset posts a forced bet with `pay`, opens a later round with
 `newRound` (the smallest raise, and the chair before the one who opens) and
 runs it with `bettingRound`. The global `raises` counts the bets and raises
 made with `raise` in the round. It is private until a ruleset with a cap declares
-it again with `public: true`. What a raise may be is four expressions, which an
+it again with `public: true`. What a raise may be is five expressions, which an
 offer reads, so they are over `actor`, `reports.bets` and public facts such as
 a [public global](#public-globals). `tell` says who is told of a betting action:
 a procedure that each of the five intents calls last, with `by` (who acted),
@@ -1222,6 +1259,7 @@ whole table.
 | `max` | The highest. No player stakes more than they hold. | all of the player's chips |
 | `step` | The step between the two. | `1` |
 | `canRaise` | Whether the round still allows a raise, `allIn` included. | `true` |
+| `reopens` | How far above their stake the bet must be for a player who has acted to raise again. | the last full raise, `minRaise` |
 
 ```yaml
 uses:
@@ -1230,8 +1268,10 @@ uses:
 ```
 
 That is no-limit. A raise of at least `minRaise` reopens the betting, so `min`
-is never below the bet plus `minRaise`. A fixed limit gives `max` as well, and
-a cap on raises gives `canRaise`.
+is never below the bet plus `minRaise`. An all-in for less doesn't, but what a
+player faces since they last acted adds up: two that come to a full raise do.
+A fixed limit gives `max` as well, half a bet as `reopens`, and a cap on raises
+as `canRaise`.
 
 `pokerHand` ranks the best five-card poker hand in a list of cards numbered as
 `deck` numbers them. It emits derived values of a `kind`, among them
@@ -1397,7 +1437,10 @@ open:
 
 `x` opens everything at or under x. `x.+` allows only additions directly
 under x: a new key, or a new item when x is a list. `*` is any one key.
-Everything else is closed. An extension names the base and version it
+Everything else is closed. The path of an entry, less a `+` at its end, names
+something the base declares, `*` standing for any key that leads on, or is a
+section's name alone, which opens adding that section; one that names nothing is
+refused (`unknown`). An extension names the base and version it
 extends, and holds the same sections as a ruleset
 ([example](../rulesets/dnd-5e-2024/extensions/rally.yaml)).
 A version a document names is **compatible** with the one that is loaded when
@@ -1965,7 +2008,7 @@ sees:
 | Name | What it is |
 |---|---|
 | `reports.<name>` | The agent's current reports of that type: a list of `{ key, fields }`. |
-| `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. |
+| `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. In a behavior set, `all.<catalogue>` holds only [the entries the agent has been told of](#catalogues). |
 | `game.<name>` | Only a [public global](#public-globals). |
 | `actor` | The acting agent, when its kind is public. |
 | `recall.<name>` | What the agent recalls of that type, the same shape. A type declared `recall: false` has no member, and naming it fails compilation. |
@@ -2117,7 +2160,9 @@ is logged and its costs run once, and a later failure cannot undo them. What
 
 ### Public kinds
 
-A kind that says `public: true` has no hidden members. Every agent knows, at
+A kind that says `public: true` has no hidden members, unless it is a
+[catalogue](#catalogues), whose entries an agent learns of one by one. Of every
+other public kind, every agent knows, at
 every moment, which of its entities are live and the id of each. A field of
 such a kind may say `public: true` too, and every agent then knows its value.
 A kind or field that says `public: false`, or nothing, is private. The compiled
@@ -2188,12 +2233,67 @@ stays reserved, and is not in scope in `prompt.with`.
   between them, and never reused after a destruction. A count shared with
   private kinds would show that something hidden had been created. An id that
   an author or a referee writes is theirs to choose, and discloses what it
-  says. Every other kind counts every creation. The
-  state keeps the count of each kind (`kindIds`).
+  says. The state keeps the count of each kind (`kindIds`).
+- An id that core assigns to any other entity counts the ids core assigned to
+  its kind: `loose#1`, `loose#2`, whatever a scenario names itself and whatever
+  is of another kind, and never reused (`givenIds`). A rule may give an agent
+  such an id, as a report's key, and what an unseen enemy carries doesn't show
+  in it. That something of the same kind was created unseen does, so a rule that
+  must hide that gives a key of its own.
 
 A creature that can hide, or pass for another, belongs to a private kind. One
 kind cannot be public for some of its entities.
 Why: an entity missing from a public list would be news in itself.
+
+#### Catalogues
+
+A public kind that also says `content: shared` is a **catalogue**, such as the
+spells or weapons of a role-playing game. Everyone who hears of an entry knows
+what it is. A match holds only the entries that somebody in it uses, so which
+ones it holds is news, and no agent is given an entry it has not been told of.
+
+```yaml
+kinds:
+  spell:
+    public: true
+    content: shared           # an enemy's Fireball is in the match, and nobody is told so
+    fields:
+      name: { type: string, public: true }
+```
+
+An agent has been **told of** an entry when its id is:
+
+- in a `string` field of a report it holds, or of one it recalls, or is that report's key;
+- the value of a parameter of an option it is offered, as an entity or a `string`;
+- in a public global, or in a public field of an entity of a public kind that is
+  no catalogue, since everyone knows those;
+- in a public field of an entity type of an entry it has been told of, or
+  linked to that entry by a relation between catalogues, and so on from there.
+
+What is not told of is left out of the [request](#driver-requests), of what a
+behavior set's expressions read (`all.<kind>`, a helper or a derived value that
+walks it), of `match.view`, `match.agentView` and `match.explain()`, and of the scores
+and values that `match.scores`, `match.chooseParams` and `match.explainChoice`
+give. The rules, a referee's view and the log have every entry.
+
+- **To tell everyone of an entry from the start,** name it in a public global.
+  A kind whose entities everyone sees, as chess pieces and the machines of a
+  yard, doesn't say `content: shared`.
+- **The text of an entry tells nothing.** A Longsword +1 whose `base` is the
+  text `longsword` doesn't say that anyone here has a plain one. A field of an
+  entity type or a link does no harm, since what it leads to is in every match
+  that holds the entry.
+- **A report tells of an entry only when the match holds it.** So a report that
+  lists the ids of entries whoever has them, such as every weapon a creature is
+  trained in, tells which of them somebody carries. Report what the agent
+  itself has. An enum's value never names an entry, so a list of words is an
+  enum where a word could be an id: a way to move named `fly`, beside a spell
+  of that id.
+- **An offer is a rule, and reads the whole catalogue:** a parameter's `in`, a
+  range, a gate and `prompt.with`. One over all of it, as when a character
+  picks any spell the match holds, tells the agent what the match holds. One
+  over what the agent carries starts from a report:
+  `all.spell.filter(s, s.id in reports.book[0].fields.spells)`.
 
 ### Public globals
 
@@ -2320,7 +2420,8 @@ type SeatRequest = {
   know. On a plane with no grid it is `{ grid: 'none', unit, width, height }`
   and nothing else.
 - **`entities`** has one list for each [public kind](#public-kinds), empty when
-  none is live, in the order `all.<kind>` gives. Each entry has the public
+  none is live, in the order `all.<kind>` gives. A [catalogue](#catalogues)'s
+  holds only the entries the agent has been told of. Each entry has the public
   fields alone. A private kind or field is not mentioned.
 - **`actor`** is the deciding agent's id when its kind is public, so it always
   names an entry of `entities`, and is absent when the kind is private. A score
@@ -2483,7 +2584,7 @@ rows:
   the map, naming the row, whatever a higher symbol or `cells` says; a `levels`
   that is not a whole number of 1 or more, and one in an entry that names no
   layer, naming the entry; and a map's `levels` that is fewer than its pictures.
-  As with an entry's layers, an entry that no picture draws is not checked.
+  An entry that no picture draws is held to the same, but for how high it reaches.
 - Where the ruleset declares a [layer](#space) named `levels`, the key is that
   layer, and a symbol fills one cell. In a flat space, `levels` in an entry is an
   undeclared layer.

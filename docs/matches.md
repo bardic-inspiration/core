@@ -90,13 +90,15 @@ contract and a worked example.
 - `match.view(seat)` includes viewer-independent items always, and
   viewer-dependent items when any live agent of `seat` is aware of them. A
   referee seat sees the unfiltered `match.state`.
+- A view leaves out each [catalogue](format.md#catalogues) entry that no agent
+  of it has been told of, and its links, whether or not anything says `visible`.
 - The full log contains setup and hidden writes.
 
 **What an engine can share.** A view filters declared game data. It still
-carries runtime details such as `rng`, `streams`, and `nextId`. Entity
+carries runtime details such as `rng`, `streams`, and `givenIds`. Entity
 references use match ids. A view leaves out what a `visible` hides and the
 reports of agents other than the viewer's own, not what is merely private. When a ruleset says `visible` nowhere, the view is the
-state itself, every agent's reports included. Treat these as engine interfaces. A client
+state itself but for those catalogue entries, every agent's reports included. Treat these as engine interfaces. A client
 that must keep secrets needs a deliberate selection of player-visible data.
 Keep the full log, snapshots, referee tools and gate diagnostics private.
 

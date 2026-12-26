@@ -35,7 +35,7 @@ tables:
 kinds:
   creature:
     fields:
-      feats: { type: list<feat>, default: [] }
+      ownFeats: { type: list<feat>, default: [], doc: "The feats it has taken." }
       styleFeature: { type: bool, default: false, doc: "It has had the Fighting Style feature, which its feats ask for." }
       overwhelmBy: { type: list<ability>, default: [], doc: The score Boon of Irresistible Offense raised. }
       boonRaised: { type: list<ability>, default: [], doc: "The scores an Epic Boon raised, which may reach 30." }
@@ -45,6 +45,7 @@ kinds:
       fateSpent: { type: bool, default: false, carry: true, doc: "Has used Improve Fate since it last rolled Initiative or rested." }
       blinkReady: { type: bool, default: false, carry: true, doc: "Has just taken the Attack or Magic action, so may take Blink Steps." }
     derived:
+      feats: { type: list<feat>, value: "self.featureless ? [] : self.ownFeats", doc: "The feats it has the use of: none in a form that keeps none." }
       abilityCap: { sources: { boon: "a in self.boonRaised ? 30 : 20" } }
       rangedBonus: { sources: { archery: "'archery' in self.feats ? 2 : 0" } }
       acExtra: { sources: { defense: "'defense' in self.feats && self.suit.size() > 0 ? 1 : 0" } }
@@ -52,7 +53,7 @@ kinds:
       bareOffHand: { sources: { twoWeapon: "!('twoWeaponFighting' in self.feats)" } }
       rerolls: { sources: { savage: "'savageAttacker' in self.feats && !self.savageSpent" } }
       peerless: { sources: { boon: "'boonCombatProwess' in self.feats && !self.peerlessSpent" } }
-      overwhelm: { sources: { boon: "self.overwhelmBy.size() > 0 ? self.curAbility[self.overwhelmBy[0]] : 0" } }
+      overwhelm: { sources: { boon: "self.overwhelmBy.size() > 0 && !self.featureless ? self.curAbility[self.overwhelmBy[0]] : 0" } }
       overcomes: { sources: { boon: "'boonIrresistibleOffense' in self.feats" } }
       recalls: { sources: { boon: "'boonSpellRecall' in self.feats" } }
       pins: { sources: { grappler: "'grappler' in self.feats" } }
@@ -334,7 +335,7 @@ procedures:
       ability, its spells and its skills.
     params: { creature: creature, feat: feat, raises: list<ability>, casting: list<ability>, spells: "list<string>", skills: list<skill> }
     do:
-      - set: { creature.feats: "creature.feats + [feat]" }
+      - set: { creature.ownFeats: "creature.ownFeats + [feat]" }
       - if: "feat == 'skilled'"
         then:
           - if: "skills.size() > 0"

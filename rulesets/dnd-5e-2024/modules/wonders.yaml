@@ -72,7 +72,7 @@ reactions:
 
   - on: attack.weighed
     doc: Disadvantage with any other weapon, and Advantage against a sworn enemy.
-    when: "attacker.attuned.size() > 0"
+    when: "attacker.attuned.size() > 0 && !attacker.itemsNulled && !target.itemsNulled"
     do:
       - if: >-
           form == 'weapon' && attacker.held.exists(w, w.id != using && w.id in attacker.attuned
@@ -88,7 +88,7 @@ reactions:
     when: "attacker.holds.size() > 0"
     do:
       - if: >-
-          attacker.activeItems.exists(i, 'archery' in i.wonders) && attacker.held.exists(w, w.id == using && w.sort in ['longbow', 'shortbow'])
+          !target.itemsNulled && attacker.activeItems.exists(i, 'archery' in i.wonders) && attacker.held.exists(w, w.id == using && w.sort in ['longbow', 'shortbow'])
         then:
           - let: { amount: "amount + 2" }
 
@@ -96,16 +96,17 @@ reactions:
     doc: "What a hit with a sword, a staff or a blade does besides."
     when: "attacker.attuned.size() > 0 && weapon.wonders.size() > 0 && weapon.id in attacker.attuned && !target.defeated"
     do:
-      - if: "'beheading' in weapon.wonders && natural == 20"
+      - if: "'beheading' in weapon.wonders && natural == 20 && empowered(weapon, attacker, target)"
         then:
           - if: target.headless
             then:
+              - set: { game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: target, amount: "30", damageType: "'slashing'" }
             else:
               - call: die
                 with: { creature: target }
-      - if: "!target.defeated && ('wounding' in weapon.wonders || 'withering' in weapon.wonders)"
+      - if: "!target.defeated && empowered(weapon, attacker, target) && ('wounding' in weapon.wonders || 'withering' in weapon.wonders)"
         then:
           - set: { game.saveMagic: true, game.saveBy: attacker.id }
           - call: savingThrow
@@ -186,7 +187,7 @@ intents:
     params:
       item: { type: string, contact: gear, in: "reports.pearls.map(r, r.fields.item)" }
       level: { type: int, in: "reports.pearls.size() == 0 ? [] : reports.pearls[0].fields.levels" }
-    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - call: takeAction
         with: { who: actor, kind: "'magicItem'" }

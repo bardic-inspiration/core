@@ -277,6 +277,7 @@ kinds:
       lendsNow: { type: "list<spell>", value: "self.monster.size() > 0 ? self.monster[0].lends : []" }
       charges: { type: bool, value: "self.monster.size() > 0 && self.monster[0].strikes.exists(a, a.chargeFeet > 0)" }
       magicResistant: { sources: { monsters: "'magicResistance' in self.traits" } }
+      noShift: { sources: { immutable: "self.monster.size() > 0 && self.monster[0].immutable" } }
       dropWard: { sources: { monsterFortitude: "'undeadFortitude' in self.traits" } }
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
@@ -288,7 +289,7 @@ kinds:
       squeezesFreely: { sources: { monsterSwarm: "'swarm' in self.traits" } }
       passesRock: { sources: { monsterGlide: "'earthGlide' in self.traits" } }
       sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits", monsterSwallowed: "self.swallowedBy != ''", monsterAttached: "self.attachedTo != ''" } }
-      unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0", monsterAfflicted: "self.effects.exists(e, e.noHealing) ? 100000 : 0" } }
+      unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0", monsterAfflicted: "self.inForce.exists(e, e.noHealing) ? 100000 : 0" } }
       # A spell that restores Hit Points closes a wound.
       shapesSpells: { sources: { monsterWounds: "game.wounds > 0" } }
       waitsAtZero: { sources: { monsterWaits: "'diesOnlyUnregenerated' in self.traits" } }
@@ -301,9 +302,9 @@ kinds:
       highJump: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].highLeap : 0" } }
       highStanding: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].standingLeap ? self.monster[0].highLeap : 0" } }
       breathSeconds: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].holdsBreath : 0" } }
-      noRestRecovery: { sources: { monsterCursed: "self.effects.exists(e, e.unrested)" } }
+      noRestRecovery: { sources: { monsterCursed: "self.inForce.exists(e, e.unrested)" } }
       swaysSaves: { sources: { monsterResists: "self.monster.size() > 0 && self.monster[0].legendaryResistance > 0" } }
-      addsToHits: { sources: { monsterSapped: "self.effects.exists(e, e.damageLess > 0)", monsters: "self.charges || (self.monster.size() > 0 && (self.monster[0].rampage != '' || (self.bloodied && self.monster[0].strikes.exists(a, a.bloodiedDice > 0))))" } }
+      addsToHits: { sources: { monsterSapped: "self.inForce.exists(e, e.damageLess > 0)", monsters: "self.charges || (self.monster.size() > 0 && (self.monster[0].rampage != '' || (self.bloodied && self.monster[0].strikes.exists(a, a.bloodiedDice > 0))))" } }
       isLent: { sources: { monsters: "self.lendsNow.size() > 0 || (self.monster.size() > 0 && self.monster[0].lendsKnown.size() > 0)" } }
       inSun:
         type: bool
@@ -415,10 +416,10 @@ intents:
               - call: spendDeed
                 with: { who: actor, deed: act }
           - each: picked
-            in: "all.creature.filter(c, c.id == target && atFeet(actor, c, act.range))"
+            in: "all.creature.filter(c, c.id == target && atFeet(actor, c, act.range) && flows(actor, c))"
             do:
               - each: caught
-                in: "act.sphere == 0 ? [picked] : all.creature.filter(c, atFeet(picked, c, act.sphere))"
+                in: "act.sphere == 0 ? [picked] : all.creature.filter(c, atFeet(picked, c, act.sphere) && flows(picked, c))"
                 do:
                   - if: "monsterReaches(actor, caught, act)"
                     then:
@@ -443,7 +444,7 @@ intents:
           - call: spendDeed
             with: { who: actor, deed: act }
           - each: caught
-            in: "all.creature.filter(c, atFeet(actor, c, act.radius))"
+            in: "all.creature.filter(c, atFeet(actor, c, act.radius) && flows(actor, c))"
             do:
               - if: "monsterReaches(actor, caught, act)"
                 then:
@@ -483,7 +484,7 @@ intents:
           - call: spendDeed
             with: { who: actor, deed: act }
           - each: caught
-            in: "all.creature.filter(c, catches(shape, origin, at, long, wide, c.pos, c.takes))"
+            in: "all.creature.filter(c, catches(shape, origin, at, long, wide, c.pos, c.takes) && flows(actor, c))"
             do:
               - if: "monsterReaches(actor, caught, act)"
                 then:
@@ -722,9 +723,11 @@ intents:
               - call: abilityTest
                 with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: grip.dc, advantage: false, disadvantage: false }
                 as: { success: success }
-              - if: success
-                then:
-                  - destroy: grip
+              - each: still
+                in: "success ? [grip] : []"
+                do:
+                  - call: freeFrom
+                    with: { target: stuck, grip: still }
           - if: "stuck.attachedTo != ''"
             then:
               - call: abilityTest
@@ -883,18 +886,13 @@ reactions:
         do:
           - withdraw: { to: who, report: blow, key: barred.id }
 
-  # --- Absorption and Immutable Form -----------------------------------------------------------------------------
+  # --- Absorption --------------------------------------------------------------------------------------------------
   - on: wound.incoming
     when: "target.monster.size() > 0 && damageType in target.monster[0].absorbs && amount > 0"
     do:
       - call: heal
         with: { target: target, amount: amount }
       - let: { amount: 0 }
-  - on: form.taking
-    when: "creature.monster.size() > 0 && creature.monster[0].immutable"
-    do:
-      - let: { refused: true }
-
   # --- Parry -----------------------------------------------------------------------------------------------------
   - on: attack.landing
     when: >-
@@ -1105,8 +1103,8 @@ reactions:
                     with: { by: attacker, target: target, feet: hit.pushes }
               - if: "hit.pulls > 0"
                 then:
-                  - call: pullToward
-                    with: { by: attacker, target: target, feet: hit.pulls }
+                  - call: thrust
+                    with: { by: attacker, target: target, feet: "-hit.pulls" }
           - if: "hit.drains && dealtMore + dealt > 0"
             then:
               - set: { target.hpDrain: "target.hpDrain + dealt", target.hp: "min(target.hp, target.hpMax)" }
@@ -1184,6 +1182,13 @@ reactions:
           - withdraw: { to: who, report: blow, key: stuck.id }
 
   # --- What a grapple does ----------------------------------------------------------------------------------------
+  - on: grapple.ended
+    do:
+      - call: loosen
+  - on: condition.ended
+    when: "condition == 'grappled'"
+    do:
+      - call: loosen
   - on: turn.start
     when: "game.gripping > 0"
     do:
@@ -1270,16 +1275,41 @@ reactions:
 
   # --- Banished -----------------------------------------------------------------------------------------------------
   - on: turn.start
-    when: "game.banishing > 0 && all.creature.exists(c, c.effects.exists(e, e.banished && e.source == actor))"
+    when: "game.banishing > 0"
     do:
-      - each: gone
-        in: "all.creature.filter(c, c.effects.exists(e, e.banished && e.source == actor))"
+      - call: bringBack
+        with: { by: actor }
+  - on: creature.died
+    doc: Its next turn never comes, so whom it banished is back now.
+    when: "game.banishing > 0"
+    do:
+      - call: bringBack
+        with: { by: creature }
+  - on: creature.departed
+    when: "game.banishing > 0"
+    do:
+      - call: bringBack
+        with: { by: who }
+
+  # --- Another plane ------------------------------------------------------------------------------------------------
+  - on: plane.changed
+    doc: One that is swallowed or attached doesn't go along, and whoever goes leaves behind what is in it or on it.
+    do:
+      - each: host
+        in: "all.creature.filter(c, who.swallowedBy == c.id && c.plane != who.plane)"
         do:
-          - set: { gone.plane: "'material'" }
-          - each: exile
-            in: "gone.effects.filter(e, e.banished && e.source == actor)"
-            do:
-              - destroy: exile
+          - call: letOut
+            with: { by: host, who: who }
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == who.id && c.plane != who.plane)"
+        do:
+          - call: spewOut
+            with: { by: who, who: inside }
+      - each: stuck
+        in: "all.creature.filter(c, c.attachedTo != '' && (c.id == who.id || c.attachedTo == who.id))"
+        do:
+          - call: monsterUnstick
+            with: { who: stuck }
 
   # --- A curse, and Concentration shaken -------------------------------------------------------------------------
   - on: d20.prepare
@@ -1381,10 +1411,10 @@ reactions:
   - on: turn.start
     when: "actor.effects.size() > 0"
     do:
-      - if: "actor.effects.exists(e, e.noBonus)"
+      - if: "actor.inForce.exists(e, e.noBonus)"
         then:
           - set: { actor.bonus: 0 }
-      - if: "actor.effects.exists(e, e.noReactions)"
+      - if: "actor.inForce.exists(e, e.noReactions)"
         then:
           - set: { actor.reactionHeld: actor.reaction, actor.reaction: 0 }
       - each: wound
@@ -1403,18 +1433,18 @@ reactions:
     do:
       - call: releaseReactions
   - on: d20.prepare
-    when: "ability == 'str' && test != 'death' && roller.effects.exists(e, e.strengthSapped)"
+    when: "ability == 'str' && test != 'death' && roller.inForce.exists(e, e.strengthSapped)"
     do:
       - let: { disadvantage: true }
   - on: d20.prepare
-    when: "test in ['attack', 'check'] && roller.effects.exists(e, e.testsLess > 0)"
+    when: "test in ['attack', 'check'] && roller.inForce.exists(e, e.testsLess > 0)"
     do:
-      - roll: { as: less, d: "roller.effects.filter(e, e.testsLess > 0)[0].testsLess" }
+      - roll: { as: less, d: "roller.inForce.filter(e, e.testsLess > 0)[0].testsLess" }
       - let: { bonus: "bonus - less" }
   - on: blow.dealing
-    when: "attacker.effects.exists(e, e.damageLess > 0)"
+    when: "attacker.inForce.exists(e, e.damageLess > 0)"
     do:
-      - roll: { as: less, d: "attacker.effects.filter(e, e.damageLess > 0)[0].damageLess" }
+      - roll: { as: less, d: "attacker.inForce.filter(e, e.damageLess > 0)[0].damageLess" }
       - let: { amount: "max(0, amount - less)" }
   - on: wound.taken
     when: "target.effects.exists(e, e.endsOnDamage)"
@@ -1507,7 +1537,7 @@ reactions:
         do:
           - each: aura
             in: >-
-              all.monsterAura.filter(a, a in owner.monster[0].auras && a.at == 'turnStart' && atFeet(owner, actor, a.radius)
+              all.monsterAura.filter(a, a in owner.monster[0].auras && a.at == 'turnStart' && atFeet(owner, actor, a.radius) && flows(owner, actor)
                 && !(owner.id + '/' + a.id in actor.immuneToAuras))
             do:
               - call: auraStrikes
@@ -1519,7 +1549,7 @@ reactions:
         in: "all.monsterAura.filter(a, a in actor.monster[0].auras && a.at == 'turnEnd')"
         do:
           - each: near
-            in: "all.creature.filter(c, c.id != actor.id && !c.defeated && atFeet(actor, c, aura.radius))"
+            in: "all.creature.filter(c, c.id != actor.id && !c.defeated && atFeet(actor, c, aura.radius) && flows(actor, c))"
             do:
               - call: auraStrikes
                 with: { owner: actor, target: near, aura: aura }
@@ -1530,7 +1560,7 @@ reactions:
         in: "all.monsterAura.filter(a, a in creature.monster[0].auras && a.at == 'death')"
         do:
           - each: near
-            in: "all.creature.filter(c, c.id != creature.id && !c.defeated && atFeet(creature, c, aura.radius))"
+            in: "all.creature.filter(c, c.id != creature.id && !c.defeated && atFeet(creature, c, aura.radius) && flows(creature, c))"
             do:
               - call: auraStrikes
                 with: { owner: creature, target: near, aura: aura }
@@ -1541,7 +1571,7 @@ functions:
     params: { owner: creature, target: creature, deed: monsterAura }
     type: bool
     value: >-
-      target.id != owner.id && !target.defeated && (deed.only.size() == 0 || target.ownCreatureType in deed.only)
+      target.id != owner.id && !target.defeated && !parted(owner, target) && (deed.only.size() == 0 || target.ownCreatureType in deed.only)
         && !(target.ownCreatureType in deed.spares) && (!deed.sight || sees(target, owner))
         && (!deed.foes || target.side != owner.side) && (deed.needs.size() == 0 || deed.needs.exists(n, n in target.conditions))
         && !(deed.fresh && target.effects.exists(e, e.fromDeed == deed.id && e.source == owner))
@@ -1767,7 +1797,8 @@ procedures:
       - each: hold
         in: "prey.effects.filter(e, e.condition == 'grappled' && e.source == by)"
         do:
-          - destroy: hold
+          - call: freeFrom
+            with: { target: prey, grip: hold }
       - set: { prey.swallowedBy: by.id, prey.swallowFresh: true, prey.pos: by.pos, game.swallowed: "game.swallowed + 1" }
       - each: what
         in: "['blinded', 'restrained']"
@@ -1776,8 +1807,24 @@ procedures:
             with: { target: prey, condition: what, source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
       - withdraw: { to: by, report: deeds, key: prey.id }
 
-  spewOut:
-    doc: A swallowed creature comes out, Prone.
+  bringBack:
+    doc: Whom a monster banished comes back, where it left or in the nearest free space.
+    params: { by: creature }
+    do:
+      - each: gone
+        in: "all.creature.filter(c, c.effects.exists(e, e.banished && e.source == by))"
+        do:
+          - each: exile
+            in: "gone.effects.filter(e, e.banished && e.source == by)"
+            do:
+              - destroy: exile
+          - call: shiftPlane
+            with: { who: gone, plane: "'material'", forced: false }
+          - call: arrive
+            with: { who: gone, to: gone.pos }
+
+  letOut:
+    doc: A creature is no longer inside the one that swallowed it.
     params: { by: creature, who: creature }
     do:
       - set: { who.swallowedBy: "''", game.swallowed: "game.swallowed - 1" }
@@ -1785,6 +1832,13 @@ procedures:
         in: "who.effects.filter(e, e.source == by && (e.condition == 'blinded' || e.condition == 'restrained'))"
         do:
           - destroy: hold
+
+  spewOut:
+    doc: A swallowed creature comes out, Prone.
+    params: { by: creature, who: creature }
+    do:
+      - call: letOut
+        with: { by: by, who: who }
       - call: impose
         with: { target: who, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
 
@@ -1847,8 +1901,8 @@ procedures:
                 with: { creature: target, levels: aura.exhausts }
           - if: "!passed && aura.pulls > 0"
             then:
-              - call: pullToward
-                with: { by: owner, target: target, feet: aura.pulls }
+              - call: thrust
+                with: { by: owner, target: target, feet: "-aura.pulls" }
           - if: >-
               !passed && aura.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in owner.grapplees)
                 && atFeet(owner, target, owner.grappleReach)
@@ -1863,34 +1917,8 @@ procedures:
             then:
               - create: { kind: effect, as: exile, fields: { condition: "'incapacitated'", source: owner, banished: true } }
               - link: { rel: affects, from: exile, to: target }
+              - set: { game.banishing: "game.banishing + 1" }
+              - call: shiftPlane
+                with: { who: target, plane: "'away'", forced: true }
               - emit: condition.gained
                 with: { target: target, condition: "'incapacitated'" }
-              - set: { target.plane: "'away'", game.banishing: "game.banishing + 1" }
-
-  pullToward:
-    doc: >-
-      Pulls a creature straight toward another, along the level, up to `feet`, stopping where the next space is taken or
-      doesn't fit it.
-    params: { by: creature, target: creature, feet: int }
-    do:
-      - let: { moved: false }
-      - each: pace
-        in: "range(floorDiv(feet, 5))"
-        do:
-          - let:
-              next: >-
-                target.pos.offset(sign((2 * by.pos.x + by.takes) - (2 * target.pos.x + target.takes)),
-                  sign((2 * by.pos.y + by.takes) - (2 * target.pos.y + target.takes)), 0)
-          - if: >-
-              !atFeet(by, target, 5) && fits(next, target.takes, target.digs) && next != target.pos
-                && !walledStep(target.pos, next, target.takes)
-                && !all.creature.exists(c, c.id != target.id && !c.defeated && overlaps(next, target.takes, c.pos, c.takes))
-            then:
-              - let: { left: target.pos }
-              - set: { target.pos: next }
-              - emit: creature.entered
-                with: { creature: target, from: left }
-              - let: { moved: true }
-      - if: moved
-        then:
-          - call: settle

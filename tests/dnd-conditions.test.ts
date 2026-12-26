@@ -180,6 +180,16 @@ describe('Grappled', () => {
     expect(fields(match, 'a').movement).toBe(25);
   });
 
+  it('gives that movement once to one whose Speed was 0 besides', () => {
+    const match = table([{ id: 'a' }, { id: 'b', at: [2, 2] }], {
+      rolls: [20], entities: [{ id: 'grip', kind: 'effect', fields: { condition: 'grappled', source: 'b', dc: 12, stops: true } }],
+      links: [{ rel: 'affects', from: 'grip', to: 'a' }],
+    });
+    choose(match, 'a', 'breakGrapple');
+    match.advance();
+    expect(fields(match, 'a').movement).toBe(30);
+  });
+
   it('has Disadvantage attacking anyone but the grappler', () => {
     expect(swing({ has: 'grappled', by: 'b' })).toBe('flat');
     expect(swing({ has: 'grappled', by: 'c' }, {}, [{ id: 'c', at: [1, 3] }])).toBe('disadvantage');
