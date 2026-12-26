@@ -27,7 +27,7 @@ class LongestFirst extends BaseSequencer {
   }
 }
 
-const project = (name: string, include: string[], isolate: boolean) => ({ test: { name, include, isolate, testTimeout: 60000 } });
+const project = (name: string, include: string[], isolate: boolean) => ({ test: { name, include, isolate, setupFiles: ['tests/heap.ts'], testTimeout: 60000 } });
 
 export default defineConfig({
   test: {
