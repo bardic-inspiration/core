@@ -219,18 +219,13 @@ everything it replaced would have to be copied back.
   | | Wild Shape | Polymorph |
   |---|---|---|
   | Read from the form | Size, speeds, Strength, Dexterity, Constitution, Armor Class, senses, attacks, traits | The same, and Intelligence, Wisdom, Charisma, and every proficiency |
-  | Skills and saves | The higher of its own modifier, with its own proficiencies and Proficiency Bonus, and the stat block's | The stat block's |
   | Stays | The entity: its seat, evidence, recall, position, and the keys others know it by. Hit points and their maximum, Hit Point Dice, creature type, conditions, lasting effects, concentration, spent slots and uses. Also Intelligence, Wisdom, Charisma, class features, feats, languages | The entity, and the same down to spent slots and uses |
   | Can't | Cast a spell | Cast a spell, speak, or use a class feature |
-  | Gear | Dropped, merged, or worn, as the druid chooses. Merged gear has no effect | Merged |
+  | Gear | Dropped, if the druid chooses, beside [merged or worn](../docs/rulesets/dnd-5e-2024.md#changed-forms) | Merged |
   | Temporary hit points gained | The Druid level | The form's hit points |
   | Ends | After half the Druid level in hours, on another Wild Shape, when Incapacitated, on death, or as a Bonus Action | With concentration, after an hour, at no temporary hit points, or on death |
   | When it ends | Every statistic is its own again. The temporary hit points stay | Every statistic is its own again. The temporary hit points vanish |
 
-  Whether a form can wear a piece of equipment is `referee` in the ledger.
-- **Armor Class** in a form is the same composed value: the current stat block's
-  is one source, armor counts only while the form wears it, and Unarmored
-  Defense reads the current abilities.
 **Not changing.** What a `shared` kind is, which [`docs/format.md`](../docs/format.md#kinds) defines.
 
 **Makes false.** Nothing beyond what the [Goal](#goal) lists.
