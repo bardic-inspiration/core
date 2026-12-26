@@ -127,14 +127,6 @@ describe('defense', () => {
 });
 
 describe('weapons', () => {
-  it('gives Disadvantage with other weapons to the wielder of a Berserker Axe, and a Hit Point a level', () => {
-    const plain = value(bearing([]), 'a', 'hpMax') as number;
-    expect(value(bearing([], {}, {}, {}, ['berserker-axe']), 'a', 'hpMax')).toBeGreaterThan(plain);
-    const match = bearing([], {}, {}, { rolls: [20, 2, 4], entities: [{ from: 'longsword' }], links: [{ rel: 'wields', from: 'a', to: 'longsword' }] }, ['berserker-axe']);
-    act(match, 'a', 'attack', { target: 'b', weapon: 'longsword' });
-    expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
-  });
-
   it('stops healing after a failed save against a Sword of Wounding', () => {
     const match = bearing([], {}, {}, { rolls: [15, 1, 1, 1, 1] }, ['sword-of-wounding']);
     act(match, 'a', 'attack', { target: 'b', weapon: 'sword-of-wounding' });

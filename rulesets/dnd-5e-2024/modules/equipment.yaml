@@ -628,6 +628,10 @@ procedures:
       - if: "id in who.strayed"
         then:
           - set: { "who.strayed[id]": 0 }
+      # What it added to the Hit Point maximum goes with it.
+      - if: "who.hp > who.hpMax"
+        then:
+          - set: { who.hp: who.hpMax }
       - emit: attunement.ended
         with: { who: who, id: id }
 

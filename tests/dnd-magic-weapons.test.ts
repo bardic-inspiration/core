@@ -302,3 +302,86 @@ describe('a Vorpal Sword', () => {
       .toEqual([0, 0, 0, 0, 0, 0, 0, 2]);
   });
 });
+
+describe('a Berserker Axe', () => {
+  const AXE = 'berserker-axe';
+  const raging = { id: 'rage', kind: 'effect', fields: { source: 'a', berserk: true } };
+  /** `a` attuned to the axe, which it carries, among `others`. */
+  const cursed = (rolls: number[], others: Who[], a: Record<string, unknown> = {}, mad = false) =>
+    table([{ id: 'a', at: [1, 2], wields: [AXE], fields: { attuned: [AXE], hitDice: 20, ...a } }, ...others], {
+      entities: [{ from: AXE }, ...(mad ? [raging] : [])], links: mad ? [{ rel: 'affects', from: 'rage', to: 'a' }] : [], rolls,
+    });
+  const mad = (match: Match) => value(match, 'a', 'effects.exists(e, e.berserk)') as boolean;
+  const at = (match: Match, id = 'a') => fields(match, id).pos.x;
+  const big = { hitDice: 20 };
+
+  it('adds a Hit Point a level and gives Disadvantage with other weapons to one attuned to it, in hand or not', () => {
+    const two = (attuned: string[], stowed: string[]) => {
+      const match = armed([AXE], { wields: [AXE, 'longsword'], fields: { attuned, stowed } }, {}, { entities: [{ from: 'longsword' }], rolls: [5, 5] });
+      const hp = value(match, 'a', 'hpMax') as number;
+      strike(match, 'longsword');
+      return [hp, signals(match, 'attack.rolled').at(-1)!.edge];
+    };
+    const [plain] = two([], [AXE]);
+    expect([two([], [AXE])[1], two([AXE], ['longsword']), two([AXE], [AXE])]).toEqual([0, [plain! + 1, -1], [plain! + 1, -1]]);
+    const own = armed([AXE], {}, {}, { rolls: [5] });
+    strike(own, AXE);
+    expect(signals(own, 'attack.rolled').at(-1)!.edge).toBe(0);
+  });
+
+  it('drives its bearer berserk on a failed DC 15 Wisdom save when another creature damages it', () => {
+    const hit = (save: number, a: Record<string, unknown> = {}, by = 'b') => {
+      const match = cursed([15, 1, save], [{ id: 'b', at: [2, 2], wields: ['club'], fields: big }], a);
+      act(match, 'a', 'endTurn');
+      if (by === 'b') act(match, 'b', 'attack', { target: 'a', weapon: 'club' });
+      else rule(match, 'a', 'hurt', { amount: 3, damageType: 'fire' });
+      return [mad(match), signals(match, 'save.rolled').map((s) => [s.ability, s.dc])];
+    };
+    expect(hit(2)).toEqual([true, [['wis', 15]]]);
+    expect(hit(18)).toEqual([false, [['wis', 15]]]);
+    expect(hit(2, {}, 'itself')).toEqual([false, []]);
+    expect(hit(2, { attuned: [] })).toEqual([false, []]);
+  });
+
+  it('then takes it to the nearest creature, a friend or not, and spends its Attack action there', () => {
+    const match = cursed([10, 1, 10, 1], [{ id: 'far', at: [9, 2], fields: big }, { id: 'near', at: [5, 2], side: 'a', fields: big }], { attacksPerAction: 2 }, true);
+    expect([at(match), lost(match, 'near'), lost(match, 'far')]).toEqual([4, 2 * (1 + 3 + 1), 0]);
+    expect([fields(match, 'a').action, fields(match, 'a').movement, mad(match)]).toEqual([0, 0, true]);
+    expect(match.request().options.map((o) => o.intent)).not.toContain('move');
+  });
+
+  it('ends its turn, its movement gone, if it can’t get close enough', () => {
+    const match = cursed([], [{ id: 'b', at: [12, 2], fields: big }], {}, true);
+    expect([at(match), lost(match), fields(match, 'a').action, fields(match, 'a').bonus]).toEqual([7, 0, 0, 0]);
+  });
+
+  it('turns to the next nearest when its target dies', () => {
+    const frail = { statBlock: ['mouse'] };
+    const mouse = { id: 'mouse', kind: 'statBlock', fields: { name: 'Mouse', creatureType: 'beast', size: 'medium', cr: '0', hitDice: 1, ac: 5, speed: 20, ability: { str: 2, dex: 10, con: 1, int: 2, wis: 10, cha: 4 } } };
+    const match = table([{ id: 'a', at: [1, 2], wields: [AXE], fields: { attuned: [AXE], attacksPerAction: 2 } }, { id: 'm', at: [3, 2], fields: frail }, { id: 'b', at: [6, 2], fields: big }], {
+      entities: [{ from: AXE }, raging], blocks: [mouse], links: [{ rel: 'affects', from: 'rage', to: 'a' }], rolls: [10, 12, 10, 1],
+    });
+    rollSaves(match);
+    if (match.request().options.some((o) => o.intent === 'finishOff')) act(match, 'a', 'finishOff');
+    expect([fields(match, 'm').dead, at(match), lost(match, 'b')]).toEqual([true, 5, 5]);
+  });
+
+  it('picks at random between two as near', () => {
+    const between = (pick: number) => {
+      const match = cursed([pick, 10, 1], [{ id: 'b', at: [2, 2], fields: big }, { id: 'c', at: [0, 2], fields: big }], {}, true);
+      return [lost(match, 'b'), lost(match, 'c')];
+    };
+    expect([between(1), between(2)]).toEqual([[5, 0], [0, 5]]);
+  });
+
+  it('is over when it starts a turn with nobody within 60 feet that it sees or hears', () => {
+    const match = cursed([], [{ id: 'b', at: [15, 2], fields: big }], {}, true);
+    expect([mad(match), at(match), fields(match, 'a').action]).toEqual([false, 1, 1]);
+  });
+
+  it('ends with the curse', () => {
+    const match = cursed([10, 1], [{ id: 'b', at: [2, 2], fields: big }], {}, true);
+    rule(match, 'a', 'removeCurse');
+    expect([mad(match), fields(match, 'a').attuned]).toEqual([false, []]);
+  });
+});
