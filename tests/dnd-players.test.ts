@@ -111,6 +111,21 @@ describe('a caster with slots of every level', () => {
     for (const { spell, slot } of [...of('cast'), ...of('castAt')]) if (spell !== 'meteor-swarm') expect(slot).toBeLessThan(6);
   });
 
+  it('brings Meteor Swarm down on enemies that stand clear of its friends, and on no others', () => {
+    const uses = ['meteor-swarm', 'fire-bolt'];
+    const mage = caster([1, 6], uses, { castsAs: 20, slots });
+    const foes = [foe('x', 22, 5), foe('y', 24, 8)];
+    expect(plays('artillery', [mage, ...foes, friend('ally', 6, 6)], { uses }).of('castSwarm').length).toBe(1);
+    expect(plays('artillery', [mage, ...foes, friend('ally', 20, 6)], { uses }).did).not.toContain('castSwarm');
+  });
+
+  it('chooses a type of damage that an enemy has not shrugged off', () => {
+    const uses = ['sorcerous-burst'];
+    const devil = foe('x', 14, 6, { fields: { immune: ['fire'] } });
+    const { of } = plays('artillery', [caster([2, 6], uses), devil], { uses, turns: 3 });
+    expect(of('cast').length).toBe(3);
+  });
+
   it('sends every ray at one enemy, when none is worse off than another', () => {
     const who = [caster([2, 6], ['scorching-ray']), foe('x', 14, 4), foe('y', 14, 6), foe('z', 14, 8)];
     const { done } = plays('artillery', who, { uses: ['scorching-ray'], seed: 3 } as never);
