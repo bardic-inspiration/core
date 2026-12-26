@@ -58,6 +58,18 @@ tables:
     "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
 
 functions:
+  feud:
+    doc: What `feuds` holds two sides that fight under, in either order.
+    params: { one: string, other: string }
+    type: string
+    value: "one < other ? one + '/' + other : other + '/' + one"
+  fought:
+    doc: >-
+      Whether a creature or its companions are fighting another: one side has attacked or damaged the other, and that
+      creature has not since surrendered, fled or been made friendly.
+    params: { who: creature, foe: creature }
+    type: bool
+    value: "feud(who.side, foe.side) in game.feuds && !foe.atPeace && !foe.surrendered && !foe.fled"
   screenOf:
     doc: The highest level of spell a lasting spell's area screens out, or -1.
     params: { work: ongoing }
@@ -401,6 +413,7 @@ functions:
     value: "turns.size() == 2 && turns[0] == deals ? turns[1] : deals"
 
 globals:
+  feuds: { type: "list<string>", default: [], doc: "The pairs of sides that have come to blows, each by `feud`." }
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
@@ -544,6 +557,7 @@ kinds:
           A feature changes what it casts from a source, so a spell it has from there is offered apart from the same spell
           had elsewhere with the same ability.
         sources: { none: "false" }
+      atPeace: { type: bool, combine: any, sources: { friendly: "self.attitude == 'friendly'" }, doc: "It is fighting no one, whatever its side does. A module that calms it adds a source." }
       unharmedOnSave: { type: bool, combine: any, doc: A spell of level 7 or lower that it saves against does nothing to it., sources: { none: "false" } }
       itemWard: { type: bool, combine: any, doc: An item it holds can cast a warding spell., sources: { none: "false" } }
       itemCounter: { type: bool, combine: any, doc: An item it holds can cast a spell that counters., sources: { none: "false" } }
@@ -682,7 +696,7 @@ kinds:
       anyone: { type: bool, default: false, public: true, doc: "It does no harm and no good, as a whisper does, so it may be cast on its caster and on one that charms it." }
       slumber: { type: bool, default: false, public: true, doc: "It puts a creature to sleep by magic, so it passes over one that is `sleepless`." }
       unwillingSave: { type: bool, default: false, public: true, doc: "A `special` spell's unwilling target may make its save, and is left unaffected on a success." }
-      advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage while the caster's side fights it. }
+      advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage if the caster or its companions are fighting it. }
       count: { type: int, default: 1, public: true, doc: "How many attacks or darts." }
       countPerLevel: { type: int, default: 0, public: true, doc: More of them for each slot level above the spell's. }
       beams: { type: bool, default: false, public: true, doc: A cantrip that adds an attack rather than a die as its caster grows. }
@@ -962,6 +976,11 @@ signals:
   spell.wounding:
     params: { caster: creature, spell: spell, target: creature }
     doc: A `watched` spell's damage is about to be dealt.
+  spell.hurt:
+    params: { caster: creature, target: creature, critical: bool }
+    doc: >-
+      A spell has damaged a creature with an effect on it, by no attack that `blow.landed` tells of: a save it made or
+      failed, darts, or something the spell conjured.
   spell.wounded:
     params: { caster: creature, spell: spell, target: creature }
     doc: And has been.
@@ -985,6 +1004,14 @@ signals:
     doc: A lasting spell is about to end, with what it keeps up still in place.
 
 reactions:
+  - on: attack.rolled
+    when: "attacker.side != target.side && !(feud(attacker.side, target.side) in game.feuds)"
+    do:
+      - set: { game.feuds: "game.feuds + [feud(attacker.side, target.side)]" }
+  - on: damage.landed
+    when: "by.side != target.side && !(feud(by.side, target.side) in game.feuds)"
+    do:
+      - set: { game.feuds: "game.feuds + [feud(by.side, target.side)]" }
   - on: turn.start
     doc: One spell slot per turn, whoever's turn it is.
     do:
@@ -1605,7 +1632,7 @@ procedures:
               game.saveAgainst: spell.applies
               game.saveMagic: spell.magical
               game.saveBy: caster.id
-              game.saveEdge: "spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0"
+              game.saveEdge: "spell.advantageInFight && fought(caster, target) ? 1 : 0"
               game.saveHindered: "target.magicType in spell.disadvantaged || target.id in caster.castHinders"
           - call: savingThrow
             with: { creature: target, ability: spell.save, dc: caster.spellDc }
@@ -1896,7 +1923,7 @@ procedures:
   strikeAttack:
     doc: The attack part. One spell attack roll, its damage and its effect.
     params: { caster: creature, spell: spell, level: int, target: creature, damageType: damageType }
-    returns: { hit: bool }
+    returns: { hit: bool, made: bool }
     do:
       - let: { ranged: "spell.reach == 'feet' && spell.range > 5" }
       - call: rollAttack
@@ -1904,7 +1931,8 @@ procedures:
           { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, bonus: caster.spellAttack,
             ranged: ranged, normalRange: "max(5, max(spell.range, caster.castRange))", unwieldy: false, opportunity: false }
         as: { landed: hit, critical: critical, edge: edge, natural: natural }
-      - let: { hit: landed, dealt: 0, dealtMore: 0 }
+      # One that never came to a roll, as a ward may have it, is lost and did not miss.
+      - let: { hit: landed, made: "landed || natural > 0", dealt: 0, dealtMore: 0 }
       - if: hit
         then:
           - call: rollDamage
@@ -1934,8 +1962,7 @@ procedures:
           - call: closeBlow
             with: { by: caster, target: target, opened: opened, held: held, before: before }
         else:
-          # One that never came to a roll, as a ward may have it, did not miss.
-          - if: "spell.level == 0 && caster.cantripsGraze && natural > 0"
+          - if: "spell.level == 0 && caster.cantripsGraze && made"
             then:
               - call: rollDamage
                 with: { caster: caster, spell: spell, level: level, times: 1 }
@@ -1986,6 +2013,11 @@ procedures:
           amount: "clear ? 0 : afterSave(target, spell.save, saved, half, total + spell.flat)"
           more: "clear ? 0 : afterSave(target, spell.save, saved, half, more)"
           damageType: damageType
+        as: { hurt: dealt }
+      - if: "hurt > 0 && target.effects.size() > 0"
+        then:
+          - emit: spell.hurt
+            with: { caster: caster, target: target, critical: false }
       - if: "!saved"
         then:
           - call: afflict
@@ -2253,9 +2285,11 @@ procedures:
                             with: { caster: caster, spares: spares, hinders: hinders, turns: turns, picked: picks }
                       - call: strikeAttack
                         with: { caster: caster, spell: spell, level: level, target: aimedAt, damageType: damageType }
-                        as: { hit: hit }
-                      - emit: spell.aimed
-                        with: { caster: caster, spell: spell, level: level, target: aimedAt, hit: hit }
+                        as: { hit: hit, made: made }
+                      - if: made
+                        then:
+                          - emit: spell.aimed
+                            with: { caster: caster, spell: spell, level: level, target: aimedAt, hit: hit }
         else:
           # A second creature a feature adds is to be near the first.
           - let: { shot: 1, most: shots }
@@ -2324,6 +2358,11 @@ procedures:
                                 as: { total: total, second: more }
                               - call: wound
                                 with: { caster: caster, spell: spell, target: victim, amount: "total + darts * spell.flat", more: second, damageType: damageType }
+                                as: { hurt: dealt }
+                              - if: "hurt > 0 && victim.effects.size() > 0"
+                                then:
+                                  - emit: spell.hurt
+                                    with: { caster: caster, target: victim, critical: false }
                             else:
                               - let: { landed: false }
                               - call: tellStopped

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { choose, placeAt, read as readState, rollSaves } from './helpers.ts';
-import { fields, inflict, offers, registry, rule, table, targets, value, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, offers, registry, rule, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
 type Entity = Record<string, unknown>;
@@ -312,5 +312,223 @@ describe('Dispel Magic at an object', () => {
   it('ends the Arcane Hand', () => {
     const match = dispel('arcane-hand', 5, [], cell(2, 2), (hand) => act(hand, 'a', 'handBegin', { to: cell(2, 2), deed: 'interposing', target: 'a' }));
     expect([spells(match), read(match, "all.thing.filter(t, t.handOf != '').size()")]).toEqual([[], 0]);
+  });
+});
+
+/** A referee that carries a creature off to a cell. */
+const referee = withModule({
+  requires: ['core', 'combat'],
+  intents: {
+    testCarry: {
+      actor: 'creature', params: { to: { type: 'cell', in: 'cellsWithin(reports.me[0].fields.pos, 200)' } },
+      effects: [{ let: { from: 'actor.pos' } }, { set: { 'actor.pos': 'to' } }, { emit: 'creature.entered', with: { creature: 'actor', from: 'from' } }],
+    },
+  },
+});
+/** `b` is under a spell as the match starts, with this save DC. */
+const under = (spell: string, dc = 30, to = 'b') => ({
+  entities: [{ id: `${spell}-on`, kind: 'effect', fields: { source: to, dc } }] as Entity[],
+  links: [{ rel: 'gives', from: `${spell}-on`, to: spell }, { rel: 'affects', from: `${spell}-on`, to }] as Link[],
+});
+/** A creature between the caster and a target, which gives the target Half Cover from the caster. */
+const between = { id: 'c', side: 'blue', at: [3, 2] as [number, number] };
+
+describe('the Arcane Hand’s grapple', () => {
+  const grasp = (more: Cast = {}) => {
+    const match = cast('arcane-hand', { reg: referee, ...more, rolls: [1, ...(more.rolls ?? [])] });
+    act(match, 'a', 'cast', { spell: 'arcane-hand', slot: 5, target: 'a' });
+    act(match, 'a', 'handBegin', { to: cell(4, 2), deed: 'grasping', target: 'b' });
+    expect(has(match, 'b')).toEqual(['grappled']);
+    return match;
+  };
+
+  it('ends when the two are more than 5 feet apart, whichever goes', () => {
+    const carried = grasp();
+    rule(carried, 'b', 'testCarry', { to: cell(6, 2) });
+    expect(has(carried, 'b')).toEqual([]);
+    const left = grasp({ others: [{ id: 'c', side: 'blue', at: [12, 2] }], rolls: [1] });
+    end(left, 'a', 'b', 'c');
+    act(left, 'a', 'handAct', { to: cell(11, 2), deed: 'fist', target: 'c' });
+    expect(has(left, 'b')).toEqual([]);
+  });
+
+  it('is escaped with Acrobatics as well as Athletics', () => {
+    const ability = { str: 1, dex: 20, con: 10, int: 10, wis: 10, cha: 10 };
+    const match = grasp({ b: { fields: { ability } }, rolls: [10] });
+    // 10 + 5 for Dexterity meets the DC, and 10 - 5 for Strength doesn't.
+    expect([value(match, 'a', 'spellDc') <= 15, value(match, 'a', 'spellDc') > 5]).toEqual([true, true]);
+    end(match, 'a');
+    act(match, 'b', 'escape', { who: 'b' });
+    expect(has(match, 'b')).toEqual([]);
+  });
+});
+
+describe('what a spell strikes from', () => {
+  it('is where Arcane Sword hovers, not its caster', () => {
+    const match = cast('arcane-sword', { b: { at: [8, 2] }, others: [between], rolls: [9, 1, 1, 1, 1] });
+    // 9 + 2 hits Armor Class 10, and not the 12 of Half Cover.
+    expect(value(match, 'a', 'spellAttack')).toBe(2);
+    act(match, 'a', 'cast', { spell: 'arcane-sword', slot: 7, target: 'b' });
+    expect(lost(match, 'b')).toBeGreaterThan(0);
+  });
+
+  it('moves the sword no more than 30 feet to strike', () => {
+    const match = cast('arcane-sword', { b: { at: [2, 2] }, others: [{ id: 'c', side: 'blue', at: [9, 2] }], rolls: [1, 15, 1, 1, 1, 1] });
+    act(match, 'a', 'cast', { spell: 'arcane-sword', slot: 7, target: 'b' });
+    end(match, 'a', 'b', 'c');
+    act(match, 'a', 'swordStrike', { target: 'c' });
+    expect([lost(match, 'c') > 0, works(match)[0].aim.x]).toEqual([true, 8]);
+  });
+});
+
+describe('Bestow Curse', () => {
+  it('adds its 1d8 to a spell the cursed one saves against for half, and not to one that does nothing', () => {
+    const dealt = (half: boolean) => {
+      const burst = { id: 'burst', kind: 'spell', fields: { name: 'burst', level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', half } };
+      const match = cast('bestow-curse', { a: { knows: ['bestow-curse', 'burst'] }, b: { at: [2, 2] }, entities: [burst], rolls: [1, 4, 4, 20, 5] });
+      act(match, 'a', 'cast', { spell: 'bestow-curse', slot: 3, target: 'b' });
+      act(match, 'a', 'pickOption', { choice: 'bestow-curse-damage' });
+      end(match, 'a', 'b');
+      act(match, 'a', 'cast', { spell: 'burst', slot: 1, target: 'b' });
+      return lost(match, 'b');
+    };
+    expect([dealt(true), dealt(false)]).toEqual([4 + 5, 0]);
+  });
+});
+
+describe('Acid Arrow', () => {
+  it('does not splash one whose Sanctuary turned it away', () => {
+    const sanctuary = from('sanctuary');
+    const match = cast('acid-arrow', { ...under('sanctuary'), entities: [...sanctuary.entities, ...under('sanctuary').entities], rolls: [1, 4, 4, 4, 4] });
+    act(match, 'a', 'cast', { spell: 'acid-arrow', slot: 2, target: 'b' });
+    expect(lost(match, 'b')).toBe(0);
+  });
+});
+
+describe('Confusion', () => {
+  it('has its victim lash out as far as what it holds reaches', () => {
+    const lash = (properties: string[]) => {
+      const match = cast('confusion', {
+        a: { at: [1, 2] }, b: { at: [3, 2], wields: ['pike'] }, rolls: [1, 8, 1, 15, 3],
+        entities: [{ id: 'pike', kind: 'weapon', fields: { name: 'pike', dice: 1, die: 6, damageType: 'piercing', properties } }],
+      });
+      act(match, 'a', 'castAt', { spell: 'confusion', slot: 4, mark: 'b' });
+      end(match, 'a');
+      return lost(match, 'a');
+    };
+    expect([lash(['reach']) > 0, lash([])]).toEqual([true, 0]);
+  });
+});
+
+describe('Antilife Shell', () => {
+  it('lets a Reach weapon through, and no other melee attack however long the arm', () => {
+    const struck = (weapon: string) => {
+      const match = cast('antilife-shell', {
+        b: { at: [4, 2], wields: [weapon] }, others: [{ id: 'c', side: 'red', at: [3, 2] }], rolls: [15, 3],
+        entities: [
+          { id: 'pike', kind: 'weapon', fields: { name: 'pike', dice: 1, die: 6, damageType: 'piercing', properties: ['reach'] } },
+          { id: 'arm', kind: 'weapon', fields: { name: 'arm', dice: 1, die: 6, damageType: 'piercing', reach: 10 } },
+        ],
+      });
+      act(match, 'a', 'cast', { spell: 'antilife-shell', slot: 5, target: 'a' });
+      end(match, 'a');
+      if (match.advance()!.seat === 'c') end(match, 'c');
+      act(match, 'b', 'attack', { target: 'c', weapon });
+      return lost(match, 'c') > 0;
+    };
+    expect([struck('pike'), struck('arm'), struck('club')]).toEqual([true, false, false]);
+  });
+});
+
+describe('Gust of Wind', () => {
+  const gust = (more: Cast = {}) => {
+    const match = cast('gust-of-wind', { rolls: [20], ...more });
+    act(match, 'a', 'castAt', { spell: 'gust-of-wind', slot: 2, mark: 'b' });
+    return match;
+  };
+
+  it('blows from its caster wherever the caster goes, the same way', () => {
+    const match = gust();
+    const before = works(match)[0];
+    act(match, 'a', 'move', { to: cell(1, 1) });
+    const after = works(match)[0];
+    expect([after.origin, after.aim.x - before.aim.x, after.aim.y - before.aim.y]).toEqual([cell(1, 1), 0, -1]);
+  });
+
+  it('disperses a fog cast into it', () => {
+    const match = gust({ also: ['fog-cloud'], b: { knows: ['fog-cloud'], fields: { castsAs: 5 } } });
+    end(match, 'a');
+    act(match, 'b', 'castAt', { spell: 'fog-cloud', slot: 1, mark: 'b' });
+    expect(spells(match)).toEqual(['gust-of-wind']);
+  });
+});
+
+describe('Fire Storm', () => {
+  it('is laid out from its first Cube, at any height', () => {
+    const legend = { '.': {}, '#': { terrain: 'rock' } };
+    const low = Array(5).fill('##..............'), none = Array(5).fill('.'.repeat(16));
+    const match = cast('fire-storm', { a: { at: [1, 2, 2] }, b: { at: [8, 2, 0] }, space: { legend, rows: [low, low, none, none], levels: 4 }, rolls: [...Array(7).fill(1), 1] });
+    act(match, 'a', 'castStorm', { spell: 'fire-storm', at: cell(5, 2) });
+    const heights = [...new Set(offered(match, 'addCube').map(({ at }) => at.z))].sort();
+    expect(heights).toEqual([0, 2]);
+    act(match, 'a', 'addCube', { at: cell(7, 2) });
+    act(match, 'a', 'stopStorm');
+    expect(lost(match, 'b')).toBe(7);
+  });
+});
+
+describe('Freedom of Movement', () => {
+  it('keeps its bearer’s Speed in an aura that halves it', () => {
+    const aura = { id: 'mire', kind: 'spell', fields: { name: 'mire', level: 3, form: 'area', shape: 'emanation', reach: 'self', size: 30, follows: true, halves: true, onAppear: false, triggers: ['enter'], lasts: 600 } };
+    const speed = (free: boolean) => {
+      const ward = free ? under('freedom-of-movement') : { entities: [], links: [] };
+      const match = cast([], { also: ['freedom-of-movement'], a: { knows: ['mire'] }, entities: [aura, ...ward.entities], links: ward.links });
+      act(match, 'a', 'castAt', { spell: 'mire', slot: 3, mark: 'b' });
+      return value(match, 'b', 'speeds[0]');
+    };
+    expect([speed(false), speed(true)]).toEqual([15, 30]);
+  });
+
+  it('frees one that magic already holds', () => {
+    const match = cast([], {
+      also: ['freedom-of-movement'], a: { knows: ['hold'] },
+      others: [{ id: 'c', side: 'blue', at: [6, 2], knows: ['freedom-of-movement'], fields: { castsAs: 17, noMaterial: true } }], rolls: [1, 1],
+    });
+    act(match, 'a', 'cast', { spell: 'hold', target: 'b' });
+    expect(has(match, 'b')).toEqual(['paralyzed']);
+    end(match, 'a');
+    while (match.advance()!.seat !== 'c') end(match, match.advance()!.seat);
+    act(match, 'c', 'cast', { spell: 'freedom-of-movement', slot: 4, target: 'b' });
+    expect([has(match, 'b'), spells(match)]).toEqual([[], ['freedom-of-movement']]);
+  });
+});
+
+describe('one its caster’s side is fighting', () => {
+  it('is one that blows have passed with, at any distance, and not one that only stands near', () => {
+    const charmed = (blows: boolean) => {
+      // b saves with a 1 and a 20 where it has Advantage.
+      const match = cast('charm-person', { b: { at: [6, 2] }, a: { wields: ['bow'] }, others: [{ id: 'c', side: 'red', at: [5, 2] }], rolls: [...(blows ? [2] : []), 1, 20] });
+      if (blows) act(match, 'a', 'attack', { target: 'b', weapon: 'bow' });
+      end(match, 'a', ...(blows ? [] : []));
+      while (match.advance()!.seat !== 'a') end(match, match.advance()!.seat);
+      act(match, 'a', 'cast', { spell: 'charm-person', slot: 1, target: 'b' });
+      return has(match, 'b').includes('charmed');
+    };
+    expect([charmed(false), charmed(true)]).toEqual([true, false]);
+  });
+});
+
+describe('Heat Metal', () => {
+  it('makes no one that takes no damage let go', () => {
+    const holds = (immune: string[]) => {
+      const blade = { id: 'blade', kind: 'weapon', fields: { name: 'blade', metal: true, dice: 1, die: 6, damageType: 'slashing' } };
+      const match = cast('heat-metal', { b: { wields: ['blade'], fields: { immune } }, entities: [blade], rolls: [1, 1, 1] });
+      act(match, 'a', 'cast', { spell: 'heat-metal', slot: 2, target: 'b' });
+      if (offers(match).length === 1 || offers(match).includes('pickKind')) match.submit(0);
+      match.advance();
+      rollSaves(match);
+      return read(match, "all.creature.filter(c, c.id == 'b').first().wields.map(w, w.id)");
+    };
+    expect([holds([]), holds(['fire'])]).toEqual([[], ['blade']]);
   });
 });

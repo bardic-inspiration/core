@@ -101,8 +101,11 @@ procedures:
             in: "all.glow.filter(g, g.item == thing && g.pos != spots[0])"
             do:
               - set: { shine.pos: "spots[0]" }
-              - emit: light.shed
-                with: { work: work }
+              - each: still
+                in: "[work]"
+                do:
+                  - emit: light.shed
+                    with: { work: still }
 
   trackSought:
     doc: Tells a Locate spell's caster where what it follows is, when it can be found.

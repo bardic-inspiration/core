@@ -163,6 +163,8 @@ procedures:
               - set: { game.critical: keen }
               - call: harm
                 with: { by: caster, target: target, amount: "total + max(0, caster.castingModifier)", damageType: "'force'" }
+              - emit: spell.hurt
+                with: { caster: caster, target: target, critical: keen }
       - call: takeNumbers
         with: { caster: caster, from: was, numbers: had }
 

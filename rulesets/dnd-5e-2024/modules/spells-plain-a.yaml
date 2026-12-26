@@ -29,7 +29,7 @@ reactions:
         do:
           - set: { work.aim: target.pos }
           - call: swordStrikes
-            with: { caster: caster, spell: spell, level: level, target: target }
+            with: { caster: caster, spell: spell, level: level, target: target, at: work.aim }
 
   # Entangle catches all in its square but its caster.
   - on: spell.placed
@@ -37,11 +37,11 @@ reactions:
     do:
       - set: { work.spared: "work.spared + [caster.id]" }
 
-  # Enthrall: one the caster's side is fighting succeeds.
+  # Enthrall: one the caster's side is fighting, at any distance, succeeds.
   - on: spell.aimed
     when: "spell.id == 'enthrall' && hit"
     do:
-      - if: "all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5))"
+      - if: "fought(caster, target)"
         then:
           - each: held
             in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
@@ -142,9 +142,10 @@ reactions:
 
 procedures:
   swordStrikes:
-    doc: A melee spell attack by Arcane Sword, adding the caster's spellcasting modifier to its damage.
-    params: { caster: creature, spell: spell, level: int, target: creature }
+    doc: A melee spell attack by Arcane Sword from where it hovers, adding the caster's spellcasting modifier to its damage.
+    params: { caster: creature, spell: spell, level: int, target: creature, at: cell }
     do:
+      - set: { game.attackFrom: "[at]" }
       - call: rollAttack
         with:
           { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, bonus: caster.spellAttack,
@@ -210,14 +211,21 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
-              - if: "victim != actor && feetBetween(work.aim, 1, victim.pos, victim.takes) <= 35 && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
+              # It goes as near as 30 feet take it, to a spot its caster can see.
+              - let:
+                  spots: >-
+                    cellsWithin(work.aim, 30).filter(p, inBounds(p) && !solid(p) && feetBetween(p, 1, victim.pos, victim.takes) <= 5
+                      && lineOfSight(actor.pos, p))
+              - if: "victim != actor && spots.size() > 0"
                 then:
-                  - set: { actor.bonus: "actor.bonus - 1", work.aim: victim.pos }
+                  - call: takeBonus
+                    with: { who: actor }
+                  - set: { work.aim: "sortBy(spots, spots.map(p, feetBetween(p, 1, victim.pos, victim.takes) * 100 + distance(p, victim.pos))).first()" }
                   - call: takeCasting
                     with: { work: work }
                     as: { was: was, had: had }
                   - call: swordStrikes
-                    with: { caster: actor, spell: work.spell, level: work.level, target: victim }
+                    with: { caster: actor, spell: work.spell, level: work.level, target: victim, at: work.aim }
                   - call: takeNumbers
                     with: { caster: actor, from: was, numbers: had }
       - call: refresh

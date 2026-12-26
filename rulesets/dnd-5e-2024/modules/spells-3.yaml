@@ -319,7 +319,13 @@ reactions:
               - roll: { as: heat, n: "spell.dice + spell.dicePerLevel * times", d: spell.die }
               - call: harm
                 with: { by: caster, target: holder, amount: heat, damageType: spell.damageType }
-              - if: "!holder.defeated"
+                as: { burnt: dealt }
+              - if: "burnt > 0 && holder.effects.size() > 0"
+                then:
+                  - emit: spell.hurt
+                    with: { caster: caster, target: holder, critical: false }
+              # One that takes none of the damage has nothing to let go for.
+              - if: "burnt > 0 && !holder.defeated"
                 then:
                   - set: { game.saveMagic: true }
                   - call: savingThrow

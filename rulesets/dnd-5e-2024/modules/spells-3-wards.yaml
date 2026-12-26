@@ -147,6 +147,18 @@ procedures:
                 do:
                   - destroy: old
 
+  airOut:
+    doc: Every wind that blows disperses the gas and vapor in it.
+    do:
+      - each: wind
+        in: "all.ongoing.filter(w, w.placed && w.spell.gusts)"
+        do:
+          - each: cloud
+            in: "all.ongoing.filter(w, w.placed && w.spell.disperses && zoneCells(wind).exists(p, zoneHolds(w, w.origin, w.aim, p, 1)))"
+            do:
+              - call: endSpell
+                with: { work: cloud }
+
   blow:
     doc: "The wind disperses gas and vapor and puts out the flames it reaches, a protected one half the time."
     params: { work: ongoing }
@@ -366,6 +378,27 @@ reactions:
     when: "spell.gusts && work.placed"
     do:
       - set: { game.winds: "game.winds - 1" }
+  - on: creature.entered
+    doc: The wind blasts from its caster, so it goes where its caster goes, and blows the same way.
+    when: "game.winds > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.gusts && w.caster == creature)"
+        do:
+          - set:
+              work.aim: "creature.pos.offset(work.aim.x - work.origin.x, work.aim.y - work.origin.y, work.aim.z - work.origin.z)"
+              work.origin: creature.pos
+          - call: blow
+            with: { work: work }
+  - on: spell.placed
+    doc: Gas and vapor that come into a wind that is already blowing are gone.
+    when: "game.winds > 0 && spell.disperses"
+    do:
+      - call: airOut
+  - on: spell.shifted
+    when: "game.winds > 0 && all.ongoing.exists(w, w.id == work.id) && work.spell.disperses"
+    do:
+      - call: airOut
   - on: creature.entered
     doc: Each foot moved toward the caster through the wind costs two.
     when: "game.winds > 0"

@@ -27,6 +27,7 @@ kinds:
     derived:
       acFloor: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.acFloor > 0) ? self.boons.map(b, b.acFloor).max() : 0" } }
       healsMax: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.healsMax)" } }
+      atPeace: { sources: { calmed: "self.calmedFrom != ''" } }
       curSwim: { sources: { gills: "self.effects.size() > 0 && self.boons.exists(b, b.gills) ? self.curSpeed : 0" } }
       unhealable: { sources: { chilled: "self.effects.size() > 0 && self.effects.exists(e, e.s1Tag == 'chill') ? 1000000 : 0" } }
 
@@ -127,10 +128,14 @@ procedures:
               - let: { going: false }
 
   lashOut:
-    doc: One melee attack against a creature chosen at random from those within reach.
+    doc: One melee attack against a creature chosen at random from those within reach, with the first it has that reaches.
     params: { who: creature }
     do:
-      - let: { near: "all.creature.filter(c, c.id != who.id && !c.defeated && atFeet(who, c, 5))" }
+      - let:
+          blows: "who.shaped || who.statBlock.size() == 0 ? [] : who.statBlock[0].strikes.filter(b, !b.ranged).map(b, b.reach)"
+          blades: "who.held.filter(w, !w.ranged).map(w, w.meleeReach)"
+      - let: { far: "([blows.size() + blades.size() == 0 ? 5 : 0] + blows + blades).max()" }
+      - let: { near: "all.creature.filter(c, c.id != who.id && !c.defeated && atFeet(who, c, far) && clearLine(who.pos, who.takes, c.pos, c.takes))" }
       - if: "near.size() > 0"
         then:
           - roll: { as: pick, d: "near.size()" }
@@ -140,16 +145,16 @@ procedures:
               - each: blow
                 in: who.statBlock[0].strikes
                 do:
-                  - if: "!mauled && !blow.ranged"
+                  - if: "!mauled && !blow.ranged && atFeet(who, victim, blow.reach)"
                     then:
                       - let: { mauled: true }
                       - call: maul
                         with: { attacker: who, attack: blow, target: victim }
-          - if: "!mauled && who.held.exists(w, !w.ranged)"
+          - if: "!mauled && who.held.exists(w, !w.ranged && atFeet(who, victim, w.meleeReach))"
             then:
               - let: { mauled: true }
               - call: strike
-                with: { attacker: who, weapon: "who.held.filter(w, !w.ranged)[0]", target: victim, bare: "false" }
+                with: { attacker: who, weapon: "who.held.filter(w, !w.ranged && atFeet(who, victim, w.meleeReach))[0]", target: victim, bare: "false" }
           - if: "!mauled"
             then:
               - call: unarmedStrike
@@ -331,13 +336,13 @@ reactions:
           - call: harm
             with: { by: attacker, target: target, amount: extra, damageType: "'necrotic'" }
           - set: { game.sameHit: "false" }
-  - on: spell.aimed
-    doc: And with a spell that needs no attack roll, which no blow is.
-    when: "hit && spell.form != 'attack' && spell.dice > 0 && !target.defeated && target.effects.size() > 0"
+  - on: spell.hurt
+    doc: And with a spell that needs no attack roll, or strikes from what it conjured.
+    when: "!target.defeated"
     do:
       - if: "target.effects.exists(e, e.source == caster && e.gives.exists(s, s.curse == 'damage'))"
         then:
-          - roll: { as: extra, d: 8 }
+          - roll: { as: extra, n: "critical ? 2 : 1", d: 8 }
           - call: harm
             with: { by: caster, target: target, amount: extra, damageType: "'necrotic'" }
 

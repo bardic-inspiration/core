@@ -269,9 +269,16 @@ describe('a spell’s saving throw', () => {
   it('has Disadvantage for the types named, and Advantage while the caster’s side fights the target', () => {
     expect(d20s(run({ disadvantaged: ['humanoid'] }))).toBe(4);
     expect(d20s(run({ advantageInFight: true }))).toBe(3);
-    const match = duel([spell('s', { advantageInFight: true })], {}, { at: [2, 2] }, { rolls: [1, 1, 1, 1] });
+    // Near is not in a fight: one is, once blows have passed.
+    const near = duel([spell('s', { advantageInFight: true })], {}, { at: [2, 2] }, { rolls: [1, 1, 1, 1] });
+    act(near, 'a', 'cast', { spell: 's', slot: 1 });
+    expect(d20s(near)).toBe(3);
+    const match = duel([spell('s', { advantageInFight: true })], { wields: ['bow'] }, {}, { rolls: [2, 1, 1, 1, 1] });
+    act(match, 'a', 'attack', { target: 'b', weapon: 'bow' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
     act(match, 'a', 'cast', { spell: 's', slot: 1 });
-    expect(d20s(match)).toBe(4);
+    expect(d20s(match)).toBe(5);
   });
 
   it('gets nothing from cover where the spell says so', () => {

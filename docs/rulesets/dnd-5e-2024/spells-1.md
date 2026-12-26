@@ -29,6 +29,15 @@ A conjured pack or spirit asks nothing about a creature its caster can't see, an
 Conjure Elemental seizes no one as it appears: it does so to one that starts its turn within 5 feet of it, or comes into
 its space, and is asked about each time while it holds no one.
 
+The Arcane Hand's grapple holds while the target is within 5 feet of the hand, and Athletics or Acrobatics escapes it
+(`escapeEither`), whichever the target is better at.
+
+## Whom a side is fighting
+
+A spell that asks whether its caster or its companions are fighting a creature, as Charm Person, Modify Memory and
+Enthrall do, reads `fought`: one side has attacked or damaged the other (`feuds`), at any distance, and the creature has
+not since surrendered, fled or been made friendly or calm (`atPeace`). Standing near isn't fighting.
+
 ## Antimagic Field
 
 Creatures inside can't cast, their magic items don't work (an Artifact aside), lasting spells on them are suppressed, and

@@ -35,6 +35,7 @@ kinds:
       pacifist: { sources: { spells2: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id in ['gaseous-form', 'find-familiar']))" } }
       flyOnly: { sources: { gas: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
       sharesSpace: { sources: { mist: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
+      unslowed: { sources: { freedom: "self.effects.size() > 0 && self.effects.exists(e, e.suppressedFor == 0 && e.gives.exists(s, s.id == 'freedom-of-movement'))" } }
       curSwim: { sources: { freedom: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'freedom-of-movement')) ? self.curSpeed : 0" } }
       resisting: { sources: { spirit: "self.effects.size() > 0 && self.effects.exists(e, e.shared == string(t))" } }
       hpBoost:
@@ -98,6 +99,10 @@ reports:
   # What Find Traps tells: what kind of danger is in sight, not where.
   danger:
     fields: { kind: string }
+  # The Cubes of a Fire Storm placed so far, told to its caster as it places the next.
+  stormed:
+    recall: false
+    fields: { cubes: list<cell> }
   # Where a Flaming Sphere of its own is, keyed by the casting's id.
   flames:
     recall: false
@@ -148,6 +153,11 @@ functions:
         || ((work.spell.atThing || work.stands) && work.aim == at)
         || (work.thing != '' && (all.thing.exists(t, t.id == work.thing && at in t.lies)
           || all.creature.exists(c, overlaps(c.pos, c.takes, at, 1) && c.holds.exists(i, i.id == work.thing))))
+  cubesBeside:
+    doc: The 10-foot Cubes that share a face with one, by the cell each is named by.
+    params: { c: cell }
+    type: list<cell>
+    value: "[c.offset(2, 0, 0), c.offset(-2, 0, 0), c.offset(0, 2, 0), c.offset(0, -2, 0), c.offset(0, 0, 2), c.offset(0, 0, -2)]"
   ringCells:
     doc: The cells one cell thick around a square of `n` cells whose lowest corner is `at`, `n` levels high.
     params: { at: cell, n: int }
@@ -374,7 +384,7 @@ reactions:
     do:
       - call: contendLights
   - on: spell.shifted
-    when: "game.glooms > 0 && (work.spell.gloom || work.spell.illumines || work.spell.dims)"
+    when: "game.glooms > 0 && all.ongoing.exists(w, w.id == work.id) && (work.spell.gloom || work.spell.illumines || work.spell.dims)"
     do:
       - call: contendLights
   - on: light.shed
@@ -402,7 +412,7 @@ reactions:
       - emit: light.shed
         with: { work: work }
   - on: spell.shifted
-    when: "work.spell.id == 'flaming-sphere'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'flaming-sphere'"
     do:
       - each: fire
         in: work.lights
@@ -1052,7 +1062,7 @@ reactions:
       - if: "granting(target, ['freedom-of-movement'])"
         then:
           - each: held
-            in: "target.effects.filter(e, e.condition == condition && e.gives.size() > 0)"
+            in: "target.effects.filter(e, e.condition == condition && e.magical)"
             do:
               - destroy: held
   - on: spell.aimed
@@ -1062,9 +1072,17 @@ reactions:
       - if: "granting(target, ['freedom-of-movement'])"
         then:
           - each: slowing
-            in: "target.effects.filter(e, e.gives.size() > 0 && (e.speedBonus < 0 || e.halvesSpeed || e.stops || e.gives.exists(s, s.speed < 0)))"
+            in: "target.effects.filter(e, e.magical && (e.speedBonus < 0 || e.halvesSpeed || e.stops || e.gives.exists(s, s.speed < 0)))"
             do:
               - destroy: slowing
+          # Cast on one that magic already holds, it frees it.
+          - if: "spell.id == 'freedom-of-movement'"
+            then:
+              - each: held
+                in: "target.effects.filter(e, e.magical && (e.condition in ['paralyzed', 'restrained'] || e.also in ['paralyzed', 'restrained']))"
+                do:
+                  - destroy: held
+              - call: lapse
 
   # ---- Freezing Sphere ----------------------------------------------------------------------------------------
   - on: spell.swept
@@ -2055,15 +2073,15 @@ intents:
                 do:
                   - call: refresh
                     with: { who: actor }
-                  - observe: { to: actor, report: granted, key: "'storm'", with: { what: "cubes.map(c, string(c.x) + ',' + string(c.y))" } }
+                  - observe: { to: actor, report: stormed, key: "'storm'", with: { cubes: cubes } }
                   - prompt:
                       agent: actor
                       offer: [addCube, stopStorm]
                       as: { next: one, go: go }
                       default: { one: "at", go: false }
-                  - withdraw: { to: actor, report: granted, key: "'storm'" }
+                  - withdraw: { to: actor, report: stormed, key: "'storm'" }
                   - let: { more: go }
-                  - if: "go && !(next in cubes) && cubes.exists(c, abs(c.x - next.x) + abs(c.y - next.y) == 2 && (c.x == next.x || c.y == next.y))"
+                  - if: "go && !(next in cubes) && cubes.exists(c, next in cubesBeside(c))"
                     then:
                       - let: { cubes: "cubes + [next]" }
               - call: rollDamage
@@ -2091,9 +2109,9 @@ intents:
       at:
         type: cell
         in: >-
-          cel.bind(laid, reports.granted.filter(g, g.key == 'storm')[0].fields.what,
-            cellsWithin(reports.me[0].fields.pos, 200).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z && !(string(p.x) + ',' + string(p.y) in laid)
-              && [p.offset(2, 0, 0), p.offset(-2, 0, 0), p.offset(0, 2, 0), p.offset(0, -2, 0)].exists(q, string(q.x) + ',' + string(q.y) in laid)))
+          cel.bind(laid, reports.stormed[0].fields.cubes,
+            cel.bind(all_of, range(6 * laid.size()).map(i, cubesBeside(laid[floorDiv(i, 6)])[i % 6]),
+              range(all_of.size()).filter(i, inBounds(all_of[i]) && !(all_of[i] in laid) && !range(i).exists(j, all_of[j] == all_of[i])).map(i, all_of[i])))
     effects:
       - let: { one: at, go: true }
   stopStorm:

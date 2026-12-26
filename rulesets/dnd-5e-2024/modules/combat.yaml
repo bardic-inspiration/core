@@ -3043,11 +3043,11 @@ procedures:
             as: { favor: advantage, hindrance: disadvantage, added: bonus, behind: cover, gone: lost }
           - let: { advantage: favor, disadvantage: hindrance, bonus: added, cover: behind, lost: gone }
       # Force stops it whatever it rolls, and shows where it was stopped.
-      - if: "!lost && cutOff(attacker.pos, attacker.takes, target.pos, target.takes)"
+      - if: "!lost && cutOff(from, side, target.pos, target.takes)"
         then:
           - let: { lost: true }
           - call: feel
-            with: { who: attacker, cells: "[forceBetween(attacker.pos, target.pos).first()]" }
+            with: { who: attacker, cells: "[forceBetween(from, target.pos).first()]" }
       - let: { shelter: "cover == 0 || cover <= attacker.coverIgnored ? 0 : (cover == 1 ? 2 : 5)" }
       - each: used
         in: target.exposures

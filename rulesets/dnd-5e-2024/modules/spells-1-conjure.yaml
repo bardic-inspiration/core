@@ -195,6 +195,11 @@ reactions:
         then:
           - let: { cover: 1 }
   - on: creature.entered
+    doc: One carried off more than 5 feet from the hand that grapples it is free.
+    when: "game.hands > 0 && creature.effects.exists(e, e.s1Tag == 'grasped')"
+    do:
+      - call: loseGrip
+  - on: creature.entered
     doc: "Its space is Difficult Terrain for its caster's enemies, so coming into it costs 5 feet more."
     when: "game.hands > 0 && creature.acting"
     do:
@@ -376,6 +381,16 @@ procedures:
                       - emit: condition.gained
                         with: { target: target, condition: "'restrained'" }
 
+  loseGrip:
+    doc: An Arcane Hand grapples nothing that is more than 5 feet from it.
+    do:
+      - each: held
+        in: >-
+          all.effect.filter(e, e.s1Tag == 'grasped' && e.affects.size() > 0 && !all.thing.exists(t, t.lies.size() > 0
+            && e.upheldBy.exists(u, u.id == t.handOf) && feetBetween(t.lies[0], 1, e.affects[0].pos, e.affects[0].takes) <= 5))
+        do:
+          - destroy: held
+
   spiritHit:
     doc: The spirit's melee spell attack, which frightens until the start of its caster's next turn.
     params: { work: ongoing, target: creature }
@@ -397,6 +412,8 @@ procedures:
               - set: { game.critical: crit }
               - call: harm
                 with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
+              - emit: spell.hurt
+                with: { caster: caster, target: target, critical: crit }
               - if: "!target.defeated"
                 then:
                   - create: { kind: effect, as: scared, fields: { condition: "'frightened'", source: caster, ends: "'sourceTurnStart'" } }
@@ -420,6 +437,7 @@ procedures:
             in: "all.thing.filter(t, t.handOf == work.id)"
             do:
               - set: { hand.lies: "[to]", hand.deed: string(deed) }
+              - call: loseGrip
               - if: "deed == 'fist'"
                 then:
                   - set: { game.spellRoll: "true", game.attackFrom: "[to]" }
@@ -433,6 +451,8 @@ procedures:
                       - set: { game.critical: crit }
                       - call: harm
                         with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
+                      - emit: spell.hurt
+                        with: { caster: caster, target: target, critical: crit }
               - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
                   - call: savingThrow
@@ -454,7 +474,7 @@ procedures:
                   - if: "all.ongoing.exists(w, w.id == work.id) && !saved && !target.immuneToCondition['grappled']"
                     then:
                       - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: target, s1Tag: "'grasped'" } }
-                      - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.bond: "true" }
+                      - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.escapeEither: true, held.bond: "true" }
                       - link: { rel: affects, from: held, to: target }
                       - link: { rel: upholds, from: work, to: held }
                       - emit: condition.gained
@@ -464,6 +484,8 @@ procedures:
                   - roll: { as: hurtBy, n: "4 + 2 * up", d: 6 }
                   - call: harm
                     with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }
+                  - emit: spell.hurt
+                    with: { caster: caster, target: target, critical: false }
           - call: takeNumbers
             with: { caster: caster, from: was, numbers: had }
 

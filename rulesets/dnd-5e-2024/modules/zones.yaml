@@ -16,9 +16,10 @@ kinds:
     fields:
       strode: { type: bool, default: false, carry: true, doc: It has moved on its turn. }
     derived:
+      unslowed: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic can't reduce its Speed. A module that has it so adds a source." }
       speedHalved:
         sources:
-          aura: "game.ongoings > 0 && all.ongoing.exists(w, w.placed && w.spell.halves && !spares(w, self) && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))"
+          aura: "game.ongoings > 0 && !self.unslowed && all.ongoing.exists(w, w.placed && w.spell.halves && !spares(w, self) && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))"
 
   spell:
     fields:
@@ -338,6 +339,11 @@ procedures:
                     then:
                       - call: wound
                         with: { caster: caster, spell: spell, target: target, amount: "total + spell.flat", more: more, damageType: damageType }
+                        as: { hurt: dealt }
+                      - if: "hurt > 0 && target.effects.size() > 0"
+                        then:
+                          - emit: spell.hurt
+                            with: { caster: caster, target: target, critical: false }
                     else:
                       - call: strikeSave
                         with: { caster: caster, spell: spell, level: level, target: target, from: origin, side: 1, total: total, more: more, damageType: damageType }
