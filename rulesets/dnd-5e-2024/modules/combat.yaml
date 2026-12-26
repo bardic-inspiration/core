@@ -385,6 +385,17 @@ functions:
     value: >-
       cel.bind(was, max(1, roomAt(from, squares, digs)),
         spaceAt(to, max(1, roomAt(to, squares, digs))).exists(c, onMap(c) && cellAt(c).snag && !within(c, from, was)))
+  firstForce:
+    doc: The nearest cell of force on the line from one cell to another, if there is one.
+    params: { a: cell, b: cell }
+    type: list<cell>
+    value: "cel.bind(f, forceBetween(a, b), f.filter(x, x == f[0]))"
+  underForce:
+    doc: The cells of force right under a space, which holds it up.
+    params: { at: cell, side: int }
+    type: list<cell>
+    value: >-
+      range(side * side).map(i, at.offset(i % side, floorDiv(i, side), -1)).filter(c, onMap(c) && cellAt(c).barrier)
   cutOff:
     doc: Whether force, which can be seen through, lies on every line from one space to another.
     params: { a: cell, sideA: int, b: cell, sideB: int }
@@ -645,11 +656,12 @@ functions:
   originAt:
     doc: >-
       Where an area put at a point comes into being: there, or at the last cell the line reaches, when the caster has no
-      line to it.
+      clear path to it, for what blocks sight or for force.
     params: { from: cell, at: cell }
     type: cell
     value: >-
-      lineOfSight(from, at) ? at : cel.bind(seen, lineCells(from, at).filter(x, lineOfSight(from, x) && !solid(x)),
+      lineOfSight(from, at) && forceBetween(from, at).size() == 0 && !walled(at, 1) ? at
+        : cel.bind(seen, lineCells(from, at).filter(x, lineOfSight(from, x) && !solid(x) && !walled(x, 1) && forceBetween(from, x).size() == 0),
         seen.size() == 0 ? from : seen[seen.size() - 1])
   blocksAbout:
     doc: The lowest corner of each block of `n` cells on a side that touches a space of `side` with a face.
@@ -802,6 +814,7 @@ space:
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
             || mover.curClimb > 0 || mover.spider)
           && (mover.feels.size() == 0 || !stepMeets(mover.feels, from, to, tables.squaresBySize[mover.curSize]))
+          && !entersAny(mover.bars, from, to, tables.squaresBySize[mover.curSize], mover.digs)
           && !all.creature.exists(c, c.id != mover.id && !c.defeated && !passableFor(mover, c) && mover.sees.exists(s, s.id == c.id)
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
@@ -860,6 +873,7 @@ kinds:
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
       seesThrough: { type: list<cell>, default: [], carry: true, doc: The cells of illusions it has seen for what they are. }
       feels: { type: list<cell>, default: [], carry: true, doc: The cells where it knows of a barrier of force. }
+      bars: { type: list<cell>, default: [], carry: true, doc: "The cells where it knows something bars its step, as a hut or a wind does." }
       snags: { type: list<cell>, default: [], carry: true, doc: "The cells it knows for Difficult Terrain, though they look like ordinary ground." }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
       runUp: { type: int, default: 0, carry: true, doc: Feet it has just walked. }
@@ -1116,6 +1130,10 @@ relations:
 # What a creature is told. Every report is refreshed before the creature
 # decides (the `refresh` procedure), and a few are told for one decision alone.
 reports:
+  # Where the creature knows its step is barred, one report for each kind of thing that bars it.
+  barred:
+    recall: false
+    fields: { cells: list<cell> }
   # What a creature knows about itself that its turns do not change, told when play starts, and again only when a referee
   # has changed it or added the creature. `self` is the key under which the creature itself appears among its contacts;
   # `weapons` are ids. It is recalled, which is how the rules know what the creature was last told.
@@ -1275,8 +1293,10 @@ signals:
     doc: A creature comes upon camouflaged ground in some cells, by entering it or being stopped short of it.
   creature.stepping:
     params: { mover: creature, from: cell, to: cell }
-    returns: { barred: bool }
-    doc: A creature is about to move a step of its own. A reaction may bar it, and then nothing is spent.
+    returns: { barred: bool, met: list<cell>, spent: int }
+    doc: >-
+      A creature is about to move a step of its own. A reaction may bar it. It stays where it is, `spent` feet of its
+      movement are gone, and it knows its step is barred at the cells the reaction adds to `met`.
   weapon.striking:
     params: { attacker: creature, target: creature, weapon: string }
     returns: { ability: ability, toHit: int, damageBonus: int, dice: int, die: int, damageType: damageType, mastery: mastery }
@@ -1448,10 +1468,10 @@ reactions:
       - if: actor.drifting
         then:
           - let: { was: actor.pos, at: actor.pos, sunk: 0 }
-          - while: "sunk < 60 && !rests(at, actor.takes) && !waterUnder(at, actor.takes) && inRope(actor.anchor, at.offset(0, 0, -1), actor.takes)"
+          - while: "sunk < 60 && !rests(at, actor.takes) && !waterUnder(at, actor.takes) && underForce(at, actor.takes).size() == 0 && inRope(actor.anchor, at.offset(0, 0, -1), actor.takes)"
             do:
               - let: { at: "at.offset(0, 0, -1)", sunk: "sunk + 5" }
-          - set: { actor.pos: at, actor.drifting: "!rests(at, actor.takes) && !waterUnder(at, actor.takes)" }
+          - set: { actor.pos: at, actor.drifting: "!rests(at, actor.takes) && !waterUnder(at, actor.takes) && underForce(at, actor.takes).size() == 0" }
           - call: carry
             with: { mount: actor }
           - if: "actor.pos != was"
@@ -1725,9 +1745,12 @@ procedures:
     params: { who: creature }
     do:
       - let: { side: who.takes, at: who.pos, start: who.pos, feet: 0 }
-      - while: "!rests(at, side) && !waterUnder(at, side) && inRope(who.anchor, at.offset(0, 0, -1), side)"
+      - while: "!rests(at, side) && !waterUnder(at, side) && underForce(at, side).size() == 0 && inRope(who.anchor, at.offset(0, 0, -1), side)"
         do:
           - let: { at: "at.offset(0, 0, -1)", feet: "feet + 5" }
+      # Force it lands on, or stands on, it can feel.
+      - call: feel
+        with: { who: who, cells: "underForce(at, side)" }
       - if: "feet == 0"
         then:
           - set: { who.hold: "'ground'" }
@@ -1739,10 +1762,10 @@ procedures:
           - if: slowed
             then:
               - let: { at: who.pos, sunk: 0 }
-              - while: "sunk < 60 && !rests(at, side) && !waterUnder(at, side) && inRope(who.anchor, at.offset(0, 0, -1), side)"
+              - while: "sunk < 60 && !rests(at, side) && !waterUnder(at, side) && underForce(at, side).size() == 0 && inRope(who.anchor, at.offset(0, 0, -1), side)"
                 do:
                   - let: { at: "at.offset(0, 0, -1)", sunk: "sunk + 5" }
-              - set: { who.pos: at, who.drifting: "!rests(at, side) && !waterUnder(at, side)" }
+              - set: { who.pos: at, who.drifting: "!rests(at, side) && !waterUnder(at, side) && underForce(at, side).size() == 0" }
               - call: carry
                 with: { mount: who }
               - if: "who.pos != start"
@@ -1795,6 +1818,34 @@ procedures:
             in: "[who] + who.riders + who.rides"
             do:
               - set: { one.feels: "one.feels + cells.filter(c, !(c in one.feels))" }
+
+  heed:
+    doc: A creature, with whoever rides with it, comes to know the cells where its step is barred.
+    params: { who: creature, cells: list<cell> }
+    do:
+      - if: "cells.size() > 0"
+        then:
+          - each: one
+            in: "[who] + who.riders + who.rides"
+            do:
+              - set: { one.bars: "one.bars + cells.filter(c, !(c in one.bars))" }
+
+  tellBar:
+    doc: >-
+      Tells a creature, under `key`, where it knows that something bars its step. `cells` are those that something fills
+      now and would bar it at. Seeing any of them shows it all.
+    params: { who: creature, key: string, cells: list<cell> }
+    do:
+      - if: "cells.size() > 0 && cells.exists(c, onMap(c) && spots(who, c))"
+        then:
+          - call: heed
+            with: { who: who, cells: "cells" }
+      - let: { shown: "who.bars.filter(c, c in cells)" }
+      - if: "shown.size() > 0"
+        then:
+          - observe: { to: who, report: barred, key: "key", with: { cells: "shown" } }
+        else:
+          - withdraw: { to: who, report: barred, key: "key" }
 
   leaveReach:
     doc: >-
@@ -2235,8 +2286,13 @@ procedures:
       - if: "!stop && (game.ongoings > 0 || mover.effects.size() > 0)"
         then:
           - emit: creature.stepping
-            with: { mover: mover, from: from, to: to, barred: "false" }
-            as: { no: barred }
+            with: { mover: mover, from: from, to: to, barred: "false", met: "[to].filter(c, false)", spent: "5" }
+            as: { no: barred, hit: met, cost: spent }
+          - if: "no"
+            then:
+              - call: heed
+                with: { who: mover, cells: "hit" }
+              - set: { mover.movement: "mover.movement - cost", mover.runUp: 0 }
           - let: { stop: no }
       - if: "!stop"
         then:
@@ -3490,7 +3546,23 @@ intents:
       - each: beast
         in: "targets(steed)"
         do:
-          - if: "beast.riders.size() == 0"
+          # Force in the way, as past a corner, stops it as it would a step.
+          - let:
+              barred: >-
+                !spaceAt(actor.pos, actor.takes).exists(p, spaceAt(beast.pos, beast.takes).exists(q,
+                  feetBetween(p, 1, q, 1) <= 5 && !walledStep(p, q, 1)))
+          - if: barred
+            then:
+              - each: from
+                in: "spaceAt(actor.pos, actor.takes)"
+                do:
+                  - each: to
+                    in: "spaceAt(beast.pos, beast.takes).filter(q, feetBetween(from, 1, q, 1) <= 5)"
+                    do:
+                      - call: feel
+                        with: { who: actor, cells: "forceOn(from, to, 1)" }
+              - set: { actor.movement: "actor.movement - 5", actor.runUp: 0 }
+          - if: "!barred && beast.riders.size() == 0"
             then:
               - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
               - link: { rel: rides, from: actor, to: beast }

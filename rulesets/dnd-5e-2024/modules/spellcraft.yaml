@@ -166,6 +166,8 @@ intents:
                       - set: { actor.action: "actor.action - 1" }
                   - if: "spell.form == 'area'"
                     then:
+                      - call: feel
+                        with: { who: actor, cells: "firstForce(actor.pos, victim.pos)" }
                       - call: spellArea
                         with:
                           caster: actor
