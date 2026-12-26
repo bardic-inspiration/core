@@ -290,9 +290,9 @@ describe('a Vorpal Sword', () => {
   it('ignores Resistance to Slashing, a creature’s and an object’s', () => {
     expect(lost(swung({ resists: ['slashing'] }, [15, 1]))).toBe(1 + 3 + 3);
     const match = table([{ id: 'a', wields: ['vorpal-sword'], fields: { attuned: ['vorpal-sword'] } }, { id: 'b' }],
-      { entities: [{ from: 'vorpal-sword' }, { id: 'post', kind: 'thing', fields: { name: 'post', material: 'wood', hp: 40, resists: ['slashing'] } }], rolls: [19, 2] });
+      { entities: [{ from: 'vorpal-sword' }, { id: 'post', kind: 'thing', fields: { name: 'post', material: 'wood', resists: ['slashing'] } }], rolls: [19, 2] });
     rule(match, 'a', 'strikeThing', { weapon: 'vorpal-sword', thing: 'post' });
-    expect(match.state.entities.post!.fields.hp).toBe(40 - 8);
+    expect(match.state.entities.post!.fields.hp).toBe(18 - 8);
   });
 
   it('finds no head on an ooze, an elemental, a swarm or an animated object, and two on an Ettin', () => {
