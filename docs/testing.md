@@ -268,26 +268,26 @@ How it counts:
 
 | Ruleset @ version | Declared | Composed | By hand | Total |
 |---|---|---|---|---|
-| battleship@0.2.1 | 14 | 0 | 0 | 14 |
-| checkers@0.4.1 | 7 | 11 | 0 | 18 |
-| chess@0.1.1 | 17 | 12 | 0 | 29 |
-| dnd-5e-2024@0.22.0 | 4695 | 24 | 0 | 4719 |
-| gin-rummy@0.1.1 | 35 | 5 | 0 | 40 |
-| holdem@0.6.0 | 8 | 40 | 0 | 48 |
-| international-draughts@0.1.1 | 10 | 12 | 0 | 22 |
+| battleship@0.3.0 | 15 | 0 | 0 | 15 |
+| checkers@0.5.0 | 9 | 12 | 0 | 21 |
+| chess@0.1.2 | 17 | 12 | 0 | 29 |
+| dnd-5e-2024@0.22.0 | 5103 | 24 | 0 | 5127 |
+| gin-rummy@0.1.2 | 35 | 5 | 0 | 40 |
+| holdem@0.7.0 | 8 | 40 | 0 | 48 |
+| international-draughts@0.1.2 | 10 | 12 | 0 | 22 |
 | junkyard@0.5.2 | 62 | 11 | 2 | 75 |
-| pathfinder-2e-slice@0.1.0 | 112 | 17 | 0 | 129 |
-| seven-card-stud@0.1.1 | 17 | 45 | 0 | 62 |
-| spades@0.1.1 | 28 | 5 | 0 | 33 |
-| **All eleven** | **5005** | **182** | **2** | **5189** |
-| **All but 5e** | **310** | **158** | **2** | **470** |
+| pathfinder-2e-slice@0.2.0 | 115 | 14 | 0 | 129 |
+| seven-card-stud@0.2.0 | 17 | 45 | 0 | 62 |
+| spades@0.2.0 | 29 | 5 | 0 | 34 |
+| **All eleven** | **5420** | **180** | **2** | **5602** |
+| **All but 5e** | **317** | **156** | **2** | **475** |
 
 What the table does and does not say:
 
-- Ten of the eleven use the kit. Outside 5e the patterns made 158 of 470
-  mechanics (34%). The patterns were drawn from these rulesets, so this
+- Ten of the eleven use the kit. Outside 5e the patterns made 156 of 475
+  mechanics (33%). The patterns were drawn from these rulesets, so this
   measures what they share, not what the kit gives a game it has not seen.
-- 5e is 91% of the mechanics counted, and nearly all of it is declared: a class
+- 5e is 92% of the mechanics counted, and nearly all of it is declared: a class
   feature, a spell with a rule of its own or a monster's action is written once,
   for one game. Read the other ten apart from it.
 - The junkyard writes its slots by hand (`mounts` and the check on it). The
