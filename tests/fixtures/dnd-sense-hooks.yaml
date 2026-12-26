@@ -8,7 +8,7 @@ kinds:
       gifts: { type: "list<string>", default: [] }
     derived:
       # Divine Sense
-      locatesType: { sources: { divine: "'divineSense' in self.gifts && t in ['celestial', 'fiend', 'undead'] ? 60 : 0" } }
+      locatesType: { sources: { divine: "'feels' in self.gifts && t in ['celestial', 'fiend', 'undead'] ? 60 : 0" } }
       # Holy Nimbus
       inSunlight:
         sources:
@@ -16,11 +16,11 @@ kinds:
             all.creature.exists(h, 'nimbus' in h.gifts && feetBetween(h.pos, h.takes, self.pos, self.takes) <= 10)
 
 intents:
-  divineSense:
+  senseAround:
     actor: creature
     gate: "reports.me[0].fields.able"
     effects:
-      - set: { actor.gifts: "actor.gifts + ['divineSense']" }
+      - set: { actor.gifts: "actor.gifts + ['feels']" }
       - call: refresh
         with: { who: actor }
   # Stands for any feature aimed at a creature it knows of.
@@ -32,4 +32,4 @@ intents:
     effects: []
 
 menus:
-  turn: [divineSense, point]
+  turn: [senseAround, point]

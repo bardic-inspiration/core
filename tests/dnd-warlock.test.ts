@@ -251,6 +251,17 @@ describe('sight', () => {
     expect(value(duel(5, []), 'a', 'curDarkvision')).toBe(0);
   });
 
+  it('sees through magical Darkness for Devil’s Sight', () => {
+    const dark = spell('dark', { level: 0, form: 'area', shape: 'sphere', size: 5, range: 60, gloom: true, darkens: true, onAppear: false, lasts: 600, dice: 0 });
+    const seen = (invocations: string[]) => {
+      const match = duel(5, invocations, [], { b: { at: [7, 2] }, spells: [dark], a: { fields: { darkvision: 120 } } });
+      act(match, 'a', 'castAt', { spell: 'dark', mark: 'b' });
+      return read(match.registry, match.scenario, match.state,
+        "all.creature.exists(a, a.id == 'a' && all.creature.exists(b, b.id == 'b' && sees(a, b) && spots(a, b.pos)))");
+    };
+    expect([seen([]), seen(['devilsSight'])]).toEqual([false, true]);
+  });
+
   it('has Truesight to 30 feet for Witch Sight', () => expect(value(duel(15, ['witchSight']), 'a', 'curTruesight')).toBe(30));
 });
 

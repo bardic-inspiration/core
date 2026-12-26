@@ -36,9 +36,10 @@ does not depend on the choice.
 
 - Lay On Hands offers each condition it may end, and spends points only for one the creature touched has.
 - Abjure Foes offers only creatures not allied to the Paladin.
-- Divine Sense reports the type and place of each Celestial, Fiend and Undead in range. It does not make them targets.
+- Divine Sense reports the type and place of each Celestial, Fiend and Undead in range as it is used. While it lasts,
+  the Paladin knows where each one in range is, seen or not (`locatesType`). It reads the true creature type, so
+  Nystul's Magic Aura doesn't fool it.
 
 ## Not covered
 
-- Holy Nimbus sheds Bright Light that is not sunlight.
 - Divine Sense says nothing of consecrated or desecrated places and objects: that is the GM's.

@@ -192,6 +192,20 @@ describe('Channel Divinity', () => {
     expect([divined(match), uses(match, 'paladinChannel'), fields(match, 'a').bonus]).toEqual([['z'], 1, 0]);
   });
 
+  it('knows of what Divine Sense finds through a wall, while it lasts', () => {
+    const match = pair(3, [], {
+      others: [zombie(), { id: 'man', at: [12, 4], side: 'b' }],
+      space: { legend: { '#': { terrain: 'rock' }, '.': {} }, rows: [Array.from({ length: 5 }, () => '.....#..............')] },
+    });
+    const knows = (id: string) => readState(match.registry, match.scenario, match.state,
+      `all.creature.exists(a, a.id == 'a' && all.creature.exists(c, c.id == '${id}' && knowsOf(a, c)))`);
+    expect([knows('z'), knows('man')]).toEqual([false, false]);
+    act(match, 'a', 'divineSense');
+    expect([knows('z'), knows('man')]).toEqual([true, false]);
+    rule(match, 'a', 'advanceTime', { seconds: 600 });
+    expect(knows('z')).toBe(false);
+  });
+
   it('Divine Sense lasts 10 minutes, or until its Paladin is Incapacitated', () => {
     const sensing = (match: Match) => Object.values(match.state.entities).some((entity) => entity.fields.divining === true);
     const match = pair(3);
@@ -483,6 +497,15 @@ describe('Holy Nimbus', () => {
     expect(value(match, 'a', 'shineBright')).toBe(30);
     act(match, 'a', 'endHolyNimbus');
     expect(value(match, 'a', 'shineBright')).toBe(0);
+  });
+
+  it('is sunlight on whoever its aura’s light reaches', () => {
+    const far = { others: [ally(12, { id: 'far' })], space: { width: 20, height: 5, levels: 1 } };
+    const match = nimbus([], far);
+    const lit = () => ['a', 'b', 'far'].map((id) => value(match, id, 'inSunlight'));
+    expect(lit()).toEqual([true, true, false]);
+    act(match, 'a', 'endHolyNimbus');
+    expect(lit()).toEqual([false, false, false]);
   });
 
   it('lasts 10 minutes', () => {

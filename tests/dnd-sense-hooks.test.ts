@@ -17,7 +17,7 @@ describe('a creature whose type it senses', () => {
   it('is a contact Divine Sense may be aimed at, through a wall', () => {
     const match = behind('undead');
     expect(targets(match, 'point')).not.toContain('b');
-    choose(match, 'a', 'divineSense', {});
+    choose(match, 'a', 'senseAround', {});
     match.advance();
     rollSaves(match);
     expect(targets(match, 'point')).toContain('b');
@@ -25,7 +25,7 @@ describe('a creature whose type it senses', () => {
 
   it('is of the sensed types alone', () => {
     const match = behind('humanoid');
-    choose(match, 'a', 'divineSense', {});
+    choose(match, 'a', 'senseAround', {});
     match.advance();
     expect(targets(match, 'point')).not.toContain('b');
   });
@@ -34,7 +34,7 @@ describe('a creature whose type it senses', () => {
     const row = '.#..............';
     const long = { legend: walled.legend, rows: [[row, row, row]] };
     const felt = (x: number) => {
-      const match = pair({ at: [0, 1], fields: { gifts: ['divineSense'] } }, { at: [x, 1], fields: { creatureType: 'fiend' } }, { space: long });
+      const match = pair({ at: [0, 1], fields: { gifts: ['feels'] } }, { at: [x, 1], fields: { creatureType: 'fiend' } }, { space: long });
       return targets(match, 'point').includes('b');
     };
     expect([felt(12), felt(13)]).toEqual([true, false]);
