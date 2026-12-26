@@ -75,7 +75,8 @@ reactions:
       - withdraw: { to: creature, report: warlockPet }
       # Wizard
       - withdraw: { to: creature, report: wizardRecovery }
-      # These two are told once, so they are forgotten as well, to be told again in its own form.
+      # These three are told once, so they are forgotten as well, to be told again in its own form.
+      - forget: { to: creature, report: sculpting }
       - forget: { to: creature, report: lifeDomain }
       - forget: { to: creature, report: pact }
   - on: form.taken

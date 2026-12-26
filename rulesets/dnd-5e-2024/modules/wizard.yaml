@@ -78,12 +78,19 @@ reports:
   wizardRecovery:
     recall: false
     fields: { levels: "list<int>" }
+  # Told to one with Sculpt Spells: the school whose spells spare whom it likes.
+  sculpting:
+    fields: { school: school }
   # Spells to choose one of, for Spell Mastery or a Signature Spell.
   wizardChoice:
     recall: false
     fields: { from: "list<string>" }
 
 reactions:
+  - on: creature.told
+    when: "who.wizardPath == 'evoker' && who.wizardLevel >= 6 && recallOf(who).sculpting.size() == 0"
+    do:
+      - observe: { to: who, report: sculpting, key: "'sculpting'", with: { school: "'evocation'" } }
   - on: class.gained
     doc: A level of Wizard.
     when: "cls == 'wizard'"

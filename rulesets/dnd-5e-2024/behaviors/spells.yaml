@@ -40,7 +40,7 @@ behaviors:
       heave: "friend(who) ? -5 : 10"
       riseFree: 1
       stayDown: 0
-      castRebuke: "price(slot) <= 24 ? 60 + floorDiv(pains(spell, slot), 4) : 20"
+      castRebuke: "price(spell, slot) <= 24 ? 60 + floorDiv(pains(spell, slot), 4) : 20"
       holdPrepared: 1
       prepareSpell: -1
       unprepareSpell: -1

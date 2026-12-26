@@ -264,6 +264,13 @@ functions:
     value: >-
       who.castingAs.size() == 0 || via != '' ? via : cel.bind(ks, sourcesOf(who, spell)
         + who.castingAs.filter(k, spell.id in idsOf(who.preparedBy, k) || spell.id in idsOf(who.alwaysBy, k)), ks.size() > 0 ? ks[0] : '')
+  bestSource:
+    doc: The source a creature casts best from, the first of those that are alike, or '' for one with no sources.
+    params: { who: creature }
+    type: string
+    value: >-
+      who.castingAs.size() == 0 ? '' : cel.bind(top, who.castingAs.map(k, who.mod[who.castingAs[k]] + who.spellDcBonus[k]).max(),
+        who.castingAs.filter(k, who.mod[who.castingAs[k]] + who.spellDcBonus[k] == top)[0])
   preparable:
     doc: >-
       Whether a creature may prepare a spell from a source: one it has learned there, or where a rest changes what is
@@ -899,9 +906,10 @@ reports:
     fields: { feet: int, near: string }
   # The spells a creature may cast and has the components for, by id. Told when play starts, and again only when that has
   # changed. One that its sources cast differently is in `twice` once for each it may be cast from, which is at the same
-  # place in `from`.
+  # place in `from`. `aside` are those it has from one source alone that isn't the one it casts best from, and `asideFrom`
+  # those sources, each at the same place.
   spellbook:
-    fields: { spells: "list<string>", twice: "list<string>", from: "list<string>" }
+    fields: { spells: "list<string>", twice: "list<string>", from: "list<string>", aside: "list<string>", asideFrom: "list<string>" }
   # What it may prepare from one source, told when a rest lets it: of `spells`, those `held` are prepared and it may give up
   # those `loose`. It has room for so many more spells of level 1 or higher, and cantrips.
   studying:
@@ -909,7 +917,8 @@ reports:
     fields: { source: string, spells: "list<string>", held: "list<string>", loose: "list<string>", room: int, cantrips: int }
   # What a creature knows of its own magic. `slotCounts` are the Spellcasting slots left at each level (0 to 9),
   # `pactLeft` its Pact Magic slots of level `pactAt`, `free` the spells it has a cast a day of, and `sources` what it has
-  # its spells from.
+  # its spells from. `attacks` and `dcs` are its spell attack bonus and save DC from each source, or of all its spells where
+  # it has no sources, and `best` is the place among them of the highest.
   magicState:
     recall: false
     fields:
@@ -927,6 +936,9 @@ reports:
       readyPool: slotPool
       readyVia: string
       sources: "list<string>"
+      attacks: "list<int>"
+      dcs: "list<int>"
+      best: int
   # A spell it keeps up or is casting, keyed by that casting's id, which it may end.
   sustained:
     recall: false
@@ -945,7 +957,8 @@ reports:
   casting:
     recall: false
     fields: { caster: string, level: int }
-  # A spell that is taking more targets, told to its caster before each is asked for.
+  # A spell that is taking more targets, told to its caster before each is asked for: those `chosen`, or where it aims one
+  # attack after another the one it last aimed at.
   aiming:
     recall: false
     fields: { spell: string, chosen: "list<string>", distinct: bool }
@@ -1253,7 +1266,7 @@ reactions:
     do:
       # One asked to cast only what is lent to it is told of nothing else until it does.
       - let: { alone: "who.castsOnly != ''" }
-      - let: { spells: "who.castable.filter(i, !alone)", twice: "who.castingAs.filter(k, false)", from: "who.castingAs.filter(k, false)" }
+      - let: { spells: "who.castable.filter(i, !alone)", twice: "who.castingAs.filter(k, false)", from: "who.castingAs.filter(k, false)", aside: "who.castingAs.filter(k, false)", asideFrom: "who.castingAs.filter(k, false)", best: "bestSource(who)" }
       - if: "who.castingAs.size() > 1 && !alone"
         then:
           - each: spell
@@ -1263,9 +1276,12 @@ reactions:
               - if: "ways.size() > 1"
                 then:
                   - let: { twice: "twice + ways.map(k, spell.id)", from: "from + ways" }
-      - if: "!recallOf(who).spellbook.exists(k, k.fields.spells == spells && k.fields.twice == twice && k.fields.from == from)"
+              - if: "ways.size() == 1 && ways[0] != best"
+                then:
+                  - let: { aside: "aside + [spell.id]", asideFrom: "asideFrom + ways" }
+      - if: "!recallOf(who).spellbook.exists(k, k.fields.spells == spells && k.fields.twice == twice && k.fields.from == from && k.fields.aside == aside && k.fields.asideFrom == asideFrom)"
         then:
-          - observe: { to: who, report: spellbook, key: "'spellbook'", with: { spells: spells, twice: twice, from: from } }
+          - observe: { to: who, report: spellbook, key: "'spellbook'", with: { spells: spells, twice: twice, from: from, aside: aside, asideFrom: asideFrom } }
       - if: "who.castingAs.exists(k, who.ritesFrom[k])"
         then:
           - let: { keys: "spells.filter(i, false)" }
@@ -1311,6 +1327,9 @@ reactions:
             readyPool: "done.size() > 0 ? done[0].pool : 'none'"
             readyVia: "done.size() > 0 ? done[0].castFrom : ''"
             sources: "who.castingAs.map(k, k)"
+            attacks: "who.castingAs.size() == 0 ? [who.spellAttack] : who.castingAs.map(k, who.pb + who.mod[who.castingAs[k]] + who.spellBonus)"
+            dcs: "who.castingAs.size() == 0 ? [who.spellDc] : who.castingAs.map(k, dcOf(who, k))"
+            best: "range(who.castingAs.size()).filter(i, who.castingAs.map(k, k)[i] == best).sum()"
       - each: work
         in: "all.ongoing.filter(w, w.caster == who)"
         do:
@@ -2497,7 +2516,7 @@ procedures:
               - if: "shot > 0 && !done"
                 then:
                   - call: pickMore
-                    with: { caster: caster, spell: spell, chosen: "[]", distinct: false, near: "''" }
+                    with: { caster: caster, spell: spell, chosen: "[last]", distinct: false, near: "''" }
                     as: { next: picked }
                   # A caster that stops is not asked again, and the rays left go where the last one did.
                   - if: "next != ''"
