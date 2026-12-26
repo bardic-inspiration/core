@@ -29,7 +29,7 @@ kinds:
 
   effect:
     fields:
-      compels: { type: compel, default: none }
+      compels: { type: compel, default: none, doc: "On its turns it spends its movement on getting away from the source, or closer, an Incapacitated creature too." }
 
 functions:
   lasting:
@@ -37,6 +37,12 @@ functions:
     params: { compelled: bool, doubles: bool, halves: bool, stops: bool, fly: int, swim: int, climb: int, hover: bool }
     type: bool
     value: "compelled || doubles || halves || stops || fly > 0 || swim > 0 || climb > 0 || hover"
+
+  clearOf:
+    doc: Whether a space there has nothing spread or set on the ground in it.
+    params: { at: cell, side: int }
+    type: bool
+    value: "!all.patch.exists(g, g.cells.exists(x, overlaps(at, side, x, 1)))"
 
 procedures:
   pull:
@@ -82,21 +88,49 @@ procedures:
 
   drive:
     doc: >-
-      Moves a creature a step at a time away from another, or toward it, while a step helps and it has the movement, by
-      the steps that cross no patch on the ground. The steps are its own, so they can be struck at.
+      Moves a creature as far from another as its movement takes it, or as near to it, by the cheapest way there that
+      crosses no patch on the ground. The steps are its own, so they can be struck at. It needs no action, so one that is
+      Incapacitated moves too, while nothing holds it. A creature that can fly does where that takes it farther.
     params: { who: creature, from: creature, toward: bool }
     do:
-      - let: { going: true }
-      - while: "going && who.able && who.movement >= 5"
-        do:
+      - let:
+          # A flyer that is Incapacitated and can't hover would fall.
+          mode: >-
+            who.prone ? 'crawl' : who.speeds[4] > 0 && (who.canHover || !who.incapacitated)
+              && (who.hold == 'flying' || who.speeds[4] > who.speeds[0]) ? 'fly' : 'walk'
+          going: "!who.defeated && !who.halted"
+      - let: { left: "who.movement + who.speeds[tables.modeRank[mode]] - who.pace" }
+      - if: "mode != 'fly' && going"
+        then:
+          - let: { now: "feetBetween(who.pos, who.takes, from.pos, from.takes)" }
           - let:
-              mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')"
-              away: "feetBetween(who.pos, who.takes, from.pos, from.takes)"
+              ends: >-
+                reachable('way', who.pos, left, who, mode).filter(p, (toward ? feetBetween(p, who.takes, from.pos, from.takes) < now
+                    : feetBetween(p, who.takes, from.pos, from.takes) > now)
+                  && !all.creature.exists(c, c.id != who.id && !c.defeated && !yoked(who, c) && overlaps(p, who.takes, c.pos, c.takes)))
+          - let: { ends: "sortBy(ends, ends.map(p, (toward ? 1 : -1) * feetBetween(p, who.takes, from.pos, from.takes)))" }
+          - if: "all.patch.size() > 0"
+            then:
+              - let:
+                  ends: >-
+                    ends.filter(p, pathCells('way', who.pos, p, who, mode, left).all(n, clearOf(n, who.takes)))
+          - each: next
+            in: "ends.size() == 0 ? [] : pathCells('way', who.pos, ends[0], who, mode, left)"
+            do:
+              - if: "going && !who.defeated && !who.halted"
+                then:
+                  - call: step
+                    with: { mover: who, mode: mode, to: next }
+                  - let: { going: "who.pos == next" }
+      # In the air there is little in the way, and too much of it to search.
+      - while: "mode == 'fly' && going && !who.defeated && !who.halted && left >= 5"
+        do:
+          - let: { away: "feetBetween(who.pos, who.takes, from.pos, from.takes)" }
           - let:
               steps: >-
-                cellsWithin(who.pos, 5).filter(p, p != who.pos && mayStep(who.pos, p, mode, who.squares, who.digs, who.spider)
+                cellsWithin(who.pos, 5).filter(p, p != who.pos && mayStep(who.pos, p, 'fly', who.squares, who.digs, who.spider)
                   && (toward ? feetBetween(p, who.takes, from.pos, from.takes) < away : feetBetween(p, who.takes, from.pos, from.takes) > away)
-                  && !all.patch.exists(g, g.cells.exists(x, overlaps(p, who.takes, x, 1)))
+                  && clearOf(p, who.takes)
                   && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
           - if: "steps.size() == 0"
             then:
@@ -105,8 +139,10 @@ procedures:
               - let:
                   best: "sortBy(steps, steps.map(p, (toward ? 1 : -1) * feetBetween(p, who.takes, from.pos, from.takes))).first()"
                   before: who.pos
+                  had: who.movement
               - call: step
                 with: { mover: who, mode: mode, to: best }
+              - let: { left: "left - (had - who.movement)" }
               - if: "who.pos == before"
                 then:
                   - let: { going: false }

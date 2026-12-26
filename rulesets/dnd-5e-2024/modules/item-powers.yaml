@@ -62,7 +62,7 @@ reactions:
               - observe: { to: who, report: talismans, key: thing.id, with: { item: thing.id } }
   - on: d20.rolled
     doc: A failed save may be turned into a success.
-    when: "test == 'save' && total < dc && roller.reaction > 0 && roller.holds.size() > 0 && roller.activeItems.exists(i, i.savesFailed && (i.chargesMax == 0 || i.charges > 0))"
+    when: "test == 'save' && !passes(test, mode, first, second, bonus, dc) && roller.reaction > 0 && roller.holds.size() > 0 && roller.activeItems.exists(i, i.savesFailed && (i.chargesMax == 0 || i.charges > 0))"
     do:
       - call: refresh
         with: { who: roller }
@@ -73,7 +73,7 @@ reactions:
           default: { yes: false }
       - if: taken
         then:
-          - let: { bonus: "bonus + dc - total" }
+          - let: { bonus: "bonus + dc - standing(mode, first, second, bonus)" }
           - each: thing
             in: "roller.activeItems.filter(i, i.savesFailed && (i.chargesMax == 0 || i.charges > 0))"
             do:
@@ -84,7 +84,7 @@ reactions:
                   - if: "thing.chargesMax > 0"
                     then:
                       - call: spendCharges
-                        with: { item: thing, count: 1 }
+                        with: { who: roller, item: thing, count: 1 }
 
   - on: spell.reaching
     doc: A spell aimed at one creature alone can be absorbed by its Reaction.
@@ -361,7 +361,7 @@ intents:
             do:
               - set: { actor.action: "actor.action - 1" }
               - call: spendCharges
-                with: { item: thing, count: 1 }
+                with: { who: actor, item: thing, count: 1 }
               - set: { game.saveMagic: true, game.saveBy: actor.id }
               - call: savingThrow
                 with: { creature: victim, ability: "'dex'", dc: 20 }

@@ -1,19 +1,48 @@
+# The SRD's armor, in the order of its Armor table, then a magic suit. A `price` is in Copper Pieces, and what has none can't
+# be bought.
 format: 4
-content: { id: armor, version: 0.1.0, title: Armor }
+content: { id: armor, version: 0.2.0, title: Armor }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
+  padded-armor:
+    kind: armor
+    fields: { name: Padded Armor, category: light, ac: 11, stealthDisadvantage: true, price: 500, weight: 8, metal: false }
   leather:
     kind: armor
-    fields: { name: Leather Armor, category: light, ac: 11, weight: 10, metal: false }
+    fields: { name: Leather Armor, category: light, ac: 11, price: 1000, weight: 10, metal: false }
+  studded-leather:
+    kind: armor
+    fields: { name: Studded Leather Armor, category: light, ac: 12, price: 4500, weight: 13, metal: false }
+  hide-armor:
+    kind: armor
+    fields: { name: Hide Armor, category: medium, ac: 12, price: 1000, weight: 12, metal: false }
   chain-shirt:
     kind: armor
-    fields: { name: Chain Shirt, category: medium, ac: 13, weight: 20 }
+    fields: { name: Chain Shirt, category: medium, ac: 13, price: 5000, weight: 20 }
+  scale-mail:
+    kind: armor
+    fields: { name: Scale Mail, category: medium, ac: 14, stealthDisadvantage: true, price: 5000, weight: 45 }
+  breastplate:
+    kind: armor
+    fields: { name: Breastplate, category: medium, ac: 14, price: 40000, weight: 20 }
+  half-plate:
+    kind: armor
+    fields: { name: Half Plate Armor, category: medium, ac: 15, stealthDisadvantage: true, price: 75000, weight: 40 }
+  ring-mail:
+    kind: armor
+    fields: { name: Ring Mail, category: heavy, ac: 14, stealthDisadvantage: true, price: 3000, weight: 40 }
   chain-mail:
     kind: armor
-    fields: { name: Chain Mail, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, weight: 55 }
+    fields: { name: Chain Mail, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, price: 7500, weight: 55 }
+  splint-armor:
+    kind: armor
+    fields: { name: Splint Armor, category: heavy, ac: 17, strength: 15, stealthDisadvantage: true, price: 20000, weight: 60 }
+  plate-armor:
+    kind: armor
+    fields: { name: Plate Armor, category: heavy, ac: 18, strength: 15, stealthDisadvantage: true, price: 150000, weight: 65 }
   shield-armor:
     kind: armor
-    fields: { name: Shield, category: shield, weight: 6 }
+    fields: { name: Shield, category: shield, price: 1000, weight: 6 }
   chain-mail-plus-1:
     kind: armor
     fields: { name: Chain Mail +1, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, bonus: 1, weight: 55 }

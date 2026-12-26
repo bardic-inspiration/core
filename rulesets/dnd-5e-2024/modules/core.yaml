@@ -116,6 +116,7 @@ globals:
   # Whether it ignores Resistance and Immunity.
   unresisted: { type: bool, default: false }
   blow: { type: int, default: 0 }
+  spared: { type: string, default: "", doc: The creature that something kept from dropping to the hit under way. The rest of that hit takes no more from it. }
 
 functions:
   allied:
@@ -128,6 +129,32 @@ functions:
     params: { one: creature, other: creature }
     type: bool
     value: "one.id != other.id && !allied(one, other)"
+  afterCut:
+    doc: What is left of a hit's damage once `cut` is taken off it and what remains is halved, rounded down.
+    params: { damage: int, halved: bool, cut: int }
+    type: int
+    value: "floorDiv(max(0, damage - cut), halved ? 2 : 1)"
+  counted:
+    doc: >-
+      The die that counts on a D20 Test: the higher with Advantage (`mode` 1), the lower with Disadvantage (-1), or the
+      only one.
+    params: { mode: int, first: int, second: int }
+    type: int
+    value: "mode > 0 ? max(first, second) : (mode < 0 ? min(first, second) : first)"
+  standing:
+    doc: What a D20 Test comes to as its dice and bonus stand.
+    params: { mode: int, first: int, second: int, bonus: int }
+    type: int
+    value: "counted(mode, first, second) + bonus"
+  passes:
+    doc: >-
+      Whether a D20 Test succeeds as its dice and bonus stand. An attack roll always does on a natural 20, and never on a
+      natural 1.
+    params: { test: d20Kind, mode: int, first: int, second: int, bonus: int, dc: int }
+    type: bool
+    value: >-
+      cel.bind(natural, counted(mode, first, second),
+        test == 'attack' && (natural == 20 || natural == 1) ? natural == 20 : natural + bonus >= dc)
   savesAgainst:
     doc: Whether the saving throw being made is to avoid or end a condition.
     params: { condition: condition }
@@ -177,6 +204,9 @@ kinds:
     fields:
       blow: { type: int, default: 0, carry: true, doc: What the hit on it under way has dealt so far. }
       blowHeld: { type: bool, default: false, carry: true, doc: The total of a hit on it is held open. }
+      blowHalved: { type: bool, default: false, carry: true, doc: It takes half of the hit under way. }
+      blowCut: { type: int, default: 0, carry: true, doc: "What comes off the hit under way, before it is halved." }
+      blowSum: { type: int, default: 0, carry: true, doc: "What that hit has come to so far, before it is halved or cut." }
       darkvision: { type: int, default: 0 }
       blindsight: { type: int, default: 0 }
       tremorsense: { type: int, default: 0 }
@@ -271,7 +301,14 @@ kinds:
       curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.enlarged ? 'large' : self.ownSize" }
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
       sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
-      dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "It can drop to 1 Hit Point in place of 0. A module adds a source, and hears `drop.warded`." }
+      dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "Something of its own may keep it from dropping to 0 Hit Points. A module that has such a thing adds a source, and reacts to `hp.dropping`." }
+      waitsAtZero:
+        type: bool
+        combine: any
+        sources: { none: "false" }
+        doc: >-
+          A monster that doesn't die on dropping to 0 Hit Points. It lies there Unconscious, no damage kills it, and it dies
+          if it has none once its turn has started. A module that has such a trait adds a source, and heals on `turn.start`.
       overcomes: { type: bool, combine: any, sources: { none: "false" }, doc: "The Bludgeoning, Piercing and Slashing damage it deals ignores Resistance." }
       naturalAbility:
         type: "map<ability,int>"
@@ -344,14 +381,16 @@ kinds:
         each: s
         doc: >-
           What a check with the skill adds to the ability modifier. In a form, the stat block's own total counts in place
-          of it (Polymorph) or where it is higher (Wild Shape).
+          of it (Polymorph) or where it is higher (Wild Shape, which also gives the form's proficiencies, at the
+          creature's own Proficiency Bonus).
         value: >-
           !self.shaped ? floorDiv(self.pb * self.proficiencyHalves[s], 2)
             : cel.bind(f, self.wears[0].form,
               cel.bind(there, floorDiv(f.ability[tables.skillAbility[s]] - 10, 2)
                   + tables.proficiencyByCr[f.cr] * (s in f.expertise ? 2 : s in f.skills ? 1 : 0)
                   - self.mod[tables.skillAbility[s]],
-                self.polymorphed ? there : max(there, floorDiv(self.pb * self.proficiencyHalves[s], 2))))
+                self.polymorphed ? there
+                  : max(there, floorDiv(self.pb * max(self.proficiencyHalves[s], s in f.skills || s in f.expertise ? 2 : 0), 2))))
       skillBonus:
         type: "map<skill,int>"
         each: s
@@ -384,12 +423,12 @@ kinds:
       save:
         type: "map<ability,int>"
         each: a
-        doc: Saving throw bonuses.
+        doc: "Saving throw bonuses. A form counts as it does for skills."
         value: >-
           !self.shaped ? self.mod[a] + (a in self.ownSaves ? self.pb : 0)
             : cel.bind(f, self.wears[0].form,
               cel.bind(there, floorDiv(f.ability[a] - 10, 2) + (a in f.saves ? tables.proficiencyByCr[f.cr] : 0),
-                self.polymorphed ? there : max(there, self.mod[a] + (a in self.ownSaves ? self.pb : 0))))
+                self.polymorphed ? there : max(there, self.mod[a] + (a in self.ownSaves || a in f.saves ? self.pb : 0))))
       evades:
         type: "map<ability,bool>"
         each: a
@@ -601,8 +640,14 @@ signals:
   thing.destroyed:
     params: { thing: thing }
     doc: An object is about to be destroyed by damage.
+  hp.dropping:
+    params: { by: creature, target: creature, amount: int, taken: int, damageType: damageType, critical: bool, outright: bool }
+    returns: { keeps: int }
+    doc: >-
+      A blow is about to take a creature from the Hit Points it has to 0, by the `amount` it loses of the `taken` damage.
+      `outright` says that enough is left over to kill it at once. A reaction may name the Hit Points it has instead, and
+      leaves them be where another has (`keeps` above 0).
   creature.died: { params: { creature: creature } }
-  drop.warded: { params: { target: creature }, doc: A creature has dropped to 1 Hit Point in place of 0. }
   build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
   form.taking:
     params: { creature: creature, form: statBlock }
@@ -622,11 +667,12 @@ signals:
       A D20 Test is about to be rolled. A reaction may add to the bonus, give Advantage or Disadvantage, or fail it
       without a roll.
   d20.rolled:
-    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, dc: int, total: int }
+    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, dc: int, mode: int, total: int }
     returns: { first: int, second: int, bonus: int }
     doc: >-
-      The dice are down and the result is not yet read. `second` is 0 when one die was rolled. A reaction may replace
-      one die, never both, or change the bonus. `total` is what the dice made as first rolled.
+      The dice are down and the result is not yet read. `mode` is 1 with Advantage, -1 with Disadvantage and 0 with
+      neither, when `second` is 0. A reaction may replace one die, never both, or change the bonus. `total` is what the
+      dice made as first rolled: `standing` gives what they make now, and `passes` whether that succeeds.
   check.rolled: { params: { creature: creature, total: int, dc: int, success: bool } }
   save.failing:
     params: { creature: creature, by: string, ability: ability, dc: int, total: int }
@@ -648,6 +694,11 @@ signals:
   wound.taken:
     params: { target: creature, amount: int, damageType: damageType }
     doc: Damage has come off a creature's hit points.
+  blow.braced:
+    params: { by: creature, target: creature, left: int }
+    doc: >-
+      A hit whose damage its target reduced has dealt all it does. `left` is what the reduction left of it, before
+      Immunity, Resistance and Vulnerability.
   damage.landed:
     params: { by: creature, target: creature, amount: int }
     doc: >-
@@ -658,9 +709,9 @@ reactions:
   - on: hp.empty
     doc: >-
       A monster dies the instant it drops to 0 Hit Points. A character falls Unconscious instead, and stays so until it
-      regains Hit Points.
+      regains Hit Points, and so does a monster that waits there.
     do:
-      - if: "!target.character"
+      - if: "!target.character && !target.waitsAtZero"
         then:
           - call: die
             with: { creature: target }
@@ -775,6 +826,12 @@ procedures:
     doc: Ends a hit on a creature, and says what it dealt altogether.
     params: { by: creature, target: creature, opened: bool, held: bool, before: int }
     do:
+      - if: "target.blowHalved || target.blowCut > 0"
+        then:
+          - let: { left: "afterCut(target.blowSum, target.blowHalved, target.blowCut)" }
+          - set: { target.blowHalved: false, target.blowCut: 0, target.blowSum: 0 }
+          - emit: blow.braced
+            with: { by: by, target: target, left: left }
       - if: opened
         then:
           - let: { amount: target.blow }
@@ -803,39 +860,58 @@ procedures:
       d20, or two where it has Advantage or Disadvantage and not both, plus the
       bonus, against `dc` (an Armor Class for an attack). It succeeds when the
       total meets or beats it. An attack reads its natural 20 and 1 itself.
+      `weighTest` and `rollTest` are its two halves.
     params:
       { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, bonus: int, advantage: bool,
         disadvantage: bool, dc: int }
     returns: { natural: int, total: int, success: bool }
     do:
       - let: { natural: 0, total: 0, success: false }
+      - call: weighTest
+        with: { roller: roller, test: test, ability: ability, skills: skills, bonus: bonus, advantage: advantage, disadvantage: disadvantage, dc: dc }
+        as: { added: added, more: favored, less: hindered, fails: fails }
+      - if: "!fails"
+        then:
+          - call: rollTest
+            with: { roller: roller, test: test, ability: ability, skills: skills, bonus: added, mode: "(more ? 1 : 0) - (less ? 1 : 0)", dc: dc }
+            as: { natural: natural, total: total, success: success }
+
+  weighTest:
+    doc: What a D20 Test about to be rolled has in all, once everything that changes one before the die has had its say.
+    params:
+      { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, bonus: int, advantage: bool,
+        disadvantage: bool, dc: int }
+    returns: { added: int, favored: bool, hindered: bool, fails: bool }
+    do:
       - emit: d20.prepare
         with:
           { roller: roller, test: test, ability: ability, skills: skills, dc: dc, bonus: bonus, advantage: advantage,
             disadvantage: disadvantage, fails: false }
-        as: { added: bonus, more: advantage, less: disadvantage, fails: fails }
-      - if: "!fails"
+        as: { added: bonus, favored: advantage, hindered: disadvantage, fails: fails }
+
+  rollTest:
+    doc: Rolls a D20 Test that has been weighed. `mode` is 1 with Advantage, -1 with Disadvantage and 0 with neither.
+    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, bonus: int, mode: int, dc: int }
+    returns: { natural: int, total: int, success: bool }
+    do:
+      - roll: { as: first, d: 20 }
+      - let: { second: 0 }
+      - if: "mode != 0"
         then:
-          - let: { mode: "(more ? 1 : 0) - (less ? 1 : 0)" }
-          - roll: { as: first, d: 20 }
-          - let: { second: 0 }
-          - if: "mode != 0"
-            then:
-              - roll: { as: other, d: 20 }
-              - let: { second: other }
-          - emit: d20.rolled
-            with:
-              { roller: roller, test: test, ability: ability, skills: skills, dc: dc,
-                total: "(mode > 0 ? max(first, second) : mode < 0 ? min(first, second) : first) + added",
-                first: first, second: second, bonus: added }
-            as: { one: first, two: second, added: bonus }
-          - let: { natural: "mode > 0 ? max(one, two) : mode < 0 ? min(one, two) : one" }
-          - let: { total: "natural + added" }
-          - let: { success: "total >= dc" }
-          - if: roller.watchesNatural
-            then:
-              - emit: d20.settled
-                with: { roller: roller, natural: natural }
+          - roll: { as: other, d: 20 }
+          - let: { second: other }
+      - emit: d20.rolled
+        with:
+          { roller: roller, test: test, ability: ability, skills: skills, dc: dc, mode: mode,
+            total: "standing(mode, first, second, bonus)", first: first, second: second, bonus: bonus }
+        as: { one: first, two: second, added: bonus }
+      - let: { natural: "counted(mode, one, two)" }
+      - let: { total: "natural + added" }
+      - let: { success: "total >= dc" }
+      - if: roller.watchesNatural
+        then:
+          - emit: d20.settled
+            with: { roller: roller, natural: natural }
 
   abilityTest:
     doc: >-
@@ -894,16 +970,28 @@ procedures:
       order, then the damage threshold, then Temporary Hit Points take what
       they can, and the rest comes off Hit Points. The creature that dealt it
       learns that the target resists the damage type when it is halved. A melee
-      attacker that would drop the target to 0 may knock it out instead.
+      attacker that would drop the target to 0 may knock it out instead. `dealt` is
+      what the target took, before Temporary Hit Points.
     params: { by: creature, target: creature, amount: int, damageType: damageType }
+    returns: { dealt: int }
     do:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
       - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
+      - let: { held: "same && game.spared == target.id" }
       - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
+      - if: "game.spared != '' && !held"
+        then:
+          - set: { game.spared: "''" }
       - emit: wound.incoming
         with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
+      # What the target takes off a hit comes off its whole, so each part is dealt what it adds to what is left.
+      - if: "target.blowHalved || target.blowCut > 0"
+        then:
+          - let: { sum: "target.blowSum + max(0, adjusted)" }
+          - let: { adjusted: "afterCut(sum, target.blowHalved, target.blowCut) - afterCut(target.blowSum, target.blowHalved, target.blowCut)" }
+          - set: { target.blowSum: sum }
       - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
       - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
@@ -920,9 +1008,7 @@ procedures:
       - if: "absorbed > 0"
         then:
           - set: { target.tempHp: "target.tempHp - absorbed" }
-      # One that would drop it, and doesn't kill it outright, may leave it at 1 Hit Point.
-      - let: { warded: "target.hp > 0 && dealt - absorbed >= target.hp && target.dropWard && dealt - absorbed - target.hp < target.hpMax" }
-      - if: "!warded && close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
+      - if: "!held && close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
         then:
           - prompt:
               agent: by
@@ -930,12 +1016,25 @@ procedures:
               as: { chose: spare }
               default: { spare: false }
           - let: { spare: chose }
-      - emit: hp.lose
-        with: { target: target, amount: "spare || warded ? target.hp - 1 : dealt - absorbed" }
-      - if: warded
+      - let: { loses: "held ? 0 : spare ? target.hp - 1 : dealt - absorbed", kept: 0 }
+      # What the creature or an effect on it has may keep it from dropping.
+      - if: "loses >= target.hp && target.hp > 0 && (target.dropWard || target.effects.size() > 0)"
         then:
-          - emit: drop.warded
-            with: { target: target }
+          - emit: hp.dropping
+            with:
+              { by: by, target: target, amount: loses, taken: "(target.blowHeld ? target.blow : before) + dealt", damageType: damageType, critical: crit,
+                outright: "loses - target.hp >= target.hpMax", keeps: 0 }
+            as: { left: keeps }
+          - let: { kept: "min(left, target.hpMax)" }
+          - if: "kept > 0"
+            then:
+              - let: { loses: "max(0, target.hp - kept)" }
+              - set: { game.spared: target.id }
+      - emit: hp.lose
+        with: { target: target, amount: loses }
+      - if: "kept > target.hp"
+        then:
+          - set: { target.hp: kept }
       - emit: wound.taken
         with: { target: target, amount: dealt, damageType: damageType }
       # An attack's hit holds its total open until everything the hit sets off has dealt its damage.
@@ -953,7 +1052,7 @@ procedures:
                     with: { by: by, target: target, amount: "before + dealt" }
       # A character at 0 Hit Points fails a Death Saving Throw, two for a Critical Hit, and dies outright of damage
       # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it.
-      - if: "target.character && !target.dead && dealt > 0 && !spare && !warded"
+      - if: "target.character && !target.dead && dealt > 0 && !spare && kept == 0"
         then:
           - if: "was == 0"
             then:
