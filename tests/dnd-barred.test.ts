@@ -87,7 +87,7 @@ describe('a Wind Wall', () => {
     const match = wind();
     driver(match);
     expect(told(match).flatMap((r) => r.fields.cells)).toContainEqual(cell(6, 4, 1));
-    expect(steps(match).filter((to) => to.x === 6)).toEqual([]);
+    expect(steps(match).filter((to: { x: number }) => to.x === 6)).toEqual([]);
   });
 
   it('costs 5 feet to fly into', () => {
