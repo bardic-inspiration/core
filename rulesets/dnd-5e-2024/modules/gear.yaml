@@ -263,6 +263,7 @@ kinds:
       oiled: { type: bool, default: false, doc: "Covered in oil, which fire sets burning." }
       bond: { type: bool, default: false, doc: Something binds it. }
       shoes: { type: int, default: 0, carry: true, doc: How many of a set of magic horseshoes are on its hooves. }
+      escapeEither: { type: bool, default: false, doc: "Acrobatics gets it out as well as `escapeSkill` does, whichever it is better at, as with a grapple." }
       escapeSkill: { type: skill, default: athletics }
       escapeDc: { type: int, default: 0 }
       escapeDamage: { type: int, default: 0 }
@@ -2068,11 +2069,11 @@ intents:
                 do:
                   - if: "!done"
                     then:
-                      - let: { done: true, hurts: tie.escapeDamage }
+                      - let: { done: true, hurts: tie.escapeDamage, by: "tie.escapeEither && actor.skillBonus['acrobatics'] > actor.skillBonus[tie.escapeSkill] ? 'acrobatics' : tie.escapeSkill" }
                       - call: takeAction
                         with: { who: actor, kind: "'other'" }
                       - call: abilityTest
-                        with: { creature: actor, ability: "tables.skillAbility[tie.escapeSkill]", skills: "[tie.escapeSkill]", dc: tie.escapeDc, advantage: false, disadvantage: false }
+                        with: { creature: actor, ability: "tables.skillAbility[by]", skills: "[by]", dc: tie.escapeDc, advantage: false, disadvantage: false }
                         as: { success: success }
                       - if: success
                         then:

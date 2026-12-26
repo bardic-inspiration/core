@@ -42,17 +42,54 @@ does later: its saves, its attacks and its damage.
 
 ## Familiars and what lies where it fell
 
-A familiar takes the form of any Beast of Challenge Rating 0 whose stat block is
-in the match, as a Celestial, Fey or Fiend; a Druid's Wild Companion is Fey alone. A casting that spends a slot is
+A familiar takes one of the forms the spell calls, or any other Beast of Challenge Rating
+0 that a catalogue offers, as a Celestial, Fey or Fiend; a Druid's Wild Companion is Fey alone. A casting that spends a slot is
 offered with the lowest one that can pay, since a higher one does nothing more. What it wields and carries stays in
 its space when it goes. So does a magic item of a creature Disintegrate turns to
 dust. What it leaves lies as anything dropped does, to be picked up.
+
+## Light and magical darkness
+
+Darkness ends the light of a spell of level 2 or lower where that light meets its area, whether it comes from an area, a
+point, an object or a creature that bears it, and Daylight ends magical darkness of level 3 or lower. It makes no
+difference which was there first, or which of them moved: `contendLights` asks whenever one is placed or shifted, a spell
+gives a creature light, one that bears it moves, or a rule says that light is somewhere new (`light.shed`).
+
+## Dispel Magic
+
+`castDispel` ends each spell on one creature. A spell on others too, such as Bless, goes on for them, and is over once it
+is on nobody. `endFor` moves what the spell does to that creature to a casting of its own and ends that one, so all that
+happens as the spell ends happens to that creature. A rule that keeps more on a casting for each creature moves it over
+on `spell.parted`. A spell that is `onCaster`, as Eyebite is, or an aura that `follows` its caster ends when its caster is
+the one chosen, and goes on when it is one it affects.
+
+`castDispelArea` ends one thing at a cell: an area over it, the Dancing Lights, a thing a spell conjured there, such as
+the Arcane Hand, or every spell on one object that lies there or that a creature there holds. Where there are several
+its caster is told of each (`dispellable`) and chooses with `choosePart`. One it may not have noticed, being `hidden`, is
+not among them, and is met only where there is nothing else.
+
+## Feather Fall
+
+It is offered to a caster as it falls, or as one it sees does. Its caster is asked about each other creature that is
+falling then (`include`), up to five in all (`catchFalling`). One that falls later is not slowed. It ends for a creature
+that lands, and one still in the air when it ends falls the rest of the way.
+
+## Flames put out
+
+Sleet Storm puts out the open flames of whatever is in it, comes into it or is lit in it (`douses`), and the rain of
+Create or Destroy Water those it falls on: a creature on fire, a torch that is held, a burning object. A flame that is
+`enclosed`, as a lantern's is, burns on.
+
+## Flaming Sphere
+
+It appears in a free space on the ground, sheds light, and sets alight what it touches. It rolls along the ground, a step
+of 5 feet up or down at a time (`rollFlames`), so its caster may be at any height.
 
 ## Where play is simpler than at a table
 
 | Spell | Not done |
 |---|---|
-| Create Undead | Night is the GM's to hold the caster to. One onyx does for a casting, not one a corpse, and the spell doesn't use it up. The command has no range. |
+| Create Undead | Night is the GM's to hold the caster to. One onyx does for a casting, not one a corpse, and the spell doesn't use it up. |
 | Disguise Self | Nothing is told what a creature looks like, so the changed look is played. |
 | Earthquake | The GM says what is a structure, and brings it down. A fissure is one cell, and on a map with nothing below it is Difficult Terrain. |
 | Enlarge/Reduce | A weapon on the map has no size. |

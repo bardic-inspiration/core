@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { fields, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, registry, rule, table, type Table, value, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
 type Entity = Record<string, unknown>;
@@ -200,7 +200,10 @@ describe('saves that lay something on a creature', () => {
   });
 
   it('Enthrall takes 10 from Perception, and one the caster’s side is fighting succeeds', () => {
-    const match = cast('enthrall', { others: [{ id: 'c', side: 'blue', at: [2, 2] }], rolls: [1, 1] });
+    const match = cast('enthrall', { a: { wields: ['bow'] }, others: [{ id: 'c', side: 'green', at: [2, 2] }], rolls: [2, 1, 1] });
+    // Blows have passed with c's side, and none with b's.
+    act(match, 'a', 'attack', { target: 'c', weapon: 'bow' });
+    end(match, 'a', 'b', 'c');
     const before = value(match, 'b', "passive['perception']");
     at(match, 'enthrall', 2);
     act(match, 'a', 'aim', { target: 'c' });

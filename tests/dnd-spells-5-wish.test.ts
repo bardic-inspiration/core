@@ -5,12 +5,16 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
 import { act, duel, fields, lost, passTurn, spellEntities, value } from './dnd-spells-5.ts';
-import { inflict, offers, rule } from './dnd-table.ts';
+import { inflict, offering, offers, rule } from './dnd-table.ts';
 
 const state = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
 const high = (more: Record<string, unknown> = {}) => ({ at: [1, 2] as [number, number], fields: { castsAs: 17, ...more } });
-const wisher = (spells: string[], rolls: number[] = [], b: Record<string, unknown> = {}, a: Record<string, unknown> = {}, more = {}) =>
-  duel(['wish', ...spells], rolls, { side: 'red', at: [3, 2], ...b }, { ...high(a) }, more);
+/** `a` knows Wish and `spells`, and a catalogue offers what else is in the match, which a Wish may copy. */
+const wisher = (spells: string[], rolls: number[] = [], b: Record<string, unknown> = {}, a: Record<string, unknown> = {}, more: Record<string, any> = {}) => {
+  const offer = offering(more.entities ?? []);
+  return duel(['wish', ...spells], rolls, { side: 'red', at: [3, 2], ...b }, { ...high(a) },
+    { ...more, entities: [...(more.entities ?? []), ...offer.entities], links: [...(more.links ?? []), ...offer.links] });
+};
 /** Casts Wish for one of its uses: at `target`, or at the place `at`, where the use asks. */
 const act9 = (match: Match, intent: string, { via, target, ...params }: Record<string, unknown> = {}) => {
   act(match, 'a', 'castWish', { slot: 9, pool: 'slot', ...(via ? { via } : {}) });
@@ -86,10 +90,11 @@ describe('Wish', () => {
       expect([value(match, 'a', 'armorClass'), ...paid(match)]).toEqual([15, ...WISH]);
     });
 
-    it('Feather Fall, which slows whoever falls near the caster while it lasts', () => {
-      const match = copy('feather-fall', null, [], { at: [6, 2, 3], fields: { flySpeed: 30, hold: 'flying' } });
+    it('Feather Fall, which slows only what is falling as the Wish is made', () => {
+      const match = copy('feather-fall', null, [4], { at: [6, 2, 3], fields: { flySpeed: 30, hold: 'flying' } });
+      expect(state(match, "all.ongoing.exists(w, w.spell.id == 'feather-fall')")).toBe(false);
       inflict(match, 'b', 'incapacitated');
-      expect([fields(match, 'b').pos.z, lost(match, 'b'), ...paid(match)]).toEqual([0, 0, ...WISH]);
+      expect([fields(match, 'b').pos.z, lost(match, 'b'), ...paid(match)]).toEqual([0, 4, ...WISH]);
     });
 
     it('Revivify and Raise Dead, on a body the caster can touch', () => {
@@ -246,7 +251,7 @@ describe('a casting intent of spells-5 and the sources of a class', () => {
         ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 18 },
         castingAs: { magicInitiateCleric: 'wis', magicInitiateWizard: 'cha' }, sourceClass: { magicInitiateCleric: 'cleric', magicInitiateWizard: 'wizard' },
         preparedBy: { magicInitiateCleric: ['wish'], magicInitiateWizard: ['wish'] },
-      }), { entities: [sear] });
+      }), { entities: [sear, ...offering([sear]).entities], links: offering([sear]).links });
       act9(match, 'wishSpell', { spell: 'sear', via, target: 'b' });
       return match.log.filter((event: any) => event.t === 'signal' && event.name === 'save.rolled').map((event: any) => event.args.dc);
     };

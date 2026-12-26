@@ -164,7 +164,7 @@ kinds:
 reports:
   # What a Warlock's invocations let it do.
   pact:
-    fields: { has: "list<string>", conjured: string }
+    fields: { has: "list<string>", conjured: string, offered: "list<string>" }
   # Held while Magical Cunning would bring back a slot: it has the use, and has spent a slot of Pact Magic.
   cunning:
     recall: false
@@ -508,7 +508,11 @@ reactions:
     do:
       - if: "roller.featureUses['darkLuck'] > ('darkLuck' in roller.usesSpent ? roller.usesSpent['darkLuck'] : 0)"
         then:
-          - observe: { to: roller, report: dice, key: "'dice'", with: { first: first, second: second, total: "standing(mode, first, second, bonus)" } }
+          - observe:
+              to: roller
+              report: dice
+              key: "'dice'"
+              with: { test: test, ability: ability, first: first, second: second, total: "standing(mode, first, second, bonus)", passed: false, failed: true }
           - prompt: { agent: roller, offer: [darkLuck, holdReaction], as: { chose: used }, default: { used: false } }
           - withdraw: { to: roller, report: dice, key: "'dice'" }
           - if: chose
@@ -596,7 +600,7 @@ reactions:
       who.warlockLevel > 0 && !recallOf(who).pact.exists(r, r.fields.has == who.invocations
         && r.fields.conjured == (who.pactConjured ? who.pactWeapon : ''))
     do:
-      - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations, conjured: "who.pactConjured ? who.pactWeapon : ''" } }
+      - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations, conjured: "who.pactConjured ? who.pactWeapon : ''", offered: "all.weapon.filter(w, w.weaponOfferedBy.size() > 0).map(w, w.id)" } }
 
   - on: creature.told
     when: "who.warlockLevel >= 2"
@@ -624,7 +628,7 @@ reactions:
           to: who
           report: beasts
           key: "'beasts'"
-          with: { forms: "all.statBlock.filter(b, (b.creatureType == 'beast' && b.cr == '0') || b.id in tables.warlockForms['all']).map(b, b.id)" }
+          with: { forms: "familiarForms(who) + all.statBlock.filter(b, b.offeredBy.size() > 0 && b.id in tables.warlockForms['all']).map(b, b.id)" }
       - each: pet
         in: "all.creature.filter(c, c.statBlock.size() > 0 && !c.defeated && familiarOf(c, who))"
         do:
@@ -702,7 +706,7 @@ procedures:
         in: "tables.warlockPreset['cantrips'] + tables.warlockPreset['spells']"
         do:
           - each: it
-            in: "all.spell.filter(s, s.id == id && 'warlock' in s.classes && s.level <= creature.prepareLevel['warlock'] && !(s.id in idsOf(creature.preparedBy, 'warlock')) && !(s.id in idsOf(creature.alwaysBy, 'warlock')))"
+            in: "all.spell.filter(s, s.id == id && openSpell(creature, s) && 'warlock' in s.classes && s.level <= creature.prepareLevel['warlock'] && !(s.id in idsOf(creature.preparedBy, 'warlock')) && !(s.id in idsOf(creature.alwaysBy, 'warlock')))"
             do:
               - if: >-
                   creature.knows.filter(s, (s.level == 0) == (it.level == 0) && s.id in idsOf(creature.preparedBy, 'warlock')).size()
@@ -786,7 +790,7 @@ procedures:
             with: { creature: creature, source: "'warlockTome'", ability: "'cha'", cls: "'warlock'" }
           - let:
               listed: >-
-                all.spell.filter(s, (s.level == 0 || (s.level == 1 && s.ritual)) && s.classes.size() > 0
+                all.spell.filter(s, (s.level == 0 || (s.level == 1 && s.ritual)) && s.classes.size() > 0 && openSpell(creature, s)
                   && !(s.id in idsOf(creature.preparedBy, 'warlock')) && !(s.id in idsOf(creature.alwaysBy, 'warlock'))).map(s, s.id)
           - call: learnSpells
             with: { creature: creature, source: "'warlockTome'", ids: listed, how: "'spellbook'" }
@@ -834,7 +838,7 @@ procedures:
   warlockArcanum:
     params: { creature: creature, spellLevel: int }
     do:
-      - let: { open: "all.spell.filter(s, 'warlock' in s.classes && s.level == spellLevel).map(s, s.id)" }
+      - let: { open: "all.spell.filter(s, 'warlock' in s.classes && s.level == spellLevel && openSpell(creature, s)).map(s, s.id)" }
       - let: { take: "''" }
       - if: creature.warlockPreset
         then:
@@ -860,7 +864,7 @@ procedures:
             in: "range(creature.arcana.size()).filter(i, creature.arcana[i] == old)"
             do:
               - call: warlockChoose
-                with: { creature: creature, from: "all.spell.filter(s, 'warlock' in s.classes && s.level == 6 + n && s.id != old).map(s, s.id)" }
+                with: { creature: creature, from: "all.spell.filter(s, 'warlock' in s.classes && s.level == 6 + n && s.id != old && openSpell(creature, s)).map(s, s.id)" }
                 as: { next: picked }
               - if: "next != ''"
                 then:
@@ -1115,7 +1119,7 @@ intents:
     doc: A Bonus Action bonds a Melee weapon, conjured into its hand or already there.
     actor: creature
     params:
-      weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && ((w.bonus == 0 && !w.magical) || w.id in reports.known[0].fields.weapons)) : []" }
+      weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && ((w.bonus == 0 && !w.magical && reports.pact.exists(r, w.id in r.fields.offered)) || w.id in reports.known[0].fields.weapons)) : []" }
     # A weapon not already in hand needs a free one, which a conjured weapon it replaces leaves.
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0

@@ -71,6 +71,7 @@ kinds:
       grown: { type: list<cell>, default: [], doc: Open ground it has turned to growth. }
       sagging: { type: bool, default: false, carry: true, doc: It collapses as its caster's next turn starts. }
       ablaze: { type: list<cell>, default: [], carry: true, doc: The cells of its area that are burning away. }
+      ablazeOn: { type: list<string>, default: [], carry: true, doc: "For each of those, the id of the creature on whose turn it was lit, or ''." }
 
 reports:
   # That a creature can pass through a liquid's surface.
@@ -89,6 +90,13 @@ reports:
     fields: { who: string, questions: int }
 
 procedures:
+  setAlight:
+    doc: Cells of an area that `burns` catch fire, and burn away in a round.
+    params: { work: ongoing, cells: list<cell> }
+    do:
+      - let: { lit: "cells.filter(p, !(p in work.ablaze))", on: "all.creature.filter(c, c.acting)" }
+      - set: { work.ablaze: "work.ablaze + lit", work.ablazeOn: "work.ablazeOn + lit.map(p, on.size() > 0 ? on[0].id : '')" }
+
   hushAll:
     doc: >-
       Gives Deafened and silence to those wholly inside an area of silence, and takes it from those no longer. `gone` is
@@ -346,7 +354,7 @@ reactions:
       - each: work
         # Over one another, two castings are thorns of one spell.
         in: >-
-          cel.bind(over, all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5 && takesIn(w, creature)),
+          cel.bind(over, all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5 && (!w.spell.floor || grounded(creature)) && takesIn(w, creature)),
             over.size() > 1 ? [over[over.size() - 1]] : over)
         do:
           - call: rollSpell
@@ -410,6 +418,12 @@ reactions:
           agent: caster
           offer: [guidedStrike, stopAiming]
       - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+      # It is over at once, struck or not.
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - call: endSpell
+            with: { work: work }
   - on: weapon.striking
     when: "attacker.effects.exists(e, e.gives.exists(s, s.strikesWith))"
     do:
@@ -472,16 +486,24 @@ reactions:
           - each: still
             in: "[work]"
             do:
-              - if: "still.caster == actor"
+              # A cell burns until the turn it was lit on comes round again, or its caster's where that one has none.
+              - let: { spent: "range(still.ablaze.size()).filter(i, still.ablazeOn[i] == actor.id || (still.caster == actor && !all.creature.exists(c, c.id == still.ablazeOn[i] && !c.dead)))" }
+              - if: "spent.size() > 0"
                 then:
-                  - let: { rest: "zoneCells(still).filter(p, !(p in still.ablaze))" }
-                  - set: { still.ablaze: "[]" }
+                  - let: { gone: "spent.map(i, still.ablaze[i])" }
+                  - let: { rest: "zoneCells(still).filter(p, !(p in gone))", kept: "range(still.ablaze.size()).filter(i, !(i in spent))" }
+                  - set: { still.ablaze: "kept.map(i, still.ablaze[i])", still.ablazeOn: "kept.map(i, still.ablazeOn[i])" }
                   - if: "rest.size() > 0"
                     then:
                       - set: { still.cells: rest }
                       - call: relayArea
                         with: { work: still }
                       - call: settle
+                      - each: left
+                        in: "[work]"
+                        do:
+                          - call: leaveOutside
+                            with: { work: left }
                     else:
                       - call: endSpell
                         with: { work: still }
@@ -492,21 +514,23 @@ reactions:
         in: "all.ongoing.filter(w, w.placed && w.spell.burns)"
         do:
           - let: { caught: "zoneCells(work).filter(p, catches(spell.shape, origin, aim, size, extra, p, 1) && !(p in work.ablaze))" }
-          - set: { work.ablaze: "work.ablaze + caught" }
+          - call: setAlight
+            with: { work: work, cells: caught }
   - on: wound.incoming
     when: "damageType == 'fire' && game.ongoings > 0"
     do:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.burns && takesIn(w, target))"
         do:
-          - set: { work.ablaze: "work.ablaze + [target.pos].filter(p, !(p in work.ablaze))" }
+          - call: setAlight
+            with: { work: work, cells: "spaceAt(target.pos, target.takes).filter(p, zoneHolds(work, work.origin, work.aim, p, 1))" }
 
   # ---- Zone of Truth ----
   - on: spell.area
     when: "all.ongoing.exists(w, w.id == work.id) && work.spell.truth"
     do:
       - let: { caster: work.caster }
-      - set: { game.saveMagic: true, game.saveBy: caster.id }
+      - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: work.spell.id }
       - call: savingThrow
         with: { creature: target, ability: work.spell.save, dc: work.spellDc }
         as: { saved: saved }

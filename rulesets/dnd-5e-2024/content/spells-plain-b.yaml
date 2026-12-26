@@ -107,22 +107,22 @@ entries:
       - { rel: forms, to: hex-cha }
   hex-str:
     kind: spell
-    fields: {name: 'Hex: Strength', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [str], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+    fields: {name: 'Hex: Strength', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [str], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, movesLater: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
   hex-dex:
     kind: spell
-    fields: {name: 'Hex: Dexterity', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [dex], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+    fields: {name: 'Hex: Dexterity', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [dex], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, movesLater: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
   hex-con:
     kind: spell
-    fields: {name: 'Hex: Constitution', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [con], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+    fields: {name: 'Hex: Constitution', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [con], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, movesLater: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
   hex-int:
     kind: spell
-    fields: {name: 'Hex: Intelligence', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [int], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+    fields: {name: 'Hex: Intelligence', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [int], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, movesLater: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
   hex-wis:
     kind: spell
-    fields: {name: 'Hex: Wisdom', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [wis], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+    fields: {name: 'Hex: Wisdom', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [wis], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, movesLater: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
   hex-cha:
     kind: spell
-    fields: {name: 'Hex: Charisma', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [cha], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+    fields: {name: 'Hex: Charisma', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [cha], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, movesLater: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
   hold-monster:
     kind: spell
     fields: {classes: [bard, sorcerer, warlock, wizard], name: Hold Monster, level: 5, school: enchantment, form: save, range: 90, material: true, targetsPerLevel: 1, save: wis, applies: paralyzed, ends: saveAtTurnEnd, concentration: true, lasts: 60}
@@ -251,7 +251,7 @@ entries:
     fields: {classes: [bard, sorcerer, warlock, wizard], name: Suggestion, level: 2, school: enchantment, form: save, range: 30, somatic: false, material: true, save: wis, applies: charmed, endsOn: [allyDamage], mustHear: true, concentration: true, lasts: 28800}
   sunbeam:
     kind: spell
-    fields: {classes: [cleric, druid, sorcerer, wizard], name: Sunbeam, level: 6, school: evocation, form: area, reach: self, shape: line, size: 60, width: 5, material: true, save: con, dice: 6, die: 8, damageType: radiant, half: true, applies: blinded, ends: sourceTurnStart, sunMote: 30, concentration: true, lasts: 60}
+    fields: {classes: [cleric, druid, sorcerer, wizard], name: Sunbeam, onCaster: true, level: 6, school: evocation, form: area, reach: self, shape: line, size: 60, width: 5, material: true, save: con, dice: 6, die: 8, damageType: radiant, half: true, applies: blinded, ends: sourceTurnStart, sunMote: 30, concentration: true, lasts: 60}
     links:
       - { rel: forms, to: sunbeam-mote }
   sunbeam-mote:

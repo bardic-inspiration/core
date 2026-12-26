@@ -232,18 +232,48 @@ reactions:
   - on: spell.aimed
     when: "spell.id == 'reverse-gravity' && !target.defeated"
     do:
-      - if: "hit || !range(9).exists(i, i != 4 && solid(target.pos.offset(i % 3 - 1, floorDiv(i, 3) - 1, 0)))"
+      - if: "hit || !holdNear(target)"
         then:
           - each: work
             in: "all.ongoing.filter(w, w.spell.id == 'reverse-gravity' && w.caster == caster)"
             do:
               - call: fallUp
                 with: { who: target, work: work }
+  - on: spell.area
+    doc: One that comes into it falls up too, unless it catches hold.
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'reverse-gravity' && !target.defeated"
+    do:
+      - let: { holds: false }
+      - if: "holdNear(target)"
+        then:
+          - set: { game.saveMagic: true, game.saveBy: work.caster.id, game.saveSpell: work.spell.id }
+          - call: savingThrow
+            with: { creature: target, ability: "'dex'", dc: work.spellDc }
+            as: { saved: saved }
+          - let: { holds: saved }
+      - each: still
+        in: "[work]"
+        do:
+          - if: "!holds && !target.defeated"
+            then:
+              - call: fallUp
+                with: { who: target, work: still }
+  - on: creature.entered
+    doc: One that held on and has let go, with nothing fixed left in reach, falls up as well.
+    when: "game.ongoings > 0 && creature.hold != 'flying' && !creature.defeated"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.id == 'reverse-gravity' && takesIn(w, creature)
+            && zoneHolds(w, w.origin, w.aim, from, creature.takes) && !creature.effects.exists(e, e.upended) && !holdNear(creature))
+        do:
+          - call: fallUp
+            with: { who: creature, work: work }
   - on: spell.ended
     when: "spell.id == 'reverse-gravity'"
     do:
-      # A fall as it ends calls for no save to keep it up.
-      - set: { work.concentration: false }
+      # A fall as it ends calls for no save to keep it up, and lifts no one again.
+      - set: { work.concentration: false, work.placed: false }
       - each: mark
         in: work.upholds
         do:
@@ -285,7 +315,7 @@ reactions:
         do:
           - if: "!target.defeated"
             then:
-              - set: { game.saveMagic: true, game.saveBy: caster.id }
+              - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: spell.id }
               - call: savingThrow
                 with: { creature: target, ability: "'dex'", dc: dc }
                 as: { saved: saved }
@@ -357,6 +387,13 @@ reactions:
           - withdraw: { to: who, report: rope, key: work.id }
 
 functions:
+  holdNear:
+    doc: Whether there is something fixed beside a creature that it could catch hold of.
+    params: { who: creature }
+    type: bool
+    value: >-
+      range((who.takes + 2) * (who.takes + 2) * who.takes).exists(i, solid(who.pos.offset(i % (who.takes + 2) - 1,
+        floorDiv(i, who.takes + 2) % (who.takes + 2) - 1, floorDiv(i, (who.takes + 2) * (who.takes + 2)))))
   magicShot:
     doc: Whether what a creature fires or throws is magic, by its weapon or by the piece of ammunition.
     params: { who: creature, using: string }
@@ -376,10 +413,11 @@ procedures:
     params: { who: creature, work: ongoing }
     do:
       - let: { at: who.pos, feet: 0, top: "work.aim.z + floorDiv(work.spell.height, 5) - 1", side: who.takes }
-      - while: "at.z < top && spaceAt(at.offset(0, 0, 1), side).all(c, onMap(c) && !solid(c))"
+      - while: "at.z < top && spaceAt(at.offset(0, 0, 1), side).all(c, onMap(c) && !solid(c) && !cellAt(c).barrier)"
         do:
           - let: { at: "at.offset(0, 0, 1)", feet: "feet + 5" }
-      - let: { struck: "at.z < top", by: work.caster }
+      # Past the top of the map is the open sky.
+      - let: { struck: "at.z < top && spaceAt(at.offset(0, 0, 1), side).exists(c, onMap(c) && (solid(c) || cellAt(c).barrier))", by: work.caster }
       - create:
           kind: effect
           as: mark
@@ -406,7 +444,7 @@ procedures:
           - let: { by: work.caster }
           - if: "!who.defeated && !who.blinded && work.cells.exists(c, distance(c, who.pos) <= 20 && clearLine(who.pos, who.takes, c, 1))"
             then:
-              - set: { game.saveMagic: true, game.saveBy: work.caster.id }
+              - set: { game.saveMagic: true, game.saveBy: work.caster.id, game.saveSpell: work.spell.id }
               - call: savingThrow
                 with: { creature: who, ability: "'con'", dc: work.spellDc }
                 as: { saved: saved }
@@ -528,7 +566,7 @@ intents:
                       - let: { saved: shut }
                       - if: "!shut"
                         then:
-                          - set: { game.saveMagic: true, game.saveBy: actor.id }
+                          - set: { game.saveMagic: true, game.saveBy: actor.id, game.saveSpell: spell.id }
                           - call: savingThrow
                             with: { creature: who, ability: "'wis'", dc: "actor.spellDc - modifier" }
                             as: { resisted: saved }

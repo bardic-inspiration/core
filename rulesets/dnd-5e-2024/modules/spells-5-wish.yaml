@@ -2,7 +2,7 @@
 format: 4
 module: { id: spells-5-wish, title: "Wish and Simulacrum" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-5]
+requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-2, spells-5]
 
 enums:
   wishUse: [none, spell, place, casting, health, resistance, immunity]
@@ -31,6 +31,10 @@ reports:
   wishing:
     recall: false
     fields: { spell: string }
+  # What a Wish may copy or be against, told while its caster is asked: the spells a catalogue offers and those it has.
+  wishable:
+    recall: false
+    fields: { spells: "list<string>" }
 
 procedures:
   enduresWish:
@@ -160,8 +164,8 @@ procedures:
 
   wishToCast:
     doc: >-
-      The effect of a spell a Wish duplicates that is cast by an intent of its own. A Shield and a Feather Fall take
-      effect at once. Any other is lent to the caster, to cast there and then with nothing it takes. One the caster holds,
+      The effect of a spell a Wish duplicates that is cast by an intent of its own. A Shield takes effect at once,
+      and so does a Feather Fall, on what is falling then. Any other is lent to the caster, to cast there and then with nothing it takes. One the caster holds,
       or that the GM is to rule, may still be cast until its turn ends.
     params: { caster: creature, spell: spell }
     do:
@@ -169,6 +173,10 @@ procedures:
         then:
           - call: wishFor
             with: { caster: caster, spell: spell }
+      - if: "spell.form == 'feather'"
+        then:
+          - call: catchFalling
+            with: { mage: caster, first: "range(0).map(i, '')" }
       - if: "spell.form == 'ward'"
         then:
           - call: wardSelf
@@ -341,6 +349,7 @@ intents:
         type: slotPool
         in: "castPools(spell, via, slot)"
     effects:
+      - observe: { to: actor, report: wishable, key: "'wishable'", with: { spells: "all.spell.filter(s, openSpell(actor, s)).map(s, s.id)" } }
       - prompt:
           agent: actor
           offer: [wishes, takeBack]
@@ -411,6 +420,7 @@ intents:
             with: { caster: actor, via: via, was: was, had: had }
           - call: refresh
             with: { who: actor }
+      - withdraw: { to: actor, report: wishable, key: "'wishable'" }
 
   wishSpell:
     doc: >-
@@ -423,7 +433,7 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.level <= 8 && s.id != 'wish'
+          all.spell.filter(s, s.level <= 8 && s.id != 'wish' && s.id in reports.wishable[0].fields.spells
             && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape'])
     effects:
       - let: { use: "'spell'", copied: spell }
@@ -452,7 +462,7 @@ intents:
     params:
       spell:
         type: spell
-        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'step'])"
+        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'step'] && s.id in reports.wishable[0].fields.spells)"
       variant: { type: string, in: "spell.form == 'summon' ? spell.variants : ['']" }
     effects:
       - let: { use: "'place'", copied: spell, form: variant }
@@ -467,7 +477,7 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, s.level <= 8 && s.id != 'wish'
+          all.spell.filter(s, s.level <= 8 && s.id != 'wish' && s.id in reports.wishable[0].fields.spells
             && !(s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape', 'summon', 'wall', 'step', 'counter', 'rider']))
     effects:
       - let: { use: "'casting'", copied: spell }
@@ -502,7 +512,7 @@ intents:
     actor: creature
     returns: { copied: spell, went: bool }
     params:
-      against: { type: spell, in: "all.spell.filter(s, s.id != 'wish')" }
+      against: { type: spell, in: "all.spell.filter(s, s.id != 'wish' && s.id in reports.wishable[0].fields.spells)" }
     effects:
       - let: { copied: against, went: true }
 

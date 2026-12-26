@@ -1028,7 +1028,7 @@ reactions:
   # --- Parry -----------------------------------------------------------------------------------------------------
   - on: attack.landing
     when: >-
-      hit && !ranged && target.monster.size() > 0 && target.monster[0].parry > 0 && target.reaction > 0 && target.able
+      hit && !sure && !ranged && target.monster.size() > 0 && target.monster[0].parry > 0 && target.reaction > 0 && target.able
         && target.held.exists(w, !('ammunition' in w.properties))
     do:
       - call: refresh

@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-1-craft, title: "Spells to Create Food and Water, away from a fight" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, senses, wards, revival, toolbox, item-powers, spells-1, spells-1-areas, spells-1-conjure]
+requires: [core, equipment, combat, magic, lasting, zones, senses, wards, revival, spellcraft, toolbox, item-powers, spells-1, spells-1-areas, spells-1-conjure]
 
 enums:
   natureSetting: [outdoors, underground, construction]
@@ -185,6 +185,29 @@ reactions:
         in: "caster.holds.filter(i, i.id == id)"
         do:
           - set: { box.arcaneLocked: "true", box.opensFor: "[caster.id]" }
+      - call: laidOn
+        with: { caster: caster, spell: spell, id: id }
+  - on: spell.ended
+    doc: Dispelled, the lock is gone, and its password with it.
+    when: "spell.id == 'arcane-lock' && work.thing != ''"
+    do:
+      - each: it
+        in: "all.thing.filter(t, t.id == work.thing)"
+        do:
+          - set: { it.arcaneLocked: false, it.opensFor: "[]", it.password: "''", it.unlockedFor: 0 }
+      - each: box
+        in: "all.item.filter(i, i.id == work.thing)"
+        do:
+          - set: { box.arcaneLocked: false, box.opensFor: "[]", box.password: "''", box.unlockedFor: 0 }
+  - on: thing.destroyed
+    doc: A lock or a flame goes with what it is on.
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.thing == thing.id && w.spell.id in ['arcane-lock', 'continual-flame'])"
+        do:
+          - call: endSpell
+            with: { work: work }
   - on: time.passed
     when: "all.item.exists(i, i.unlockedFor > 0)"
     do:
@@ -320,11 +343,13 @@ reactions:
     doc: A soul free and willing goes to a grown clone, without what the old body had.
     when: "creature.cloneReady == 0"
     do:
+      - observe: { to: creature, report: calling, key: "'calling'", with: { who: creature.id, side: creature.side, spell: "'clone'" } }
       - prompt:
           agent: creature
           offer: [comeBack, stayDead]
           as: { back: yes }
           default: { yes: "false" }
+      - withdraw: { to: creature, report: calling, key: "'calling'" }
       - if: back
         then:
           - set: { creature.cloneReady: "-1", creature.dead: "false", creature.defeated: "false", creature.pos: "creature.cloneAt[0]" }
@@ -360,6 +385,19 @@ reactions:
           - set: { it.flame: "true" }
           - call: kindle
             with: { it: it }
+      - call: laidOn
+        with: { caster: caster, spell: spell, id: id }
+  - on: spell.ended
+    when: "spell.id == 'continual-flame' && work.thing != ''"
+    do:
+      - each: it
+        in: "all.thing.filter(t, t.id == work.thing)"
+        do:
+          - set: { it.flame: false }
+      - each: light
+        in: "all.glow.filter(g, g.item == work.thing)"
+        do:
+          - destroy: light
 
   # ---- Water ----------------------------------------------------------------------------------------------------------
   - on: spell.placed
@@ -532,6 +570,24 @@ procedures:
           - withdraw: { to: caster, report: s1Things, key: "'things'" }
           - let: { picked: "one in ids ? one : ''" }
 
+  laidOn:
+    doc: Ties the casting that has just been laid on an object to it, so that what dispels the spell finds it. With no object, it ends.
+    params: { caster: creature, spell: spell, id: string }
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id && w.thing == '')"
+        do:
+          - set: { work.thing: id }
+          - if: "id == ''"
+            then:
+              - call: endSpell
+                with: { work: work }
+            else:
+              - if: spell.lightsThing
+                then:
+                  - emit: light.shed
+                    with: { work: work }
+
   kindle:
     doc: A flame sheds Bright Light in a 20-foot radius and Dim Light 20 feet beyond.
     params: { it: thing }
@@ -593,7 +649,7 @@ procedures:
     do:
       - let: { wielded: work.spell, slotLevel: work.level }
       - let: { by: work.caster }
-      - set: { game.saveMagic: true, game.saveBy: by.id }
+      - set: { game.saveMagic: true, game.saveBy: by.id, game.saveSpell: work.spell.id }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }
@@ -791,6 +847,11 @@ intents:
             then:
               - call: kindle
                 with: { it: it }
+              - each: work
+                in: "all.ongoing.filter(w, w.thing == it.id && w.spell.lightsThing)"
+                do:
+                  - emit: light.shed
+                    with: { work: work }
 
   clearTheAir:
     doc: Ruled by the GM. The caster of Control Weather changes the sky, which takes 1d4 x 10 minutes.

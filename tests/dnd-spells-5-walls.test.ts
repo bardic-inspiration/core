@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
 import { act, duel, fields, lost, passTurn, spellEntities } from './dnd-spells-5.ts';
-import { rule, table } from './dnd-table.ts';
+import { rule, signals, table } from './dnd-table.ts';
 
 const state = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
 /** Casts a wall whose middle is at `at`, running the way and to the side given. */
@@ -29,6 +29,13 @@ describe('Wall of Fire', () => {
     const west = fire(-1, [3, 3, 3, 3, 3, 1]);
     passTurn(west, 'b');
     expect([lost(east, 'b'), lost(west, 'b')]).toEqual([15, 0]);
+  });
+
+  it('gives a save as it appears, and none after', () => {
+    // A save would halve the damage. None is asked for, though a 20 waits.
+    const match = fire(1, [3, 3, 3, 3, 3, 20]);
+    passTurn(match, 'b');
+    expect([lost(match, 'b'), signals(match, 'save.rolled').filter((s) => s.creature === 'b').length]).toEqual([15, 0]);
   });
 
   it('is opaque', () => {
@@ -80,6 +87,30 @@ describe('Wall of Thorns', () => {
     const match = duel(['wall-of-thorns'], [], { at: [10, 4] }, { at: [1, 4], fields: { castsAs: 11 } }, { space: wide });
     raise(match, 'wall-of-thorns', [8, 4], 'south');
     expect([state(match, 'cellAt(cell(8, 4, 0)).obscure'), state(match, 'cellAt(cell(8, 4, 0)).drag'), state(match, 'cellAt(cell(8, 4, 0)).terrain')]).toEqual(['heavy', 2, 'difficult']);
+  });
+});
+
+describe('how high a Wall of Thorns stands', () => {
+  it('is 10 feet along a line and 20 feet around a ring', () => {
+    const height = (run: string) => {
+      const match = duel(['wall-of-thorns'], [], { at: [14, 4] }, { at: [1, 4], fields: { castsAs: 11 } }, { space: { ...wide, levels: 6 } });
+      raise(match, 'wall-of-thorns', [8, 4], run);
+      return Math.max(...state(match, 'all.ongoing[0].cells').map((c: { z: number }) => c.z)) + 1;
+    };
+    expect([height('south'), height('ring')]).toEqual([2, 4]);
+  });
+});
+
+describe('Dispel Magic aimed at a wall', () => {
+  it('ends one of solid ice or stone, with a check or a slot of its level', () => {
+    for (const [wall, level] of [['wall-of-ice', 7], ['wall-of-stone', 6]] as const) {
+      const match = duel([wall, 'dispel-magic'], [], { at: [14, 4] }, { at: [1, 4], fields: { castsAs: 17 } }, { space: wide });
+      raise(match, wall, [8, 4], 'south', 1);
+      passTurn(match, 'a');
+      passTurn(match, 'b');
+      act(match, 'a', 'castDispelArea', { spell: 'dispel-magic', slot: level, at: { x: 8, y: 4, z: 0 } });
+      expect(state(match, 'all.ongoing.size()')).toBe(0);
+    }
   });
 });
 

@@ -31,11 +31,12 @@ tables:
 
 functions:
   masterKinds:
-    doc: The kinds of weapon in the match that a class lets a creature master, every weapon of the kind, and that it hasn't.
+    doc: The kinds of weapon, among those offered or carried, that a class lets a creature master, every weapon of the kind, and that it hasn't.
     params: { who: creature, cls: string }
     type: list<string>
     value: >-
-      all.weapon.filter(w, all.weapon.all(v, v.sort != w.sort || masterable(who, cls, v))
+      all.weapon.filter(w, (w.weaponOfferedBy.size() > 0 || who.wields.exists(o, o.id == w.id))
+        && all.weapon.all(v, v.sort != w.sort || masterable(who, cls, v))
         && !who.masteredBy.exists(k, w.sort in who.masteredBy[k])).map(w, w.sort).distinct()
 
 kinds:
@@ -121,7 +122,6 @@ relations:
   # What a catalogue brings into a match for a character to start with or buy.
   offersWeapons: { from: catalogue, to: weapon, inverse: weaponOfferedBy }
   offersArmor: { from: catalogue, to: armor, inverse: armorOfferedBy }
-  offersSpells: { from: catalogue, to: spell, inverse: spellOfferedBy }
   offersItems: { from: catalogue, to: item, inverse: itemOfferedBy }
 
 reports:
@@ -153,7 +153,7 @@ reports:
     fields: { left: int }
   shop:
     recall: false
-    fields: { cp: int, weapons: "list<string>", armor: "list<string>" }
+    fields: { cp: int, weapons: "list<string>", armor: "list<string>", wares: "list<string>" }
   # The uses a creature has left of each class feature, keyed by the feature.
   featureLeft:
     recall: false
@@ -390,7 +390,7 @@ procedures:
   chooseMasteries:
     doc: >-
       Kinds of weapon to unlock the mastery property of for a class, chosen one at a time until there are as many as
-      `masteryMax` says: of those in the match, any the class allows and the creature hasn't mastered.
+      `masteryMax` says: of those a catalogue offers or it carries, any the class allows and the creature hasn't mastered.
     params: { creature: creature, cls: className }
     do:
       - let: { key: string(cls), more: true }
@@ -546,7 +546,7 @@ procedures:
               had: >-
                 idsOf(creature.alwaysBy, string(source))
                   + (how == 'spellbook' ? idsOf(creature.learnedBy, string(source)) : idsOf(creature.preparedBy, string(source)))
-          - let: { open: "from.filter(i, !(i in had) && all.spell.exists(s, s.id == i))", picked: "''" }
+          - let: { open: "from.filter(i, !(i in had) && all.spell.exists(s, s.id == i && openSpell(creature, s)))", picked: "''" }
           - if: "open.size() > 0"
             then:
               - observe: { to: creature, report: spellPick, key: "'spell'", with: { source: string(source), from: open, leaving: false } }
@@ -583,7 +583,7 @@ procedures:
     params: { creature: creature, source: spellSource, out: list<string>, into: list<string>, how: spellHow, sameLevel: bool }
     do:
       - let:
-          fresh: "all.spell.filter(s, s.id in into && !(s.id in idsOf(creature.preparedBy, string(source))) && !(s.id in idsOf(creature.alwaysBy, string(source))))"
+          fresh: "all.spell.filter(s, s.id in into && openSpell(creature, s) && !(s.id in idsOf(creature.preparedBy, string(source))) && !(s.id in idsOf(creature.alwaysBy, string(source))))"
       - let:
           loose: >-
             all.spell.filter(o, o.id in out && (o.id in idsOf(creature.preparedBy, string(source)) || o.id in idsOf(creature.alwaysBy, string(source)))
@@ -732,6 +732,7 @@ procedures:
                 cp: creature.wealth
                 weapons: "creature.wields.map(w, w.id)"
                 armor: "creature.dons.map(a, a.id)"
+                wares: "all.weapon.filter(w, w.weaponOfferedBy.size() > 0).map(w, w.id) + all.armor.filter(a, a.armorOfferedBy.size() > 0).map(a, a.id)"
           - prompt:
               agent: creature
               offer: [buyWeapon, buyArmor, doneShopping]
@@ -915,7 +916,7 @@ intents:
       weapon:
         type: weapon
         in: >-
-          all.weapon.filter(w, w.price > 0 && !w.magical && w.price <= reports.shop[0].fields.cp)
+          all.weapon.filter(w, w.price > 0 && !w.magical && w.price <= reports.shop[0].fields.cp && w.id in reports.shop[0].fields.wares)
     effects:
       - call: spendCoins
         with: { creature: actor, cp: weapon.price }
@@ -930,7 +931,7 @@ intents:
       armor:
         type: armor
         in: >-
-          all.armor.filter(a, a.price > 0 && !a.barding && a.price <= reports.shop[0].fields.cp && !(a.id in reports.shop[0].fields.armor))
+          all.armor.filter(a, a.price > 0 && !a.barding && a.price <= reports.shop[0].fields.cp && !(a.id in reports.shop[0].fields.armor) && a.id in reports.shop[0].fields.wares)
     effects:
       - call: spendCoins
         with: { creature: actor, cp: armor.price }

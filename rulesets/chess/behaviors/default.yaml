@@ -19,19 +19,45 @@ helpers:
         : kind == 'king' ? max(dx, dy) == 1
         : kind == 'pawn' ? dx == 1 && to.y - from.y == forward
         : dx + dy > 0 && ((kind != 'bishop' && dx * dy == 0) || (kind != 'rook' && dx == dy))))
-  open:
-    doc: No square strictly between two in line is one of `board`. Two that are not in line have none between them.
-    params: { from: cell, to: cell, board: "list<cell>" }
-    type: bool
+  bearing:
+    doc: >-
+      The pieces of both sides that bear on a square, were the board between them empty. It works that out itself, since
+      a piece's `aim` lists every such square, and a player's view would work out all of them at each decision.
+    params: { to: cell }
+    type: list<piece>
+    value: >-
+      all.piece.filter(p, cel.bind(dx, abs(to.x - p.pos.x), cel.bind(dy, abs(to.y - p.pos.y),
+        p.type == 'knight' ? dx * dy == 2
+        : p.type == 'king' ? max(dx, dy) == 1
+        : p.type == 'pawn' ? dx == 1 && to.y - p.pos.y == p.forward
+        : dx + dy > 0 && ((p.type != 'bishop' && dx * dy == 0) || (p.type != 'rook' && dx == dy)))))
+  between:
+    doc: The squares strictly between two in line that are full now. Two that are not in line have none.
+    params: { from: cell, to: cell }
+    type: list<cell>
     value: >-
       cel.bind(dx, to.x - from.x, cel.bind(dy, to.y - from.y,
-        (dx * dy != 0 && abs(dx) != abs(dy))
-        || range(max(abs(dx), abs(dy)) - 1).all(i, !(from.offset(sign(dx) * (i + 1), sign(dy) * (i + 1)) in board))))
-  after:
-    doc: The squares that are full once a piece has moved.
-    params: { piece: piece, to: cell }
-    type: list<cell>
-    value: "all.piece.filter(q, q.id != piece.id && q.pos != to).map(q, q.pos) + [to]"
+        dx * dy != 0 && abs(dx) != abs(dy) ? []
+        : range(max(abs(dx), abs(dy)) - 1).map(i, from.offset(sign(dx) * (i + 1), sign(dy) * (i + 1)))
+          .filter(c, all.piece.exists(q, q.pos == c))))
+  crosses:
+    doc: A square is strictly between two in line.
+    params: { at: cell, from: cell, to: cell }
+    type: bool
+    value: >-
+      cel.bind(dx, to.x - from.x, cel.bind(dy, to.y - from.y, cel.bind(ax, at.x - from.x, cel.bind(ay, at.y - from.y,
+        (dx * dy == 0 || abs(dx) == abs(dy)) && ax * dy == ay * dx && ax * dx >= 0 && ay * dy >= 0
+          && max(abs(ax), abs(ay)) > 0 && max(abs(ax), abs(ay)) < max(abs(dx), abs(dy))))))
+  open:
+    doc: Once a piece has moved from `left` to `at`, no full square is strictly between two in line.
+    params: { from: cell, to: cell, left: cell, at: cell }
+    type: bool
+    value: "between(from, to).all(c, c == left) && !crosses(at, from, to)"
+  past:
+    doc: As `open`, for a square that the enemy king `k` leaves as it goes.
+    params: { from: cell, to: cell, left: cell, k: cell, at: cell }
+    type: bool
+    value: "between(from, to).all(c, c == left || c == k) && !crosses(at, from, to)"
   risk:
     doc: >-
       What standing on a square costs, by the one exchange after it: all the piece is worth where nothing holds the
@@ -39,13 +65,12 @@ helpers:
     params: { piece: piece, to: cell, becomes: pieceType }
     type: int
     value: >-
-      cel.bind(board, after(piece, to),
-        cel.bind(takers, all.piece.filter(e, e.owner != piece.owner && e.pos != to
-            && bears(e.type, e.forward, e.pos, to) && open(e.pos, to, board)).map(e, e.type == 'king' ? 100 : tables.worth[e.type]),
-          takers.size() == 0 ? 0
-          : all.piece.exists(d, d.owner == piece.owner && d.id != piece.id && bears(d.type, d.forward, d.pos, to) && open(d.pos, to, board))
-            ? max(0, tables.worth[becomes] - takers.min())
-            : tables.worth[becomes]))
+      cel.bind(takers, bearing(to).filter(e, e.owner != piece.owner && open(e.pos, to, piece.pos, to))
+          .map(e, e.type == 'king' ? 100 : tables.worth[e.type]),
+        takers.size() == 0 ? 0
+        : bearing(to).exists(d, d.owner == piece.owner && d.id != piece.id && open(d.pos, to, piece.pos, to))
+          ? max(0, tables.worth[becomes] - takers.min())
+          : tables.worth[becomes])
   enemyKing:
     params: { side: seat }
     type: cell
@@ -55,24 +80,23 @@ helpers:
     params: { piece: piece, to: cell, becomes: pieceType }
     type: bool
     value: >-
-      bears(becomes, piece.forward, to, enemyKing(piece.owner)) && open(to, enemyKing(piece.owner), after(piece, to))
+      bears(becomes, piece.forward, to, enemyKing(piece.owner)) && open(to, enemyKing(piece.owner), piece.pos, to)
   checked:
     doc: The move leaves the enemy king in check, from the piece that moves or from one behind it.
     params: { piece: piece, to: cell, becomes: pieceType }
     type: bool
     value: >-
-      checks(piece, to, becomes) || cel.bind(k, enemyKing(piece.owner), all.piece.exists(a, a.owner == piece.owner && a.id != piece.id
-        && a.type in ['bishop', 'rook', 'queen'] && bears(a.type, a.forward, a.pos, k) && open(a.pos, k, after(piece, to))))
+      checks(piece, to, becomes) || cel.bind(k, enemyKing(piece.owner), bearing(k).exists(a, a.owner == piece.owner && a.id != piece.id
+        && a.type in ['bishop', 'rook', 'queen'] && open(a.pos, k, piece.pos, to)))
   flights:
     doc: How many squares the enemy king could go to after the move.
     params: { piece: piece, to: cell, becomes: pieceType }
     type: int
     value: >-
-      cel.bind(k, enemyKing(piece.owner), cel.bind(board, after(piece, to).filter(c, c != k),
+      cel.bind(k, enemyKing(piece.owner),
         neighbors(k).filter(g, !all.piece.exists(e, e.owner != piece.owner && e.pos == g && g != to)
-          && !(g != to && bears(becomes, piece.forward, to, g) && open(to, g, board))
-          && !all.piece.exists(a, a.owner == piece.owner && a.id != piece.id && a.pos != g
-            && bears(a.type, a.forward, a.pos, g) && open(a.pos, g, board))).size()))
+          && !(g != to && bears(becomes, piece.forward, to, g) && past(to, g, piece.pos, k, to))
+          && !bearing(g).exists(a, a.owner == piece.owner && a.id != piece.id && past(a.pos, g, piece.pos, k, to))).size())
   othersMove:
     doc: An enemy piece other than its king has a move that this one leaves it.
     params: { piece: piece, to: cell }
@@ -86,7 +110,7 @@ helpers:
       cel.bind(k, enemyKing(piece.owner), cel.bind(line, [to] + range(max(abs(k.x - to.x), abs(k.y - to.y)) - 1)
           .map(i, to.offset(sign(k.x - to.x) * (i + 1), sign(k.y - to.y) * (i + 1))),
         all.piece.exists(e, e.owner != piece.owner && e.type != 'king' && e.pos != to
-          && (e.moves.exists(m, m in line) || (bears(e.type, e.forward, e.pos, to) && open(e.pos, to, after(piece, to)))))))
+          && (e.moves.exists(m, m in line) || (bears(e.type, e.forward, e.pos, to) && open(e.pos, to, piece.pos, to))))))
   ends:
     doc: 1 for a move that mates, -1 for one that stalemates, and 0 for any other.
     params: { piece: piece, to: cell, becomes: pieceType }

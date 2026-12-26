@@ -65,9 +65,9 @@ functions:
 reactions:
   # ---- Telekinesis ----
   - on: spell.aimed
-    when: "hit && spell.kinetic && !target.defeated && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+    doc: A new target releases the old one, whether or not it saves.
+    when: "spell.kinetic"
     do:
-      # A new target releases the old one.
       - each: held
         in: >-
           all.creature.filter(c, c.id != target.id && c.effects.exists(e, e.source == caster && e.gives.exists(s, s.kinetic)))
@@ -76,6 +76,10 @@ reactions:
             in: "held.effects.filter(e, e.source == caster && e.gives.exists(s, s.kinetic))"
             do:
               - destroy: grip
+          - call: settle
+  - on: spell.aimed
+    when: "hit && spell.kinetic && !target.defeated && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+    do:
       - each: old
         in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.kinetic))"
         do:
@@ -261,7 +265,7 @@ reactions:
     doc: One given no command stays where it is.
     when: "actor.raisedBy.size() > 0"
     do:
-      - if: "actor.raisedBy[0].spell.servant && !actor.raisedBy[0].kept"
+      - if: "actor.raisedBy[0].spell.servant && !actor.ordered"
         then:
           - set: { actor.movement: 0 }
   - on: hp.empty
@@ -339,7 +343,7 @@ intents:
                   - let: { saved: "saved || shut" }
               - if: "!saved"
                 then:
-                  - set: { game.saveMagic: true, game.saveBy: actor.id }
+                  - set: { game.saveMagic: true, game.saveBy: actor.id, game.saveSpell: "'telekinesis'" }
                   - call: savingThrow
                     with: { creature: who, ability: "'str'", dc: actor.spellDc }
                     as: { held: saved }

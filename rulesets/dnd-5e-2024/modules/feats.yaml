@@ -444,7 +444,7 @@ procedures:
             then:
               - let:
                   open: >-
-                    all.spell.filter(s, s.level == (i < 2 ? 0 : 1) && school in s.classes
+                    all.spell.filter(s, s.level == (i < 2 ? 0 : 1) && school in s.classes && openSpell(creature, s)
                       && !(s.id in idsOf(creature.alwaysBy, string(feat)))).map(s, s.id)
               - if: "open.size() > 0"
                 then:

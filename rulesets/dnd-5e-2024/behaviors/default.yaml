@@ -2,8 +2,8 @@
 #
 # A creature scores from what it has been told: its own state (`reports.me`, `reports.known`), the creatures it knows of
 # (`reports.contact`, each under its key, which is what a `target` is), what it last saw of one gone from sight
-# (`recall.contact`), what it saw others spend their actions on (`recall.acted`), the damage types it has found a creature
-# to resist (`reports.resist`), what has stopped its spells (`reports.stopped`, `reports.nothing`), what bars its way (`reports.solid`, `reports.force`, `reports.barred`), and the public map.
+# (`recall.contact`), what it saw others spend their actions on (`recall.acted`), what it has found a creature to
+# resist or be immune to (`reports.resist`), what has stopped its spells (`reports.stopped`, `reports.nothing`), what bars its way (`reports.solid`, `reports.force`, `reports.barred`), and the public map.
 #
 # `company` knows what every intent of a fight is worth, and the others extend it: each says where it stands, whom it goes
 # for and what it holds back. A module's own intents are scored for `company` in a set of its own beside this one.
@@ -237,12 +237,12 @@ helpers:
   swing:
     doc: >-
       What an attack with a weapon should come to where the target stands, about two in three hitting, and half as much where
-      the target has been found to resist it. One that throws its only weapon has none left.
+      the target has been found to resist it, or nothing where it is immune. One that throws its only weapon has none left.
     params: { weapon: weapon, target: string }
     type: number
     value: >-
       cel.bind(far, gap(reports.me[0].fields.pos, target) > weapon.meleeReach,
-        double(blow(weapon)) * (practised() ? 1.05 : 0.65) * (reports.resist.exists(r, r.key == target + '/' + string(weapon.damageType)) ? 0.5 : 1.0) * (far && weapon.ranged == false && reports.known[0].fields.weapons.size() == 1 ? 0.5 : 1.0))
+        double(blow(weapon)) * (practised() ? 1.05 : 0.65) * double(share(target, string(weapon.damageType))) * 0.5 * (far && weapon.ranged == false && reports.known[0].fields.weapons.size() == 1 ? 0.5 : 1.0))
   edge:
     doc: >-
       What helps an attack on a target and what hampers it, one for each: it can't defend itself, it is Prone and close, the
@@ -295,10 +295,16 @@ helpers:
     value: >-
       toll(string(spell.applies)) + spell.slow * 2 + (spell.unveils ? 70 : 0) + (spell.push > 0 ? 10 : 0)
         + (spell.disadvantageOn.size() > 0 ? 25 : 0) + (spell.options.size() > 0 && spell.dice == 0 ? 70 : 0)
-  resists:
-    params: { target: string, spell: spell }
-    type: bool
-    value: "reports.resist.exists(r, r.key == target + '/' + string(spell.damageType))"
+  share:
+    doc: "How much of some damage, or of a condition, it expects a creature to take from what it has seen of it: 2 for all, 1 for half and 0 for none."
+    params: { target: string, of: string }
+    type: int
+    value: "([2] + reports.resist.filter(r, r.key == target + '/' + of).map(r, r.fields.immune ? 0 : 1)).min()"
+  staggers:
+    doc: What a spell does to one enemy beside its damage, which is nothing where that enemy has shrugged such a condition off.
+    params: { spell: spell, target: string }
+    type: int
+    value: "spell.applies != 'none' && share(target, string(spell.applies)) == 0 ? 0 : hampers(spell)"
   thwarted:
     doc: >-
       Whether it knows of something that would stop a spell at a target: a ward that was seen to stop it, or a barrier to every
@@ -339,11 +345,11 @@ helpers:
     type: int
     value: >-
       cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields, cel.bind(more, max(0, slot - spell.level),
-        cel.bind(each, floorDiv(pains(spell, slot), resists(target, spell) ? 2 : 1),
+        cel.bind(each, floorDiv(pains(spell, slot) * share(target, string(spell.damageType)), 2),
         cel.bind(shots, spell.count + spell.countPerLevel * more + (spell.beams && reports.magicState.size() > 0 ? reports.magicState[0].fields.tier - 1 : 0),
           spell.form == 'darts' ? each * shots
-            : spell.form == 'attack' ? floorDiv(each * shots * (t.paralyzed ? 9 : 6), 10) + floorDiv(hampers(spell), 2)
-            : spell.form == 'save' ? floorDiv(each * (spell.half ? 3 : 2), 4) + (t.paralyzed || !t.able ? 0 : floorDiv(hampers(spell), 2))
+            : spell.form == 'attack' ? floorDiv(each * shots * (t.paralyzed ? 9 : 6), 10) + floorDiv(staggers(spell, target), 2)
+            : spell.form == 'save' ? floorDiv(each * (spell.half ? 3 : 2), 4) + (t.paralyzed || !t.able ? 0 : floorDiv(staggers(spell, target), 2))
             : spell.dice > 0 ? floorDiv(each * 6, 10)
             : spell.concentration && spell.time == 'bonus' ? 130 : 0))))
   good:
@@ -382,7 +388,7 @@ helpers:
       cel.bind(more, max(0, slot - spell.level), cel.bind(each, pains(spell, slot),
         caught(spell.shape, at, spell.size + spell.sizePerLevel * more,
             spell.shape == 'cylinder' ? spell.height : spell.shape == 'line' ? spell.width : reports.me[0].fields.takes)
-          .map(who, cel.bind(one, floorDiv(each * (spell.half ? 3 : 2) * (spell.lasts > 0 && spell.concentration ? 2 : 1), resists(who, spell) ? 8 : 4) + floorDiv(hampers(spell), 2)
+          .map(who, cel.bind(one, floorDiv(each * (spell.half ? 3 : 2) * (spell.lasts > 0 && spell.concentration ? 2 : 1) * share(who, string(spell.damageType)), 8) + floorDiv(staggers(spell, who), 2)
               + (spell.leaves != 'open' ? 15 : 0),
             who == reports.known[0].fields.self ? (spell.reach == 'self' || spell.chooses ? 0 : -2 * one)
               : thwarted(spell, slot, who) ? 0
@@ -608,7 +614,7 @@ behaviors:
       placeAt: "placedWell(at)"
       # Nothing has changed since it began, so it would only begin again.
       takeBack: -1000
-      castWard: "cel.bind(total, reports.incoming[0].fields.total, total == 0 || total < reports.me[0].fields.armorClass + 5 ? 300 : -1)"
+      castWard: "cel.bind(total, reports.incoming[0].fields.total, !reports.incoming[0].fields.sure && (total == 0 || total < reports.me[0].fields.armorClass + 5) ? 300 : -1)"
       counterspell: "reports.casting[0].fields.level >= 2 ? 50 + reports.casting[0].fields.level * 20 - slot * slot * 2 : -1"
       holdCasting: 0
       # A further ray, dart or target goes to one that is Bloodied, if there is one, and else to one it has aimed at already.
@@ -654,7 +660,10 @@ behaviors:
       weaponStrike: *strikes
       feyStrike: *strikes
       handBegin: "friend(target) && deed != 'interposing' ? -5 : 10"
-      releaseSpell: "friend(target) ? -5 : 100"
+      # A spell that helps goes to a friend, and another to an enemy, the one that set it off first.
+      releaseSpell: >-
+        friend(target) != all.spell.exists(s, s.id == reports.holding[0].fields.spell && (s.friendly || s.form in ['heal', 'temporary', 'bestow'])) ? -5
+          : reports.leaving.exists(r, r.fields.who == target) ? 100 : 90
       exhale: &breath "crowd(at, 5) > 0 ? 80 + crowd(at, 5) * 30 : -1"
       spiritBreath: *breath
       rollFlames: "crowd(to, 5) > 0 ? 80 : -1"
@@ -677,7 +686,10 @@ behaviors:
 
       # ── The rest of a turn ──
       rollSave: 1
-      failSave: 0
+      # A friend's spell that does it no harm is let through.
+      failSave: >-
+        reports.saving.exists(s, s.fields.by != '' && friend(s.fields.by) && s.fields.against.size() == 0
+          && all.spell.exists(p, p.id == s.fields.spell && p.dice + p.flat == 0)) ? 2 : 0
       saveFirst: 1
       burnFirst: 0
       # An additional action or a Bonus Action goes before the action that may be anything.

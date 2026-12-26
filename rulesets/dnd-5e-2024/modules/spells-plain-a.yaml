@@ -34,11 +34,11 @@ reactions:
     do:
       - set: { work.spared: "work.spared + [caster.id]" }
 
-  # Enthrall: one the caster's side is fighting succeeds.
+  # Enthrall: one the caster's side is fighting, at any distance, succeeds.
   - on: spell.aimed
     when: "spell.id == 'enthrall' && hit"
     do:
-      - if: "all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5))"
+      - if: "fought(caster, target)"
         then:
           - each: held
             in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
@@ -135,6 +135,10 @@ reactions:
         do:
           - call: beastShape
             with: { caster: caster, work: work, target: target, first: true }
+  - on: spell.parted
+    when: "who.id in work.plainShaped"
+    do:
+      - set: { work.plainShaped: "work.plainShaped.filter(i, i != who.id)", part.plainShaped: "[who.id]" }
   - on: spell.ended
     doc: The Temporary Hit Points of an Animal Shapes form vanish with the spell.
     when: "spell.id == 'animal-shapes'"
@@ -233,7 +237,9 @@ intents:
               - let: { spots: "victim == actor ? [] : swordSpots(actor, work.aim, 30, victim)" }
               - if: "spots.size() > 0"
                 then:
-                  - set: { actor.bonus: "actor.bonus - 1", work.aim: "spots[0]" }
+                  - call: takeBonus
+                    with: { who: actor }
+                  - set: { work.aim: "spots[0]" }
                   - call: takeCasting
                     with: { work: work }
                     as: { was: was, had: had }

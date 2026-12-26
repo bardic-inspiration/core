@@ -27,6 +27,7 @@ kinds:
     derived:
       acFloor: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.acFloor > 0) ? self.boons.map(b, b.acFloor).max() : 0" } }
       healsMax: { sources: { spells: "self.effects.size() > 0 && self.boons.exists(b, b.healsMax)" } }
+      atPeace: { sources: { calmed: "self.calmedFrom != ''" } }
       curSwim: { sources: { gills: "self.effects.size() > 0 && self.boons.exists(b, b.gills) ? self.curSpeed : 0" } }
       unhealable: { sources: { chilled: "self.effects.size() > 0 && self.effects.exists(e, e.s1Tag == 'chill') ? 1000000 : 0" } }
 
@@ -127,10 +128,14 @@ procedures:
               - let: { going: false }
 
   lashOut:
-    doc: One melee attack against a creature chosen at random from those within reach.
+    doc: One melee attack against a creature chosen at random from those within reach, with the first it has that reaches.
     params: { who: creature }
     do:
-      - let: { near: "all.creature.filter(c, c.id != who.id && !c.defeated && atFeet(who, c, 5))" }
+      - let:
+          blows: "who.shaped || who.statBlock.size() == 0 ? [] : who.statBlock[0].strikes.filter(b, !b.ranged).map(b, b.reach)"
+          blades: "who.held.filter(w, !w.ranged).map(w, w.meleeReach)"
+      - let: { far: "([blows.size() + blades.size() == 0 ? 5 : 0] + blows + blades).max()" }
+      - let: { near: "all.creature.filter(c, c.id != who.id && !c.defeated && atFeet(who, c, far) && clearLine(who.pos, who.takes, c.pos, c.takes))" }
       - if: "near.size() > 0"
         then:
           - roll: { as: pick, d: "near.size()" }
@@ -140,16 +145,16 @@ procedures:
               - each: blow
                 in: who.statBlock[0].strikes
                 do:
-                  - if: "!mauled && !blow.ranged"
+                  - if: "!mauled && !blow.ranged && atFeet(who, victim, blow.reach)"
                     then:
                       - let: { mauled: true }
                       - call: maul
                         with: { attacker: who, attack: blow, target: victim }
-          - if: "!mauled && who.held.exists(w, !w.ranged)"
+          - if: "!mauled && who.held.exists(w, !w.ranged && atFeet(who, victim, w.meleeReach))"
             then:
               - let: { mauled: true }
               - call: strike
-                with: { attacker: who, weapon: "who.held.filter(w, !w.ranged)[0]", target: victim, bare: "false" }
+                with: { attacker: who, weapon: "who.held.filter(w, !w.ranged && atFeet(who, victim, w.meleeReach))[0]", target: victim, bare: "false" }
           - if: "!mauled"
             then:
               - call: unarmedStrike
@@ -308,7 +313,7 @@ reactions:
         do:
           - if: "actor.able"
             then:
-              - set: { game.saveMagic: true, game.saveBy: held.source.id }
+              - set: { game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
               - call: savingThrow
                 with: { creature: actor, ability: "'wis'", dc: held.dc }
                 as: { saved: saved }
@@ -331,9 +336,9 @@ reactions:
               - call: harm
                 with: { by: attacker, target: target, amount: extra, damageType: "'necrotic'" }
               - set: { game.sameHit: "false" }
-  - on: spell.aimed
-    doc: And with a spell that needs no attack roll, which no blow is.
-    when: "hit && spell.form != 'attack' && spell.dice > 0 && !target.defeated && target.effects.size() > 0"
+  - on: spell.hurt
+    doc: And with a spell that needs no attack roll, or strikes from what it conjured.
+    when: "!target.defeated"
     do:
       - if: "target.effects.exists(e, e.source == caster && e.gives.exists(s, s.curse == 'damage'))"
         then:
@@ -341,7 +346,7 @@ reactions:
             in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.curse == 'damage')).map(e, e.gives[0])"
             do:
               - call: rollSpell
-                with: { caster: caster, spell: hexed, level: hexed.level, n: 1, die: 8, damageType: "'necrotic'", heals: false }
+                with: { caster: caster, spell: hexed, level: hexed.level, n: "critical ? 2 : 1", die: 8, damageType: "'necrotic'", heals: false }
                 as: { extra: total }
               - call: harm
                 with: { by: caster, target: target, amount: extra, damageType: "'necrotic'" }
@@ -371,7 +376,7 @@ reactions:
                   - each: still
                     in: "[held]"
                     do:
-                      - set: { game.saveAgainst: still.condition, game.saveMagic: true, game.saveBy: still.source.id }
+                      - set: { game.saveAgainst: still.condition, game.saveMagic: true, game.saveBy: "still.source == whom ? '' : still.source.id", game.saveEffect: still.id }
                       - call: savingThrow
                         with: { creature: whom, ability: still.save, dc: still.dc }
                         as: { saved: saved }
@@ -441,6 +446,10 @@ reactions:
         in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
         do:
           - set: { work.s1Ids: "work.s1Ids + [target.id]" }
+  - on: spell.parted
+    when: "who.id in work.s1Ids"
+    do:
+      - set: { work.s1Ids: "work.s1Ids.filter(i, i != who.id)", part.s1Ids: "[who.id]" }
   - on: spell.ended
     when: "spell.charms"
     do:
@@ -505,7 +514,7 @@ reactions:
           - if: "!shut"
             then:
               - call: strikeSave
-                with: { caster: caster, spell: spell, target: struck, from: caster.pos, side: caster.takes, total: total, more: extra, damageType: "'lightning'" }
+                with: { caster: caster, spell: spell, level: level, target: struck, from: caster.pos, side: caster.takes, total: total, more: extra, damageType: "'lightning'" }
                 as: { saved: saved }
 
   # Chromatic Orb: rolled die by die, so that a matching pair can leap.
@@ -575,7 +584,7 @@ reactions:
               - each: held
                 in: "actor.effects.filter(e, e.source == master && e.gives.exists(s, s.id == 'compulsion'))"
                 do:
-                  - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveBy: held.source.id }
+                  - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
                   - call: savingThrow
                     with: { creature: actor, ability: "'wis'", dc: held.dc }
                     as: { saved: saved }
@@ -611,7 +620,7 @@ reactions:
   - on: spell.aimed
     when: "spell.id == 'contact-other-plane' && !(caster.id in caster.castSpares)"
     do:
-      - set: { game.saveAgainst: "'incapacitated'", game.saveMagic: true }
+      - set: { game.saveAgainst: "'incapacitated'", game.saveMagic: true, game.saveSpell: spell.id }
       - call: savingThrow
         with: { creature: caster, ability: "'int'", dc: 15 }
         as: { saved: saved }
@@ -646,7 +655,7 @@ reactions:
   - on: condition.lifting
     when: "condition == 'poisoned' && held.s1Tag == 'contagion'"
     do:
-      - set: { game.saveMagic: true }
+      - set: { game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
       - call: savingThrow
         with: { creature: target, ability: "'con'", dc: held.dc }
         as: { saved: saved }

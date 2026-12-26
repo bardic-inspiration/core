@@ -166,6 +166,27 @@ describe('Time Stop', () => {
     expect([turns, fields(match, 'b').reaction]).toEqual([3, 1]);
   });
 
+  it('gives the others back their Reactions when it ends on the turn it was cast', () => {
+    const match = duel(['time-stop', 'fire-bolt'], [3, 15, 4, 4, 4, 4], { at: [6, 2] }, { fields: { castsAs: 17, action: 2 } });
+    act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
+    expect(fields(match, 'b').reaction).toBe(0);
+    rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    match.adjudicate('referee', 'a', 'punch', { target: 'b' });
+    match.advance();
+    expect([fields(match, 'a').stoppedTurns, fields(match, 'b').reaction]).toEqual([0, 1]);
+  });
+
+  it('ends when its caster grapples somebody, whether or not it holds', () => {
+    for (const roll of [1, 20]) {
+      const match = duel(['time-stop'], [3, roll], { at: [2, 2] }, { fields: { castsAs: 17 } });
+      act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
+      passTurn(match, 'a');
+      act(match, 'a', 'grapple', { target: 'b' });
+      act(match, 'b', 'braceStr');
+      expect(fields(match, 'a').stoppedTurns).toBe(0);
+    }
+  });
+
   it('ends when its caster affects another creature', () => {
     const match = duel(['time-stop', 'fire-bolt'], [3, 15, 4, 4, 4, 4], { at: [6, 2] }, { fields: { castsAs: 17 } });
     act(match, 'a', 'cast', { spell: 'time-stop', target: 'a' });
@@ -260,7 +281,11 @@ describe('Tsunami', () => {
   it('drops 50 feet and loses a die of damage each turn until it ends', () => {
     const match = wave();
     round(match);
-    expect([state(match, 'all.ongoing[0].surge'), state(match, 'all.ongoing[0].washes')]).toEqual([250, 5]);
+    expect([state(match, 'all.ongoing[0].surge'), state(match, 'all.ongoing[0].washes')]).toEqual([250, 4]);
+    // Every die is a 1, so each wave's damage is the number of its dice.
+    const waves = () => signals(match, 'hp.lose').filter((lose) => lose.target === 'b').map((lose) => lose.amount);
+    for (let i = 0; i < 4; i++) round(match);
+    expect(waves().slice(-3)).toEqual([3, 2, 1]);
   });
 
   it('ends once, though its caster falls as the water goes and loses Concentration', () => {

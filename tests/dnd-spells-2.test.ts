@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { placeAt, choose, read, rollSaves } from './helpers.ts';
-import { fields, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, offering, offers, rule, signals, table, type Table, value, type Who, withModule } from './dnd-table.ts';
 
 type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: string; to: string }[] };
 const content = (file: string) => (readYaml(`rulesets/dnd-5e-2024/content/${file}.yaml`) as { entries: Record<string, Entry> }).entries;
@@ -803,18 +803,33 @@ describe('Find Familiar', () => {
     const [id] = beast(match);
     expect([value(match, id, 'ownCreatureType'), value(match, id, 'curFly'), value(match, id, 'curDarkvision'), value(match, id, 'hpMax')]).toEqual(['fey', 60, 120, 1]);
   });
+  it('has the skills and traits of its form', () => {
+    const familiar = (form: string) => {
+      const match = summon('find-familiar', `${form}-fey`, 1, [10], { at: [3, 2] });
+      const [id] = beast(match);
+      return (path: string) => value(match, id, path);
+    };
+    // Passive Perception as each stat block gives it.
+    const passive = { bat: 11, cat: 13, frog: 11, hawk: 16, lizard: 9, octopus: 12, owl: 15, rat: 12, raven: 13, spider: 10, weasel: 13 };
+    expect(Object.fromEntries(Object.keys(passive).map((form) => [form, familiar(form)("passive['perception']")]))).toEqual(passive);
+    expect([familiar('owl')("quietBy['fly']"), familiar('owl')("quietBy['walk']"), familiar('rat')("quietBy['walk']")]).toEqual([true, false, true]);
+    expect([familiar('spider')('spider'), familiar('frog')('breathesWater'), familiar('cat')('longJump')]).toEqual([true, true, 15]);
+  });
   it('rolls its own Initiative, is on its caster’s side, and is offered no attack', () => {
     const match = owl([10]);
     const [id, e]: any = beast(match);
     expect([e.fields.side, e.fields.initiative, value(match, id, 'effects.exists(x, x.gives.exists(s, s.id == "find-familiar"))')]).toEqual(['a', 11, true]);
   });
-  it('takes the form of any CR 0 Beast in the match, and no other', () => {
+  it('takes the form of any CR 0 Beast a catalogue offers, and no other', () => {
     const goat = { id: 'goat', kind: 'statBlock', fields: { name: 'Goat', size: 'medium', creatureType: 'beast', cr: '0', hitDice: 1, ac: 10, speed: 30, ability: { str: 11, dex: 10, con: 11, int: 2, wis: 10, cha: 5 } } };
     const wolf = { ...goat, id: 'wolf', fields: { ...goat.fields, name: 'Wolf', cr: '1/4' } };
-    const match = duel(['find-familiar'], {}, {}, { entities: [goat, wolf], rolls: [10] }, { 'find-familiar': { castSeconds: 0, component: false, consumesComponent: false } });
+    // A kid that nothing offers is only in the match.
+    const kid = { ...goat, id: 'kid', fields: { ...goat.fields, name: 'Kid' } };
+    const offer = offering([goat, wolf]);
+    const match = duel(['find-familiar'], {}, {}, { entities: [goat, wolf, kid, ...offer.entities], links: offer.links, rolls: [10] }, { 'find-familiar': { castSeconds: 0, component: false, consumesComponent: false } });
     match.advance();
     const forms = (match.experience('a').reports.beasts?.[0] as any).fields.forms as string[];
-    expect([forms.includes('goat'), forms.includes('wolf'), forms.length]).toEqual([true, false, 12]);
+    expect([forms.includes('goat'), forms.includes('wolf'), forms.includes('kid'), forms.length]).toEqual([true, false, false, 12]);
     act(match, 'a', 'callFamiliar', { spell: 'find-familiar', via: '', slot: 1, pool: 'slot', variant: 'goat', kindred: 'fiend', to: { x: 1, y: 1, z: 0 } });
     const [id] = beast(match);
     expect(value(match, id, 'ownCreatureType')).toBe('fiend');
@@ -852,6 +867,20 @@ describe('Find Familiar', () => {
     until(match, 'deliverTouch');
     act(match, 'a', 'deliverTouch', { spell: 'death-ward', via: '', familiar: id, target: 'b' });
     expect([value(match, 'b', 'effects.size()'), value(match, id, 'reaction')]).toEqual([1, 0]);
+  });
+  it('delivers the choice a spell leaves its caster, at the level it is cast at', () => {
+    const cheap = { 'find-familiar': { castSeconds: 0, component: false, consumesComponent: false } };
+    const more = { rolls: [10], entities: [{ from: 'guidance' }, { from: 'cure-wounds' }] };
+    const match = duel(['find-familiar', 'guidance', 'cure-wounds'], {}, { side: 'a', at: [3, 2] }, more, cheap);
+    call(match, 'owl-fey', { x: 2, y: 1, z: 0 });
+    const [id] = beast(match);
+    end(match, 'a');
+    until(match, 'deliverTouch');
+    act(match, 'a', 'deliverTouch', { spell: 'guidance', familiar: id, target: 'b' });
+    act(match, 'a', 'pickOption', { choice: 'guidance-stealth' });
+    expect(value(match, 'b', "boons.map(s, s.id)")).toEqual(['guidance-stealth']);
+    until(match, 'deliverTouch');
+    expect(match.request().options.filter((o) => o.intent === 'deliverTouch' && o.params.spell === 'cure-wounds').map((o) => o.params.slot)).toContain(3);
   });
   it('can be dismissed to a pocket dimension, leaving what it carried, and recalled', () => {
     const match = owl();
@@ -1040,11 +1069,11 @@ describe('a Flaming Sphere and pits', () => {
     const run = (wide: number) => {
       const legend = { '.': {}, '#': { terrain: 'rock' } };
       const floor = '###' + '.'.repeat(wide) + '#'.repeat(13 - wide);
-      const match = duel(['flaming-sphere'], { at: [0, 0, 1] }, { at: [12, 2, 1] }, { space: { legend, rows: [Array(3).fill(floor), Array(3).fill('.'.repeat(16))], levels: 2 } });
+      const match = duel(['flaming-sphere'], { at: [0, 0, 2] }, { at: [12, 2, 2] }, { space: { legend, rows: [Array(3).fill(floor), Array(3).fill(floor), Array(3).fill('.'.repeat(16))], levels: 3 } });
       act(match, 'a', 'castAt', { spell: 'flaming-sphere', mark: 'a' });
       const which = kind(match, 'ongoing')[0][0];
       end(match, 'a', 'b');
-      act(match, 'a', 'rollFlames', { which, to: { x: 6, y: ongoing(match)[0].aim.y, z: 1 } });
+      act(match, 'a', 'rollFlames', { which, to: { x: 6, y: ongoing(match)[0].aim.y, z: 2 } });
       return ongoing(match)[0].aim.x;
     };
     expect([run(2), run(3)]).toEqual([6, 2]);

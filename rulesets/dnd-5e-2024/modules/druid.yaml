@@ -284,7 +284,7 @@ reactions:
           to: who
           report: beasts
           key: "'beasts'"
-          with: { forms: "all.statBlock.filter(b, b.creatureType == 'beast' && b.cr == '0').map(b, b.id)" }
+          with: { forms: "familiarForms(who)" }
 
   - on: turn.start
     when: "actor.druidLevel > 0"
@@ -308,7 +308,7 @@ reactions:
     when: "who.druidLevel >= 2"
     do:
       - each: familiar
-        in: "all.spell.filter(s, s.id == 'find-familiar')"
+        in: "all.spell.filter(s, s.id == 'find-familiar' && openSpell(who, s))"
         do:
           - if: "who.featureUses['wildShape'] > ('wildShape' in who.usesSpent ? who.usesSpent['wildShape'] : 0)"
             then:
@@ -597,7 +597,7 @@ procedures:
         in: "tables.druidPreset['cantrips']"
         do:
           - each: spell
-            in: "all.spell.filter(s, s.id == id && !(s.id in idsOf(creature.preparedBy, 'druid')))"
+            in: "all.spell.filter(s, s.id == id && openSpell(creature, s) && !(s.id in idsOf(creature.preparedBy, 'druid')))"
             do:
               - if: "all.spell.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.cantripMax['druid']"
                 then:
@@ -608,7 +608,7 @@ procedures:
         do:
           - each: spell
             in: >-
-              all.spell.filter(s, s.id == id && s.level <= creature.prepareLevel['druid']
+              all.spell.filter(s, s.id == id && openSpell(creature, s) && s.level <= creature.prepareLevel['druid']
                 && !(s.id in idsOf(creature.preparedBy, 'druid')) && !(s.id in idsOf(creature.alwaysBy, 'druid')))
             do:
               - if: "all.spell.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'druid')).size() < creature.prepareMax['druid']"
@@ -625,7 +625,7 @@ procedures:
         do:
           - let:
               open: >-
-                all.statBlock.filter(b, druidBeast(b, creature.druidLevel) && !(b.id in creature.knownForms)).map(b, b.id)
+                all.statBlock.filter(b, b.offeredBy.size() > 0 && druidBeast(b, creature.druidLevel) && !(b.id in creature.knownForms)).map(b, b.id)
           - let: { more: "open.size() > 0" }
           - if: more
             then:
@@ -648,7 +648,7 @@ procedures:
     do:
       - let:
           open: >-
-            all.statBlock.filter(b, druidBeast(b, creature.druidLevel) && !(b.id in creature.knownForms)).map(b, b.id)
+            all.statBlock.filter(b, b.offeredBy.size() > 0 && druidBeast(b, creature.druidLevel) && !(b.id in creature.knownForms)).map(b, b.id)
       - if: "open.size() > 0"
         then:
           - observe: { to: creature, report: druidPick, key: "'pick'", with: { from: creature.knownForms, levels: "[]" } }

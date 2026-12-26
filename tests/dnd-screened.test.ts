@@ -9,6 +9,25 @@ import { act, cell, dice, end, field, free, has, lost, mage, NULL, ongoing, read
 import { fields, offers, rule, value, type Who } from './dnd-table.ts';
 
 describe('an Antimagic Field and the magic of items', () => {
+  it('asks of magic that needs Attunement both that it has it and that no field is on it', () => {
+    const items = (attuned: boolean, nulled: boolean) => {
+      const match = field([mage('a', [1, 2], 'red', nulled ? [NULL] : [], { wields: ['keen'], fields: { statedAc: 0, armorTraining: ['heavy'], attuned: attuned ? ['keen', 'bright'] : [] } }), { id: 'b', side: 'blue', at: [2, 2] }], {
+        rolls: [15, 4],
+        entities: [
+          { id: 'keen', kind: 'weapon', fields: { name: 'keen', attunement: true, magical: true, bonus: 2, dice: 1, die: 8, damageType: 'slashing' } },
+          { id: 'bright', kind: 'armor', fields: { name: 'bright', attunement: true, category: 'heavy', ac: 16, bonus: 1 } },
+        ],
+        links: [{ rel: 'dons', from: 'a', to: 'bright' }],
+      });
+      if (nulled) { ward(match, 'a'); end(match, 'a', 'b'); }
+      const ac = value(match, 'a', 'armorClass');
+      act(match, 'a', 'attack', { weapon: 'keen', target: 'b' });
+      return [ac, lost(match, 'b')];
+    };
+    // A die of 4 and Strength 3, and the weapon's 2 where its magic works.
+    expect([items(true, false), items(false, false), items(true, true)]).toEqual([[17, 9], [16, 7], [16, 7]]);
+  });
+
   it('leaves a magic weapon the plain weapon it is one of', () => {
     const strike = (nulled: boolean, inside: 'a' | 'b' = 'a') => {
       const match = field([mage('a', [1, 2], 'red', nulled && inside === 'a' ? [NULL] : [], { wields: ['flame-tongue'], fields: { attuned: ['flame-tongue'], ablaze: ['flame-tongue'] } }), { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [15, 4, 3, 3] });
@@ -398,16 +417,17 @@ describe('every rule by which a spell affects a creature', () => {
       'spells-plain-a swordBlow', 'spellcraft switchOption', 'spells-3 eatBerry',
     ],
     'what a spell goes on to do to the target it has reached': [
-      'spell-move spell.aimed hit && spell.push != 0', "spells-1 spell.aimed spell.id == 'acid-arrow'", "spells-1 spell.aimed hit && spell.form != 'attack'",
+      'spell-move spell.aimed hit && spell.push != 0', "spells-1 spell.aimed spell.id == 'acid-arrow'", 'spells-1 spell.hurt !target.defeated',
       "spells-2 spell.riding spell.id == 'divine-smite'", "spells-2 spell.aimed hit && spell.id == 'divine-word'", "spells-2 spell.aimed spell.id == 'ensnaring-strike'",
       "spells-2 spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'forbiddance'", 'spells-3-wards spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.gusts',
+      "spells-4-places spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'reverse-gravity'",
       'spells-3 spell.aimed hit && spell.laughs', 'spells-3 spell.aimed spell.healPool', "spells-4-beings spell.aimed spell.id == 'prayer-of-healing'",
       "spells-4 spell.aimed spell.id == 'ray-of-enfeeblement'", "spells-4 spell.aimed spell.id == 'power-word-heal'", "spells-4 spell.aimed spell.id == 'power-word-kill'",
       'spells-5 spell.area all.ongoing.exists(w, w.id == work.id) && work.spell.truth', "spells-plain-a spell.aimed spell.id == 'enhance-ability'",
     ],
     'an effect on the creature, which is not on it where it is suppressed': [
       'spell-rules blow.landed target.effects', 'spellcraft turn.start actor.effects', 'spellcraft turn.end !actor.defeated && actor.effects', 'spells-1-areas shakeOff',
-      "spells-1-conjure turn.start actor.effects.exists(e, e.s1Tag == 'elemental')", "spells-1 turn.end actor.effects.exists(e, e.s1Tag == 'acid'", 'spells-1 turn.start actor.effects.size()',
+      "spells-1 turn.end actor.effects.exists(e, e.s1Tag == 'acid'", 'spells-1 turn.start actor.effects.size()',
       'spells-1 blow.landed target.effects', 'spells-1 time.passed game.ongoings', "spells-1 turn.start actor.effects.exists(e, e.s1Tag == 'compelled')", 'spells-2 turn.start actor.effects',
       'spells-2 creature.entered creature.effects', 'spells-3 collectSelf', 'spells-3 damage.landed target.effects', 'spells-4 turn.start game.ongoings', 'spells-4 turn.end !actor.defeated && actor.effects',
       "spells-4 turn.start actor.effects.size() > 0 && afflictedBy(actor, 'searing-smite')", "spells-4 turn.start actor.effects.size() > 0 && afflictedBy(actor, 'regenerate')",

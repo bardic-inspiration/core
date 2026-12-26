@@ -179,7 +179,7 @@ describe('a ward', () => {
   it('asks the creature that was hit, and tells it the roll that hit before it chooses', () => {
     const match = play();
     expect(agent(match)).toBe('w');
-    expect(reportsOf(match, 'incoming')).toEqual([{ key: 'hit', fields: { total: 17 } }]);
+    expect(reportsOf(match, 'incoming')).toEqual([{ key: 'hit', fields: { total: 17, sure: false } }]);
     expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['s', 'w']);
     expect(reportsOf(match, 'me')[0].fields).toMatchObject({ armorClass: 10, reaction: 1 });
     expect(reportsOf(match, 'magicState')[0].fields).toMatchObject({ wardReady: true, slotLevels: [1] });
@@ -389,7 +389,7 @@ describe('INV-6: a fact it has not been told', () => {
     expect(found.index).toBe(1);
     expect(plain.seen.every((one) => (one.request.reports as { resist: unknown[] }).resist.length === 0)).toBe(true);
     expect(resisting.seen[0].request.reports).toEqual(plain.seen[0].request.reports);
-    expect((resisting.seen[1].request.reports as { resist: unknown[] }).resist).toEqual([{ key: 'b/fire', fields: { damageType: 'fire' } }]);
+    expect((resisting.seen[1].request.reports as { resist: unknown[] }).resist).toEqual([{ key: 'b/fire', fields: { to: 'fire', immune: false } }]);
     // At its next turn it scores a fire spell at the target by what it has seen, and a force spell as before.
     const score = (one: CapturedDecision, spell: string) => {
       const options = one.request.options as { intent: string; params: Record<string, unknown> }[];
