@@ -1,0 +1,123 @@
+# Spells from Acid Splash to Foresight that the spell parts built no rule of their own for (SRD 5.2.1).
+# `modules/spells-plain-a.yaml` has the rules of those the shared parts can't say.
+format: 4
+content: { id: spells-plain-a, version: 0.1.0, title: "Spells, Acid Splash to Foresight" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+entries:
+  acid-splash:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Acid Splash, level: 0, school: evocation, form: area, shape: sphere, size: 5, range: 60, save: dex, dice: 1, die: 6, damageType: acid }
+  aid:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, paladin, ranger], name: Aid, level: 2, school: abjuration, form: bestow, range: 30, material: true, targets: 3, hpBoost: 5, hpBoostPerLevel: 5, lasts: 28800 }
+  animal-friendship:
+    kind: spell
+    fields: { classes: [bard, druid, ranger], name: Animal Friendship, level: 1, school: enchantment, form: save, range: 30, material: true, types: [beast], save: wis, applies: charmed, endsOn: [allyDamage], targetsPerLevel: 1, lasts: 86400 }
+  animal-shapes:
+    kind: spell
+    fields: { classes: [druid], name: Animal Shapes, level: 8, school: transmutation, form: special, range: 30, friendly: true, targets: 99, lasts: 86400 }
+  arcane-sword:
+    kind: spell
+    fields: { classes: [bard, wizard], name: Arcane Sword, level: 7, school: evocation, form: special, range: 90, material: true, component: true, dice: 4, die: 12, damageType: force, concentration: true, lasts: 60 }
+  augury:
+    kind: spell
+    fields: { classes: [cleric, druid, wizard], name: Augury, level: 2, school: divination, form: special, reach: self, material: true, component: true, castSeconds: 60, ritual: true, fickle: true }
+  bane:
+    kind: spell
+    fields: { classes: [bard, cleric, warlock], name: Bane, level: 1, school: enchantment, form: save, range: 30, material: true, save: cha, targets: 3, targetsPerLevel: 1, bonusDie: -4, bonusOn: [attack, save], concentration: true, lasts: 60 }
+  black-tentacles:
+    kind: spell
+    fields: { classes: [wizard], name: Black Tentacles, level: 4, school: conjuration, form: area, shape: square, size: 20, range: 90, material: true, leaves: difficult, save: str, dice: 3, die: 6, damageType: bludgeoning, applies: restrained, escapes: true, escapeSkill: athletics, triggers: [enter, endTurn], concentration: true, lasts: 60 }
+  blindness-deafness:
+    kind: spell
+    fields: { classes: [bard, cleric, sorcerer, wizard], name: Blindness/Deafness, level: 2, school: transmutation, form: save, range: 120, somatic: false, save: con, options: [blindness-deafness-blinded, blindness-deafness-deafened], targetsPerLevel: 1, lasts: 60 }
+  blindness-deafness-blinded:
+    kind: spell
+    fields: { name: "Blindness/Deafness: Blinded", level: 2, school: transmutation, form: save, range: 120, somatic: false, save: con, applies: blinded, ends: saveAtTurnEnd, targetsPerLevel: 1, lasts: 60 }
+  blindness-deafness-deafened:
+    kind: spell
+    fields: { name: "Blindness/Deafness: Deafened", level: 2, school: transmutation, form: save, range: 120, somatic: false, save: con, applies: deafened, ends: saveAtTurnEnd, targetsPerLevel: 1, lasts: 60 }
+  burning-hands:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Burning Hands, level: 1, school: evocation, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: fire, half: true, ignites: true }
+  charm-person:
+    kind: spell
+    fields: { classes: [bard, druid, sorcerer, warlock, wizard], name: Charm Person, level: 1, school: enchantment, form: save, range: 30, types: [humanoid], save: wis, advantageInFight: true, applies: charmed, endsOn: [allyDamage], targetsPerLevel: 1, charms: true, lasts: 3600 }
+  circle-of-death:
+    kind: spell
+    fields: { classes: [sorcerer, warlock, wizard], name: Circle of Death, level: 6, school: necromancy, form: area, shape: sphere, size: 60, range: 150, material: true, component: true, save: con, dice: 8, die: 8, dicePerLevel: 2, damageType: necrotic, half: true }
+  cloudkill:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: Cloudkill, level: 5, school: conjuration, form: area, shape: sphere, size: 20, range: 120, shroud: heavy, disperses: true, drift: 10, triggers: [enter, endTurn, moved], save: con, dice: 5, die: 8, dicePerLevel: 1, damageType: poison, half: true, concentration: true, lasts: 600 }
+  color-spray:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Color Spray, level: 1, school: illusion, form: area, shape: cone, size: 15, reach: self, material: true, save: con, applies: blinded, ends: sourceTurnEnd }
+  commune:
+    kind: spell
+    fields: { classes: [cleric], name: Commune, level: 5, school: divination, form: special, reach: self, material: true, castSeconds: 60, ritual: true, fickle: true, lasts: 60 }
+  cone-of-cold:
+    kind: spell
+    fields: { classes: [druid, sorcerer, wizard], name: Cone of Cold, level: 5, school: evocation, form: area, shape: cone, size: 60, reach: self, material: true, save: con, dice: 8, die: 8, dicePerLevel: 1, damageType: cold, half: true }
+  conjure-minor-elementals:
+    kind: spell
+    fields: { classes: [druid, wizard], name: Conjure Minor Elementals, level: 4, school: conjuration, form: special, reach: self, size: 15, dice: 2, die: 8, dicePerLevel: 1, concentration: true, lasts: 600 }
+  cure-wounds:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, paladin, ranger], name: Cure Wounds, level: 1, school: abjuration, form: heal, reach: touch, dice: 2, die: 8, dicePerLevel: 2, addsModifier: true }
+  darkvision:
+    kind: spell
+    fields: { classes: [druid, ranger, sorcerer, wizard], name: Darkvision, level: 2, school: transmutation, form: bestow, reach: touch, material: true, grantsDarkvision: 150, lasts: 28800 }
+  divination:
+    kind: spell
+    fields: { classes: [cleric, druid, wizard], name: Divination, level: 4, school: divination, form: special, reach: self, material: true, component: true, consumesComponent: true, ritual: true, fickle: true }
+  divine-favor:
+    kind: spell
+    fields: { classes: [paladin], name: Divine Favor, level: 1, school: transmutation, form: special, time: bonus, reach: self, lasts: 60 }
+  dominate-beast:
+    kind: spell
+    fields: { classes: [druid, ranger, sorcerer], name: Dominate Beast, level: 4, school: enchantment, form: save, range: 60, types: [beast], save: wis, advantageInFight: true, applies: charmed, resavesOnDamage: true, commands: true, concentration: true, lasts: 60, lastsBySlot: { "5": 600, "6": 3600, "7": 28800 } }
+  dominate-monster:
+    kind: spell
+    fields: { classes: [bard, sorcerer, warlock, wizard], name: Dominate Monster, level: 8, school: enchantment, form: save, range: 60, save: wis, advantageInFight: true, applies: charmed, resavesOnDamage: true, commands: true, concentration: true, lasts: 3600, lastsBySlot: { "9": 28800 } }
+  dominate-person:
+    kind: spell
+    fields: { classes: [bard, sorcerer, wizard], name: Dominate Person, level: 5, school: enchantment, form: save, range: 60, types: [humanoid], save: wis, advantageInFight: true, applies: charmed, resavesOnDamage: true, commands: true, concentration: true, lasts: 60, lastsBySlot: { "6": 600, "7": 3600, "8": 28800 } }
+  enhance-ability:
+    kind: spell
+    fields: { classes: [bard, cleric, druid, ranger, sorcerer, wizard], name: Enhance Ability, level: 2, school: transmutation, form: special, reach: touch, friendly: true, material: true, targetsPerLevel: 1, concentration: true, lasts: 3600 }
+  enhance-ability-str:
+    kind: spell
+    fields: { name: "Enhance Ability: Strength", level: 2, school: transmutation, form: bestow, advantageOn: [check], abilities: [str], concentration: true, lasts: 3600 }
+  enhance-ability-dex:
+    kind: spell
+    fields: { name: "Enhance Ability: Dexterity", level: 2, school: transmutation, form: bestow, advantageOn: [check], abilities: [dex], concentration: true, lasts: 3600 }
+  enhance-ability-int:
+    kind: spell
+    fields: { name: "Enhance Ability: Intelligence", level: 2, school: transmutation, form: bestow, advantageOn: [check], abilities: [int], concentration: true, lasts: 3600 }
+  enhance-ability-wis:
+    kind: spell
+    fields: { name: "Enhance Ability: Wisdom", level: 2, school: transmutation, form: bestow, advantageOn: [check], abilities: [wis], concentration: true, lasts: 3600 }
+  enhance-ability-cha:
+    kind: spell
+    fields: { name: "Enhance Ability: Charisma", level: 2, school: transmutation, form: bestow, advantageOn: [check], abilities: [cha], concentration: true, lasts: 3600 }
+  entangle:
+    kind: spell
+    fields: { classes: [druid, ranger], name: Entangle, level: 1, school: conjuration, form: area, shape: square, size: 20, range: 90, leaves: difficult, save: str, applies: restrained, escapes: true, escapeSkill: athletics, concentration: true, lasts: 60 }
+  enthrall:
+    kind: spell
+    fields: { classes: [bard, warlock], name: Enthrall, level: 2, school: enchantment, form: special, range: 60, targets: 99, unwillingSave: true, save: wis, checkBonus: -10, skills: [perception], concentration: true, lasts: 60 }
+  faerie-fire:
+    kind: spell
+    fields: { classes: [bard, druid], name: Faerie Fire, level: 1, school: evocation, form: area, shape: cube, size: 20, range: 60, somatic: false, save: dex, unveils: true, shedsDim: 10, concentration: true, lasts: 60 }
+  false-life:
+    kind: spell
+    fields: { classes: [sorcerer, wizard], name: False Life, level: 1, school: necromancy, form: temporary, reach: self, material: true, dice: 2, die: 4, flat: 4, flatPerLevel: 5 }
+  flame-strike:
+    kind: spell
+    fields: { classes: [cleric], name: Flame Strike, level: 5, school: evocation, form: area, shape: cylinder, size: 10, height: 40, range: 60, material: true, save: dex, dice: 5, die: 6, dicePerLevel: 1, damageType: fire, moreDice: 5, moreDie: 6, moreDicePerLevel: 1, moreType: radiant, half: true }
+  fly:
+    kind: spell
+    fields: { classes: [sorcerer, warlock, wizard], name: Fly, level: 3, school: transmutation, form: bestow, reach: touch, material: true, targetsPerLevel: 1, grantsFly: 60, grantsHover: true, concentration: true, lasts: 600 }
+  foresight:
+    kind: spell
+    fields: { classes: [bard, druid, warlock, wizard], name: Foresight, level: 9, school: divination, form: bestow, reach: touch, material: true, castSeconds: 60, advantageOn: [attack, check, save, death], attackers: disadvantage, endsOnRecast: true, lasts: 28800 }
