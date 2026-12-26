@@ -401,27 +401,12 @@ entries:
       { name: Draconic Spirit, size: large, creatureType: dragon, cr: "0", hitDice: 1, ac: 14, speed: 30, ability: { str: 19, dex: 14, con: 17, int: 10, wis: 14, cha: 14 }, fly: 60, swim: 30, resists: [acid, cold, fire, lightning, poison], conditionImmunities: [charmed, frightened, poisoned], darkvision: 60, blindsight: 30 }
     links:
       - { rel: strikes, to: dragon-rend }
-  zombie-slam:
-    kind: attack
-    fields: { name: Slam, die: 8, damageType: bludgeoning }
-  zombie-stats:
-    kind: statBlock
-    fields:
-      { name: Zombie, size: medium, creatureType: undead, cr: "1/4", hitDice: 2, ac: 8, speed: 20, ability: { str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5 }, darkvision: 60, immune: [poison], conditionImmunities: [exhaustion, poisoned] }
-    links:
-      - { rel: strikes, to: zombie-slam }
-  ghoul-bite:
-    kind: attack
-    fields: { name: Bite, ability: dex, die: 6, damageType: piercing }
   raised-ghoul:
     kind: statBlock
     fields:
       { name: Ghoul, size: medium, creatureType: undead, cr: "1", hitDice: 5, ac: 12, speed: 30, ability: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 }, darkvision: 60, immune: [poison], conditionImmunities: [charmed, exhaustion, poisoned], multiattack: [[[ghoul-bite], [ghoul-bite]]] }
     links:
       - { rel: strikes, to: ghoul-bite }
-  ghast-bite:
-    kind: attack
-    fields: { name: Bite, ability: str, die: 8, damageType: piercing }
   raised-ghast:
     kind: statBlock
     fields:
