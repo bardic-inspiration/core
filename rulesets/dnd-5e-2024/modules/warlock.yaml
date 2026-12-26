@@ -568,15 +568,8 @@ reactions:
               - call: warlockReturn
                 with: { who: gone }
 
-  - on: creature.died
-    doc: It has no next turn to wait for once its hurler is dead, or has left for another plane.
-    do:
-      - each: gone
-        in: "all.creature.filter(c, c.hurledBy == creature.id)"
-        do:
-          - call: warlockReturn
-            with: { who: gone }
   - on: creature.departed
+    doc: One that has left for another plane has no next turn to wait for, as a dead one has none.
     do:
       - each: gone
         in: "all.creature.filter(c, c.hurledBy == who.id)"
