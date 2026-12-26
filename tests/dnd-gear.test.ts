@@ -595,3 +595,36 @@ describe('gear and big creatures', () => {
     expect([fields(match, 'b').pos.x, lost(match)]).toEqual([3, 0]);
   });
 });
+
+describe('what ends', () => {
+  it('takes back the effect of an item when its active time runs out', () => {
+    const match = kit(['boots-of-haste']);
+    act(match, 'a', 'use', { item: 'boots-of-haste', target: 'a' });
+    expect(conditions(match, 'a')).toEqual(['invisible']);
+    rule(match, 'a', 'advanceTime', { seconds: 700 });
+    expect(conditions(match, 'a')).toEqual([]);
+  });
+
+  it('offers a burnt-out torch no longer', () => {
+    const torch = { id: 't', from: 'torch-light', fields: { lit: true, burnSeconds: 10 } };
+    const match = kit([], {}, {}, { entities: [torch], links: holds('a', 't') });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect([item(match, 't'), match.request().reports.gear?.some((r) => r.key === 't') ?? false]).toEqual([undefined, false]);
+  });
+
+  it('chokes whoever is shut in after the air has run out', () => {
+    const chest = { id: 'chest', kind: 'item', fields: { name: 'chest', air: 0, airMax: 600 } };
+    const match = kit([], {}, {}, { entities: [chest] });
+    rule(match, 'b', 'shutIn', { item: 'chest' });
+    rule(match, 'a', 'advanceTime', { seconds: 6 });
+    expect(fields(match, 'b').choking).toBe(true);
+  });
+
+  it('cures nothing with a potion lost to miscibility', () => {
+    const tonic = { id: 'tonic', kind: 'item', fields: { name: 'tonic', category: 'potion', consumable: true, useCost: 'free', removes: ['poisoned'] } };
+    const earlier = { id: 'old', kind: 'effect', fields: { source: 'a', potion: true } };
+    const match = kit([], { has: 'poisoned' }, {}, { entities: [tonic, earlier], links: [{ rel: 'affects', from: 'old', to: 'a' }, ...holds('a', 'tonic')], rolls: [5] });
+    act(match, 'a', 'use', { item: 'tonic', target: 'a' });
+    expect(conditions(match, 'a')).toEqual(['poisoned']);
+  });
+});

@@ -471,9 +471,15 @@ reactions:
           - let: { bonus: "bonus + roller.nockBonus" }
           - set: { roller.nockBonus: "0" }
 
+  - on: spell.cast
+    doc: A shot that was never rolled leaves no bonus behind it.
+    when: "caster.nockBonus > 0"
+    do:
+      - set: { caster.nockBonus: "0" }
   - on: attack.aimed
     doc: Magic ammunition is in the air, and a shield may draw the shot.
     do:
+      - set: { attacker.nockBonus: "0" }
       - if: ranged
         then:
           - each: quiver
@@ -628,6 +634,10 @@ reactions:
           - if: "running.durationLeft == 0"
             then:
               - set: { running.active: false }
+              - each: spent
+                in: "all.effect.filter(e, e.item == running.id)"
+                do:
+                  - destroy: spent
       - each: flame
         in: "all.item.filter(i, i.lit)"
         do:
@@ -637,7 +647,8 @@ reactions:
               - set: { flame.lit: false }
               - if: flame.consumable
                 then:
-                  - destroy: flame
+                  - call: discard
+                    with: { item: flame }
       # A light set down goes out with what sheds it.
       - each: dead
         in: "all.glow.filter(g, !all.item.exists(i, i.id == g.item && i.lit))"
@@ -651,7 +662,7 @@ reactions:
             do:
               - set: { hurt.mendClock: "hurt.mendClock - 300", hurt.hp: "hurt.hp + 1" }
       - each: vault
-        in: "all.item.filter(i, i.air > 0 && i.shuts.size() > 0)"
+        in: "all.item.filter(i, i.air >= 0 && i.shuts.size() > 0)"
         do:
           - set: { vault.air: "max(0, vault.air - seconds * vault.shuts.size())" }
           - if: "vault.air == 0"
@@ -874,7 +885,7 @@ procedures:
           - call: mixPotions
             with: { drinker: target }
             as: { half: half, forever: forever }
-      - if: "item.stabilizes"
+      - if: "item.stabilizes && half > 0"
         then:
           - call: stabilize
             with: { target: target }
@@ -897,19 +908,19 @@ procedures:
           - call: grantTemp
             with: { creature: target, amount: "floorDiv(buffer * half, 2)" }
       - each: ended
-        in: "target.effects.filter(e, e.condition != 'none' && e.condition in item.removes)"
+        in: "target.effects.filter(e, half > 0 && e.condition != 'none' && e.condition in item.removes)"
         do:
           - destroy: ended
       - each: stopped
-        in: item.removes
+        in: "half > 0 ? item.removes : []"
         do:
           - emit: condition.ended
             with: { target: target, condition: stopped }
-      - if: "item.exhaustionChange > 0"
+      - if: "item.exhaustionChange > 0 && half > 0"
         then:
           - call: exhaust
             with: { creature: target, levels: item.exhaustionChange }
-      - if: "item.exhaustionChange < 0"
+      - if: "item.exhaustionChange < 0 && half > 0"
         then:
           - set: { target.exhaustion: "max(0, target.exhaustion + item.exhaustionChange)" }
       - if: "half > 0 && (item.imposes != 'none' || item.saveAdvantage.size() > 0 || item.perfumes)"

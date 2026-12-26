@@ -32,7 +32,7 @@ reports:
   # A body within sight that a creature with such a spell could bring back.
   remains:
     subject: creature
-    fields: { pos: cell, side: string }
+    fields: { pos: cell, side: string, takes: int }
 
 reactions:
   - on: creature.told
@@ -44,7 +44,7 @@ reactions:
         do:
           - if: "body.dead && body.id != who.id && feetBetween(who.pos, who.takes, body.pos, body.takes) <= 120 && clearLine(who.pos, who.takes, body.pos, body.takes)"
             then:
-              - observe: { to: who, report: remains, key: body.id, subject: body, with: { pos: body.pos, side: body.side } }
+              - observe: { to: who, report: remains, key: body.id, subject: body, with: { pos: body.pos, side: body.side, takes: body.takes } }
             else:
               - withdraw: { to: who, report: remains, key: body.id }
   - on: d20.prepare
@@ -83,7 +83,7 @@ procedures:
                   - set: { target.missingParts: false, target.missingVital: false }
               - each: sickness
                 in: >-
-                  target.effects.filter(e, (spell.neutralizesPoison && (e.poisoning || e.condition == 'poisoned'))
+                  target.effects.filter(e, (spell.neutralizesPoison && (e.poisoning || e.condition == 'poisoned' || (e.dormant && e.toxin.size() > 0)))
                     || (spell.curesContagion && e.plague.size() > 0 && !e.immunity))
                 do:
                   - destroy: sickness
@@ -142,7 +142,7 @@ intents:
         type: string
         contact: remains
         in: >-
-          reports.remains.filter(r, feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, r.fields.pos, 1)
+          reports.remains.filter(r, feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, r.fields.pos, r.fields.takes)
             <= (spell.reach == 'feet' ? spell.range : 5)).map(r, r.key)
     gate: "!reports.me[0].fields.crowded"
     effects:

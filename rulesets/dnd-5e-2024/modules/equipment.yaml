@@ -394,9 +394,14 @@ kinds:
           turn starts), and not while its Speed is 0.
 
     derived:
-      heft: { type: int, value: "self.weight + (self.extradimensional ? 0 : ([0] + self.contains.map(i, i.weight)).sum())" }
+      heft:
+        type: int
+        doc: "Its weight with all that is in it, a bag in it with what that holds. What an extradimensional one holds weighs nothing."
+        value: >-
+          self.weight + (self.extradimensional ? 0 : ([0] + self.contains.map(i, i.weight
+            + (i.extradimensional ? 0 : ([0] + i.contains.map(j, j.weight)).sum()))).sum())
     checks:
-      - { that: "self.extradimensional || self.holdsWeight == 0 || ([0] + self.contains.map(i, i.weight)).sum() <= self.holdsWeight", message: a container holds no more than its weight }
+      - { that: "self.extradimensional || self.holdsWeight == 0 || self.heft - self.weight <= self.holdsWeight", message: a container holds no more than its weight }
       - { that: "self.holdsVolume == 0 || ([0] + self.contains.map(i, i.volume)).sum() <= self.holdsVolume", message: a container holds no more than its volume }
 
   effect:
