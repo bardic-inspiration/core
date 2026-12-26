@@ -419,3 +419,59 @@ entries:
   giant-crab:
     kind: creature
     fields: { name: Giant Crab, statBlock: [giant-crab-stats] }
+  blink-dog-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, die: 4, damageType: piercing }
+  blink-dog-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Blink Dog, creatureType: fey, size: medium, cr: "1/4", hitDice: 4, ac: 13, speed: 40, ability: { str: 12, dex: 17, con: 12, int: 10, wis: 13, cha: 11 },
+        skills: [perception, stealth], expertise: [perception], teleports: 40, recharge: { teleport: 4 } }
+    links:
+      - { rel: strikes, to: blink-dog-bite }
+  blink-dog:
+    kind: creature
+    fields: { name: Blink Dog, statBlock: [blink-dog-stats] }
+  ettin-battleaxe:
+    kind: attack
+    fields: { name: Battleaxe, ability: str, die: 8, dice: 2, damageType: slashing, inflicts: prone, upTo: large }
+  ettin-morningstar:
+    kind: attack
+    fields: { name: Morningstar, ability: str, die: 8, dice: 2, damageType: piercing, saps: true }
+  ettin-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Ettin, creatureType: giant, size: large, cr: "4", hitDice: 10, ac: 12, speed: 40, ability: { str: 21, dex: 8, con: 17, int: 6, wis: 10, cha: 8 },
+        skills: [perception], expertise: [perception], conditionImmunities: [blinded, charmed, deafened, frightened, stunned, unconscious], multiattack: [[[ettin-battleaxe], [ettin-morningstar]]] }
+    links:
+      - { rel: strikes, to: ettin-battleaxe }
+      - { rel: strikes, to: ettin-morningstar }
+  ettin:
+    kind: creature
+    fields: { name: Ettin, statBlock: [ettin-stats] }
+  giant-frog-bite:
+    kind: attack
+    fields: { name: Bite, ability: dex, die: 6, damageType: piercing, grapples: 11, upTo: medium }
+  giant-frog-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 30, name: Giant Frog, creatureType: beast, size: medium, cr: "1/4", hitDice: 4, ac: 11, speed: 30, swim: 30, ability: { str: 12, dex: 13, con: 11, int: 2, wis: 10, cha: 3 },
+        skills: [perception, stealth], expertise: [stealth], traits: [amphibious], swallows: small, swallowDice: 2, swallowDie: 4, disgorges: true, swallowBars: giant-frog-bite }
+    links:
+      - { rel: strikes, to: giant-frog-bite }
+  giant-frog:
+    kind: creature
+    fields: { name: Giant Frog, statBlock: [giant-frog-stats] }
+  giant-toad-bite:
+    kind: attack
+    fields: { name: Bite, ability: str, die: 6, damageType: piercing, moreDice: 2, moreDie: 4, moreType: poison, grapples: 12, upTo: medium }
+  giant-toad-stats:
+    kind: statBlock
+    fields:
+      { darkvision: 60, name: Giant Toad, creatureType: beast, size: large, cr: "1", hitDice: 6, ac: 11, speed: 30, swim: 30, ability: { str: 15, dex: 13, con: 13, int: 2, wis: 10, cha: 3 },
+        traits: [amphibious], swallows: medium, swallowDice: 3, swallowDie: 6, swallowBars: giant-toad-bite }
+    links:
+      - { rel: strikes, to: giant-toad-bite }
+  giant-toad:
+    kind: creature
+    fields: { name: Giant Toad, statBlock: [giant-toad-stats] }

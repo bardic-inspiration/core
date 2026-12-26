@@ -72,6 +72,13 @@ kinds:
       daily: { type: "map<string,int>", default: {}, doc: "Uses a day of each of those." }
       dailyAs: { type: "map<string,string>", default: {}, doc: "The use of `daily` a spell draws on, where not one of its own." }
       charger: { type: bool, default: false, doc: "It can move up to half its Speed straight toward an enemy as a Bonus Action." }
+      teleports: { type: int, default: 0, doc: "Feet it teleports as a Bonus Action, spent like its recharge `teleport`." }
+      swallows: { type: size, default: tiny, doc: The largest creature it swallows as an action. It swallows none where it has no `swallowDice`. }
+      swallowDice: { type: int, default: 0, doc: Dice of damage each swallowed creature takes at the end of its turn. }
+      swallowDie: { type: int, default: 6 }
+      swallowType: { type: damageType, default: acid }
+      disgorges: { type: bool, default: false, doc: "It takes the damage once, at the end of its next turn, and then disgorges what it swallowed." }
+      swallowBars: { type: string, default: "", doc: The attack it can't use while it holds a swallowed creature. }
 
   attack:
     fields:
@@ -90,6 +97,7 @@ kinds:
       chargeDice: { type: int, default: 0 }
       chargeDie: { type: int, default: 6 }
       chargeProne: { type: bool, default: false }
+      saps: { type: bool, default: false, doc: "The target has Disadvantage on its next attack roll before the end of its next turn." }
       bloodiedDice: { type: int, default: 0, doc: "Dice it rolls in place of `dice` while the monster is Bloodied, or 0." }
 
   creature:
@@ -102,6 +110,8 @@ kinds:
       immuneToAuras: { type: "list<string>", default: [], carry: true, doc: "`monster/aura` it has saved against." }
       runFrom: { type: list<cell>, default: [], carry: true, doc: Where its straight walk began. }
       runWay: { type: string, default: "", carry: true }
+      swallowedBy: { type: string, default: "", carry: true, doc: The id of the creature that has swallowed it. }
+      swallowFresh: { type: bool, default: false, carry: true, doc: It was swallowed in the turn that is under way. }
     derived:
       monster:
         type: list<statBlock>
@@ -115,7 +125,7 @@ kinds:
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesRock: { sources: { monsterGlide: "'earthGlide' in self.traits" } }
-      sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits" } }
+      sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits", monsterSwallowed: "self.swallowedBy != ''" } }
       unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0" } }
       waitsAtZero: { sources: { monsterWaits: "'diesOnlyUnregenerated' in self.traits" } }
       shineBright: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].sheds : 0" } }
@@ -130,15 +140,16 @@ kinds:
 
 globals:
   monsterCasting: { type: string, default: "", doc: The id of the spell a Legendary Action is casting. }
+  swallowed: { type: int, default: 0, doc: Creatures swallowed now. }
 
 reports:
   # The Legendary Actions it may take, told as it is asked.
   legends:
     recall: false
     fields: { open: "list<string>" }
-  # Told to a monster that may charge, as its turn starts.
-  charger:
-    fields: { yes: bool }
+  # What a monster may do with its turn, told as it starts: `charger`, `teleport`, or a creature it may swallow.
+  deeds:
+    fields: { yes: bool, feet: int }
 
 intents:
   # A Legendary Action, offered as another creature's turn ends.
@@ -188,14 +199,63 @@ intents:
         type: string
         contact: contact
         in: "reports.contact.filter(c, c.fields.seen && c.fields.side != reports.known[0].fields.side).map(c, c.key)"
-    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.legends.size() == 0 && reports.charger.size() > 0"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.legends.size() == 0 && reports.deeds.exists(d, d.key == 'charger')"
     effects:
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: moveUpTo
         with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: true, toward: target }
 
+  monsterTeleport:
+    doc: Teleport to an unoccupied space it can see, as a Bonus Action.
+    actor: creature
+    params:
+      # Its whole space fits where it arrives, and no creature is there.
+      to:
+        type: cell
+        in: >-
+          reports.gait.filter(g, g.key == 'self').size() == 0 || !reports.deeds.exists(d, d.key == 'teleport') ? []
+            : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+              cellsWithin(reports.me[0].fields.pos, reports.deeds.filter(d, d.key == 'teleport')[0].fields.feet)
+                .filter(p, fits(p, g.squares, g.digs) && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
+    gate: "reports.me[0].fields.able && !reports.me[0].fields.blinded && reports.me[0].fields.bonus > 0 && lineOfSight(reports.me[0].fields.pos, to)"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.spentParts: "actor.spentParts + ['teleport']" }
+      - withdraw: { to: actor, report: deeds, key: "'teleport'" }
+      - call: arrive
+        with: { who: actor, to: to }
+      - call: refresh
+        with: { who: actor }
+
+  monsterSwallow:
+    doc: Swallow a creature it has Grappled, as an action.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: "reports.contact.filter(c, reports.deeds.exists(d, d.key == c.key)).map(c, c.key)"
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.legends.size() == 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - each: prey
+        in: "all.creature.filter(c, c.id == target && c.id in actor.grapplees)"
+        do:
+          - each: hold
+            in: "prey.effects.filter(e, e.condition == 'grappled' && e.source == actor)"
+            do:
+              - destroy: hold
+          - set: { prey.swallowedBy: actor.id, prey.swallowFresh: true, prey.pos: actor.pos, game.swallowed: "game.swallowed + 1" }
+          - each: what
+            in: "['blinded', 'restrained']"
+            do:
+              - call: impose
+                with: { target: prey, condition: what, source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+          - withdraw: { to: actor, report: deeds, key: prey.id }
+      - call: refresh
+        with: { who: actor }
+
 menus:
-  turn: [monsterCharge]
+  turn: [monsterCharge, monsterTeleport, monsterSwallow]
   legendary: [legendaryAct, holdReaction]
   legendaryStrike: [useAttack, holdReaction]
   resistance: [keepSave, holdReaction]
@@ -213,10 +273,6 @@ reactions:
         do:
           - set: { one.initiative: "one.initiative + one.monster[0].initiative - one.mod['dex']" }
 
-  - on: turn.start
-    when: "actor.monster.size() > 0 && actor.monster[0].charger"
-    do:
-      - observe: { to: actor, report: charger, key: "'charger'", with: { yes: true } }
 
   # --- Traits on rolls -------------------------------------------------------------------------------------------
   - on: attack.prepare
@@ -282,6 +338,80 @@ reactions:
               - if: "back >= actor.monster[0].recharge[part]"
                 then:
                   - set: { actor.spentParts: "actor.spentParts.filter(p, p != part)" }
+  # What it may do this turn, once its parts have had their roll to return.
+  - on: turn.start
+    when: "actor.monster.size() > 0 && (actor.monster[0].charger || actor.monster[0].teleports > 0 || actor.monster[0].swallowDice > 0)"
+    do:
+      - withdraw: { to: actor, report: deeds, key: "'charger'" }
+      - withdraw: { to: actor, report: deeds, key: "'teleport'" }
+      - each: other
+        in: all.creature
+        do:
+          - withdraw: { to: actor, report: deeds, key: other.id }
+      - if: actor.monster[0].charger
+        then:
+          - observe: { to: actor, report: deeds, key: "'charger'", with: { yes: true, feet: 0 } }
+      - if: "actor.monster[0].teleports > 0 && !('teleport' in actor.spentParts)"
+        then:
+          - observe: { to: actor, report: deeds, key: "'teleport'", with: { yes: true, feet: "actor.monster[0].teleports" } }
+      - each: prey
+        in: >-
+          all.creature.filter(c, actor.monster[0].swallowDice > 0 && c.id in actor.grapplees
+            && tables.sizeRank[c.curSize] <= tables.sizeRank[actor.monster[0].swallows]
+            && !all.creature.exists(o, o.swallowedBy == actor.id))
+        do:
+          - observe: { to: actor, report: deeds, key: prey.id, with: { yes: true, feet: 0 } }
+
+  # --- Swallowed -------------------------------------------------------------------------------------------------
+  # Total Cover from what is outside.
+  - on: attack.prepare
+    when: "target.swallowedBy != '' && attacker.id != target.swallowedBy"
+    do:
+      - let: { lost: true }
+  - on: wound.incoming
+    when: "target.swallowedBy != '' && by.id != target.swallowedBy"
+    do:
+      - let: { amount: 0 }
+  - on: creature.told
+    when: "who.monster.size() > 0 && who.monster[0].swallowBars != '' && game.swallowed > 0"
+    do:
+      - if: "all.creature.exists(c, c.swallowedBy == who.id)"
+        then:
+          - withdraw: { to: who, report: blow, key: "who.monster[0].swallowBars" }
+  - on: creature.entered
+    when: "game.swallowed > 0"
+    do:
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == creature.id)"
+        do:
+          - set: { inside.pos: creature.pos }
+  - on: turn.end
+    when: "game.swallowed > 0 && actor.monster.size() > 0"
+    do:
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == actor.id && !c.dead)"
+        do:
+          - if: "!(actor.monster[0].disgorges && inside.swallowFresh)"
+            then:
+              - roll: { as: eaten, n: "actor.monster[0].swallowDice", d: "actor.monster[0].swallowDie" }
+              - call: harm
+                with: { by: actor, target: inside, amount: eaten, damageType: "actor.monster[0].swallowType" }
+              - if: "actor.monster[0].disgorges && !inside.dead"
+                then:
+                  - call: spewOut
+                    with: { by: actor, who: inside }
+                  - call: arrive
+                    with: { who: inside, to: actor.pos }
+          - set: { inside.swallowFresh: false }
+  - on: creature.died
+    when: "game.swallowed > 0"
+    do:
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == creature.id)"
+        do:
+          - call: spewOut
+            with: { by: creature, who: inside }
+
   - on: rest.finished
     when: "creature.spentParts.size() > 0"
     do:
@@ -388,6 +518,10 @@ reactions:
                   - link: { rel: affects, from: held, to: target }
                   - emit: condition.gained
                     with: { target: target, condition: "'grappled'" }
+              - if: hit.saps
+                then:
+                  - create: { kind: effect, as: sap, fields: { source: attacker, ends: "'targetTurnEnd'", sapped: true } }
+                  - link: { rel: affects, from: sap, to: target }
               - if: "hit.pushes > 0"
                 then:
                   - call: thrust
@@ -472,6 +606,18 @@ reactions:
                 with: { owner: creature, target: near, aura: aura }
 
 procedures:
+  spewOut:
+    doc: A swallowed creature comes out, Prone.
+    params: { by: creature, who: creature }
+    do:
+      - set: { who.swallowedBy: "''", game.swallowed: "game.swallowed - 1" }
+      - each: hold
+        in: "who.effects.filter(e, e.source == by && (e.condition == 'blinded' || e.condition == 'restrained'))"
+        do:
+          - destroy: hold
+      - call: impose
+        with: { target: who, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+
   auraStrikes:
     doc: One creature caught by an aura or a burst.
     params: { owner: creature, target: creature, aura: monsterAura }

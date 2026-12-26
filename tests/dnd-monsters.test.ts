@@ -393,3 +393,61 @@ describe('Legendary Actions', () => {
     expect(match.request().options.filter((o) => o.intent === 'legendaryAct').map((o) => o.params.action)).toEqual(['black-pounce']);
   });
 });
+
+describe('a sapping blow', () => {
+  it("gives the Ettin's Morningstar's target Disadvantage on its next attack", () => {
+    const match = battle([{ id: 'a', from: 'ettin', at: [3, 4] }, { id: 'b', from: 'troll', at: [5, 4] }], { rolls: [18, 1, 1] });
+    act(match, 'a', 'useAttack', { attack: 'ettin-morningstar', target: 'b' });
+    const saps = Object.values(match.state.entities).filter((e: any) => e.fields.sapped);
+    expect(saps.length).toBe(1);
+  });
+});
+
+describe('Teleport', () => {
+  it('moves a Blink Dog up to 40 feet as a Bonus Action, and is spent until it recharges', () => {
+    const match = battle([{ id: 'a', from: 'blink-dog', at: [1, 4] }, { id: 'b', from: 'guard', at: [2, 4] }], { rolls: [1] });
+    act(match, 'a', 'monsterTeleport', { to: { x: 9, y: 4, z: 0 } });
+    expect(fields(match, 'a').pos).toEqual({ x: 9, y: 4, z: 0 });
+    expect(offered(match, 'monsterTeleport')).toBe(0);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(offered(match, 'monsterTeleport')).toBe(0);
+  });
+});
+
+describe('Swallow', () => {
+  const swallowed = (from: string, rolls: number[]) => {
+    const match = battle([{ id: 'a', from, at: [3, 4] }, { id: 'b', from: 'goblin-warrior', at: [from === 'giant-frog' ? 4 : 5, 4] }], { rolls });
+    act(match, 'a', 'useAttack', { attack: `${from}-bite`, target: 'b' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'monsterSwallow', { target: 'b' });
+    return match;
+  };
+
+  it('takes a creature it grapples inside, Blinded and Restrained, out of reach of others', () => {
+    const match = swallowed('giant-toad', [18, 1, 1, 1, 1, 1, 1]);
+    expect(has(match, 'b')).toEqual(expect.arrayContaining(['blinded', 'restrained']));
+    expect(has(match, 'b')).not.toContain('grappled');
+    expect(fields(match, 'b').pos).toEqual(fields(match, 'a').pos);
+  });
+
+  it('does its damage as each of its turns ends, and frees the swallowed Prone when it dies', () => {
+    const match = swallowed('giant-toad', [18, 1, 1, 1, 1, 1, 1]);
+    const before = hp(match, 'b');
+    act(match, 'a', 'endTurn');
+    expect(before - hp(match, 'b')).toBeGreaterThan(0);
+    hurt(match, 'a', 100);
+    expect([fields(match, 'b').swallowedBy, has(match, 'b').includes('restrained'), has(match, 'b').includes('prone')]).toEqual(['', false, true]);
+  });
+
+  it("disgorges a Giant Frog's after its next turn", () => {
+    const match = swallowed('giant-frog', [18, 1, 1, 1, 1]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(fields(match, 'b').swallowedBy).toBe('a');
+    act(match, 'a', 'endTurn');
+    expect([fields(match, 'b').swallowedBy, has(match, 'b').includes('prone')]).toEqual(['', true]);
+    expect(fields(match, 'b').pos).not.toEqual(fields(match, 'a').pos);
+  });
+});
