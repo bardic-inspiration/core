@@ -107,10 +107,14 @@ reactions:
   - on: turn.start
     when: "game.lifeAuras > 0 && actor.hp == 0 && !actor.dead"
     do:
-      - if: "actor.inLifeAura"
-        then:
-          - call: heal
-            with: { target: actor, amount: "1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.lifeAura && allied(w.caster, actor) && (w.caster == actor || zoneHolds(w, w.origin, w.aim, actor.pos, actor.takes)))"
+        do:
+          # Two auras restore no more than one.
+          - if: "actor.hp == 0"
+            then:
+              - call: healBySpell
+                with: { caster: work.caster, spell: work.spell, level: work.level, target: actor, amount: 1 }
 
   # ---- Antilife Shell -------------------------------------------------------------------------------------------------
   - on: spell.placed

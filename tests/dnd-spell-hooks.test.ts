@@ -3,8 +3,10 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match, Registry } from '../src/index.ts';
+import { readContent } from '../src/load.ts';
+import { readProject } from '../src/node.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, inflict, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { fields, inflict, registry, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', ...more } });
@@ -467,5 +469,57 @@ describe('a spell that asks for a creature type', () => {
     const match = table([{ id: 'a', at: [1, 2], knows: ['seek'], fields: { castsAs: 5 } }, { id: 'b', at: [5, 2], fields: { statBlock: ['cur'] } }], { blocks: [wolf], entities: [seek] });
     act(match, 'a', 'locate', { spell: 'seek', name: 'beast' });
     expect(match.experience('a').reports.bearing?.[0]?.fields).toMatchObject({ x: 1, y: 0, feet: 20 });
+  });
+});
+
+describe('healing by a spell', () => {
+  // What heals without being a spell, by module: a class feature, an item, a stat block, a rest or a rule.
+  const NOT_SPELLS: Record<string, number> = {
+    cleric: 3, core: 4, druid: 1, fighter: 2, gear: 2, monk: 2, monsters: 3, paladin: 1, warlock: 1,
+    // The celestial steed's Life Bond and Healing Touch are its stat block's.
+    'spells-4-beings': 2,
+    // Repairing a Simulacrum, which the GM rules.
+    'spells-5-wish': 1,
+    // `healBySpell` itself.
+    magic: 1,
+  };
+
+  it('goes by `healBySpell`, where the features that shape it are told of it', () => {
+    const direct = Object.values(readProject('rulesets/dnd-5e-2024').modules).map((doc) => {
+      const { module } = doc as { module: { id: string } };
+      return [module.id, JSON.stringify(doc).split('"call":"heal"').length - 1] as const;
+    });
+    expect(Object.fromEntries(direct.filter(([, count]) => count > 0))).toEqual(NOT_SPELLS);
+  });
+
+  const shipped = readContent(registry, 'dnd-5e-2024');
+  const real = (id: string) => ({ id, kind: 'spell', fields: { ...shipped.entries.get(id)!.fields } });
+  const told = (match: Match) => signals(match, 'spell.healing').map((one) => one.target);
+  const knows = (id: string, a: Partial<Who> = {}) => duel('life', [real(id)], [], {}, { at: [4, 2], ...a, fields: { castsAs: 20, noMaterial: true, ...a.fields } });
+
+  it('includes a Goodberry, eaten', () => {
+    const match = knows('goodberry', { fields: { hp: 5 } });
+    act(match, 'a', 'cast', { spell: 'goodberry', target: 'a' });
+    const which = Object.keys(match.state.entities).find((key) => match.state.entities[key].kind === 'ongoing')!;
+    act(match, 'a', 'eatBerry', { which });
+    expect([told(match), fields(match, 'a').hp]).toEqual([['a'], 6]);
+  });
+
+  it('includes what an Aura of Life restores', () => {
+    const match = duel('life', [real('aura-of-life')], [], {}, { at: [4, 2], fields: { castsAs: 20 } }, { side: 'a', fields: { hp: 0 } });
+    act(match, 'a', 'cast', { spell: 'aura-of-life' });
+    act(match, 'a', 'endTurn');
+    expect([told(match), fields(match, 'b').hp]).toEqual([['b'], 1]);
+  });
+
+  it('includes what Regenerate restores as turns start', () => {
+    const match = knows('regenerate', { fields: { hp: 5 } });
+    act(match, 'a', 'beginCast', { spell: 'regenerate' });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    act(match, 'a', 'cast', { spell: 'regenerate', target: 'a' });
+    const before = told(match).length;
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(told(match).slice(before)).toEqual(['a']);
   });
 });

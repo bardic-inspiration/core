@@ -311,6 +311,24 @@ describe('the Life Domain', () => {
   });
 });
 
+describe('Disciple of Life with a spell that heals by rules of its own', () => {
+  it('adds to each share of Mass Heal', () => {
+    const match = pair(17, { spells: [real('mass-heal')], b: { side: 'a', fields: { hp: 1 } } });
+    act(match, 'a', 'cast', { spell: 'mass-heal', target: 'b' });
+    for (const choice of ['b', '10', '']) act(match, 'a', 'choosePart', { choice });
+    // 10 of the pool, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 10 + 2 + 9);
+  });
+
+  it('adds to the light of a Conjure Celestial pillar', () => {
+    const match = pair(13, { spells: [real('conjure-celestial')], entities: [real('conjure-celestial-light')], b: { side: 'a', fields: { hp: 1 } }, far: 3, rolls: [1, 1, 1, 1] });
+    act(match, 'a', 'castAt', { spell: 'conjure-celestial', mark: 'b' });
+    act(match, 'a', 'nameKind', { kind: 'healing' });
+    // 4d12 of 1s and Wisdom 3, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 4 + 3 + 2 + 7);
+  });
+});
+
 describe('Divine Intervention', () => {
   const big = real('flame-strike');
   const great = spell('harm', { level: 6 });
