@@ -315,6 +315,14 @@ describe('Aura of Courage and Aura of Devotion', () => {
     inflict(match, 'a', 'stunned');
     expect(conditions(match, 'c')).toEqual(['frightened']);
   });
+
+  it('leave Charmed without effect in the aura too', () => {
+    const match = pair(7, [], { others: [ally(3)] });
+    inflict(match, 'c', 'charmed');
+    expect(conditions(match, 'c')).toEqual(['charmed']);
+    act(match, 'a', 'move', { to: { x: 2, y: 3, z: 0 } });
+    expect(conditions(match, 'c')).toEqual([]);
+  });
 });
 
 describe('Radiant Strikes', () => {
@@ -572,7 +580,18 @@ describe('creating a Paladin', () => {
     expect(coins.purse.gp - arms.purse.gp).toBe(150 - 9);
   });
 
-  it('chooses two skills from the Paladin list, and a Fighting Style or Blessed Warrior at level 2', () => {
+  it('chooses two skills from the Paladin list', () => {
+    const match = built(1, 3, [['pickSkill', { skill: 'athletics' }], ['pickSkill', { skill: 'medicine' }]]);
+    expect(hero(match).skills).toEqual(expect.arrayContaining(['athletics', 'medicine']));
+  });
+
+  it('is proficient with Simple and Martial weapons, and trained with every armor and Shields', () => {
+    const match = built(1, 3);
+    expect(hero(match).weaponTraining).toEqual(expect.arrayContaining(['simple', 'martial']));
+    expect(hero(match).armorTraining).toEqual(expect.arrayContaining(['light', 'medium', 'heavy', 'shield']));
+  });
+
+  it('takes a Fighting Style feat or Blessed Warrior at level 2', () => {
     const style = built(2, 3, [['fightingWay', { way: 'feat' }]]);
     expect([hero(style).paladinStyle, mine(style, "cantripMax['paladin']")]).toEqual(['feat', 0]);
     const blessed = built(2, 3, [['fightingWay', { way: 'blessedWarrior' }]]);
@@ -658,8 +677,8 @@ describe('a built Paladin in the field', () => {
 
   it('may replace a Blessed Warrior cantrip on gaining a level', () => {
     const match = built(3, 3, [['fightingWay', { way: 'blessedWarrior' }]]);
-    expect(match.log.some((e: any) => e.t === 'decision' && e.option?.intent === 'keepSpells')
-      || match.log.some((e: any) => e.t === 'observe' && e.report === 'spellPick')).toBe(true);
+    const swapped = built(3, 3, [['fightingWay', { way: 'blessedWarrior' }], ['forgetSpell']]);
+    expect([match, swapped].map((one) => one.log.some((e: any) => e.t === 'intent' && e.intent === 'forgetSpell'))[1]).toBe(true);
   });
 
   it('casts its Paladin spells with a Holy Symbol as the focus', () => {
