@@ -635,8 +635,11 @@ intents:
                 then:
                   - call: discard
                     with: { item: goods }
-                  - call: rupture
-                    with: { item: box }
+                  - each: still
+                    in: "[box]"
+                    do:
+                      - call: rupture
+                        with: { item: still }
                   - emit: space.torn
                     with: { at: actor.pos }
                 else:
@@ -658,8 +661,11 @@ intents:
                         then:
                           - call: discard
                             with: { item: goods }
-                          - call: rupture
-                            with: { item: box }
+                          - each: still
+                            in: "[box]"
+                            do:
+                              - call: rupture
+                                with: { item: still }
 
   retrieve:
     doc: Take something out of a container it holds. From an extradimensional one that takes a Utilize action.

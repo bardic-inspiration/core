@@ -3,7 +3,7 @@
 # A creature scores from what it has been told: its own state (`reports.me`, `reports.known`), the creatures it knows of
 # (`reports.contact`, each under its key, which is what a `target` is), what it last saw of one gone from sight
 # (`recall.contact`), what it saw others spend their actions on (`recall.acted`), the damage types it has found a creature
-# to resist (`reports.resist`), what bars its way (`reports.solid`, `reports.force`, `reports.barred`), and the public map.
+# to resist (`reports.resist`), what has stopped its spells (`reports.stopped`, `reports.nothing`), what bars its way (`reports.solid`, `reports.force`, `reports.barred`), and the public map.
 #
 # `company` knows what every intent of a fight is worth, and the others extend it: each says where it stands, whom it goes
 # for and what it holds back. A module's own intents are scored for `company` in a set of its own beside this one.
@@ -291,6 +291,19 @@ helpers:
     params: { target: string, spell: spell }
     type: bool
     value: "reports.resist.exists(r, r.key == target + '/' + string(spell.damageType))"
+  thwarted:
+    doc: >-
+      Whether it knows of something that would stop a spell at a target: a ward that was seen to stop it, or a barrier to every
+      spell as low, or that nothing came of it, all in the last ten rounds; a Shield still up; or a target that is no
+      kind of creature such spells work on.
+    params: { spell: spell, slot: int, target: string }
+    type: bool
+    value: >-
+      reports.stopped.exists(s, s.fields.target == target && game.round - s.fields.at < 10
+          && (s.fields.whole ? slot <= s.fields.level : s.fields.spell == spell.id))
+        || (spell.form == 'darts' && reports.warded.exists(w, w.key == target))
+        || reports.nothing.exists(n, n.fields.target == target && ((n.fields.spell == spell.id && game.round - n.fields.at < 10)
+          || (spell.types.size() > 0 && all.spell.exists(s, s.id == n.fields.spell && s.types.size() > 0))))
   price:
     doc: "What a slot is worth keeping: a high one far more than a low one, and any more when the fight is as good as won."
     params: { slot: int }
@@ -316,8 +329,7 @@ helpers:
       cel.bind(t, reports.contact.filter(c, c.key == target)[0].fields, cel.bind(more, max(0, slot - spell.level),
         cel.bind(each, floorDiv(pains(spell, slot), resists(target, spell) ? 2 : 1),
         cel.bind(shots, spell.count + spell.countPerLevel * more + (spell.beams && reports.magicState.size() > 0 ? reports.magicState[0].fields.tier - 1 : 0),
-          reports.nothing.exists(n, n.fields.target == target) && spell.types.size() > 0 ? 0
-            : spell.form == 'darts' ? each * shots
+          spell.form == 'darts' ? each * shots
             : spell.form == 'attack' ? floorDiv(each * shots * (t.paralyzed ? 9 : 6), 10) + floorDiv(hampers(spell), 2)
             : spell.form == 'save' ? floorDiv(each * (spell.half ? 3 : 2), 4) + (t.paralyzed || !t.able ? 0 : floorDiv(hampers(spell), 2))
             : spell.dice > 0 ? floorDiv(each * 6, 10)
@@ -339,7 +351,7 @@ helpers:
     params: { spell: spell, slot: int, target: string }
     type: int
     value: >-
-      misaimed(spell, target) ? -5 : spoken(spell) ? -1
+      misaimed(spell, target) ? -5 : spoken(spell) || thwarted(spell, slot, target) ? -1
         : cel.bind(value, helps(spell) ? good(spell, slot, target) : harm(spell, slot, target),
             value <= 0 ? -1 : 30 + floorDiv(value * 3, 4) - price(slot)
               + (helps(spell) ? 0 : (bloodied(target) ? 25 : 0) + (spell.form == 'attack' ? 15 * edge(target, spell.reach == 'touch' ? 5 : 0, 999) : 0)))
@@ -361,6 +373,7 @@ helpers:
           .map(who, cel.bind(one, floorDiv(each * (spell.half ? 3 : 2) * (spell.lasts > 0 && spell.concentration ? 2 : 1), resists(who, spell) ? 8 : 4) + floorDiv(hampers(spell), 2)
               + (spell.leaves != 'open' ? 15 : 0),
             who == reports.known[0].fields.self ? (spell.reach == 'self' || spell.chooses ? 0 : -2 * one)
+              : thwarted(spell, slot, who) ? 0
               : friend(who) ? (spell.chooses ? 0 : down(who) ? -4 * one : -2 * one)
               : who in foes() ? one : 0)).sum()))
   sweep:
@@ -586,7 +599,7 @@ behaviors:
       # A further ray, dart or target goes to one that is Bloodied, if there is one.
       aim: >-
         cel.bind(spell, all.spell.filter(s, s.id == reports.aiming[0].fields.spell)[0],
-          misaimed(spell, target) ? -5 : down(target) ? 300 : bloodied(target) ? 200 : 100)
+          misaimed(spell, target) || thwarted(spell, spell.level, target) ? -5 : down(target) ? 300 : bloodied(target) ? 200 : 100)
       stopAiming: -1
       include: >-
         take == reports.contact.filter(c, c.key == reports.aiming[0].fields.chosen[0]).exists(c, c.fields.side != reports.known[0].fields.side) ? 10 : -1
@@ -742,18 +755,24 @@ behaviors:
   reckless:
     extends: hunter
     doc: >-
-      Charges. It goes straight for the nearest enemy, through the reach of others, and never keeps back: in a turn it takes
-      more steps and attacks more often than a cautious one, and it never Dodges or Disengages.
+      Charges. It goes straight for the nearest enemy, through the reach of others, and Dashes on rather than stop to shoot or
+      throw. In a turn it takes more steps and attacks more often than a cautious one, and it never Dodges or Disengages.
     intents:
+      # Every step nearer comes before the action, and so does the Dash when those run out.
+      move: "cel.bind(step, charge(mode, to, prey('near')), step >= 10 && step < 1000 ? step + 990 : step)"
+      dash: >-
+        cel.bind(me, reports.me[0].fields,
+          me.movement <= 0 && !me.halted && foes().size() > 0 && near(me.pos) > reports.known[0].fields.reach && me.grapplers.size() == 0 ? 1000 : -1)
       dodge: -1
 
   mindless:
-    extends: reckless
+    extends: hunter
     doc: >-
       Walks at whatever is nearest and hits it. It doesn't pick out the wounded or the spellcaster, and it never waits: in a turn it
       attacks more often than a cautious one, and it never Readies, Dodges or Disengages.
     intents:
       ready: -1
+      dodge: -1
       attack: "80 + floorDiv(blow(weapon), 4)"
       useAttack: 90
 

@@ -53,7 +53,7 @@ reactions:
             with: { work: work, target: actor, when: "'endTurn'" }
 
   - on: thing.destroyed
-    when: "thing.wallOf != ''"
+    when: "all.thing.exists(t, t.id == thing.id) && thing.wallOf != ''"
     do:
       - each: work
         in: "all.ongoing.filter(w, w.id == thing.wallOf && w.spell.chills > 0)"

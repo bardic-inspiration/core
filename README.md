@@ -150,6 +150,7 @@ One test plays matches in headless Chromium. Install it once with
 | `npm run batch -- <experiment.yaml>` | Plays a scenario and its variants over many seeds ([`docs/batches.md`](docs/batches.md)). |
 | `npm run stats -- <rows.jsonl>` | Summarizes what a batch played. |
 | `npm run bench` | Times every scenario in Node against the performance targets. |
+| `npm run properties` | Measures the shipped 5e scenarios against [what scoring is held to](docs/decisions.md#what-scoring-is-held-to). |
 | `npm run browser` | Times every scenario in a browser worker against Node. |
 
 ## Project layout

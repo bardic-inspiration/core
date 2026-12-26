@@ -50,7 +50,9 @@ cards and the board each was told. `shark` and `maniac` score with
 considerations on smooth curves, and [predict](../format.md#prediction) from the actions they
 were told of whether an opponent will raise or fold, counting recent hands for
 more. What each does, held by
-[`tests/holdem-scoring.test.ts`](../../tests/holdem-scoring.test.ts):
+[`tests/holdem-scoring.test.ts`](../../tests/holdem-scoring.test.ts) and,
+with the rest of [What scoring is held to](../decisions.md#what-scoring-is-held-to),
+[`tests/holdem-properties.test.ts`](../../tests/holdem-properties.test.ts):
 
 | Profile | Plays |
 |---|---|

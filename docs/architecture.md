@@ -307,6 +307,14 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   fact a rule can read drops none of this: a signal, a roll, a choice, or a
   report that says again what its agent holds. Held by
   [`tests/session.test.ts`](../tests/session.test.ts).
+- **What a match leaves behind: nothing.** Once a match is dropped, no
+  compiled ruleset, behavior set or scenario holds any of its state, so one
+  process can play matches on one ruleset without end. What is kept lasts as
+  long as what it was worked out from, and its owner decides how long that is.
+  The answers of functions that read only the map go with the
+  [`Scenario`](api.md#driving-a-match), which a caller may keep for its next
+  match: at most 16,384 for each function on each ground. A ruleset goes with
+  all that was made from it. Held by [`tests/memory.test.ts`](../tests/memory.test.ts).
 - **Performance targets.** Targets for an ordinary web game on mid-range
   hardware with no backend:
   - worker bundle from `src/index.ts`: ≤ 1,000 kB minified (≤ 250 kB gzip) —

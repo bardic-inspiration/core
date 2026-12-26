@@ -1543,6 +1543,8 @@ entities:
 links:
   - { rel: wields, from: worg, to: bite }
 end:
+  - when: "!all.creature.exists(c, !c.defeated)"
+    outcome: { result: "'draw'" }
   - when: "!all.creature.exists(c, !c.defeated && c.side == 'adventurers')"
     outcome: { result: "'win'", winner: "'monsters'" }
 ```
@@ -1562,7 +1564,10 @@ for that label. A label no `evaluateEnd` of the ruleset names is refused when
 the scenario is loaded. A match also ends as `complete` when the flow runs out, or
 `limit` at `limits.maxDecisions`.
 
-An outcome need not name a winner: the junkyard's is a census.
+An outcome need not name a winner: the junkyard's is a census. One that does must
+find one whenever its `when` holds. One spell may fell the last of both sides at
+once, and `first()` of an empty list stops the match with an error, so a fight
+says first how it ends with nobody left.
 
 ### Placing content
 

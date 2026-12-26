@@ -163,7 +163,7 @@ reactions:
           - set: { game.hands: "game.hands - 1" }
           - destroy: hand
   - on: thing.destroyed
-    when: "thing.handOf != ''"
+    when: "all.thing.exists(t, t.id == thing.id) && thing.handOf != ''"
     do:
       - each: work
         in: "all.ongoing.filter(w, w.id == thing.handOf)"
@@ -435,7 +435,10 @@ procedures:
                     then:
                       - call: thrust
                         with: { by: caster, target: target, feet: "5 + 5 * max(0, caster.castingModifier)" }
-                      - set: { hand.lies: "[target.pos]" }
+                      - each: still
+                        in: "[hand]"
+                        do:
+                          - set: { still.lies: "[target.pos]" }
               - if: "deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
                   - call: savingThrow

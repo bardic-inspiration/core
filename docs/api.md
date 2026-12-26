@@ -72,6 +72,10 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. A `link` that exists writes nothing. |
 | `scenario.mapAt(state)` | The map as it stands in a state, with what play has changed. |
 
+One registry, one set of behaviors and one scenario serve any number of matches,
+one after another or side by side, and hold nothing of a match that is dropped
+([Quality bars](architecture.md#quality-bars) says what they do keep, and how long).
+
 `compile` takes `{ kit?, base, modules?, extensions? }`, where `modules` are the
 documents of the [modules](format.md#modules) the base lists, in any order.
 `registry.tables` holds the

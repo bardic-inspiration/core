@@ -1,7 +1,7 @@
 // The wide search of 5e characters, run by hand: random seats build every class and every ordered pair of classes to
 // level 20, and each character is exported, imported into a fight and played, and refused when forged. It takes many
-// minutes, so `check` runs a sample (tests/dnd-random.test.ts). Each party plays in a process of its own, which needs up
-// to 4 GB.
+// minutes, so `check` runs a sample (tests/dnd-random.test.ts). Each party plays in a process of its own, which needs about
+// 1 GB, so that several can play at once.
 //   node --experimental-strip-types scripts/builds.ts [--seeds <n>] [--level <n>] [--decisions <n>] [--jobs <n>] [--only <a,b>]
 
 import { execFile } from 'node:child_process';
@@ -38,7 +38,7 @@ function search(classes: Cls[]): boolean {
   return passed;
 }
 
-/** Each party in a child of its own, `--jobs` at a time, so that none keeps what an earlier one held. */
+/** Each party in a child of its own, `--jobs` at a time. */
 async function searchAll(parties: Cls[][]): Promise<void> {
   const left = [...parties];
   let failed = 0;

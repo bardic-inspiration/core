@@ -1,5 +1,6 @@
-// A rule that holds a casting, or an effect, while something happens: a save, damage or a fall may end it, by a caster's
-// Concentration for one, and it is then no longer there to read. This looks through every rule for one that would.
+// A rule that holds a casting, an effect, an item or an object while something happens: a save, damage or a fall may end
+// it, by a caster's Concentration for one, and it is then no longer there to read. This looks through every rule for one
+// that would.
 
 import { describe, expect, it } from 'vitest';
 import type { Compiled, Fx } from '../src/compile/program.ts';
@@ -7,8 +8,8 @@ import type { Registry } from '../src/index.ts';
 import { loadRuleset } from '../src/load.ts';
 import { withModule } from './dnd-table.ts';
 
-/** The two kinds of thing that end in play while a rule still holds them. */
-type Ending = 'ongoing' | 'effect';
+/** The kinds of thing that end in play while a rule still holds them. */
+type Ending = 'ongoing' | 'effect' | 'item' | 'thing';
 /**
  * What a creature does on being told of itself, as nearly every rule has it be, that ends a casting: one alone, that of
  * a Shillelagh whose club it put away or of a Mage Armor it put armor over. Neither is asked anything while it goes on.
@@ -26,7 +27,7 @@ const isExpression = (value: object): value is Compiled => 'source' in value && 
 /** An expression without what is inside its strings. */
 const bare = (source: string): string => source.replace(/'[^']*'|"[^"]*"/g, "''").replace(/\s+/g, ' ');
 
-/** Every read of a casting, or of an effect, that may no longer be there, by where it is written. */
+/** Every read of one of a kind that may no longer be there, by where it is written. */
 function lateReads(registry: Registry, kind: Ending): string[] {
   const isHeld = (type: Type): boolean => type.k === 'ref' && type.kind === kind;
   const { blocks, procedures, signals, intents } = registry;
@@ -82,7 +83,7 @@ function lateReads(registry: Registry, kind: Ending): string[] {
   /** Whether a list gives one item at most, so that nothing its item does comes before another. */
   const single = ({ source }: Compiled): boolean => /^targets\(\w+\)|^\[[^,]*\]$|\(\w+, \w+\.id == [^&|]+\)$|\(\w+, \w+\.id == [^|]+&&[^|]*\)$/.test(source.replace(/\s+/g, ' '));
 
-  /** Follows a block with these names, all of one casting or effect, `gone` when it may not be there. Gives whether it may be gone after. */
+  /** Follows a block with these names, all of the same one, `gone` when it may not be there. Gives whether it may be gone after. */
   function follow(block: string, names: string[], gone: boolean, found: string[]): boolean {
     for (const fx of blocks.get(block)!) {
       const late = (own: unknown): void => {
@@ -140,16 +141,20 @@ function lateReads(registry: Registry, kind: Ending): string[] {
   return [...new Set(found)];
 }
 
-describe('a casting that something may have ended', () => {
-  it('is read no more by any rule', () => {
+describe('what something may have ended', () => {
+  it('is read no more by any rule, when it is a casting', () => {
     expect(lateReads(loadRuleset('dnd-5e-2024'), 'ongoing')).toEqual([]);
   });
 
-  it('nor is an effect', () => {
+  it('nor when it is an effect', () => {
     expect(lateReads(loadRuleset('dnd-5e-2024'), 'effect')).toEqual([]);
   });
 
-  it('is found where a rule does read it', () => {
+  it.each(['item', 'thing'] as const)('nor when it is an %s', (kind) => {
+    expect(lateReads(loadRuleset('dnd-5e-2024'), kind)).toEqual([]);
+  });
+
+  it('is found where a rule reads a casting so', () => {
     const over = (effects: unknown[]) => lateReads(withModule({
       requires: ['core', 'combat', 'magic'],
       reactions: [{ on: 'turn.end', do: [{ each: 'work', in: "all.ongoing.filter(w, w.caster == actor)", do: effects }] }],
@@ -177,5 +182,18 @@ describe('a casting that something may have ended', () => {
     expect(over([hurt, { each: 'work', in: 'mark.upheldBy', do: [] }])).toEqual(['mark.upheldBy']);
     // One that is gone may be destroyed again.
     expect(over([hurt, { each: 'still', in: '[mark]', do: [{ set: { 'still.made': 'still.made + 1' } }] }, { destroy: 'mark' }])).toEqual([]);
+  }, 60_000);
+
+  it('is found where a rule reads an item or an object so', () => {
+    const over = (kind: Ending, all: string, effects: unknown[]) => lateReads(withModule({
+      requires: ['core', 'equipment', 'combat', 'magic', 'gear'],
+      reactions: [{ on: 'turn.end', do: [{ each: 'one', in: all, do: effects }] }],
+    }), kind).map((read) => read.slice(read.indexOf(': ') + 2));
+    const burn = (thing: string) => ({ call: 'harmThing', with: { thing, amount: '5', damageType: "'fire'" } });
+    expect(over('thing', 'all.thing', [burn('one'), burn('one')])).toEqual(['one']);
+    expect(over('thing', 'all.thing', [burn('one'), { each: 'still', in: '[one]', do: [burn('still')] }])).toEqual([]);
+    const hurt = { call: 'harm', with: { by: 'actor', target: 'actor', amount: '1', damageType: "'fire'" } };
+    expect(over('item', 'actor.holds', [hurt, { set: { 'one.lit': 'false' } }])).toEqual(['sets one.lit']);
+    expect(over('item', 'actor.holds', [{ set: { 'one.lit': 'false' } }, hurt])).toEqual([]);
   }, 60_000);
 });

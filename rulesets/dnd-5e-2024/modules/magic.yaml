@@ -17,6 +17,9 @@ enums:
   # `special` spell does nothing by itself: a rule of its own reacts to `spell.aimed`.
   spellForm: [attack, save, darts, heal, temporary, bestow, area, wall, ward, counter, step, summon, shape, special]
   spellReach: [feet, touch, self]
+  # What a caster can tell of a ward that stopped its spell: nothing, as it is `unseen`; that it stops that spell; that it
+  # is a `barrier` to every spell of that level or lower; or what the ward's own rule has `told` it.
+  wardShow: [unseen, ward, barrier, told]
   school: [none, abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, transmutation]
   # What a casting is paid with: a Spellcasting slot, a Pact Magic slot, one of the casts a day the creature has of the
   # spell, what lends it (`via`), such as an item, or nothing, for a cantrip.
@@ -611,6 +614,7 @@ kinds:
       staysIfHeld: { type: bool, default: false, public: true, doc: Concentrating for all its time makes it last until ended. }
       screens: { type: int, default: -1, public: true, doc: "The highest level of spell cast from outside its area that can't affect what is inside, or -1." }
       screensPerLevel: { type: int, default: 0, public: true, doc: Levels more that it screens out for each slot level above the spell's. }
+      screensUnseen: { type: bool, default: false, public: true, doc: "Nothing shows of its area as it screens a spell out, so the caster of that one can't tell what stopped it." }
       seenOnly: { type: bool, default: false, public: true, doc: Its area takes only those who can see where it is. }
       school: { type: school, default: none, public: true }
       form: { type: spellForm, public: true }
@@ -843,9 +847,13 @@ reports:
   naming:
     recall: false
     fields: { spell: string, why: string, among: "list<string>", chosen: "list<string>" }
-  # What the caster learns of a target its spell could do nothing to.
+  # What the caster learns of a target its spell did nothing to. `spell` is the one it cast, in the round `at`.
   nothing:
-    fields: { target: string }
+    fields: { target: string, spell: string, at: int }
+  # A ward it saw stop its spell, keyed by the target's id and the spell's. `level` is the one it was cast at, and one that
+  # is `whole` stops every spell of that level or lower. `at` is the round.
+  stopped:
+    fields: { target: string, spell: string, level: int, whole: bool, at: int }
 
 signals:
   spell.arriving:
@@ -854,14 +862,16 @@ signals:
     doc: A creature is about to teleport, or come back from another plane. A reaction may stop it.
   spell.touching:
     params: { caster: creature, spell: spell, level: int, target: creature }
-    returns: { blocked: bool }
-    doc: A spell is about to affect a creature while some area screens spells out.
+    returns: { blocked: bool, shows: wardShow }
+    doc: >-
+      A spell is about to affect a creature while some area screens spells out. `shows` is what its caster can tell of what
+      blocks it.
   spell.reaching:
     params: { caster: creature, spell: spell, level: int, target: creature, only: bool }
-    returns: { stopped: bool, back: bool }
+    returns: { stopped: bool, back: bool, shows: wardShow }
     doc: >-
       A spell is about to affect a target, `only` when it targets that creature alone and makes no area. A reaction may
-      stop it, or turn it back on its caster.
+      stop it, or turn it back on its caster, and says in `shows` what the caster can tell of that.
   spell.shaping:
     params: { caster: creature, spell: spell, level: int, damageType: damageType, targets: "list<string>" }
     returns: { spares: "list<string>", hinders: "list<string>", turns: "list<damageType>" }
@@ -1991,9 +2001,13 @@ procedures:
           - if: "all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0"
             then:
               - emit: spell.touching
-                with: { caster: caster, spell: spell, level: level, target: caught, blocked: false }
-                as: { shut: blocked }
+                with: { caster: caster, spell: spell, level: level, target: caught, blocked: false, shows: "'unseen'" }
+                as: { shut: blocked, shown: shows }
               - let: { take: "!shut" }
+              - if: shut
+                then:
+                  - call: tellStopped
+                    with: { caster: caster, spell: spell, level: level, target: caught, shows: shown }
           # It is asked only about those it knows of, so the question gives no one away.
           # A spell that takes only so many takes none its caster doesn't know of.
           - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
@@ -2061,15 +2075,41 @@ procedures:
     do:
       - set: { game.saveFailed: false }
       - emit: spell.reaching
-        with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false }
-        as: { no: stopped, turned: back }
-      - let: { struck: "turned ? caster : target", stopped: no }
+        with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false, shows: "'unseen'" }
+        as: { no: stopped, turned: back, shown: shows }
+      - let: { struck: "turned ? caster : target", stopped: no, ward: shown }
       - if: "!stopped && (all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0)"
         then:
           - emit: spell.touching
-            with: { caster: caster, spell: spell, level: level, target: target, blocked: false }
-            as: { shut: blocked }
-          - let: { stopped: shut }
+            with: { caster: caster, spell: spell, level: level, target: target, blocked: false, shows: ward }
+            as: { shut: blocked, seen: shows }
+          - let: { stopped: shut, ward: seen }
+      - if: "stopped || turned"
+        then:
+          - call: tellStopped
+            with: { caster: caster, spell: spell, level: level, target: target, shows: ward }
+
+  tellStopped:
+    doc: >-
+      A caster whose spell was stopped short of a target it sees is told what it can tell of the ward. Of one it can't make
+      out it perceives only that nothing happened, and where the target could save, that it seems to have.
+    params: { caster: creature, spell: spell, level: int, target: creature, shows: wardShow }
+    do:
+      - if: "shows in ['ward', 'barrier'] && sees(caster, target)"
+        then:
+          - observe:
+              to: caster
+              report: stopped
+              key: "target.id + '/' + spell.id"
+              with: { target: target.id, spell: spell.id, level: level, whole: "shows == 'barrier'", at: game.round }
+        else:
+          - if: "shows != 'told' && !(spell.form in ['save', 'area', 'shape', 'counter']) && !(spell.unwillingSave && target.side != caster.side)"
+            then:
+              - observe:
+                  to: caster
+                  report: nothing
+                  key: "target.id + '/' + spell.id"
+                  with: { target: target.id, spell: spell.id, at: game.round }
 
   answerWard:
     doc: A target of darts, which cannot miss, may still ward them off.
@@ -2217,7 +2257,8 @@ procedures:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
                   - if: "spell.form != 'save'"
                     then:
-                      - observe: { to: caster, report: nothing, key: victim.id, with: { target: victim.id } }
+                      - call: tellStopped
+                        with: { caster: caster, spell: spell, level: level, target: victim, shows: "'unseen'" }
                 else:
                   - if: "!stopped"
                     then:
@@ -2253,6 +2294,8 @@ procedures:
                                 with: { caster: caster, spell: spell, target: victim, amount: "total + darts * spell.flat", more: second, damageType: damageType }
                             else:
                               - let: { landed: false }
+                              - call: tellStopped
+                                with: { caster: caster, spell: spell, level: level, target: victim, shows: "'ward'" }
                       - if: "spell.form == 'heal' || spell.form == 'temporary'"
                         then:
                           - call: rollDamage
