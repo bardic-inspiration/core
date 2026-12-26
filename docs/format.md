@@ -1177,7 +1177,7 @@ act. A ruleset posts a forced bet with `pay`, opens a later round with
 `newRound` (the smallest raise, and the chair before the one who opens) and
 runs it with `bettingRound`. The global `raises` counts the bets and raises
 made with `raise` in the round. It is private until a ruleset with a cap declares
-it again with `public: true`. What a raise may be is four expressions, which an
+it again with `public: true`. What a raise may be is five expressions, which an
 offer reads, so they are over `actor`, `reports.bets` and public facts such as
 a [public global](#public-globals). `tell` says who is told of a betting action:
 a procedure that each of the five intents calls last, with `by` (who acted),
@@ -1191,6 +1191,7 @@ whole table.
 | `max` | The highest. No player stakes more than they hold. | all of the player's chips |
 | `step` | The step between the two. | `1` |
 | `canRaise` | Whether the round still allows a raise, `allIn` included. | `true` |
+| `reopens` | How far above their stake the bet must be for a player who has acted to raise again. | the last full raise, `minRaise` |
 
 ```yaml
 uses:
@@ -1199,8 +1200,10 @@ uses:
 ```
 
 That is no-limit. A raise of at least `minRaise` reopens the betting, so `min`
-is never below the bet plus `minRaise`. A fixed limit gives `max` as well, and
-a cap on raises gives `canRaise`.
+is never below the bet plus `minRaise`. An all-in for less doesn't, but what a
+player faces since they last acted adds up: two that come to a full raise do.
+A fixed limit gives `max` as well, half a bet as `reopens`, and a cap on raises
+as `canRaise`.
 
 `pokerHand` ranks the best five-card poker hand in a list of cards numbered as
 `deck` numbers them. It emits derived values of a `kind`, among them

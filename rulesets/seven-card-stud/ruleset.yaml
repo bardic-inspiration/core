@@ -30,6 +30,8 @@ uses:
       max: "reports.bets[0].fields.bet == 0 ? game.top : reports.bets[0].fields.bet < game.limit ? game.limit : reports.bets[0].fields.bet + game.top"
       step: game.small
       canRaise: "game.raises < game.cap"
+      # At a limit, half a bet or raise is enough to open the betting again.
+      reopens: "ceilDiv(max(reports.bets[0].fields.minRaise, game.limit), 2)"
   # An odd chip goes to the tied hand that holds the highest card, by rank and then by suit.
   - { pattern: pots, with: { kind: player, score: "p.hand", odd: "-(p.down + p.up).max()" } }
   # The down cards are shown only at a contested showdown.

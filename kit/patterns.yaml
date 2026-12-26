@@ -296,7 +296,9 @@ patterns:
     doc: >-
       A round of betting. Play passes clockwise by `chair` from the chair after
       `game.last`, until everyone still in has matched `game.bet` and has acted
-      since the last full raise. A player who is all in is skipped. Emits the
+      since the last full raise. A player who is all in is skipped. A raise for
+      less leaves the betting closed to those who have acted, until such raises
+      come to `reopens` between them. Emits the
       players' chips and stakes, the `bets` report told to the player about to
       act, the intents `fold`, `check`, `call`, `raise` and `allIn`, and the
       procedures `pay`, `newRound` and `bettingRound`. What a raise may be is
@@ -310,6 +312,7 @@ patterns:
       max: { doc: "Expression for the highest stake a bet or raise may make. No player stakes more than they hold.", default: "actor.staked + actor.chips" }
       step: { doc: Expression for the step between the two., default: "1" }
       canRaise: { doc: "Expression for whether the round still allows a raise, such as under a cap.", default: "true" }
+      reopens: { doc: "Expression for how much above their stake a player who has acted must face to raise again. Short all-ins add up.", default: "reports.bets[0].fields.minRaise" }
       tell:
         doc: "A procedure with params `by` (the kind), `did` (the intent's name) and `at`, that each of the five intents calls last, to say who is told of it, such as `witness`'s `actedToOthers`. The default tells no one."
         default: untold
@@ -414,7 +417,7 @@ patterns:
                 max: "min(${max}, actor.staked + actor.chips)"
                 step: "${step}"
           gate:
-            - "!actor.acted"
+            - "!actor.acted || reports.bets[0].fields.bet - actor.staked >= (${reopens})"
             - "all.${kind}.exists(p, p.id != actor.id && p.canAct)"
             - "${canRaise}"
           effects:
@@ -431,10 +434,10 @@ patterns:
             - call: "${tell}"
               with: { by: actor, did: "'raise'", at: "${at}" }
         allIn:
-          doc: Go all in for less than a full raise; does not reopen the betting.
+          doc: Go all in for less than a full raise. By itself it does not reopen the betting.
           actor: "${kind}"
           gate:
-            - "!actor.acted"
+            - "!actor.acted || reports.bets[0].fields.bet - actor.staked >= (${reopens})"
             - "all.${kind}.exists(p, p.id != actor.id && p.canAct)"
             - "${canRaise}"
             - "actor.staked + actor.chips > reports.bets[0].fields.bet"

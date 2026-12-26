@@ -91,6 +91,26 @@ describe('third street', () => {
   });
 });
 
+describe('a short all-in', () => {
+  /** On fifth street with a big bet of 40: b bets, c calls, and a goes all in for `more` above the bet. */
+  const shove = (more: number) => {
+    const match = new Match(registry, table(3, [55 + more, 1000, 1000]), 1, { rolls: dealing(`${three} 2c Ks Kh 4s 3c 3d`) });
+    choose(match, 'c', 'bringIn');
+    choose(match, 'a', 'call');
+    choose(match, 'b', 'call');
+    for (const seat of ['b', 'c', 'a']) choose(match, seat, 'check');
+    choose(match, 'b', 'raise', { to: 40 });
+    choose(match, 'c', 'call');
+    choose(match, 'a', 'allIn');
+    return intents(match);
+  };
+
+  it('reopens the betting when it is half a bet or more, and not when it is less', () => {
+    expect(shove(20)).toEqual(['fold', 'call', 'raise']);
+    expect(shove(19)).toEqual(['fold', 'call']);
+  });
+});
+
 describe('the later streets', () => {
   /** Plays third street as a bring-in and two calls, with these cards to come. */
   const afterThird = (rest: string, deal = three, seats = 3) => {

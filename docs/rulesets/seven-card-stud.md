@@ -22,8 +22,11 @@ showdown are the kit's `deck`, `chairs`, `bettingRound`, `pokerHand`, `pots` and
   the lower chair.
 - **Fixed limit.** The small bet on third and fourth street, the big bet from
   fifth. A pair showing on fourth street lets anyone bet either. A street is
-  capped at a bet and three raises, heads-up too. A short all-in never reopens
-  the betting.
+  capped at a bet and three raises, heads-up too. A player who
+  has acted may raise again when short all-ins put them half a bet or more
+  behind, and not for less (rule 47 of the
+  [Tournament Directors Association](https://www.pokertda.com/view-poker-tda-rules/)).
+  An all-in doesn't count toward the cap.
 - **Running out of cards.** When the deck cannot give each live hand a seventh
   card, one is dealt face up and every hand shares it (`game.board`).
 - **The pot**, in layers: a main pot and side pots. An odd chip goes to the

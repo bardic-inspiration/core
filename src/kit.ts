@@ -579,7 +579,7 @@ export const standardKit: KitDoc = {
       }
     },
     "bettingRound": {
-      "doc": "A round of betting. Play passes clockwise by `chair` from the chair after `game.last`, until everyone still in has matched `game.bet` and has acted since the last full raise. A player who is all in is skipped. Emits the players' chips and stakes, the `bets` report told to the player about to act, the intents `fold`, `check`, `call`, `raise` and `allIn`, and the procedures `pay`, `newRound` and `bettingRound`. What a raise may be is `min`, `max`, `step` and `canRaise`: expressions an offer reads, so over `actor`, `reports.bets` and public facts. A raise by `game.minRaise` or more reopens the betting, so `min` is never below the bet plus that. It reads the `chair` that `chairs` gives the kind.",
+      "doc": "A round of betting. Play passes clockwise by `chair` from the chair after `game.last`, until everyone still in has matched `game.bet` and has acted since the last full raise. A player who is all in is skipped. A raise for less leaves the betting closed to those who have acted, until such raises come to `reopens` between them. Emits the players' chips and stakes, the `bets` report told to the player about to act, the intents `fold`, `check`, `call`, `raise` and `allIn`, and the procedures `pay`, `newRound` and `bettingRound`. What a raise may be is `min`, `max`, `step` and `canRaise`: expressions an offer reads, so over `actor`, `reports.bets` and public facts. A raise by `game.minRaise` or more reopens the betting, so `min` is never below the bet plus that. It reads the `chair` that `chairs` gives the kind.",
       "params": {
         "kind": {
           "doc": "The agent kind that bets."
@@ -598,6 +598,10 @@ export const standardKit: KitDoc = {
         "canRaise": {
           "doc": "Expression for whether the round still allows a raise, such as under a cap.",
           "default": "true"
+        },
+        "reopens": {
+          "doc": "Expression for how much above their stake a player who has acted must face to raise again. Short all-ins add up.",
+          "default": "reports.bets[0].fields.minRaise"
         },
         "tell": {
           "doc": "A procedure with params `by` (the kind), `did` (the intent's name) and `at`, that each of the five intents calls last, to say who is told of it, such as `witness`'s `actedToOthers`. The default tells no one.",
@@ -871,7 +875,7 @@ export const standardKit: KitDoc = {
               }
             },
             "gate": [
-              "!actor.acted",
+              "!actor.acted || reports.bets[0].fields.bet - actor.staked >= (${reopens})",
               "all.${kind}.exists(p, p.id != actor.id && p.canAct)",
               "${canRaise}"
             ],
@@ -922,10 +926,10 @@ export const standardKit: KitDoc = {
             ]
           },
           "allIn": {
-            "doc": "Go all in for less than a full raise; does not reopen the betting.",
+            "doc": "Go all in for less than a full raise. By itself it does not reopen the betting.",
             "actor": "${kind}",
             "gate": [
-              "!actor.acted",
+              "!actor.acted || reports.bets[0].fields.bet - actor.staked >= (${reopens})",
               "all.${kind}.exists(p, p.id != actor.id && p.canAct)",
               "${canRaise}",
               "actor.staked + actor.chips > reports.bets[0].fields.bet",

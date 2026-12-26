@@ -45,6 +45,7 @@ globals:
   bigBlind: int
   hand: { type: int, default: 0, public: true, doc: "Hands dealt so far: the clock an action is dated by." }
   button: { type: int, default: -1, doc: The chair of the dealer button. }
+  bigSeat: { type: int, default: -1, doc: The chair that last posted the big blind. }
   street: { type: street, default: done }
   board: { type: list<int>, default: [] }
 
@@ -83,7 +84,10 @@ procedures:
       - let:
           n: "all.player.size()"
           seated: "all.player.filter(p, !p.folded)"
-      - let: { dealer: "sortBy(seated, seated.map(p, (p.chair - game.button - 1 + n) % n)).first()" }
+      # The button passes to the left. Between two, it goes to whoever had the big blind last, so that no one has it twice running.
+      - let:
+          dealer: >-
+            sortBy(seated, seated.map(p, seated.size() == 2 && p.chair == game.bigSeat ? -1 : (p.chair - game.button - 1 + n) % n)).first()
       - set: { game.button: dealer.chair }
       # Clockwise from the button's left, so the button comes last.
       - let: { order: "sortBy(seated, seated.map(p, (p.chair - game.button - 1 + n) % n))" }
@@ -95,7 +99,7 @@ procedures:
         with: { player: small, amount: "min(small.chips, game.smallBlind)" }
       - call: pay
         with: { player: big, amount: "min(big.chips, game.bigBlind)" }
-      - set: { game.bet: game.bigBlind, game.minRaise: game.bigBlind, game.last: big.chair }
+      - set: { game.bet: game.bigBlind, game.minRaise: game.bigBlind, game.last: big.chair, game.bigSeat: big.chair }
       - each: round
         in: range(2)
         do:
