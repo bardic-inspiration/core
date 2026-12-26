@@ -3,11 +3,11 @@
 // (docs/rulesets/dnd-5e-2024.md "How its creatures play").
 
 import { describe, expect, it } from 'vitest';
-import { bindSeats, Match, UtilitySeat, type Scenario } from '../src/index.ts';
+import { bindSeats, Match, UtilitySeat } from '../src/index.ts';
 import { readProject } from '../src/node.ts';
 import { behaviorsFor, loadScenario } from './helpers.ts';
 import { loadScenarioFile, readContent } from '../src/load.ts';
-import { BASE, NAME, registry, signals, table, value, type Who } from './dnd-table.ts';
+import { NAME, registry, signals, table, value, type Who } from './dnd-table.ts';
 
 const behaviors = behaviorsFor(registry);
 const words = (text: string) => text.trim().split(/\s+/);

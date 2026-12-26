@@ -13,11 +13,11 @@ export const SPAWNING = ['batch', 'batch-stats', 'node'];
  * slower: it leaves no file out.
  */
 export const SECONDS: Record<string, number> = {
-  'dnd-modules': 123, 'dnd-spells-5-great': 93, node: 75, batch: 73, 'determinism-pack-ambush': 61, 'dnd-random': 60,
+  'dnd-modules': 123, 'dnd-properties': 105, 'dnd-spells-5-great': 93, node: 75, batch: 73, 'determinism-pack-ambush': 61, 'dnd-random': 60,
   'dnd-paladin': 54,
-  'dnd-together': 53, reconstruction: 45, 'dnd-behaviors': 42, 'port-5e': 40, 'dnd-d20': 39, 'dnd-sorcerer': 36, scopes: 34, bench: 33,
+  'dnd-together': 53, 'dnd-properties-told': 49, reconstruction: 45, 'port-5e': 40, 'dnd-d20': 39, 'dnd-sorcerer': 36, scopes: 34, bench: 33, 'dnd-behaviors': 32,
   'dnd-warlock': 33, 'dnd-castings': 33, 'dnd-bard': 32, browser: 29, 'dnd-spells-2': 28, 'determinism-junkyard': 26,
-  'determinism-mage-duel': 26, 'dnd-casting': 24, 'dnd-origins': 24, 'dnd-ground-cost': 24, 'batch-stats': 23, 'dnd-spells-3': 22,
+  'determinism-mage-duel': 26, 'holdem-properties': 26, 'dnd-casting': 24, 'dnd-origins': 24, 'dnd-ground-cost': 24, 'batch-stats': 23, 'dnd-spells-3': 22,
   'chess-perft': 22, 'dnd-monsters': 20, 'dnd-combat': 18, 'dnd-wizard': 18, 'dnd-spells-1': 18, 'dnd-spellcraft': 18,
   'dnd-druid': 17, 'dnd-keeps': 17, 'dnd-places': 16, layers: 16, 'dnd-ranger': 16, 'chess-notation': 16,
   'dnd-turn-hooks': 14, 'dnd-item-powers': 14, 'dnd-spells-4-places': 14, validators: 13, 'dnd-barbarian': 13,
