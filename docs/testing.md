@@ -90,13 +90,18 @@ or lasting effects work. `npm run wild -- --from 17 --matches 1 --watch` plays o
   feats, each stat block in turn, two monsters and a hero, with random magic items on three of them. Their seats choose
   at random, and the GM now and then lets time or a rest go by.
 - **What it looks for:** each intent on offer is also tried on a copy of the match, up to four times. A choice that stops
-  the match is a fault, and so is a creature that is asked a hundred times in a row with no turn to end. One after which only its cost has changed is printed at the end, as an offer that did nothing.
+  the match is a fault, and so is a creature that is asked a hundred times in a row with no turn to end. A choice after
+  which only its cost has changed is printed at the end, as an offer that did nothing.
 - **What it lets do nothing:** the list below.
 
 [`tests/dnd-ended.ts`](../tests/dnd-ended.ts) looks for what is left on offer after something has ended. It uses a spell,
 an item, a stat block or a class's features, ends it in every way that something ends (time, its caster, Dispel Magic,
-Banishment, death, an Antimagic Field, another form, being dropped), and takes whatever is still offered. `check` holds
-every spell, item and stat block and each class at level 20 to it, a case each (`tests/dnd-ended-*.test.ts`).
+Banishment, death, an Antimagic Field, another form, being dropped), and takes whatever is still offered. `npm run ended`
+does so with every spell, item and stat block and each class at level 20, in some five minutes on four cores, and exits 1
+where it finds a fault. Run it after a change to a module that others of 5e build on, such as `combat`, `magic`, `gear`
+or `lasting`, and with a new class or batch of spells, items or monsters. `npm run ended -- flame-blade` does one.
+`check` holds a share to it (`tests/dnd-ended-*.test.ts`): each that was once at fault, one of each kind, and a part of
+each class.
 
 **What they let by, and why:**
 
