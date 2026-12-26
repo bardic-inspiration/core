@@ -446,12 +446,13 @@ reactions:
         then:
           - let: { lost: true }
   - on: creature.told
-    when: "who.effects.size() > 0"
     do:
-      - each: body
-        in: "who.effects.filter(e, e.gives.exists(s, s.cloud))"
-        do:
-          - observe: { to: who, report: vaporous, key: "'vaporous'", with: { solid: body.solid, changing: "body.shifting > 0" } }
+      - let: { bodies: "who.effects.filter(e, e.gives.exists(s, s.cloud))" }
+      - if: "bodies.size() > 0"
+        then:
+          - observe: { to: who, report: vaporous, key: "'vaporous'", with: { solid: "bodies[0].solid", changing: "bodies[0].shifting > 0" } }
+        else:
+          - withdraw: { to: who, report: vaporous, key: "'vaporous'" }
   - on: time.passed
     when: "game.ongoings > 0"
     do:
