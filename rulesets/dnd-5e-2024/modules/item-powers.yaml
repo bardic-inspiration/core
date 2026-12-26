@@ -27,7 +27,7 @@ kinds:
       departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
       ethics: { type: string, default: neutral, doc: "`lawful`, `neutral` or `chaotic`, the other half of an alignment." }
     derived:
-      breathesWater: { type: bool, value: "self.activeItems.exists(i, i.waterBreathing)" }
+      breathesWater: { type: bool, combine: any, sources: { items: "self.activeItems.exists(i, i.waterBreathing)" } }
       magicResistant: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.magicResistance || i.turnsSpells)" } }
       unharmedOnSave: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.turnsSpells)" } }
       quickToAct: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.initiativeAdvantage)" } }
