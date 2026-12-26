@@ -101,6 +101,22 @@ describe('a saving throw a creature is asked about', () => {
   });
 });
 
+describe('a spell answered by a Counterspell that shows nothing', () => {
+  it('is still named to the one asked to save against it', () => {
+    const hush = { id: 'hush', kind: 'spell', fields: { name: 'hush', level: 3, form: 'counter', range: 60, save: 'con', time: 'reaction', verbal: false, somatic: false } };
+    const match = table([
+      { id: 'a', side: 'red', at: [5, 2], knows: ['scare'], fields: { castsAs: 9 } },
+      { id: 'b', side: 'blue', at: [9, 2], knows: ['hush'], fields: { castsAs: 9 } },
+      { id: 'c', side: 'blue', at: [6, 2] },
+    ], { initiative: [20, 10, 1], entities: [...SPELLS, hush], rolls: [20] });
+    act(match, 'a', 'cast', { spell: 'scare', target: 'c' });
+    act(match, 'b', 'counterspell', { spell: 'hush', caster: 'a', via: '', slot: 3, pool: 'slot' });
+    act(match, 'a', 'rollSave');
+    expect([agent(match), intents(match)]).toEqual(['c', ['rollSave', 'failSave']]);
+    expect(only(match, 'saving')).toMatchObject({ spell: 'scare', by: 'a' });
+  });
+});
+
 describe('how it came out', () => {
   it('is told to an attacker: hit or miss, and a Critical Hit', () => {
     for (const [roll, hit, critical] of [[19, true, false], [2, false, false], [20, true, true]] as const) {

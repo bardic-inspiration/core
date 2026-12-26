@@ -380,7 +380,6 @@ functions:
 
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
-  castUnseen: { type: bool, default: false, doc: "The last casting had no components, so that nobody could tell it was one." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
@@ -394,6 +393,7 @@ kinds:
   creature:
     fields:
       castingAbility: { type: ability, default: int }
+      castUnseen: { type: bool, default: false, carry: true, doc: "Its last casting had no components, so that nobody could tell it was one." }
       castingAs: { type: "map<string,ability>", default: {}, doc: "The ability it casts with, by what it has spells from (`spellSource`). Empty for one that casts all with `castingAbility`." }
       sourceClass: { type: "map<string,string>", default: {}, doc: "The class whose spells those of a source count as, where there is one." }
       preparedBy: { type: "map<string,list<string>>", default: {}, carry: true, doc: "What it has prepared from each source, cantrips among them. Each is a spell it `knows`." }
@@ -980,14 +980,14 @@ reactions:
       - if: "all.spell.exists(s, s.id == spell && s.keepsSecret)"
         then:
           - let: { spell: "''" }
-      - if: "game.castUnseen && game.saveEffect == '' && by != creature.id"
+      - if: "game.saveEffect == '' && game.saveSpell != '' && by != creature.id && all.creature.exists(c, c.id == by && c.castUnseen)"
         then:
           - let: { known: false }
   - on: spell.aimed
     doc: >-
       A spell is known by what comes of it. Whoever sees both its caster and one that it strikes knows which it was. An
       image, a hidden thing or an unseen wall strikes nobody as it is cast, and so isn't named.
-    when: "spell.form in ['attack', 'save', 'darts', 'area'] && !spell.keepsSecret && !game.castUnseen && caster.id != target.id"
+    when: "spell.form in ['attack', 'save', 'darts', 'area'] && !spell.keepsSecret && !caster.castUnseen && caster.id != target.id"
     do:
       - each: watcher
         in: "all.creature.filter(w, w.id != caster.id && w.able && !recallOf(w).used.exists(k, k.key == caster.id + '/' + spell.id) && sees(w, caster) && sees(w, target))"
@@ -1241,9 +1241,9 @@ procedures:
           - set: { caster.slotSpent: true }
       # A casting with no components shows nothing of itself.
       - let: { plain: "heard || shown" }
-      - if: "game.castUnseen == plain"
+      - if: "caster.castUnseen == plain"
         then:
-          - set: { game.castUnseen: "!plain" }
+          - set: { caster.castUnseen: "!plain" }
       - if: plain
         then:
           - call: tellDeed
