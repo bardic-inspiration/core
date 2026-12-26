@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { captureDecision, firstDifference } from './experience.ts';
-import { choose, read as readState, rollSaves } from './helpers.ts';
+import { behaviorsFor, choose, read as readState, rollSaves } from './helpers.ts';
 import { d20s, inflict, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const read = (match: Match, path: string): any => readState(match.registry, match.scenario, match.state, path);
@@ -114,6 +114,25 @@ describe('a spell answered by a Counterspell that shows nothing', () => {
     act(match, 'a', 'rollSave');
     expect([agent(match), intents(match)]).toEqual(['c', ['rollSave', 'failSave']]);
     expect(only(match, 'saving')).toMatchObject({ spell: 'scare', by: 'a' });
+  });
+});
+
+describe('a computer player', () => {
+  it('stops casting fire at what it has seen is immune to it', () => {
+    const match = duel({ at: [9, 2], fields: { immune: ['fire'] } }, {}, { rolls: [15, 6, 15, 6], initiative: [20, 1] });
+    const wizard = behaviorsFor(match.registry).byName.get('company')!;
+    const burning = () => {
+      asked(match);
+      const { request, scores } = captureDecision(match, wizard) as any;
+      const at = request.options.findIndex((o: any) => o.intent === 'cast' && o.params.spell === 'burn' && o.params.target === 'b');
+      return scores[at];
+    };
+    expect(burning()).toBeGreaterThan(30);
+    act(match, 'a', 'cast', { spell: 'burn', target: 'b' });
+    expect(holds(match, 'a', 'resist')).toEqual([{ key: 'b/fire', fields: { to: 'fire', immune: true } }]);
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect(burning()).toBeLessThan(1);
   });
 });
 
