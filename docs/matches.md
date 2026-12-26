@@ -51,7 +51,8 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   settlement where a live entity fails a kind check, a value of the wrong
   type, a write to a cell off the map or one that leaves the cell failing a
   check, a `roll` of fewer
-  than zero dice or of a die with no sides, a `done` outside any prompt, and
+  than zero dice or of a die with no sides, a `done` with no repeating
+  prompt above it, and
   a flow that runs a million steps without reaching a decision.
 - A kind's checks are enforced when an instance is created, after a
   referee's changes, at every [settlement](format.md#settlement) and at
