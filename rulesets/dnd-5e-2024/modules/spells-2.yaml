@@ -1303,30 +1303,24 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.form == 'door') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.form == 'door') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
     gate: "!reports.me[0].fields.crowded"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1362,30 +1356,24 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.id == 'disintegrate') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.id == 'disintegrate') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       thing: { type: string, in: "['']" }
-      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
+      at: { type: cell, in: "cellsWithin(castPos(), castFeet(spell, via))" }
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1459,32 +1447,27 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.form == 'dispel') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.form == 'dispel') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
-        !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= spell.range && clearLine(me.pos, me.takes, there.pos, there.takes)))
+        !me.crowded && feetBetween(castPos(), castTakes(), there.pos, there.takes) <= castFeet(spell, via)
+          && clearLine(castPos(), castTakes(), there.pos, there.takes) && !barredBetween(castPos(), there.pos)))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1509,30 +1492,24 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.form == 'dispel') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.form == 'dispel') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
-      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
-    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
+        in: "castPools(spell, via, slot)"
+      at: { type: cell, in: "cellsWithin(castPos(), castFeet(spell, via)).filter(p, inBounds(p))" }
+    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), at)"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1578,20 +1555,14 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.id == 'dream') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.id == 'dream') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       target: { type: string, in: "['']" }
     effects:
       - call: source
@@ -1627,20 +1598,14 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.form == 'kindle') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.form == 'kindle') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       thing: { type: string, in: "['']" }
       lit: { type: bool, in: "spell.id == 'druidcraft' ? [true, false] : [true]" }
     gate: "reports.me[0].fields.action > 0"
@@ -1648,10 +1613,10 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1709,33 +1674,28 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.form == 'resize') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.form == 'resize') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       option: { type: string, in: "spell.options" }
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
-        !me.crowded && feetBetween(me.pos, me.takes, there.pos, there.takes) <= spell.range && clearLine(me.pos, me.takes, there.pos, there.takes)))
+        !me.crowded && feetBetween(castPos(), castTakes(), there.pos, there.takes) <= castFeet(spell, via)
+          && clearLine(castPos(), castTakes(), there.pos, there.takes) && !barredBetween(castPos(), there.pos)))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1778,30 +1738,24 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.id == 'enlarge-reduce') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.id == 'enlarge-reduce') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       thing: { type: string, in: "['']" }
       way: { type: int, in: "[1, -1]" }
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -1894,20 +1848,15 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.form == 'feather') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.form == 'feather') && (s.id in reports.spellbook[0].fields.spells || reports.itemSpell.exists(r, r.fields.spell == s.id)) && reports.me[0].fields.able
+            && !reports.me[0].fields.hindered && !reports.me[0].fields.formMute)
+      via: { type: string, in: "ownWays(spell) + reports.itemSpell.filter(r, r.fields.spell == spell.id).map(r, r.fields.item)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
     gate: "reports.me[0].fields.reaction > 0"
     effects:
       - call: source
@@ -1915,7 +1864,7 @@ intents:
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - set: { actor.reaction: "actor.reaction - 1" }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - let: { caught: works }
       - call: finish
@@ -1931,30 +1880,24 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.form == 'firestorm') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped)
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.form == 'firestorm') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
-      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(p, inBounds(p))" }
-    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, at)"
+        in: "castPools(spell, via, slot)"
+      at: { type: cell, in: "cellsWithin(castPos(), castFeet(spell, via)).filter(p, inBounds(p))" }
+    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), at)"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -2225,34 +2168,24 @@ intents:
       spell:
         type: spell
         in: >-
-          cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id == 'find-familiar' && s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped))
-      via:
-        type: string
-        in: >-
-          cel.bind(me, reports.me[0].fields,
-            spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
-              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
+          all.spell.filter(s, s.id == 'find-familiar' && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       variant: { type: string, in: "reports.beasts.size() > 0 ? reports.beasts[0].fields.forms : []" }
       kindred: { type: creatureType, in: "['celestial', 'fey', 'fiend']" }
       to:
         type: cell
         in: >-
           cel.bind(me, reports.me[0].fields,
-            cellsWithin(me.pos, spell.range).filter(p, !solid(p) && rests(p, 1)
+            cellsWithin(castPos(), castFeet(spell, via)).filter(p, !solid(p) && rests(p, 1)
               && reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
               && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes))))
-    gate: "!reports.me[0].fields.crowded && lineOfSight(reports.me[0].fields.pos, to)"
+    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), to)"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -2287,24 +2220,14 @@ intents:
       spell:
         type: spell
         in: >-
-          cel.bind(me, reports.me[0].fields,
-            all.spell.filter(s, s.id == 'create-undead' && s.id in reports.spellbook[0].fields.spells && me.able && !me.hindered && !me.shaped))
-      via:
-        type: string
-        in: >-
-          cel.bind(me, reports.me[0].fields,
-            spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
-              : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
+          all.spell.filter(s, s.id == 'create-undead' && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readySlot] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            spell.id in m.ready ? [m.readyPool] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       form: { type: string, in: "['raised-ghoul', 'raised-ghast', 'raised-wight', 'raised-mummy'].filter(f, undeadCount(f, slot) > 0)" }
       corpse:
         type: string
@@ -2396,20 +2319,14 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.reach == 'touch' && s.form in ['attack', 'save', 'heal', 'temporary', 'bestow', 'special'] && s.castSeconds == 0 && reports.sustained.exists(r, r.fields.spell == 'find-familiar')) && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped&& hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.reach == 'touch' && s.form in ['attack', 'save', 'heal', 'temporary', 'bestow', 'special'] && s.castSeconds == 0 && reports.sustained.exists(r, r.fields.spell == 'find-familiar')) && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       familiar: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side == reports.known[0].fields.side).map(c, c.key)" }
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
     effects:
@@ -2423,10 +2340,10 @@ intents:
             in: "targets(target).filter(c, atFeet(pet, c, 5))"
             do:
               - set: { pet.reaction: "pet.reaction - 1" }
-              - call: spend
-                with: { caster: actor, time: spell.time }
+              - call: payCasting
+                with: { caster: actor, spell: spell, via: via, time: time }
               - call: declare
-                with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+                with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
                 as: { works: works }
               - if: works
                 then:
@@ -2500,28 +2417,22 @@ intents:
       spell:
         type: spell
         in: >-
-          all.spell.filter(s, (s.id == 'freezing-sphere') && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && !reports.me[0].fields.hindered && !reports.me[0].fields.shaped&& hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          all.spell.filter(s, (s.id == 'freezing-sphere') && mayCast(s))
+      via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            cel.bind(levels, slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level),
-              levels.size() > 0 ? [levels.min()] : levels))
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: spend
-        with: { caster: actor, time: spell.time }
+      - call: payCasting
+        with: { caster: actor, spell: spell, via: via, time: time }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - if: works
         then:
@@ -2562,3 +2473,4 @@ intents:
 
 menus:
   turn: [seep, gatherItem, castResize, moveLights, seeAuras, probeThoughts, shutOut, castDoor, breakEnchantment, dismissOutsider, castDispel, castDispelArea, exhale, freeVines, retreatDash, gaze, castStorm, slashBlade, dropBlade, evokeBlade, rollFlames, spiritBreath, callFamiliar, raiseUndead, familiarEyes, deliverTouch, dismissFamiliar, recallFamiliar, slipFree, holdGlobe, throwGlobe, endMist]
+  casting: [castDoor, castDispel, castDispelArea, castResize, castStorm, callFamiliar, raiseUndead, deliverTouch, holdGlobe]
