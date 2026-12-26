@@ -97,6 +97,12 @@ describe('Wish', () => {
     act9(match, 'wishResist', { harm: 'fire' });
     expect(value(match, 'a', "knows.exists(s, s.id == 'wish')")).toBe(false);
   });
+
+  it('is lost from what a character prepared and learned too, so that it stays a legal one', () => {
+    const match = wisher([], [1, 1, 33], {}, { preparedBy: { wizard: ['wish'] }, learnedBy: { wizard: ['wish'] } });
+    act9(match, 'wishResist', { harm: 'fire' });
+    expect([fields(match, 'a').preparedBy, fields(match, 'a').learnedBy]).toEqual([{ wizard: [] }, { wizard: [] }]);
+  });
 });
 
 describe('Simulacrum', () => {

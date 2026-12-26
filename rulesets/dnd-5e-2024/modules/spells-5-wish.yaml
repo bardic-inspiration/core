@@ -47,6 +47,27 @@ procedures:
             in: "caster.knows.filter(s, s.id == 'wish')"
             do:
               - unlink: { rel: knows, from: caster, to: lost }
+          # No source has it prepared, or to prepare, any more.
+          - each: source
+            in: "caster.preparedBy.filter(k, 'wish' in caster.preparedBy[k])"
+            do:
+              - set: { "caster.preparedBy[source]": "caster.preparedBy[source].filter(i, i != 'wish')" }
+          - each: source
+            in: "caster.learnedBy.filter(k, 'wish' in caster.learnedBy[k])"
+            do:
+              - set: { "caster.learnedBy[source]": "caster.learnedBy[source].filter(i, i != 'wish')" }
+          - each: source
+            in: "caster.alwaysBy.filter(k, 'wish' in caster.alwaysBy[k])"
+            do:
+              - set: { "caster.alwaysBy[source]": "caster.alwaysBy[source].filter(i, i != 'wish')" }
+          - each: lost
+            in: "caster.learned.filter(s, s.id == 'wish')"
+            do:
+              - unlink: { rel: learned, from: caster, to: lost }
+          - each: lost
+            in: "caster.always.filter(s, s.id == 'wish')"
+            do:
+              - unlink: { rel: always, from: caster, to: lost }
 
   # The slot is spent before the wish is weighed, so a Wish that is countered costs no stress.
   wishes:
