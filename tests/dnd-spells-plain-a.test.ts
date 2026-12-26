@@ -228,6 +228,10 @@ describe('areas', () => {
     const match = cast('cloudkill', { b: { at: [8, 2] }, rolls: [...Array(5).fill(2), 1, ...Array(5).fill(2), 1] });
     over(match, 'cloudkill', 5);
     expect(lost(match, 'b')).toBe(10);
+    const centre = () => read(match, "all.ongoing.filter(w, w.spell.id == 'cloudkill')[0].aim.x") as number;
+    const before = centre();
+    end(match, 'a', 'b');
+    expect(centre()).toBe(before + 2);
   });
 
   it('Faerie Fire lights those that fail, and an attacker that sees them has Advantage', () => {
