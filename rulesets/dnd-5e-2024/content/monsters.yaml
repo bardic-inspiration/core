@@ -382,7 +382,7 @@ entries:
   giant-spider:
     kind: creature
     fields: { name: Giant Spider, statBlock: [giant-spider-stats] }
-  # The Adult Black Dragon without its Spellcasting, whose spells no module has built.
+  # The Adult Black Dragon without its Spellcasting.
   black-rend:
     kind: attack
     fields: { name: Rend, dice: 2, die: 6, damageType: slashing, reach: 10, moreDice: 1, moreDie: 8, moreType: acid }

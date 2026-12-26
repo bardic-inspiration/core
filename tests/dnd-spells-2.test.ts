@@ -803,6 +803,18 @@ describe('Find Familiar', () => {
     const [id] = beast(match);
     expect([value(match, id, 'ownCreatureType'), value(match, id, 'curFly'), value(match, id, 'curDarkvision'), value(match, id, 'hpMax')]).toEqual(['fey', 60, 120, 1]);
   });
+  it('has the skills and traits of its form', () => {
+    const familiar = (form: string) => {
+      const match = summon('find-familiar', `${form}-fey`, 1, [10], { at: [3, 2] });
+      const [id] = beast(match);
+      return (path: string) => value(match, id, path);
+    };
+    // Passive Perception as each stat block gives it.
+    const passive = { bat: 11, cat: 13, frog: 11, hawk: 16, lizard: 9, octopus: 12, owl: 15, rat: 12, raven: 13, spider: 10, weasel: 13 };
+    expect(Object.fromEntries(Object.keys(passive).map((form) => [form, familiar(form)("passive['perception']")]))).toEqual(passive);
+    expect([familiar('owl')("quietBy['fly']"), familiar('owl')("quietBy['walk']"), familiar('rat')("quietBy['walk']")]).toEqual([true, false, true]);
+    expect([familiar('spider')('spider'), familiar('frog')('breathesWater'), familiar('cat')('longJump')]).toEqual([true, true, 15]);
+  });
   it('rolls its own Initiative, is on its caster’s side, and is offered no attack', () => {
     const match = owl([10]);
     const [id, e]: any = beast(match);
