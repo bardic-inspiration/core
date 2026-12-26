@@ -25,7 +25,12 @@ kinds:
     fields:
       laidAt: { type: "map<string,int>", default: {}, carry: true, doc: How many times a spell that becomes permanent has been laid on one place. }
     derived:
-      inSunlight: { type: bool, value: "spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)" }
+      inSunlight:
+        type: bool
+        value: >-
+          spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)
+            || all.creature.exists(h, h.ablaze.size() > 0 && h.held.exists(w, w.sunlight && w.id in h.ablaze
+              && feetBetween(h.pos, h.takes, self.pos, self.takes) <= w.brightRadius + h.sunSpread))
 
   effect:
     fields:

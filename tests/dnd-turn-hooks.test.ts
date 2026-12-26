@@ -157,7 +157,7 @@ describe('a kind of action taken as a Bonus Action', () => {
 
   it('lets Fast Hands use a magic item that takes a Magic action, and cast nothing', () => {
     const match = pair({ knows: ['bolt'], fields: { castsAs: 5, ...gifts('fastHands') } }, { at: [6, 2] },
-      { entities: [{ id: 'horn', from: 'horn-of-three' }], links: [{ rel: 'holds', from: 'a', to: 'horn' }] });
+      { entities: [{ id: 'horn', kind: 'item', fields: { name: 'Horn of Three', category: 'wondrous', useCost: 'magic', chargesMax: 3, charges: 3, tempDice: 1, tempDie: 10 } }], links: [{ rel: 'holds', from: 'a', to: 'horn' }] });
     act(match, 'dodge');
     expect([may(match, 'use'), may(match, 'cast')]).toEqual([true, false]);
     act(match, 'use', { item: 'horn', target: 'a' });
