@@ -1461,7 +1461,7 @@ intents:
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         !me.crowded && feetBetween(castPos(), castTakes(), there.pos, there.takes) <= castFeet(spell, via)
-          && clearLine(castPos(), castTakes(), there.pos, there.takes) && !barredBetween(castPos(), there.pos)))
+          && clearLine(castPos(), castTakes(), there.pos, there.takes)))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -1692,7 +1692,7 @@ intents:
     gate: >-
       cel.bind(me, reports.me[0].fields, cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
         !me.crowded && feetBetween(castPos(), castTakes(), there.pos, there.takes) <= castFeet(spell, via)
-          && clearLine(castPos(), castTakes(), there.pos, there.takes) && !barredBetween(castPos(), there.pos)))
+          && clearLine(castPos(), castTakes(), there.pos, there.takes)))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
