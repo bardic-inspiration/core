@@ -311,7 +311,7 @@ reactions:
   - on: spell.reaching
     when: "game.prisms > 0 && all.ongoing.exists(w, w.spell.id == 'prismatic-wall' && 'orange' in w.layers && lineCells(caster.pos, target.pos).exists(c, c in w.cells))"
     do:
-      - let: { stopped: true }
+      - let: { stopped: true, shows: "'barrier'" }
 
   # Rope Trick.
   - on: spell.lasting

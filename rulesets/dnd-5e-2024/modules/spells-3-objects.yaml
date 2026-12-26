@@ -133,7 +133,7 @@ procedures:
                 feet: "feetBetween(caster.pos, caster.takes, near, 1)"
         else:
           - withdraw: { to: caster, report: bearing, key: name }
-          - observe: { to: caster, report: nothing, key: name, with: { target: name } }
+          - observe: { to: caster, report: nothing, key: name, with: { target: name, spell: spell.id, at: game.round } }
 
 reactions:
   # Glibness.

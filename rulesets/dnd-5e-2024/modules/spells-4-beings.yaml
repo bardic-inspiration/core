@@ -265,7 +265,10 @@ reactions:
             do:
               - call: endSpell
                 with: { work: work }
-      - let: { stopped: true }
+          # It sees the sphere go.
+          - let: { stopped: true, shows: "'told'" }
+        else:
+          - let: { stopped: true, shows: "'barrier'" }
 
   - on: creature.told
     when: "game.ongoings > 0"

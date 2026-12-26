@@ -20,6 +20,8 @@ entities:
 end:
   - when: game.truce
     outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting)"
+    outcome: { result: "'draw'", rounds: game.round }
   - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
     outcome:
       result: "'win'"

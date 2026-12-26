@@ -327,7 +327,7 @@ reactions:
             as: { no: kept }
           - if: no
             then:
-              - let: { stopped: true }
+              - let: { stopped: true, shows: "'ward'" }
 
   # Searing Smite.
   - on: turn.start

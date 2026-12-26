@@ -200,7 +200,7 @@ reactions:
           - roll: { as: luck, d: 100 }
           - if: "luck <= 25 * again"
             then:
-              - observe: { to: caster, report: nothing, key: "spell.id", with: { target: spell.id } }
+              - observe: { to: caster, report: nothing, key: "spell.id", with: { target: spell.id, spell: spell.id, at: game.round } }
   - on: rest.finished
     when: "long && creature.divinations.size() > 0"
     do:
@@ -445,7 +445,7 @@ intents:
                     z: "sign(near.pos.z - actor.pos.z)"
                     feet: "feetBetween(actor.pos, actor.takes, near.pos, near.takes)"
             else:
-              - observe: { to: actor, report: nothing, key: name, with: { target: name } }
+              - observe: { to: actor, report: nothing, key: name, with: { target: name, spell: spell.id, at: game.round } }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
