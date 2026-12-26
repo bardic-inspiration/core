@@ -260,16 +260,15 @@ procedures:
     doc: The save a poison forces, and what comes of it.
     params: { target: creature, toxin: poison, by: creature }
     do:
-      - set: { game.saveAgainst: "'poisoned'" }
+      - set: { game.saveAgainst: "'poisoned'", game.saveBy: "by == target ? '' : by.id" }
       - call: savingThrow
         with: { creature: target, ability: "'con'", dc: toxin.dc }
         as: { saved: saved, margin: margin }
-      - set: { game.saveAgainst: "'none'" }
       - let: { before: "target.hp", damage: 0 }
       - if: "toxin.dice > 0 && (!saved || toxin.half)"
         then:
           - roll: { as: rolled, n: toxin.dice, d: toxin.die }
-          - let: { damage: "saved ? floorDiv(rolled, 2) : rolled" }
+          - let: { damage: "afterSave(target, 'con', saved, toxin.half, rolled)" }
           - call: harm
             with: { by: target, target: target, amount: damage, damageType: "'poison'" }
       - if: "!saved && !target.dead && (toxin.poisons || toxin.repeatAt != 'none')"
@@ -326,7 +325,6 @@ procedures:
           - call: savingThrow
             with: { creature: target, ability: "'con'", dc: toxin.dc }
             as: { saved: saved }
-          - set: { game.saveAgainst: "'none'" }
           - if: saved
             then:
               - set: { sickness.got: "sickness.got + 1" }
@@ -532,10 +530,9 @@ procedures:
               - call: savingThrow
                 with: { creature: by, ability: trap.saveAbility, dc: trap.dc }
                 as: { saved: saved }
-              - set: { game.saveAgainst: "'none'" }
               - roll: { as: rolled, n: trap.dice, d: trap.die }
               - call: harm
-                with: { by: by, target: by, amount: "saved ? floorDiv(rolled, 2) : rolled", damageType: trap.damageType }
+                with: { by: by, target: by, amount: "afterSave(by, trap.saveAbility, saved, true, rolled)", damageType: trap.damageType }
               - if: "!saved"
                 then:
                   - call: impose
@@ -583,7 +580,7 @@ procedures:
           - if: "trap.form == 'area'"
             then:
               - call: harm
-                with: { by: who, target: who, amount: "saved ? floorDiv(total, 2) : total", damageType: trap.damageType }
+                with: { by: who, target: who, amount: "afterSave(who, trap.saveAbility, saved, true, total)", damageType: trap.damageType }
             else:
               - if: "!saved"
                 then:
@@ -613,7 +610,6 @@ procedures:
           - call: savingThrow
             with: { creature: by, ability: "'dex'", dc: trap.dc }
             as: { saved: saved }
-          - set: { game.saveAgainst: "'none'" }
           - if: "!saved && !by.immuneToCondition['restrained']"
             then:
               - create:
@@ -1382,7 +1378,6 @@ intents:
       - call: savingThrow
         with: { creature: actor, ability: "'wis'", dc: dc }
         as: { saved: saved }
-      - set: { game.saveAgainst: "'none'" }
       - if: "!saved && !actor.immuneToCondition['frightened']"
         then:
           - create: { kind: effect, as: dread, fields: { condition: "'frightened'", source: from, ends: "'saveAtTurnEnd'", save: "'wis'", dc: dc } }

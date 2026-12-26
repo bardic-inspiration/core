@@ -38,6 +38,16 @@ describe('against spells', () => {
     expect([lost(match, 'b'), fields(match, 'b').reaction, (match.state.entities.staff.fields as any).charges]).toEqual([0, 0, 2]);
   });
 
+  it('is not asked for a save that Heroic Inspiration has turned already', () => {
+    const match = against([item('staff', { savesFailed: true, chargesMax: 3, charges: 3 })], [3, 3, 1, 20], {}, { fields: { inspiration: true } });
+    // Initiative is a D20 Test too.
+    act(match, 'b', 'keepDice');
+    act(match, 'a', 'cast', { spell: 's' });
+    act(match, 'b', 'rerollDie');
+    expect(offers(match)).not.toContain('succeedSave');
+    expect([lost(match, 'b'), fields(match, 'b').reaction, (match.state.entities.staff.fields as any).charges]).toEqual([0, 1, 3]);
+  });
+
   it('absorbs a spell on its bearer alone, up to the levels it can take', () => {
     const match = against([item('rod', { absorbs: 1 })], [3, 3]);
     act(match, 'a', 'cast', { spell: 's' });

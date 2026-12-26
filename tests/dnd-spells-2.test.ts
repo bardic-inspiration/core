@@ -923,7 +923,7 @@ describe('Flaming Sphere', () => {
     const which = kind(match, 'ongoing')[0][0];
     end(match, 'a', 'b');
     const from = ongoing(match)[0].aim;
-    act(match, 'a', 'rollSphere', { which, to: { x: from.x + 6, y: 2, z: 0 } });
+    act(match, 'a', 'rollFlames', { which, to: { x: from.x + 6, y: 2, z: 0 } });
     expect([ongoing(match)[0].aim, 40 - fields(match, 'b').hp]).toEqual([{ x: 6, y: 2, z: 0 }, 7]);
   });
   it('crosses a barrier 5 feet high and stops at a taller one', () => {
@@ -934,7 +934,7 @@ describe('Flaming Sphere', () => {
       act(match, 'a', 'castAt', { spell: 'flaming-sphere', mark: 'a' });
       const which = kind(match, 'ongoing')[0][0];
       end(match, 'a', 'b');
-      act(match, 'a', 'rollSphere', { which, to: { x: 5, y: 0, z: 0 } });
+      act(match, 'a', 'rollFlames', { which, to: { x: 5, y: 0, z: 0 } });
       return ongoing(match)[0].aim.x;
     };
     expect([run(1), run(2) < 3]).toEqual([5, true]);
@@ -950,7 +950,7 @@ describe('a Flaming Sphere and pits', () => {
       act(match, 'a', 'castAt', { spell: 'flaming-sphere', mark: 'a' });
       const which = kind(match, 'ongoing')[0][0];
       end(match, 'a', 'b');
-      act(match, 'a', 'rollSphere', { which, to: { x: 6, y: ongoing(match)[0].aim.y, z: 1 } });
+      act(match, 'a', 'rollFlames', { which, to: { x: 6, y: ongoing(match)[0].aim.y, z: 1 } });
       return ongoing(match)[0].aim.x;
     };
     expect([run(2), run(3)]).toEqual([6, 2]);

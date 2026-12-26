@@ -35,7 +35,7 @@ does later: its saves, its attacks and its damage.
 | Find Familiar | `callFamiliar`, `familiarEyes`, `deliverTouch`, `dismissFamiliar`, `recallFamiliar` |
 | Fire Storm | `castStorm`, `addCube`, `stopStorm` |
 | Flame Blade | `slashBlade`, `dropBlade`, `evokeBlade` |
-| Flaming Sphere | `rollSphere` |
+| Flaming Sphere | `rollFlames` |
 | Forbiddance | `chooseBane` |
 | Freedom of Movement | `slipFree` |
 | Freezing Sphere | `holdGlobe`, `throwGlobe` |

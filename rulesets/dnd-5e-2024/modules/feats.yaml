@@ -248,7 +248,7 @@ reactions:
               to: seer
               report: fateRoll
               key: "'fate'"
-              with: { who: roller.id, total: total, dc: dc, success: "total >= dc" }
+              with: { who: roller.id, total: "standing(mode, first, second, bonus)", dc: dc, success: "passes(test, mode, first, second, bonus, dc)" }
           - prompt:
               agent: seer
               offer: [fating]

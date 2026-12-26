@@ -357,7 +357,7 @@ reactions:
   - on: d20.prepare
     doc: Advantage on saves against a condition, what shackles do, and a curse.
     do:
-      - if: "test == 'save' && game.saveAgainst != 'none' && (roller.effects.exists(e, game.saveAgainst in e.saveAdvantage) || roller.activeItems.exists(i, game.saveAgainst in i.saveAdvantage))"
+      - if: "test == 'save' && game.saveAgainst != 'none' && (roller.effects.exists(e, e.saveAdvantage.exists(c, savesAgainst(c))) || roller.activeItems.exists(i, i.saveAdvantage.exists(c, savesAgainst(c))))"
         then:
           - let: { advantage: true }
       - if: "test == 'save' && game.saveAgainst == 'exhaustion' && roller.holds.exists(i, i.coldAdvantage)"
@@ -524,11 +524,10 @@ reactions:
                 with: { creature: target, levels: weapon.naturalExhaustion }
       - if: "weapon.onHitDc > 0 && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
         then:
-          - set: { game.saveAgainst: weapon.onHitCondition }
+          - set: { game.saveAgainst: weapon.onHitCondition, game.saveBy: attacker.id }
           - call: savingThrow
             with: { creature: target, ability: weapon.onHitSave, dc: weapon.onHitDc }
             as: { saved: saved }
-          - set: { game.saveAgainst: "'none'" }
           - if: saved
             then:
               - if: weapon.immuneAfterSave
@@ -561,7 +560,6 @@ reactions:
           - call: savingThrow
             with: { creature: target, ability: "'cha'", dc: hold.saveDc }
             as: { saved: saved }
-          - set: { game.saveAgainst: "'none'" }
           - if: saved
             then:
               - destroy: hold
@@ -967,7 +965,6 @@ procedures:
               - call: savingThrow
                 with: { creature: creature, ability: "'dex'", dc: patch.saveDc }
                 as: { saved: saved }
-              - set: { game.saveAgainst: "'none'" }
               - if: "!saved"
                 then:
                   - let: { damage: patch.harmFlat }
@@ -1245,7 +1242,6 @@ intents:
           - call: savingThrow
             with: { creature: actor, ability: "'cha'", dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
             as: { saved: saved }
-          - set: { game.saveAgainst: "'none'" }
           - if: "!saved && !actor.immuneToCondition['charmed']"
             then:
               - roll: { as: span, d: 12 }
@@ -1324,16 +1320,41 @@ intents:
                         then:
                           - call: letGo
                             with: { from: actor, weapon: blade, at: victim.pos }
-                      - call: attackRoll
+                      - let: { ability: "thrown ? 'dex' : 'str'" }
+                      - call: rollAttack
                         with:
-                          { attacker: actor, target: victim, ability: "thrown ? 'dex' : 'str'", bonus: "actor.mod[thrown ? 'dex' : 'str']",
-                            ranged: thrown, normalRange: "thrown ? 20 : 5", unwieldy: false }
-                        as: { hit: hit, critical: critical }
+                          { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, bonus: "actor.mod[ability]",
+                            ranged: thrown, normalRange: "thrown ? 20 : 5", unwieldy: false, opportunity: false }
+                        as: { hit: hit, critical: critical, edge: edge }
+                      - let: { dealt: 0 }
                       - if: hit
                         then:
                           - roll: { as: rolled, n: "critical ? 2 : 1", d: 4 }
+                          - call: openBlow
+                            with: { target: victim }
+                            as: { opened: opened, held: held, before: before }
+                          - call: tallyHit
+                            with:
+                              { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown,
+                                critical: critical, edge: edge, opportunity: false, damageType: blade.damageType,
+                                amount: "rolled + actor.mod[ability]", more: 0, moreType: blade.damageType }
+                            as: { total: total }
+                          - set: { game.melee: "!thrown", game.critical: critical }
                           - call: harm
-                            with: { by: actor, target: victim, amount: "rolled + actor.mod[thrown ? 'dex' : 'str']", damageType: blade.damageType }
+                            with: { by: actor, target: victim, amount: total, damageType: blade.damageType }
+                            as: { dealt: dealt }
+                          - if: "!victim.defeated"
+                            then:
+                              - emit: blow.landed
+                                with:
+                                  { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ranged: thrown, critical: critical,
+                                    edge: edge, weapon: true, dealt: dealt, dealtMore: 0 }
+                          - call: closeBlow
+                            with: { by: actor, target: victim, opened: opened, held: held, before: before }
+                      - if: actor.followsAttacks
+                        then:
+                          - emit: attack.over
+                            with: { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: 0, opportunity: false }
 
   use:
     doc: Use an item it holds, on itself or, where the item may be given, on one within 5 feet.
@@ -1445,14 +1466,13 @@ intents:
                       - let: { saved: "thing.restrains && tables.sizeRank[victim.curSize] >= tables.sizeRank['huge']" }
                       - if: "!saved"
                         then:
-                          - set: { game.saveAgainst: "thing.restrains ? 'restrained' : thing.imposes" }
+                          - set: { game.saveAgainst: "thing.restrains ? 'restrained' : thing.imposes", game.saveBy: actor.id }
                           - call: shelter
                             with: { from: actor.pos, side: actor.takes, target: victim }
                           - call: savingThrow
                             with: { creature: victim, ability: "'dex'", dc: "8 + actor.mod['dex'] + actor.pb" }
                             as: { saved: saved }
                           - set: { game.saveCover: 0 }
-                          - set: { game.saveAgainst: "'none'" }
                       - if: "!saved"
                         then:
                           - if: "(thing.harmDice > 0 || thing.harmFlat > 0) && (thing.harmsTypes.size() == 0 || victim.ownCreatureType in thing.harmsTypes)"
@@ -2177,7 +2197,6 @@ intents:
           - call: savingThrow
             with: { creature: actor, ability: "'con'", dc: dc }
             as: { saved: saved }
-          - set: { game.saveAgainst: "'none'" }
           - if: "!saved"
             then:
               - call: exhaust

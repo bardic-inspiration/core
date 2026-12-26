@@ -232,7 +232,7 @@ entries:
   find-steed:
     kind: spell
     fields:
-      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 0, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend] }
+      { classes: [paladin], name: Find Steed, level: 2, school: conjuration, form: summon, range: 30, hpPerLevel: 10, acPerSlot: 1, casterAttack: true, endsOnRecast: true, lasts: 315360000, variants: [steed-celestial, steed-fey, steed-fiend] }
     links:
       - { rel: calls, to: steed-celestial }
       - { rel: calls, to: steed-fey }
@@ -371,7 +371,7 @@ entries:
   steed-celestial:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: celestial, cr: "0", hitDice: 1, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-celestial }
   steed-slam-fey:
@@ -380,7 +380,7 @@ entries:
   steed-fey:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fey, cr: "0", hitDice: 1, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fey }
   steed-slam-fiend:
@@ -389,7 +389,7 @@ entries:
   steed-fiend:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, size: large, creatureType: fiend, cr: "0", hitDice: 1, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fiend }
   dragon-rend:
