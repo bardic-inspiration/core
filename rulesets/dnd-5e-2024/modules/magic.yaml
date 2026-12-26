@@ -249,9 +249,10 @@ functions:
     type: list<string>
     value: >-
       cel.bind(me, reports.me[0].fields,
-        (spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
+        (spell.id in reports.magicState[0].fields.ready ? cel.bind(at, reports.magicState[0].fields.readyVia,
+          at == '' || at in reports.magicState[0].fields.sources || reports.itemSpell.exists(r, r.fields.item == at) ? [at] : [])
           : spell.castSeconds > 0 || !hasTime(quickly(spell.time), me.action, me.bonus) ? [] : ownWays(spell))
-          + reports.itemSpell.filter(r, r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus)
+          + reports.itemSpell.filter(r, r.fields.spell == spell.id && !r.fields.long && (hasTime(r.fields.time, me.action, me.bonus)
             || (r.fields.time == 'action' && r.fields.held && 'magicItem' in me.may))).map(r, r.fields.item))
   castLevels:
     doc: The levels it can cast a spell at `via` one of its own ways or what lends it, lowest first.
@@ -317,6 +318,7 @@ globals:
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
+  lendsLong: { type: bool, default: false, doc: "The spell being lent takes its casting time of a minute or more, as from a scroll." }
 
 kinds:
   statBlock:
@@ -696,7 +698,7 @@ reports:
   # its caster alone, `source` is what it is cast with the numbers of, and `needs` the components it takes. Where the lender
   # is an item it holds (`held`), an action for it is a Magic action that uses a magic item.
   itemSpell:
-    fields: { item: string, spell: string, levels: "list<int>", time: castTime, alone: bool, range: int, source: string, needs: componentNeed, held: bool }
+    fields: { item: string, spell: string, levels: "list<int>", time: castTime, alone: bool, range: int, source: string, needs: componentNeed, held: bool, long: bool }
   # What its features have made of its next casting, told while it `fitsSpells`: whether an action's casting time is a Bonus
   # Action (`quick`), the range in `feet` of each spell whose range has changed, at the same place in `keys` (`castKey`),
   # and the space it casts `from`, none for its own, with the squares that `takes`.
@@ -1235,7 +1237,7 @@ procedures:
               to: who
               report: itemSpell
               key: "via + '/' + spell.id"
-              with: { item: via, spell: spell.id, levels: levels, time: "time == 'action' && who.castsQuick ? 'bonus' : time", alone: alone, range: "rangeFor(who, from, spell)", source: from, needs: needs, held: "who.holds.exists(i, i.id == via)" }
+              with: { item: via, spell: spell.id, levels: levels, time: "time == 'action' && who.castsQuick ? 'bonus' : time", alone: alone, range: "rangeFor(who, from, spell)", source: from, needs: needs, held: "who.holds.exists(i, i.id == via)", long: game.lendsLong }
           - let: { keys: "keys + [via + '/' + spell.id]" }
 
   tellFitted:
@@ -1520,7 +1522,8 @@ procedures:
     do:
       - let:
           done: >-
-            all.ongoing.filter(w, (via == '' || via in caster.castingAs) && w.caster == caster && w.casting && w.pending == 0 && w.spell.id == spell.id)
+            all.ongoing.filter(w, w.caster == caster && w.casting && w.pending == 0 && w.spell.id == spell.id
+              && (via == '' || via in caster.castingAs ? !caster.holds.exists(i, i.id == w.castFrom) : w.castFrom == via))
       - if: "done.size() > 0"
         then:
           # Released, it is no longer a spell kept up.
@@ -2253,21 +2256,30 @@ intents:
         in: >-
           cel.bind(me, reports.me[0].fields,
             all.spell.filter(s, (s.castSeconds > 0 || s.ritual) && me.able && !me.hindered && !me.formMute && me.action > 0
-              && (s.id in reports.spellbook[0].fields.spells || riteWays(s).size() > 0) && !(s.id in reports.magicState[0].fields.ready)))
-      via: { type: string, in: "ownWays(spell) + riteWays(spell)" }
+              && (s.id in reports.spellbook[0].fields.spells || riteWays(s).size() > 0 || reports.itemSpell.exists(r, r.fields.spell == s.id && r.fields.long))
+              && !(s.id in reports.magicState[0].fields.ready)))
+      via:
+        type: string
+        in: >-
+          (spell.id in reports.spellbook[0].fields.spells || riteWays(spell).size() > 0 ? ownWays(spell) + riteWays(spell) : [])
+            + reports.itemSpell.filter(r, r.fields.spell == spell.id && r.fields.long).map(r, r.fields.item)
       rite:
         type: bool
-        in: "!spell.ritual ? [false] : spell.castSeconds == 0 || via in riteWays(spell) ? [true] : [true, false]"
+        in: >-
+          !spell.ritual || reports.itemSpell.exists(r, r.fields.item == via) ? [false]
+            : spell.castSeconds == 0 || via in riteWays(spell) ? [true] : [true, false]
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            rite ? [spell.level] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+            rite ? [spell.level] : reports.itemSpell.exists(r, r.fields.item == via) ? castLevels(spell, via)
+              : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            rite ? ['none'] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+            rite ? ['none'] : reports.itemSpell.exists(r, r.fields.item == via) ? ['item']
+              : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -2284,7 +2296,7 @@ intents:
             level: slot
             pool: pool
             concentration: true
-            castFrom: actor.castFrom
+            castFrom: "via != '' && !(via in actor.castingAs) ? via : actor.castFrom"
             casting: true
             kept: true
             pending: "spell.castSeconds + (rite ? 600 : 0)"
