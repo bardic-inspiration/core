@@ -106,6 +106,7 @@ globals:
   saveAgainst: { type: condition, default: none }
   saveAlso: { type: condition, default: none, doc: A second condition the saving throw being made is to avoid or end. }
   saveMagic: { type: bool, default: false, doc: "The saving throw being made is against a spell or another magical effect." }
+  saveTrait: { type: bool, default: false, doc: "The magic it is against is a feature's, a creature's or an item's own, and no spell." }
   saveBy: { type: string, default: "", doc: "The id of the creature that forces the saving throw being made, or '' for none." }
   saveSpell: { type: string, default: "", doc: "The id of the spell the saving throw being made is against, or '' for none." }
   saveEffect: { type: string, default: "", doc: "The id of the effect the saving throw being made may end, or '' for none." }
@@ -127,9 +128,16 @@ globals:
   anotherType: { type: bool, default: false }
   # Whether it ignores Resistance and Immunity.
   unresisted: { type: bool, default: false }
+  # Whether it ignores Resistance alone.
+  piercing: { type: bool, default: false }
   blow: { type: int, default: 0 }
 
 functions:
+  dieHeals:
+    doc: What a Hit Point Die that shows `face` restores to one who spends it.
+    params: { who: creature, face: int }
+    type: int
+    value: "floorDiv(max(1, face + who.mod['con']) * (who.richRecovery ? 2 : 1), who.poorRecovery ? 2 : 1)"
   parted:
     doc: Whether what encloses one of two creatures lets nothing pass between them.
     params: { one: creature, other: creature }
@@ -583,6 +591,7 @@ kinds:
       unhealable: { type: int, combine: sum, sources: { none: "0" }, doc: Damage that nothing heals for now. }
       lingering: { type: int, combine: sum, sources: { none: "0" }, doc: Exhaustion levels a Long Rest can't remove. }
       poorRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: Hit Point Dice restore half. }
+      richRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: Hit Point Dice restore double. }
       noRestRecovery: { type: bool, combine: any, sources: { none: "false" }, doc: A Long Rest restores no Hit Points or Exhaustion. }
       drainStays: { type: bool, combine: any, sources: { none: "false" }, doc: "A Long Rest doesn't restore its reduced Hit Point maximum." }
       travelHourCost: { type: int, combine: sum, sources: { hour: "1" }, doc: How many hours each hour of travel counts as. }
@@ -1266,12 +1275,12 @@ procedures:
     do:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
-      - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
+      - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted, through: game.piercing }
       - if: "!same && (target.hitSpared || target.hitMelee != close || target.hitCritical != crit || target.hitPast >= 0)"
         then:
           - set: { target.hitSpared: false, target.hitMelee: close, target.hitCritical: crit, target.hitPast: -1 }
       - let: { close: "close || (same && target.hitMelee)", crit: "crit || (same && target.hitCritical)", held: "same && target.hitSpared", stays: game.leftBehind }
-      - set: { game.leftBehind: false, game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
+      - set: { game.leftBehind: false, game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false, game.piercing: false }
       - emit: wound.incoming
         with: { by: by, target: target, damageType: damageType, same: same, amount: "max(0, amount)" }
         as: { adjusted: amount }
@@ -1284,7 +1293,7 @@ procedures:
       # Knocking a creature out spares it the rest of the hit.
       - let: { dealt: "(!whole && target.immuneTo[damageType]) || (by.plane != target.plane && !stays) || (held && target.effects.exists(e, e.knockedOut)) ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
-      - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
+      - if: "halved && !through && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
           - emit: wound.shrugged
@@ -1427,13 +1436,14 @@ procedures:
     doc: Damage to an object, which is Immune to Poison and Psychic damage and is destroyed at 0 Hit Points.
     params: { thing: thing, amount: int, damageType: damageType }
     do:
-      - let: { dealt: "damageType in ['poison', 'psychic'] || damageType in thing.immune ? 0 : max(0, amount)" }
+      - let: { dealt: "damageType in ['poison', 'psychic'] || damageType in thing.immune ? 0 : max(0, amount)", through: game.piercing }
+      - set: { game.piercing: false }
       # Burning Oil adds 5 to the first Fire damage, before what resists it.
       - if: "damageType == 'fire' && dealt > 0 && thing.oiled > 0"
         then:
           - let: { dealt: "dealt + 5" }
           - set: { thing.oiled: 0 }
-      - if: "damageType in thing.resists"
+      - if: "!through && damageType in thing.resists"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
       - if: "damageType in thing.vulnerable"
@@ -1994,7 +2004,7 @@ procedures:
               - if: turned
                 then:
                   - let: { margin: 0 }
-      - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveBy: "''", game.saveSpell: "''", game.saveEffect: "''", game.saveEdge: 0, game.saveHindered: false }
+      - set: { game.saveAgainst: "'none'", game.saveAlso: "'none'", game.saveMagic: false, game.saveTrait: false, game.saveBy: "''", game.saveSpell: "''", game.saveEffect: "''", game.saveEdge: 0, game.saveHindered: false }
       - if: "!creature.dead"
         then:
           - emit: save.rolled
@@ -2150,7 +2160,7 @@ intents:
         then:
           - let: { face: "tables.dieSides[die]" }
       - call: heal
-        with: { target: actor, amount: "actor.poorRecovery ? floorDiv(max(1, face + actor.mod['con']), 2) : max(1, face + actor.mod['con'])" }
+        with: { target: actor, amount: "dieHeals(actor, face)" }
       - let: { more: true }
 
   keepHitDice:

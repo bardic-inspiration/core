@@ -921,7 +921,7 @@ intents:
               - each: target
                 in: "all.creature.filter(c, c.id in chosen)"
                 do:
-                  - set: { game.saveBy: "actor.id", game.saveMagic: "true" }
+                  - set: { game.saveBy: "actor.id", game.saveMagic: "true", game.saveTrait: "true" }
                   - call: savingThrow
                     with: { creature: target, ability: "'con'", dc: "dcOf(actor, 'druid')" }
                     as: { saved: saved }

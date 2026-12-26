@@ -9,6 +9,25 @@ import { act, cell, dice, end, field, free, has, lost, mage, NULL, ongoing, read
 import { fields, offers, rule, value, type Who } from './dnd-table.ts';
 
 describe('an Antimagic Field and the magic of items', () => {
+  it('asks of magic that needs Attunement both that it has it and that no field is on it', () => {
+    const items = (attuned: boolean, nulled: boolean) => {
+      const match = field([mage('a', [1, 2], 'red', nulled ? [NULL] : [], { wields: ['keen'], fields: { statedAc: 0, armorTraining: ['heavy'], attuned: attuned ? ['keen', 'bright'] : [] } }), { id: 'b', side: 'blue', at: [2, 2] }], {
+        rolls: [15, 4],
+        entities: [
+          { id: 'keen', kind: 'weapon', fields: { name: 'keen', attunement: true, magical: true, bonus: 2, dice: 1, die: 8, damageType: 'slashing' } },
+          { id: 'bright', kind: 'armor', fields: { name: 'bright', attunement: true, category: 'heavy', ac: 16, bonus: 1 } },
+        ],
+        links: [{ rel: 'dons', from: 'a', to: 'bright' }],
+      });
+      if (nulled) { ward(match, 'a'); end(match, 'a', 'b'); }
+      const ac = value(match, 'a', 'armorClass');
+      act(match, 'a', 'attack', { weapon: 'keen', target: 'b' });
+      return [ac, lost(match, 'b')];
+    };
+    // A die of 4 and Strength 3, and the weapon's 2 where its magic works.
+    expect([items(true, false), items(false, false), items(true, true)]).toEqual([[17, 9], [16, 7], [16, 7]]);
+  });
+
   it('leaves a magic weapon the plain weapon it is one of', () => {
     const strike = (nulled: boolean, inside: 'a' | 'b' = 'a') => {
       const match = field([mage('a', [1, 2], 'red', nulled && inside === 'a' ? [NULL] : [], { wields: ['flame-tongue'], fields: { attuned: ['flame-tongue'], ablaze: ['flame-tongue'] } }), { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [15, 4, 3, 3] });

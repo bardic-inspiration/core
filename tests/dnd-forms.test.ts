@@ -14,7 +14,7 @@ const at = (x: number, y = 2) => ({ x, y, z: 0 });
 /** The forms the caster is offered for the creature it aimed at. */
 const forms = (match: Match): string[] =>
   match.request().options.filter((option) => option.intent === 'pickShape').map((option) => option.params.form as string).sort();
-const onGround = (match: Match) => Object.values(match.state.entities).filter((one) => one.kind === 'loose').map((one) => [one.fields.weapon, one.fields.pos]);
+const onGround = (match: Match) => Object.values(match.state.entities).filter((one) => one.kind === 'loose').map((one) => [(one.fields.weapon as string[])[0], one.fields.pos]);
 
 const SHAPING = ['polymorph', 'true-polymorph', 'shapechange', 'animal-shapes'];
 const BROUGHT = ['deer-stats', 'wolf-stats', 'lion-stats', 'giant-crocodile-stats'];

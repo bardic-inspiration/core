@@ -46,8 +46,7 @@ A familiar takes one of the forms the spell calls, or any other Beast of Challen
 0 that a catalogue offers, as a Celestial, Fey or Fiend; a Druid's Wild Companion is Fey alone. A casting that spends a slot is
 offered with the lowest one that can pay, since a higher one does nothing more. What it wields and carries stays in
 its space when it goes. So does a magic item of a creature Disintegrate turns to
-dust. An item lies as a `parcel`, which a creature within 5 feet takes up with
-`gatherItem`.
+dust. What it leaves lies as anything dropped does, to be picked up.
 
 ## Light and magical darkness
 

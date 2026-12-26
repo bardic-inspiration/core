@@ -3,14 +3,48 @@
 format: 4
 module: { id: wonders, title: Wondrous items }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, characters, gear, item-powers]
+requires: [core, equipment, combat, magic, characters, lasting, spell-move, gear, item-powers, item-spells, spells-3]
 
 enums:
   wonder:
-    [swift, striding, horseshoes, archery, bareBracers, archmage, elementalBane, arrowCatching, feathered, lastBreath, pearl,
-     berserker, oathbow, holyAura, withering, wounding, beheading]
+    [swift, striding, winterStride, horseshoes, archery, bareBracers, archmage, elementalBane, aloft, earthen, tidal, arrowCatching, feathered, lastBreath, pearl,
+     berserker, oathbow, holyAura, withering, wounding, beheading, swiftStrike, missileProof, warning, venomous]
+
+globals:
+  shoeing: { type: bool, default: false, doc: A magic horseshoe has been put on a hoof. }
+  # Whose head the hit under way takes off.
+  beheads: { type: string, default: "" }
+
+functions:
+  shoesOn:
+    doc: How many of a set of horseshoes are on hooves.
+    params: { it: item }
+    type: int
+    value: "([0] + all.effect.filter(e, e.shoes > 0 && e.item == it.id).map(e, e.shoes)).sum()"
+  mayTouch:
+    doc: Whether a creature lets another put something on it - one on its side, or one that can do nothing about it.
+    params: { who: creature, target: creature }
+    type: bool
+    value: "who.side == target.side || target.incapacitated"
+  axeBound:
+    doc: Whether it is attuned to a Berserker Axe, and so cursed by it.
+    params: { who: creature }
+    type: bool
+    value: "all.weapon.exists(w, w.id in who.attuned && 'berserker' in w.wonders)"
+  oathShot:
+    doc: Whether what an attack is made with is an Oathbow its wielder is attuned to.
+    params: { who: creature, using: string }
+    type: bool
+    value: "!who.itemsNulled && using in who.attuned && all.weapon.exists(w, w.id == using && 'oathbow' in w.wonders)"
 
 kinds:
+  spell:
+    fields:
+      routs: { type: bool, default: false, public: true, doc: "One it Frightens can only flee: it Dashes away or breaks free of what holds it, or Dodges where it can't move, and makes no Opportunity Attacks." }
+  statBlock:
+    fields:
+      hooved: { type: bool, default: false, doc: "It is a horse or a creature like one, whose four hooves take shoes." }
+      heads: { type: int, default: 1, doc: "How many heads it has and needs one of, 0 for one that has none or needs none." }
   item:
     fields:
       wonders: { type: list<wonder>, default: [] }
@@ -18,16 +52,60 @@ kinds:
     fields:
       wonders: { type: list<wonder>, default: [], public: true }
 
+  armor:
+    fields:
+      wonders: { type: list<wonder>, default: [], public: true }
+
   creature:
     fields:
+      envenomed: { type: list<string>, default: [], carry: true, doc: Ids of the blades it has coated with their own venom since dawn. }
+      lentSeat: { type: string, default: "", carry: true, doc: "Its own seat, while another plays its turn." }
+      lentSide: { type: string, default: "", carry: true }
+      clearAt: { type: list<cell>, default: [], carry: true, doc: Where it was before it went into solid ground it moves through. }
+      hoofed: { type: bool, default: false, doc: "It takes horseshoes, for one with no stat block that says so." }
+      headsLost: { type: int, default: 0, carry: true, doc: Heads a blade has taken off. }
       sworn: { type: list<creature>, default: [], carry: true, doc: "The sworn enemy an Oathbow's wielder has named." }
-      headless: { type: bool, default: false, doc: "It has no head, or needs none, so no blade beheads it." }
+      swornDawns: { type: int, default: 0, carry: true, doc: The dawns until it is sworn no more. }
+      oathWaits: { type: bool, default: false, carry: true, doc: "Its sworn enemy has died, so it may name another only after the next dawn." }
+      headless: { type: bool, default: false, doc: "It has no head, needs none, or is too big to lose one, as the GM says, so no blade beheads it." }
     derived:
+      headsLeft:
+        type: int
+        value: >-
+          self.headless ? 0 : max(0, (self.shaped ? self.wears[0].form.heads : self.statBlock.size() > 0 ? self.statBlock[0].heads : 1) - self.headsLost)
+      hooved: { type: bool, value: "self.shaped ? self.wears[0].form.hooved : self.hoofed || (self.statBlock.size() > 0 && self.statBlock[0].hooved)" }
+      footingOn:
+        sources:
+          wonders: >-
+            self.holds.size() > 0 && self.activeItems.exists(i, (m == 'ice' && 'winterStride' in i.wonders) || (m == 'earth' && 'earthen' in i.wonders))
+      curFly: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'aloft' in i.wonders) ? self.curSpeed : 0" } }
+      canHover: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'aloft' in i.wonders)" } }
+      curSwim: { sources: { wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'tidal' in i.wonders) ? 60 : 0" } }
+      # Not `activeItems`, which asks where an Antimagic Field is, and so how much room its bearer takes.
+      earthen:
+        type: bool
+        doc: It moves through solid earth and rock as Difficult Terrain, by a ring.
+        value: "self.attuned.size() > 0 && !self.shaped && self.holds.exists(i, 'earthen' in i.wonders && i.id in self.attuned && !(i.id in self.doffed) && !i.mundane)"
+      curBurrow: { sources: { wonders: "self.earthen ? self.curSpeed : 0" } }
+      passesRock: { sources: { wonders: self.earthen } }
+      plods: { sources: { wonders: self.earthen } }
+      noOpportunity: { sources: { routed: "self.effects.size() > 0 && self.boons.exists(b, b.routs)" } }
+      quickToAct:
+        sources:
+          warned: >-
+            all.creature.exists(c, c.attuned.size() > 0 && !c.dead && c.side == self.side && feetBetween(c.pos, c.takes, self.pos, self.takes) <= 30
+              && c.wields.exists(w, 'warning' in w.wonders && w.id in c.attuned))
+      drawsArrows:
+        type: bool
+        doc: It wields an Arrow-Catching Shield it is attuned to.
+        value: "self.attuned.size() > 0 && self.shieldHeld && !self.itemsNulled && self.dons.exists(a, 'arrowCatching' in a.wonders && a.id in self.attuned && !(a.id in self.doffed))"
       speedExtra:
         sources:
           swift: "self.holds.size() > 0 && self.activeItems.exists(i, 'swift' in i.wonders && i.active) ? self.curSpeed : 0"
           striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders) ? max(0, 30 - self.curSpeed) + self.armorSlow : 0"
-          horseshoes: "self.holds.size() > 0 && self.activeItems.exists(i, 'horseshoes' in i.wonders) ? 30 : 0"
+          horseshoes: "self.effects.size() > 0 && self.effects.exists(e, e.shoes >= 4) && self.hooved && !self.itemsNulled ? 30 : 0"
+      unladen: { sources: { striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders)" } }
+      springFeet: { sources: { striding: "self.holds.size() > 0 && self.activeItems.exists(i, 'striding' in i.wonders) ? 30 : 0" } }
       acExtra:
         sources:
           bracers: "self.holds.size() > 0 && self.suit.size() == 0 && !self.shieldHeld && self.activeItems.exists(i, 'bareBracers' in i.wonders) ? 2 : 0"
@@ -39,49 +117,193 @@ kinds:
           archmage: "self.holds.size() > 0 && self.activeItems.exists(i, 'archmage' in i.wonders) ? 2 : 0"
       hpBoost:
         sources:
-          berserker: "self.attuned.size() > 0 && self.held.exists(w, 'berserker' in w.wonders && w.id in self.attuned) ? max(1, self.characterLevel) : 0"
+          berserker: "self.attuned.size() > 0 && axeBound(self) ? max(1, self.characterLevel) : 0"
+      richRecovery: { sources: { periapt: "self.holds.size() > 0 && self.activeItems.exists(i, 'lastBreath' in i.wonders)" } }
       unhealable:
         sources:
           wounding: "self.effects.size() > 0 && self.effects.exists(e, e.wounding) ? self.hpMax - self.hp : 0"
       addsToHits:
         sources:
           archery: "self.holds.size() > 0 && self.activeItems.exists(i, 'archery' in i.wonders)"
+          oathbow: "self.sworn.size() > 0"
+          vorpal: "self.attuned.size() > 0 && self.held.exists(w, 'beheading' in w.wonders && w.id in self.attuned)"
       swaysAttacks:
         sources:
-          wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders || 'arrowCatching' in i.wonders)"
+          oathbow: "self.sworn.size() > 0"
+          wonders: "self.holds.size() > 0 && self.activeItems.exists(i, 'elementalBane' in i.wonders || ('swift' in i.wonders && i.active)) || self.drawsArrows"
       weighsAttacks:
         sources:
-          wonders: "self.attuned.size() > 0 && self.held.exists(w, ('berserker' in w.wonders || 'oathbow' in w.wonders) && w.id in self.attuned)"
+          wonders: "self.attuned.size() > 0 && axeBound(self)"
+          oathbow: "self.sworn.size() > 0"
 
   effect:
     fields:
+      venomBlade: { type: string, default: "", carry: true, doc: The id of the blade its creature has coated with the blade's own venom. }
+      obeys: { type: bool, default: false, carry: true, doc: Its source determines what the one it is on does on its next turn. }
+      berserk: { type: bool, default: false, carry: true, doc: Its bearer attacks the nearest creature on each of its turns. }
+      prey: { type: string, default: "", carry: true, doc: The id of the creature a berserk one is after. }
       wounding: { type: bool, default: false, carry: true, doc: Its bearer regains no Hit Points. }
       withered: { type: bool, default: false, carry: true, doc: Disadvantage on Strength and Constitution checks and saves. }
+    derived:
+      magical: { sources: { wonders: "self.wounding || self.withered || self.berserk" } }
 
 reactions:
   - on: attack.prepare
-    doc: A ring against Elementals, and a shield that draws arrows.
-    when: "attacker.holds.size() > 0 || target.holds.size() > 0"
+    doc: A ring against Elementals, boots that outrun an Opportunity Attack, and a shield that draws arrows.
+    when: "attacker.holds.size() > 0 || target.attuned.size() > 0"
     do:
+      - if: "opportunity && target.holds.size() > 0 && target.activeItems.exists(i, 'swift' in i.wonders && i.active)"
+        then:
+          - let: { disadvantage: true }
       - if: "target.magicType == 'elemental' && attacker.holds.size() > 0 && attacker.activeItems.exists(i, 'elementalBane' in i.wonders)"
         then:
           - let: { advantage: true }
-      - if: "ranged && target.holds.size() > 0 && target.activeItems.exists(i, 'arrowCatching' in i.wonders)"
+      - if: "attacker.magicType == 'elemental' && target.holds.size() > 0 && target.activeItems.exists(i, 'elementalBane' in i.wonders)"
+        then:
+          - let: { disadvantage: true }
+      - if: "ranged && target.drawsArrows"
         then:
           - let: { bonus: "bonus - 2" }
+
+  - on: attack.prepare
+    doc: A sworn enemy gains nothing from Half or Three-Quarters Cover against an Oathbow.
+    when: "ranged && target in attacker.sworn && oathShot(attacker, using) && !target.itemsNulled"
+    do:
+      - let: { cover: 0 }
 
   - on: attack.weighed
     doc: Disadvantage with any other weapon, and Advantage against a sworn enemy.
     when: "attacker.attuned.size() > 0 && !attacker.itemsNulled && !target.itemsNulled"
     do:
       - if: >-
-          form == 'weapon' && attacker.held.exists(w, w.id != using && w.id in attacker.attuned
-            && ('berserker' in w.wonders || ('oathbow' in w.wonders && attacker.sworn.exists(e, !e.dead))))
+          form == 'weapon' && (all.weapon.exists(w, w.id != using && w.id in attacker.attuned && 'berserker' in w.wonders)
+            || (attacker.sworn.size() > 0 && all.weapon.exists(w, w.id != using && w.id in attacker.attuned && 'oathbow' in w.wonders)))
         then:
           - let: { disadvantage: true }
-      - if: "target in attacker.sworn && attacker.held.exists(w, w.id == using && 'oathbow' in w.wonders && w.id in attacker.attuned)"
+      - if: "ranged && target in attacker.sworn && oathShot(attacker, using)"
         then:
           - let: { advantage: true }
+
+  - on: damage.landed
+    doc: A Berserker Axe's curse, whenever another creature damages one who has the axe.
+    when: "amount > 0 && by.id != target.id && !target.dead && target.attuned.size() > 0"
+    do:
+      - if: "!target.itemsNulled && target.wields.exists(w, 'berserker' in w.wonders && w.id in target.attuned) && !target.effects.exists(e, e.berserk)"
+        then:
+          - set: { game.saveMagic: true }
+          - call: savingThrow
+            with: { creature: target, ability: "'wis'", dc: 15 }
+            as: { calm: saved }
+          - if: "!calm"
+            then:
+              - create: { kind: effect, as: rage, fields: { source: target, berserk: true } }
+              - link: { rel: affects, from: rage, to: target }
+
+  - on: turn.start
+    doc: A berserk creature's turn. The rage ends when nobody it sees or hears is within 60 feet.
+    when: "actor.effects.size() > 0 && actor.effects.exists(e, e.berserk)"
+    do:
+      - each: rage
+        in: "actor.effects.filter(e, e.berserk)"
+        do:
+          - if: "all.creature.exists(c, c.id != actor.id && !c.defeated && atFeet(actor, c, 60) && knowsOf(actor, c))"
+            then:
+              - call: runAmok
+                with: { who: actor, arms: "actor.wields.filter(w, 'berserker' in w.wonders)", prey: rage.prey }
+                as: { after: prey }
+              - each: still
+                in: "all.effect.filter(e, e.id == rage.id)"
+                do:
+                  - set: { still.prey: after }
+            else:
+              - destroy: rage
+
+  - on: attunement.ended
+    doc: The curse lifted, the rage is over.
+    when: "who.effects.exists(e, e.berserk) && all.weapon.exists(w, w.id == id && 'berserker' in w.wonders)"
+    do:
+      - each: rage
+        in: "who.effects.filter(e, e.berserk)"
+        do:
+          - destroy: rage
+
+  - on: attack.aimed
+    doc: >-
+      The wielder of an Oathbow may name whom it shoots at as its sworn enemy. Against a sworn enemy the bow's normal range
+      is no limit.
+    when: "ranged && oathShot(attacker, using)"
+    do:
+      - if: "attacker.sworn.size() == 0 && !attacker.oathWaits"
+        then:
+          - observe: { to: attacker, report: oath, key: "'oath'", with: { who: target.id } }
+          - prompt:
+              agent: attacker
+              offer: [swearing]
+          - withdraw: { to: attacker, report: oath, key: "'oath'" }
+      - if: "redirected == '' && target in attacker.sworn"
+        then:
+          - let: { normalRange: 1000000 }
+
+  - on: creature.died
+    doc: Its death frees whoever has sworn it an enemy, to name another after the next dawn.
+    do:
+      - each: archer
+        in: "all.creature.filter(c, creature in c.sworn)"
+        do:
+          - set: { archer.sworn: "[]", archer.swornDawns: 0, archer.oathWaits: true }
+
+  - on: dawn.broke
+    doc: An oath lasts until the seventh dawn.
+    do:
+      - each: archer
+        in: "all.creature.filter(c, c.oathWaits || c.sworn.size() > 0)"
+        do:
+          - set: { archer.oathWaits: false, archer.swornDawns: "max(0, archer.swornDawns - 1)" }
+          - if: "archer.swornDawns == 0"
+            then:
+              - set: { archer.sworn: "[]" }
+
+  - on: blow.dealing
+    doc: A Vorpal Sword ignores Resistance, and takes a head off on a 20, or deals 30 more.
+    when: "form == 'weapon' && attacker.attuned.size() > 0"
+    do:
+      - if: "using in attacker.attuned && !attacker.itemsNulled && !target.itemsNulled && attacker.held.exists(w, w.id == using && 'beheading' in w.wonders)"
+        then:
+          - set: { game.piercing: "damageType == 'slashing'" }
+          - if: "game.natural == 20"
+            then:
+              - let: { spared: "target.immuneTo['slashing'] || target.headsLeft == 0" }
+              - if: "!spared"
+                then:
+                  - emit: head.parting
+                    with: { target: target, kept: false }
+                    as: { spared: kept }
+              - let: { amount: "amount + (spared ? 30 : 0)" }
+              - set: { game.beheads: "spared ? '' : target.id" }
+  - on: thing.dealing
+    when: "attacker.attuned.size() > 0 && weapon in attacker.attuned && damageType == 'slashing'"
+    do:
+      - set: { game.piercing: "!attacker.itemsNulled && attacker.held.exists(w, w.id == weapon && 'beheading' in w.wonders)" }
+  - on: attack.dealt
+    doc: The head is off.
+    when: "game.beheads != ''"
+    do:
+      - let: { off: "game.beheads == target.id && !target.dead" }
+      - set: { game.beheads: "''" }
+      - if: off
+        then:
+          - set: { target.headsLost: "target.headsLost + 1" }
+          - if: "target.headsLeft == 0"
+            then:
+              - call: die
+                with: { creature: target }
+
+  - on: blow.dealing
+    doc: An Oathbow deals its sworn enemy more.
+    when: "ranged && target in attacker.sworn && oathShot(attacker, using) && !target.itemsNulled"
+    do:
+      - roll: { as: oath, n: "critical ? 6 : 3", d: 6 }
+      - let: { amount: "amount + oath" }
 
   - on: blow.dealing
     doc: Bracers of Archery add to a bow's damage.
@@ -96,26 +318,61 @@ reactions:
     doc: "What a hit with a sword, a staff or a blade does besides."
     when: "attacker.attuned.size() > 0 && weapon.wonders.size() > 0 && weapon.id in attacker.attuned && !target.defeated"
     do:
-      - if: "'beheading' in weapon.wonders && natural == 20 && empowered(weapon, attacker, target)"
+      - if: "!target.defeated && empowered(weapon, attacker, target) && 'wounding' in weapon.wonders"
         then:
-          - if: target.headless
-            then:
-              - set: { game.sameHit: true }
-              - call: harm
-                with: { by: attacker, target: target, amount: "30", damageType: "'slashing'" }
-            else:
-              - call: die
-                with: { creature: target }
-      - if: "!target.defeated && empowered(weapon, attacker, target) && ('wounding' in weapon.wonders || 'withering' in weapon.wonders)"
-        then:
-          - set: { game.saveMagic: true, game.saveBy: attacker.id }
+          - set: { game.saveMagic: true, game.saveTrait: true, game.saveBy: attacker.id }
           - call: savingThrow
             with: { creature: target, ability: "'con'", dc: "15" }
             as: { held: saved }
           - if: "!held"
             then:
-              - create: { kind: effect, as: mark, fields: { source: attacker, timeLeft: 3600, wounding: "'wounding' in weapon.wonders", withered: "'withering' in weapon.wonders" } }
-              - link: { rel: affects, from: mark, to: target }
+              # One wound of its kind is saved against, the latest.
+              - each: old
+                in: "target.effects.filter(e, e.wounding)"
+                do:
+                  - destroy: old
+              - create:
+                  kind: effect
+                  as: wound
+                  fields: { source: attacker, timeLeft: 3600, wounding: true, ends: "'saveAtTurnEnd'", save: "'con'", dc: 15 }
+              - link: { rel: affects, from: wound, to: target }
+
+  - on: blow.landed
+    doc: A Staff of Withering's charge, which its wielder may spend on a hit.
+    when: "form == 'weapon' && attacker.holds.size() > 0"
+    do:
+      - each: staff
+        in: "target.itemsNulled ? [] : attacker.activeItems.filter(i, 'withering' in i.wonders && i.charges > 0 && i.doubles.exists(d, d.id == using))"
+        do:
+          - observe: { to: attacker, report: withering, key: staff.id, with: { who: target.id, charges: staff.charges } }
+          - prompt:
+              agent: attacker
+              offer: [withering]
+              as: { chose: spend }
+              default: { spend: false }
+          - withdraw: { to: attacker, report: withering, key: staff.id }
+          - if: chose
+            then:
+              - roll: { as: rot, n: "critical ? 4 : 2", d: 10 }
+              - call: spendCharges
+                with: { who: attacker, item: staff, count: 1 }
+              - set: { game.sameHit: true, game.critical: critical }
+              - call: harm
+                with: { by: attacker, target: target, amount: rot, damageType: "'necrotic'" }
+              - if: "!target.defeated"
+                then:
+                  - set: { game.saveMagic: true, game.saveBy: attacker.id }
+                  - call: savingThrow
+                    with: { creature: target, ability: "'con'", dc: 15 }
+                    as: { held: saved }
+                  - if: "!held"
+                    then:
+                      - each: old
+                        in: "target.effects.filter(e, e.withered)"
+                        do:
+                          - destroy: old
+                      - create: { kind: effect, as: mark, fields: { source: attacker, timeLeft: 3600, withered: true } }
+                      - link: { rel: affects, from: mark, to: target }
 
   - on: d20.prepare
     doc: What withers a creature, and the aura of a Holy Avenger.
@@ -143,11 +400,130 @@ reactions:
     do:
       - let: { first: "first < 10 ? 10 : first", second: "mode != 0 && second < 10 ? 10 : second" }
 
-  - on: creature.told
-    doc: Which of its Oathbows has no sworn enemy living.
-    when: "who.attuned.size() > 0 && who.held.exists(w, 'oathbow' in w.wonders) && !who.sworn.exists(e, !e.dead)"
+  - on: spell.reaching
+    doc: A Brooch of Shielding takes all of Magic Missile.
+    when: "spell.id == 'magic-missile' && !stopped && target.holds.size() > 0 && target.activeItems.exists(i, 'missileProof' in i.wonders)"
     do:
-      - observe: { to: who, report: oaths, key: who.id, with: { free: true } }
+      - let: { stopped: true, shows: "'ward'" }
+  - on: turn.start
+    doc: >-
+      One routed runs as far as its movement and a Dash take it. Its action is that Dash, or the Dodge action where it can
+      move nowhere, or an attempt to break free of what holds it.
+    when: "actor.effects.size() > 0 && actor.able && actor.boons.exists(b, b.routs)"
+    do:
+      - if: actor.halted
+        then:
+          - let: { held: "actor.action > 0" }
+          - call: barActions
+            with: { who: actor }
+          - if: held
+            then:
+              - call: grantAction
+                with: { who: actor, name: "'breakFree'", kinds: "['other']", attacks: 0 }
+        else:
+          - let: { from: actor.pos, may: "actor.action > 0" }
+          - set: { actor.movement: "actor.movement + (may ? actor.pace : 0)" }
+          - each: order
+            in: "actor.effects.filter(e, e.gives.exists(s, s.routs))"
+            do:
+              - call: drive
+                with: { who: actor, from: order.source, toward: false }
+          - if: "may && actor.pos == from && actor.able"
+            then:
+              - set: { actor.dodging: true }
+          - call: barActions
+            with: { who: actor }
+          - set: { actor.movement: 0 }
+  - on: attack.dealt
+    doc: A blade's own venom works on the first creature it hits.
+    when: "attacker.effects.size() > 0 && attacker.effects.exists(e, e.venomBlade != '' && e.venomBlade == weapon.id)"
+    do:
+      - each: venom
+        in: "attacker.effects.filter(e, e.venomBlade == weapon.id)"
+        do:
+          - destroy: venom
+      - if: "!target.defeated && empowered(weapon, attacker, target)"
+        then:
+          - set: { game.saveAgainst: "'poisoned'", game.saveMagic: true, game.saveTrait: true, game.saveBy: attacker.id }
+          - call: savingThrow
+            with: { creature: target, ability: "'con'", dc: 15 }
+            as: { held: saved }
+          - if: "!held"
+            then:
+              - roll: { as: burn, n: 2, d: 10 }
+              - call: harm
+                with: { by: attacker, target: target, amount: burn, damageType: "'poison'" }
+              - if: "!target.defeated"
+                then:
+                  - call: impose
+                    with: { target: target, condition: "'poisoned'", source: attacker, ends: "'never'", lasts: 60, knockedOut: false, asleep: false }
+  - on: dawn.broke
+    doc: A Dagger of Venom may be coated again.
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.envenomed.size() > 0)"
+        do:
+          - set: { who.envenomed: "[]" }
+  - on: creature.told
+    doc: What the blades in its hands let it do with a Bonus Action.
+    when: "who.held.exists(w, 'swiftStrike' in w.wonders || 'venomous' in w.wonders)"
+    do:
+      - observe:
+          to: who
+          report: bladeArts
+          key: who.id
+          with:
+            swift: "who.held.filter(w, 'swiftStrike' in w.wonders && empowered(w, who, who)).map(w, w.id)"
+            venom: "who.held.filter(w, 'venomous' in w.wonders && !(w.id in who.envenomed) && empowered(w, who, who)).map(w, w.id)"
+  - on: turn.start
+    doc: A compelled Elemental's turn is its compeller's to play. It has its move and its action, and no Bonus Action.
+    when: "actor.effects.size() > 0 && actor.effects.exists(e, e.obeys)"
+    do:
+      - each: order
+        in: "actor.effects.filter(e, e.obeys)"
+        do:
+          - set: { order.obeys: false }
+          - if: "!order.source.defeated && actor.lentSeat == ''"
+            then:
+              - set: { actor.lentSeat: string(actor.seat), actor.lentSide: actor.side, actor.bonus: 0 }
+              - set: { actor.seat: order.source.seat, actor.side: order.source.side }
+  - on: turn.end
+    when: "actor.lentSeat != ''"
+    do:
+      - set: { actor.seat: actor.lentSeat, actor.side: actor.lentSide }
+      - set: { actor.lentSeat: "''", actor.lentSide: "''" }
+  - on: creature.entered
+    doc: Where one goes into solid ground from is where it comes back to if it stops there.
+    when: "creature.earthen && !spaceAt(from, creature.takes).exists(c, filled(c)) && spaceAt(creature.pos, creature.takes).exists(c, filled(c))"
+    do:
+      - set: { creature.clearAt: "[from]" }
+  - on: turn.end
+    doc: One that ends its turn in solid earth or rock is shunted to the nearest free space to where it last was in the open.
+    when: "actor.clearAt.size() > 0"
+    do:
+      - if: "spaceAt(actor.pos, actor.takes).exists(c, filled(c)) && !actor.passesObjects"
+        then:
+          - let: { left: actor.pos, back: "actor.clearAt[0]", side: actor.squares }
+          - let:
+              free: >-
+                cellsWithin(back, 30).filter(p, spaceAt(p, side).all(c, !filled(c))
+                  && !all.creature.exists(c, c.id != actor.id && !c.defeated && overlaps(p, side, c.pos, c.takes)))
+          - if: "free.size() > 0"
+            then:
+              - set: { actor.pos: "sortBy(free, free.map(p, distance(back, p))).first()" }
+              - emit: creature.entered
+                with: { creature: actor, from: left }
+              - call: settle
+      - set: { actor.clearAt: "[]" }
+
+  - on: creature.told
+    doc: Whether what it wears can compel an Elemental.
+    when: "who.holds.size() > 0 && who.holds.exists(i, 'elementalBane' in i.wonders)"
+    do:
+      - withdraw: { to: who, report: compels }
+      - if: "who.activeItems.exists(i, 'elementalBane' in i.wonders)"
+        then:
+          - observe: { to: who, report: compels, key: who.id, with: { feet: 60 } }
 
   - on: creature.told
     doc: Which pearls can give back a spell slot.
@@ -164,22 +540,176 @@ reactions:
                   key: thing.id
                   with: { item: thing.id, levels: "[1, 2, 3].filter(l, string(l) in who.slotsSpent && who.slotsSpent[string(l)] > 0)" }
 
+  - on: creature.told
+    doc: Whose hooves beside it a horseshoe of its may go on, or come off.
+    when: "game.shoeing || (who.holds.size() > 0 && who.holds.exists(i, 'horseshoes' in i.wonders))"
+    do:
+      - withdraw: { to: who, report: hooves }
+      - each: horse
+        in: "all.creature.filter(c, c.hooved && atFeet(c, who, 5) && (c.id == who.id || sees(who, c)) && mayTouch(who, c))"
+        do:
+          - let: { on: "horse.effects.filter(e, e.shoes > 0)" }
+          - observe:
+              to: who
+              report: hooves
+              key: horse.id
+              with:
+                who: horse.id
+                on: "on.size() > 0 ? on[0].shoes : 0"
+                sets: "who.holds.filter(i, 'horseshoes' in i.wonders && (on.size() == 0 || on[0].item == i.id) && shoesOn(i) < 4).map(i, i.id)"
+
 intents:
-  swearEnemy:
-    doc: Name the sworn enemy of the Oathbow it wields, as it may while no sworn enemy of its own lives.
+  swiftStrike:
+    doc: A Bonus Action gives one attack with a Scimitar of Speed.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "reports.bladeArts.size() == 0 ? [] : all.weapon.filter(w, w.id in reports.bladeArts[0].fields.swift && w.id in reports.me[0].fields.held)" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - call: grantAttacks
+        with: { who: actor, count: 1, parts: "[weapon.id]", by: "'swiftStrike'" }
+      - call: refresh
+        with: { who: actor }
+
+  coatVenom:
+    doc: A Bonus Action coats a Dagger of Venom with its poison for a minute, or until it hits. It can be done once between two dawns.
+    actor: creature
+    params:
+      weapon: { type: weapon, in: "reports.bladeArts.size() == 0 ? [] : all.weapon.filter(w, w.id in reports.bladeArts[0].fields.venom && w.id in reports.me[0].fields.held)" }
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.envenomed: "actor.envenomed + [weapon.id]" }
+      - create: { kind: effect, as: venom, fields: { source: actor, venomBlade: weapon.id, timeLeft: 60 } }
+      - link: { rel: affects, from: venom, to: actor }
+      - call: refresh
+        with: { who: actor }
+
+  compelElemental:
+    doc: >-
+      A Magic action compels an Elemental it sees within 60 feet. One that fails a DC 18 Wisdom save is Charmed until the
+      start of its compeller's next turn, and what it does with its move and action on its own next turn is the
+      compeller's to say.
     actor: creature
     params:
       target:
         type: string
         contact: contact
         in: >-
-          reports.me[0].fields.able && reports.oaths.size() > 0
-            ? reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen).map(c, c.key) : []
-    gate: "!reports.me[0].fields.crowded"
+          reports.compels.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && c.fields.creatureType == 'elemental'
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 60).map(c, c.key)
+    gate: "reports.me[0].fields.magic && !reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.sworn: "targets(target)" }
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
+      - each: victim
+        in: "targets(target).filter(c, c.magicType == 'elemental' && flows(actor, c) && !actor.itemsNulled && !c.itemsNulled)"
+        do:
+          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveTrait: true, game.saveBy: actor.id }
+          - call: savingThrow
+            with: { creature: victim, ability: "'wis'", dc: 18 }
+            as: { held: saved }
+          - if: "!held && !victim.immuneToCondition['charmed']"
+            then:
+              - create: { kind: effect, as: order, fields: { condition: "'charmed'", source: actor, ends: "'sourceTurnStart'", obeys: true } }
+              - link: { rel: affects, from: order, to: victim }
+              - emit: condition.gained
+                with: { target: victim, condition: "'charmed'" }
       - call: refresh
         with: { who: actor }
+
+  affixShoe:
+    doc: >-
+      A Magic action puts one horseshoe of a set on a hoof of a horse or a creature like one. The fourth leaves nothing of
+      the set in hand, and all four work.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.hooves.filter(r, r.fields.sets.size() > 0).map(r, r.key)" }
+      item: { type: string, contact: gear, in: "reports.hooves.filter(r, r.key == target)[0].fields.sets" }
+    gate: "reports.me[0].fields.magic && !reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
+      - each: thing
+        in: "targets(item).filter(i, 'horseshoes' in i.wonders && shoesOn(i) < 4)"
+        do:
+          - each: horse
+            in: "targets(target)"
+            do:
+              - set: { game.shoeing: true }
+              - if: "horse.effects.exists(e, e.shoes > 0)"
+                then:
+                  - each: worn
+                    in: "horse.effects.filter(e, e.shoes > 0 && e.item == thing.id)"
+                    do:
+                      - set: { worn.shoes: "worn.shoes + 1" }
+                else:
+                  - create: { kind: effect, as: shod, fields: { source: actor, item: thing.id, shoes: 1 } }
+                  - link: { rel: affects, from: shod, to: horse }
+              - if: "horse.effects.exists(e, e.item == thing.id && e.shoes >= 4)"
+                then:
+                  - call: partWith
+                    with: { who: actor, item: thing }
+      - call: refresh
+        with: { who: actor }
+
+  removeShoe:
+    doc: A Magic action takes one magic horseshoe off a hoof. It goes back to the rest of its set.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.hooves.filter(r, r.fields.on > 0).map(r, r.key)" }
+    gate: "reports.me[0].fields.magic && !reports.me[0].fields.crowded && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
+      - each: horse
+        in: "targets(target)"
+        do:
+          - each: worn
+            in: "horse.effects.filter(e, e.shoes > 0)"
+            do:
+              - if: "worn.shoes >= 4"
+                then:
+                  - each: thing
+                    in: "all.item.filter(i, i.id == worn.item)"
+                    do:
+                      - call: takeUp
+                        with: { who: actor, item: thing }
+              - set: { worn.shoes: "worn.shoes - 1" }
+              - if: "worn.shoes == 0"
+                then:
+                  - destroy: worn
+      - call: refresh
+        with: { who: actor }
+  wither:
+    doc: Expend a charge of the staff that has just hit.
+    actor: creature
+    returns: { spend: bool }
+    effects:
+      - let: { spend: true }
+
+  holdCharge:
+    doc: Hit with the staff as with any Quarterstaff.
+    actor: creature
+    returns: { spend: bool }
+    effects:
+      - let: { spend: false }
+
+  swearEnemy:
+    doc: Speak or sign the Oathbow's command words, so that the target of the shot becomes the sworn enemy.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.oath.map(r, r.fields.who)" }
+    effects:
+      - set: { actor.sworn: "targets(target)", actor.swornDawns: 7 }
+
+  withholdOath:
+    doc: Shoot with the Oathbow and name no sworn enemy.
+    actor: creature
+    effects: []
 
   drawPearl:
     doc: A Magic action draws one spent slot of level 3 or lower back from a Pearl of Power, once a day.
@@ -200,8 +730,21 @@ intents:
         with: { who: actor }
 
 reports:
-  oaths: { fields: { free: bool } }
+  compels: { recall: false, fields: { feet: int } }
+  bladeArts: { recall: false, fields: { swift: list<string>, venom: list<string> } }
+  # Whom a Staff of Withering has hit, told before its wielder is asked.
+  withering:
+    recall: false
+    fields: { who: string, charges: int }
+  # Whom an Oathbow is about to shoot at, told before its wielder is asked.
+  oath:
+    recall: false
+    fields: { who: string }
   pearls: { fields: { item: string, levels: list<int> } }
+  # A creature with hooves beside it: how many magic horseshoes are on, and which of its sets has one that may go on.
+  hooves: { recall: false, fields: { who: string, on: int, sets: list<string> } }
 
 menus:
-  turn: [swearEnemy, drawPearl]
+  turn: [swiftStrike, coatVenom, compelElemental, affixShoe, removeShoe, drawPearl]
+  swearing: [swearEnemy, withholdOath]
+  withering: [wither, holdCharge]

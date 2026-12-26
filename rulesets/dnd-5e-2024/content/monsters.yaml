@@ -263,7 +263,7 @@ entries:
   swarm-of-rats-stats:
     kind: statBlock
     fields:
-      { darkvision: 30, name: Swarm of Rats, creatureType: beast, size: medium, cr: "1/4", hitDice: 4, ac: 10, speed: 30, climb: 30,
+      { darkvision: 30, name: Swarm of Rats, heads: 0, creatureType: beast, size: medium, cr: "1/4", hitDice: 4, ac: 10, speed: 30, climb: 30,
         ability: { str: 9, dex: 11, con: 9, int: 2, wis: 10, cha: 3 }, saves: [dex], resists: [bludgeoning, piercing, slashing],
         conditionImmunities: [charmed, frightened, grappled, paralyzed, petrified, prone, restrained, stunned], traits: [swarm] }
     links:
@@ -326,7 +326,7 @@ entries:
   earth-elemental-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, tremorsense: 60, name: Earth Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 14, ac: 17, speed: 30, burrow: 30,
+      { darkvision: 60, tremorsense: 60, name: Earth Elemental, heads: 0, creatureType: elemental, size: large, cr: "5", hitDice: 14, ac: 17, speed: 30, burrow: 30,
         ability: { str: 20, dex: 8, con: 20, int: 5, wis: 10, cha: 5 }, vulnerable: [thunder], immune: [poison],
         conditionImmunities: [exhaustion, paralyzed, petrified, poisoned, unconscious],
         multiattack: [[[earth-slam, earth-rock-launch], [earth-slam, earth-rock-launch]]], traits: [earthGlide, siege] }
@@ -348,7 +348,7 @@ entries:
   fire-elemental-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Fire Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 11, ac: 13, speed: 50,
+      { darkvision: 60, name: Fire Elemental, heads: 0, creatureType: elemental, size: large, cr: "5", hitDice: 11, ac: 13, speed: 50,
         ability: { str: 10, dex: 17, con: 16, int: 6, wis: 10, cha: 7 }, resists: [bludgeoning, piercing, slashing], immune: [fire, poison],
         conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious],
         multiattack: [[[fire-burn], [fire-burn]]], auras: [fire-form, fire-aura], sheds: 30, shedsDim: 30, traits: [fireForm, waterlogged], amorphous: true }
@@ -462,7 +462,7 @@ entries:
   ettin-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Ettin, creatureType: giant, size: large, cr: "4", hitDice: 10, ac: 12, speed: 40, ability: { str: 21, dex: 8, con: 17, int: 6, wis: 10, cha: 8 },
+      { darkvision: 60, name: Ettin, heads: 2, creatureType: giant, size: large, cr: "4", hitDice: 10, ac: 12, speed: 40, ability: { str: 21, dex: 8, con: 17, int: 6, wis: 10, cha: 8 },
         skills: [perception], expertise: [perception], conditionImmunities: [blinded, charmed, deafened, frightened, stunned, unconscious], multiattack: [[[ettin-battleaxe], [ettin-morningstar]]] }
     links:
       - { rel: strikes, to: ettin-battleaxe }
@@ -583,7 +583,7 @@ entries:
   deer-stats:
     kind: statBlock
     fields:
-      { darkvision: 60, name: Deer, creatureType: beast, size: medium, cr: "0", hitDice: 1, ac: 13, speed: 50, ability: { str: 11, dex: 16, con: 11, int: 2, wis: 14, cha: 5 },
+      { darkvision: 60, name: Deer, hooved: true, creatureType: beast, size: medium, cr: "0", hitDice: 1, ac: 13, speed: 50, ability: { str: 11, dex: 16, con: 11, int: 2, wis: 14, cha: 5 },
         skills: [perception], traits: [agile] }
     links:
       - { rel: strikes, to: deer-ram }
@@ -1051,7 +1051,7 @@ entries:
   gray-ooze-stats:
     kind: statBlock
     fields: 
-      { name: Gray Ooze, creatureType: ooze, size: medium, cr: "1/2", hitDice: 3, ac: 9, speed: 10, climb: 10, ability: { str: 12, dex: 6, con: 16, int: 1, wis: 6, cha: 2 }, skills: [stealth], expertise: [stealth], amorphous: true, resists: [acid, cold, fire], conditionImmunities: [blinded, charmed, deafened, exhaustion, frightened, grappled, prone, restrained], blindsight: 60, initiative: -2, traits: [corrodesWeapons, corrodesAmmunition] }
+      { name: Gray Ooze, heads: 0, creatureType: ooze, size: medium, cr: "1/2", hitDice: 3, ac: 9, speed: 10, climb: 10, ability: { str: 12, dex: 6, con: 16, int: 1, wis: 6, cha: 2 }, skills: [stealth], expertise: [stealth], amorphous: true, resists: [acid, cold, fire], conditionImmunities: [blinded, charmed, deafened, exhaustion, frightened, grappled, prone, restrained], blindsight: 60, initiative: -2, traits: [corrodesWeapons, corrodesAmmunition] }
     links:
       - { rel: strikes, to: gray-pseudopod }
   gray-ooze:
@@ -1086,7 +1086,7 @@ entries:
   water-elemental-stats:
     kind: statBlock
     fields: 
-      { name: Water Elemental, creatureType: elemental, size: large, cr: "5", hitDice: 12, ac: 14, speed: 30, swim: 90, ability: { str: 18, dex: 14, con: 18, int: 5, wis: 10, cha: 8 }, resists: [acid, fire], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, traits: [fireForm, freezes], amorphous: true, auras: [water-whelm], recharge: { water-whelm: 4 }, multiattack: [[[water-slam], [water-slam]]] }
+      { name: Water Elemental, heads: 0, creatureType: elemental, size: large, cr: "5", hitDice: 12, ac: 14, speed: 30, swim: 90, ability: { str: 18, dex: 14, con: 18, int: 5, wis: 10, cha: 8 }, resists: [acid, fire], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, traits: [fireForm, freezes], amorphous: true, auras: [water-whelm], recharge: { water-whelm: 4 }, multiattack: [[[water-slam], [water-slam]]] }
     links:
       - { rel: strikes, to: water-slam }
   water-elemental:
@@ -1104,7 +1104,7 @@ entries:
   invisible-stalker-stats:
     kind: statBlock
     fields: 
-      { name: Invisible Stalker, creatureType: elemental, size: large, cr: "6", hitDice: 13, ac: 14, speed: 50, fly: 50, hover: true, ability: { str: 16, dex: 19, con: 14, int: 10, wis: 15, cha: 11 }, skills: [perception, stealth], expertise: [perception, stealth], resists: [bludgeoning, piercing, slashing], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, initiative: 7, traits: [fireForm, invisible], amorphous: true, auras: [stalker-vortex], multiattack: [[[stalker-swipe], [stalker-swipe], [stalker-swipe]], [[stalker-swipe], [stalker-swipe], [stalker-vortex]]] }
+      { name: Invisible Stalker, heads: 0, creatureType: elemental, size: large, cr: "6", hitDice: 13, ac: 14, speed: 50, fly: 50, hover: true, ability: { str: 16, dex: 19, con: 14, int: 10, wis: 15, cha: 11 }, skills: [perception, stealth], expertise: [perception, stealth], resists: [bludgeoning, piercing, slashing], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, initiative: 7, traits: [fireForm, invisible], amorphous: true, auras: [stalker-vortex], multiattack: [[[stalker-swipe], [stalker-swipe], [stalker-swipe]], [[stalker-swipe], [stalker-swipe], [stalker-vortex]]] }
     links:
       - { rel: strikes, to: stalker-swipe }
   invisible-stalker:

@@ -638,7 +638,7 @@ describe('light', () => {
   it('is shed by a lit lamp that nobody holds, until it burns out', () => {
     const lamp = { id: 'lamp', kind: 'item', fields: { name: 'lamp', burns: true, lit: true, burnSeconds: 60, brightRadius: 10, dimRadius: 10 } };
     const match = party([], {}, { entities: [lamp], links: [{ rel: 'holds', from: 'a', to: 'lamp' }], space: { width: 16, height: 5, levels: 4 } });
-    act(match, 'a', 'setDown', { item: 'lamp' });
+    act(match, 'a', 'dropItem', { item: 'lamp' });
     expect(read(match, 'all.glow.map(g, g.reach)')).toEqual([20]);
     rule(match, 'a', 'advanceTime', { seconds: 60 });
     expect(read(match, 'all.glow.map(g, g.reach)')).toEqual([]);
@@ -650,8 +650,8 @@ describe('light', () => {
     expect([value(match, 'c', 'shineBright'), value(match, 'c', 'shineReach')]).toEqual([10, 20]);
     const lamp = { id: 'lamp', kind: 'item', fields: { name: 'lamp', burns: true, lit: true, burnSeconds: 600, brightRadius: 10, dimRadius: 10 } };
     const held = party([], {}, { entities: [lamp], links: [{ rel: 'holds', from: 'a', to: 'lamp' }] });
-    act(held, 'a', 'setDown', { item: 'lamp' });
-    act(held, 'a', 'takeUp', { item: 'lamp' });
+    act(held, 'a', 'dropItem', { item: 'lamp' });
+    act(held, 'a', 'pickUp', { item: Object.keys(held.state.entities).find((id) => held.state.entities[id].kind === 'loose')! });
     expect([read(held, 'all.glow.map(g, g.reach)'), value(held, 'a', 'shineReach')]).toEqual([[], 20]);
   });
 });

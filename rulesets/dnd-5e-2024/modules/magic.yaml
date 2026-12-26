@@ -460,6 +460,7 @@ functions:
 globals:
   feuds: { type: "list<string>", default: [], doc: "The pairs of sides that have come to blows, each by `feud`." }
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
+  portal: { type: bool, default: false, doc: "The creature about to arrive goes through a portal that stands open, not by a teleport of its own." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, and walls that no spell passes, so that `spell.touching` is asked about each." }
   screens: { type: int, default: 0, doc: "How many areas that screen out spells are up, so that `spell.touching` is asked." }
@@ -512,6 +513,7 @@ kinds:
       castPicked: { type: list<damageType>, default: [], carry: true, doc: "The damage type chosen for it, where the spell leaves one to choose." }
     derived:
       breathesWater: { type: bool, combine: any, sources: { none: "false" }, doc: "It breathes under water. A module adds a source." }
+      planeBound: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't teleport or travel to another plane. A module adds a source." }
       shapesSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change what its spells do, so `spell.shaping`, `spell.rolled`, `spell.healing` and `spell.finished` are emitted for it." }
       # What a feature makes of a casting before it is offered. `fitsSpells` is what makes the first five be read.
       fitsSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change the range, casting time, level or origin of its spells now, so it is told what they are (`fitted`)." }
@@ -738,9 +740,11 @@ kinds:
       rangeByTier: { type: bool, default: false, public: true, doc: "A cantrip whose range doubles at caster levels 5, 11 and 17." }
       ownDice: { type: bool, default: false, public: true, doc: "A rule of its own rolls its damage dice, by `spell.rolling`." }
       watched: { type: bool, default: false, public: true, doc: "A rule of its own reads what its damage does, by `spell.wounding` and `spell.wounded`." }
+      leavesOf: { type: madeOf, default: unsaid, public: true, doc: What makes the Difficult Terrain its area leaves. }
       leaves: { type: terrain, default: open, public: true, doc: "The terrain its area turns open squares into, while it lasts." }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }
+      isTrait: { type: bool, default: false, public: true, doc: "It stands for magic of a creature's or an item's own, and is no spell, so what helps against spells alone doesn't against it." }
       magical: { type: bool, default: true, public: true, doc: "Its save is against magic. An entry that stands for a breath weapon or the like says `false`." }
       autoSaves: { type: list<creatureType>, default: [], public: true }
       autoFails: { type: list<creatureType>, default: [], public: true }
@@ -978,7 +982,9 @@ signals:
   spell.arriving:
     params: { who: creature, from: cell, to: cell }
     returns: { stopped: bool }
-    doc: A creature is about to teleport, or come back from another plane. A reaction may stop it.
+    doc: >-
+      A creature is about to teleport, or come back from another plane. A reaction may stop it, and lets one pass that goes
+      through an open portal (`game.portal`).
   spell.touching:
     params: { caster: creature, spell: spell, level: int, target: creature, from: cell, side: int, origin: cell }
     returns: { blocked: bool, shows: wardShow }
@@ -1755,6 +1761,7 @@ procedures:
           - set:
               game.saveAgainst: spell.applies
               game.saveMagic: spell.magical
+              game.saveTrait: spell.isTrait
               game.saveBy: caster.id
               game.saveSpell: spell.id
               game.saveEdge: "spell.advantageInFight && fought(caster, target) ? 1 : 0"

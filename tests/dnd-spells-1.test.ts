@@ -1040,6 +1040,16 @@ describe('away from a fight', () => {
     return { match, body };
   };
 
+  it('takes nobody that is bound to its plane, as by Dimensional Shackles', () => {
+    const match = later('astral-projection', 9, 3600, {
+      b: { at: [12, 2] }, others: [{ id: 'c', side: 'red', at: [2, 2] }],
+      entities: [{ id: 'tie', kind: 'effect', fields: { source: 'a', bond: true, bindsPlanes: true } }], links: [{ rel: 'affects', from: 'tie', to: 'c' }],
+    });
+    act(match, 'a', 'cast', { spell: 'astral-projection', slot: 9, target: 'c' });
+    if (offered(match, 'stopAiming').length) act(match, 'a', 'stopAiming');
+    expect([fields(match, 'c').plane, Object.values(match.state.entities).some((e) => (e.fields as any).bodyOf === 'c')]).toEqual(['material', false]);
+  });
+
   it('the body stays behind Unconscious while the astral form travels', () => {
     const { match, body } = projected();
     expect([fields(match, 'c').plane, value(match, body, 'unconscious'), fields(match, body).pos]).toEqual(['away', true, cell(2, 2)]);

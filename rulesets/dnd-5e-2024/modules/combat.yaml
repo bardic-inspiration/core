@@ -301,14 +301,16 @@ functions:
   stepCost:
     doc: >-
       What a step costs in feet: 5, 5 more where the mode costs extra, and 5 more where it ends squeezed or enters
-      Difficult Terrain, the space of a creature neither Tiny nor an ally (`thronged`) among it.
-    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool, amorphous: bool }
+      Difficult Terrain, the space of a creature neither Tiny nor an ally (`thronged`) among it. What the ground is
+      `made` of and the creature has its `footing` on isn't Difficult Terrain for it.
+    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool, amorphous: bool, footing: list<string> }
     type: int
     value: >-
       cel.bind(room, roomAt(to, squares, digs),
         5 + (onMap(to) ? 5 * cellAt(to).drag : 0) + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
           + ((thronged && !sure) || room < squares && !amorphous || !sure && spaceAt(to, room).exists(c, onMap(c)
-              && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0 || cellAt(c).ice || cellAt(c).hindering)
+              && ((cellAt(c).terrain == 'difficult' && !(string(cellAt(c).made) in footing)) || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0
+                || (cellAt(c).ice && !('ice' in footing)) || cellAt(c).hindering)
               && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
   feetLeft:
     doc: >-
@@ -926,6 +928,8 @@ enums:
   # What a 5-foot cube holds. Rock stands for anything that fills its cell: a wall, a floor, a large tree.
   terrain: [open, difficult, stairs, ladder, water, bars, earth, rock]
   grip: [none, poor, good]
+  # What makes a cell Difficult Terrain, where the map or a spell says: ice or snow, or rubble, rocks or dirt.
+  madeOf: [unsaid, ice, earth]
   hold: [ground, climbing, flying, jumping]
   moveMode: [walk, crawl, climb, swim, fly, burrow]
   saddle: [none, riding, military, exotic]
@@ -965,6 +969,7 @@ space:
     light: { type: light, default: bright, mutable: true, public: true }
     obscure: { type: obscure, default: none, mutable: true, public: true }
     ice: { type: bool, default: false, mutable: true, public: true }
+    made: { type: madeOf, default: unsaid, mutable: true, public: true }
     hindering: { type: bool, default: false, mutable: true, public: true }
     barrier: { type: bool, default: false, mutable: true }
     snag: { type: bool, default: false, mutable: true }
@@ -975,6 +980,7 @@ space:
     image: { type: int, default: 0, mutable: true }
     # What the map and play have put in a cell, apart from what lasting areas add to it (the `zones` module).
     underTerrain: { type: terrain, default: open, mutable: true }
+    underMade: { type: madeOf, default: unsaid, mutable: true }
     underObscure: { type: obscure, default: none, mutable: true }
     underLight: { type: light, default: bright, mutable: true }
     underBarrier: { type: bool, default: false, mutable: true }
@@ -1005,7 +1011,7 @@ space:
       cost: >-
         stepCost(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.speeds[2] > 0 && mover.curClimb > 0,
           mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs)))
-            || entersAny(mover.snags, from, to, tables.squaresBySize[mover.curSize], mover.digs), mover.surefooted, mover.squeezesFreely)
+            || entersAny(mover.snags, from, to, tables.squaresBySize[mover.curSize], mover.digs), mover.surefooted, mover.squeezesFreely, mover.footing)
       passable: >-
         mayStep(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.spider)
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
@@ -1016,6 +1022,8 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  # What the d20 showed for the weapon attack whose damage is being added up, or 0.
+  natural: { type: int, default: 0 }
   attackFrom: { type: list<cell>, default: [], doc: "Where the next attack roll comes from, when not from its attacker." }
   sensing: { type: int, default: 0, doc: How many sensors are in place. }
   ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
@@ -1146,6 +1154,7 @@ kinds:
       lightThrown: { type: bool, default: false, carry: true, doc: "The `lightWith` weapon has left its hand, so another of the same kind is a different weapon." }
       offHanded: { type: bool, default: false, carry: true, doc: Has made the Light property's extra attack this turn. }
       grabs: { type: int, default: 1, carry: true, doc: "How many weapons it may still draw, stow or pick up without an action: one a turn, and one with each attack." }
+      handled: { type: bool, default: false, carry: true, doc: "Its one free interaction with an object this turn is spent. What an attack allows is for a weapon alone." }
       cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
@@ -1156,7 +1165,7 @@ kinds:
       curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.inForce.map(e, e.grantsClimb)).max()" } }
       curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.inForce.map(e, e.grantsSwim)).max()" } }
       curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.inForce.map(e, e.grantsFly)).max()" } }
-      curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
+      curBurrow: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" } }
       canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.inForce.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
@@ -1221,6 +1230,13 @@ kinds:
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
       squeezesFreely: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.amorphous : (self.statBlock.size() > 0 ? self.statBlock[0].amorphous : self.amorphous)" } }
+      footingOn:
+        type: "map<madeOf,bool>"
+        each: m
+        combine: any
+        sources: { none: "false" }
+        doc: "What it has its footing on: Difficult Terrain made of that is none for it. A module adds a source."
+      footing: { type: list<string>, value: "['ice', 'earth'].filter(m, self.footingOn[m])" }
       surefooted: { type: bool, combine: any, doc: "Difficult Terrain costs it nothing extra. A module adds a source.", sources: { none: "false" } }
       coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
       # What features add to attacks and movement. A module that has one adds a source.
@@ -1299,6 +1315,7 @@ kinds:
       passesCreatures: { type: bool, combine: any, sources: { none: "false" }, doc: "It may move through any creature. A module that lets it adds a source." }
       passesObjects: { type: bool, combine: any, sources: { none: "false" }, doc: "It may move through walls, floors and other objects, as Difficult Terrain. A module that lets it adds a source." }
       passesRock: { type: bool, combine: any, sources: { none: "false" }, doc: "It may burrow through stone as it does earth. A module that lets it adds a source." }
+      plods: { type: bool, combine: any, sources: { none: "false" }, doc: "Burrowing costs it as Difficult Terrain does. A module that has it so adds a source." }
       passesSolid: { type: bool, value: "self.passesObjects || self.passesRock" }
       led: { type: bool, value: "all.creature.exists(r, r.steering && r.rides.exists(m, m.id == self.id))", doc: A controlled mount. }
       ownSpeed: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].speed : self.speed" }
@@ -1361,12 +1378,15 @@ kinds:
       item: { type: string, default: "", public: true, doc: The id of the item that sheds it. }
 
   loose:
-    doc: A weapon lying on the map, thrown or let fall.
+    doc: A weapon or an item lying on the map, thrown, dropped or let fall.
     content: template
     fields:
-      weapon: weapon
+      weapon: { type: list<weapon>, default: [], doc: "The weapon it is, or none for an item." }
+      item: { type: list<item>, default: [], doc: "The item it is, or none for a weapon." }
       pos: cell
       owner: { type: string, doc: The id of the creature it left. }
+    checks:
+      - { that: "self.weapon.size() + self.item.size() == 1", message: "what lies on the map is one weapon or one item" }
 
 relations:
   exposureOn: { from: exposure, to: creature, inverse: exposures, carry: true }
@@ -1433,6 +1453,8 @@ reports:
       lightThrown: bool
       pairs: "list<string>"
       grabs: int
+      handled: bool
+      clings: "list<string>"
       offHanded: bool
       mounted: bool
       charmers: "list<string>"
@@ -1474,6 +1496,7 @@ reports:
       climber: bool
       swimmer: bool
       sure: bool
+      footing: "list<string>"
       amorphous: bool
       spider: bool
       anchor: list<cell>
@@ -1500,6 +1523,7 @@ reports:
     fields:
       objects: bool
       rock: bool
+      plods: bool
       shares: bool
       sharers: "list<string>"
   # The ways to pay for what it is about to do, where more than one would and they leave it different things: `action`,
@@ -1523,11 +1547,12 @@ reports:
   balked:
     recall: false
     fields: { to: cell }
-  # A weapon lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
+  # A weapon or an item lying where the creature can see it, keyed by its id. `mine` is whether the creature let it go.
+  # `weapon` is the id of a weapon, and `name` is empty for a magic item it does not know, of which it sees the `category`.
   loot:
     recall: false
     subject: loose
-    fields: { weapon: string, pos: cell, mine: bool }
+    fields: { weapon: string, name: string, category: itemCategory, weight: int, pos: cell, mine: bool }
   # An attack of the creature's own stat block, or of the form it is in, keyed by the attack's id.
   blow:
     recall: false
@@ -1605,6 +1630,9 @@ signals:
       (`weapon` ''). A reaction may change what the attack uses and deals. A `die` of 0 is the weapon's own, and no
       `dice` for an Unarmed Strike is its flat 1. `mastery` is the property this attack uses, if the attacker can use the
       weapon's.
+  item.parted: { params: { who: creature, item: item }, doc: "An item has left a creature: dropped, handed over, taken or lost." }
+  item.landed: { params: { item: item, at: cell }, doc: An item has come to rest on the map. }
+  item.raised: { params: { item: item }, doc: An item that lay on the map has been picked up. }
   grapple.ended: { params: { target: creature, source: creature }, doc: "A grapple of `source` on `target` is over, however it ended." }
   plane.changed: { params: { who: creature, from: plane }, doc: "A creature is on another plane than it was, and has let go of all it held there." }
   creature.departed: { params: { who: creature }, doc: A creature has left the match for another plane. }
@@ -1626,9 +1654,11 @@ signals:
     params: { creature: creature, from: cell }
     doc: A creature has moved, or been moved, into another cell.
   attack.aimed:
-    params: { attacker: creature, target: creature, ranged: bool, ammunition: ammunition }
-    returns: { redirected: string }
-    doc: An attack is about to be rolled. A reaction may name another creature that becomes its target.
+    params: { attacker: creature, target: creature, using: string, ranged: bool, ammunition: ammunition }
+    returns: { redirected: string, normalRange: int }
+    doc: >-
+      An attack is about to be rolled. A reaction may name another creature that becomes its target, or change the range
+      past which a ranged one has Disadvantage. `using` is as in `attack.prepare`.
   attack.dealt:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int, edge: int }
     doc: A weapon attack has hit, and its damage has been dealt.
@@ -1653,6 +1683,10 @@ signals:
     doc: >-
       An attack of any kind has hit and dealt its damage. `weapon` for a weapon, an Unarmed Strike or a stat block's attack.
       `dealt` is what the target took of all of it, and `dealtMore` how much of that was of the attack's second type.
+  head.parting:
+    params: { target: creature }
+    returns: { kept: bool }
+    doc: A blade is about to take a creature's head off. A reaction may have it keep the head, and take damage instead.
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon, edge: int } }
   attack.over:
     params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, hit: bool, critical: bool, edge: int, dealt: int, dealtMore: int, opportunity: bool }
@@ -1869,7 +1903,7 @@ reactions:
       - set: { actor.balked: "[]" }
   - on: turn.start
     do:
-      - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1 }
+      - set: { actor.attacksLeft: 0, actor.disengaged: false, actor.acting: true, actor.fired: "[]", actor.lightWith: "''", actor.lightThrown: false, actor.offHanded: false, actor.grabs: 1, actor.handled: false }
       - set: { actor.gripped: false, actor.runUp: 0, actor.paced: actor.pace }
       - call: clearTurn
         with: { who: actor }
@@ -2990,7 +3024,7 @@ procedures:
           price: >-
             stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
               snagged || thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs)))
-                || (mover.passesObjects && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted, mover.squeezesFreely)
+                || ((mover.passesObjects || mover.plods) && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted, mover.squeezesFreely, mover.footing)
       # Whom it holds and would leave behind comes along, where it has the feet for that. Else its hold is broken.
       - let: { behind: "towedBy(mover, to)" }
       - let: { toll: "behind.exists(c, burdens(mover, c)) ? 5 : 0" }
@@ -3244,7 +3278,7 @@ procedures:
               to: who
               report: passing
               key: key
-              with: { objects: of.passesObjects, rock: of.passesRock, shares: of.sharesSpace, sharers: sharers }
+              with: { objects: of.passesObjects, rock: of.passesRock, plods: of.plods, shares: of.sharesSpace, sharers: sharers }
         else:
           - withdraw: { to: who, report: passing, key: key }
       - observe:
@@ -3258,6 +3292,7 @@ procedures:
             climber: "of.curClimb > 0"
             swimmer: "of.curSwim > 0"
             sure: of.surefooted
+            footing: of.footing
             amorphous: of.squeezesFreely
             spider: of.spider
             anchor: of.anchor
@@ -3353,6 +3388,8 @@ procedures:
             lightThrown: who.lightThrown
             pairs: "who.held.filter(w, 1 + who.extra.filter(i, i == w.id).size() - who.stowed.filter(i, i == w.id).size() >= 2).map(w, w.id)"
             grabs: who.grabs
+            handled: who.handled
+            clings: who.clings
             offHanded: who.offHanded
             mounted: who.mounted
             # Those it won't be offered to attack: who charmed it, or everyone it knows of where it can't attack at all.
@@ -3410,7 +3447,7 @@ procedures:
             then:
               - if: "!who.notices.exists(n, n.id == lost.id)"
                 then:
-                  - observe: { to: who, report: loot, key: lost.id, subject: lost, with: { weapon: lost.weapon.id, pos: lost.pos, mine: "lost.owner == who.id" } }
+                  - observe: { to: who, report: loot, key: lost.id, subject: lost, with: { weapon: "lost.weapon.size() > 0 ? lost.weapon[0].id : ''", name: "lost.weapon.size() > 0 ? lost.weapon[0].name : lost.owner == who.id ? lost.item[0].name : thingName(who, lost.item[0])", category: "lost.weapon.size() > 0 ? 'weapon' : string(lost.item[0].category)", weight: "lost.weapon.size() > 0 ? lost.weapon[0].weight : lost.item[0].heft", pos: lost.pos, mine: "lost.owner == who.id" } }
                   - link: { rel: notices, from: who, to: lost }
             else:
               - withdraw: { to: who, report: loot, key: lost.id }
@@ -3634,29 +3671,116 @@ procedures:
           - link: { rel: affects, from: cloak, to: who }
 
   letGo:
-    doc: One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up.
+    doc: >-
+      One of a weapon leaves a creature's hand and lands on a cell, where it may be picked up. One that is also an item,
+      as a Torch is, goes as that item.
     params: { from: creature, weapon: weapon, at: cell }
     do:
-      - if: "weapon.id in from.extra"
+      - let: { whole: "from.holds.filter(i, i.doubles.exists(d, d.id == weapon.id))" }
+      - if: "whole.size() > 0"
         then:
-          - let: { kept: "from.extra.filter(i, false)", taken: false }
+          - call: letGoItem
+            with: { from: from, item: "whole[0]", at: at }
+        else:
+          - call: giveUp
+            with: { who: from, weapon: weapon }
+          - call: landing
+            with: { at: at }
+            as: { floor: floor }
+          - create: { kind: loose, as: lost, fields: { weapon: "[weapon]", pos: floor, owner: from.id } }
+
+  letGoItem:
+    doc: An item leaves a creature and lands on a cell, where it may be picked up.
+    params: { from: creature, item: item, at: cell }
+    do:
+      - call: partWith
+        with: { who: from, item: item }
+      - call: landing
+        with: { at: at }
+        as: { floor: floor }
+      - create: { kind: loose, as: lost, fields: { item: "[item]", pos: floor, owner: from.id } }
+      - emit: item.landed
+        with: { item: item, at: floor }
+
+  landing:
+    doc: Where what is let go over a cell comes to rest.
+    params: { at: cell }
+    returns: { floor: cell }
+    do:
+      - let: { floor: at }
+      - while: "!rests(floor, 1) && !waterUnder(floor, 1)"
+        do:
+          - let: { floor: "floor.offset(0, 0, -1)" }
+
+  giveUp:
+    doc: A creature has one less of a weapon, the one in its hand if there is one.
+    params: { who: creature, weapon: weapon }
+    do:
+      - if: "!who.held.exists(w, w.id == weapon.id)"
+        then:
+          - call: takeOut
+            with: { who: who, weapon: weapon }
+      - if: "weapon.id in who.extra"
+        then:
+          - let: { kept: "who.extra.filter(i, false)", taken: false }
           - each: spare
-            in: from.extra
+            in: who.extra
             do:
               - if: "!taken && spare == weapon.id"
                 then:
                   - let: { taken: true }
                 else:
                   - let: { kept: "kept + [spare]" }
-          - set: { from.extra: kept }
+          - set: { who.extra: kept }
         else:
-          - unlink: { rel: wields, from: from, to: weapon }
-      - set: { from.ablaze: "from.ablaze.filter(i, i != weapon.id)" }
-      - let: { floor: at }
-      - while: "!rests(floor, 1) && !waterUnder(floor, 1)"
+          - unlink: { rel: wields, from: who, to: weapon }
+      - set: { who.ablaze: "who.ablaze.filter(i, i != weapon.id)" }
+
+  takeInHand:
+    doc: A creature has one more of a weapon, in its hand.
+    params: { who: creature, weapon: weapon }
+    do:
+      - if: "who.wields.exists(w, w.id == weapon.id)"
+        then:
+          - set: { who.extra: "who.extra + [weapon.id]" }
+        else:
+          - link: { rel: wields, from: who, to: weapon }
+
+  partWith:
+    doc: An item leaves a creature, and the weapon it also is goes with it.
+    params: { who: creature, item: item }
+    do:
+      - unlink: { rel: holds, from: who, to: item }
+      - if: "item.id in who.doffed"
+        then:
+          - set: { who.doffed: "who.doffed.filter(i, i != item.id)" }
+      - each: also
+        in: "item.doubles.filter(w, who.wields.exists(o, o.id == w.id))"
         do:
-          - let: { floor: "floor.offset(0, 0, -1)" }
-      - create: { kind: loose, as: lost, fields: { weapon: weapon, pos: floor, owner: from.id } }
+          - call: giveUp
+            with: { who: who, weapon: also }
+      - emit: item.parted
+        with: { who: who, item: item }
+
+  takeUp:
+    doc: >-
+      An item comes into a creature's hands. One that is worn is not put on by that, which `wearItem` does. The weapon it
+      also is comes with it, stowed where both hands are full.
+    params: { who: creature, item: item }
+    do:
+      - if: "item.slot != 'none' && !(item.id in who.doffed)"
+        then:
+          - set: { who.doffed: "who.doffed + [item.id]" }
+      - link: { rel: holds, from: who, to: item }
+      - each: also
+        in: item.doubles
+        do:
+          - let: { full: "who.handsBusy + (who.shieldHeld ? 1 : 0) >= 2" }
+          - call: takeInHand
+            with: { who: who, weapon: also }
+          - if: full
+            then:
+              - set: { who.stowed: "who.stowed + [also.id]" }
 
   takeOut:
     doc: One stowed copy of a weapon is in its hand.
@@ -3682,6 +3806,10 @@ procedures:
           - set: { who.stowed: "who.wields.map(w, w.id) + who.extra" }
           - call: takeOut
             with: { who: who, weapon: weapon }
+          # The flames of one put away go out.
+          - if: "who.ablaze.size() > 0"
+            then:
+              - set: { who.ablaze: "who.ablaze.filter(i, who.held.exists(w, w.id == i))" }
         else:
           - if: "!who.held.exists(w, w.id == weapon.id)"
             then:
@@ -3694,7 +3822,18 @@ procedures:
     do:
       - if: "who.grabs > 0"
         then:
-          - set: { who.grabs: "who.grabs - 1" }
+          - set: { who.grabs: "who.grabs - 1", who.handled: "who.handled || who.grabs == 1" }
+        else:
+          - call: takeAction
+            with: { who: who, kind: "'utilize'" }
+
+  handle:
+    doc: An interaction with an object that is no weapon. One a turn is free, and another takes a Utilize action.
+    params: { who: creature }
+    do:
+      - if: "!who.handled"
+        then:
+          - set: { who.handled: true, who.grabs: "who.grabs - 1" }
         else:
           - call: takeAction
             with: { who: who, kind: "'utilize'" }
@@ -3787,8 +3926,8 @@ procedures:
             then:
               - set: { attacker.lightThrown: true }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: ranged, ammunition: weapon.ammunition, redirected: "''" }
-        as: { other: redirected }
+        with: { attacker: attacker, target: target, using: weapon.id, ranged: ranged, ammunition: weapon.ammunition, redirected: "''", normalRange: weapon.range }
+        as: { other: redirected, near: normalRange }
       - let: { victim: target }
       - each: taker
         in: "all.creature.filter(c, c.id == other)"
@@ -3807,7 +3946,7 @@ procedures:
               ability: ability
               bonus: "proficiency + modifier + (empowered(weapon, attacker, victim) ? weapon.bonus : 0) + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
               ranged: ranged
-              normalRange: "ranged ? weapon.range : weapon.meleeReach"
+              normalRange: "ranged ? near : weapon.meleeReach"
               unwieldy: >-
                 ('heavy' in weapon.properties && attacker.curAbility[weapon.ranged ? 'dex' : 'str'] < 13)
                   || (wet && (ranged || (attacker.curSwim == 0 && weapon.damageType != 'piercing')))
@@ -3843,20 +3982,29 @@ procedures:
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
-              - let: { magic: charged }
+              # Dice of the attack's own type are part of the one damage roll.
+              - let: { magic: "weapon.extraType == kind ? 0 : charged", extra: "extra + (weapon.extraType == kind ? charged : 0)", laden: "weapon.extraType != kind" }
+          - if: "natural == 20 && empowered(weapon, attacker, victim)"
+            then:
+              - let: { extra: "extra + weapon.naturalFlat" }
+              - if: "weapon.naturalDice > 0"
+                then:
+                  - roll: { as: keen, n: "weapon.naturalDice * (critical ? 2 : 1)", d: weapon.naturalDie }
+                  - let: { extra: "extra + keen" }
           - call: openBlow
             with: { target: victim }
             as: { opened: opened, held: held, before: before }
           - let: { open: opened, outer: held, earlier: before }
           - emit: attack.hit
             with: { attacker: attacker, target: victim, weapon: weapon, critical: critical, edge: edge }
+          - set: { game.natural: natural }
           - call: tallyHit
             with:
               { attacker: attacker, target: victim, form: "'weapon'", using: weapon.id, ability: ability, ranged: ranged,
                 critical: critical, edge: edge, opportunity: opportunity, damageType: kind,
                 amount: "damage + extra + added + boost + (natural == 20 ? attacker.overwhelm : 0)", more: magic, moreType: weapon.extraType }
             as: { total: total }
-          - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden }
+          - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden, game.natural: 0 }
           - let: { before: "victim.hp + victim.tempHp" }
           - call: harm
             with: { by: attacker, target: victim, amount: total, damageType: kind }
@@ -3948,8 +4096,8 @@ procedures:
         as: { opportunity: taken }
       - let: { modifier: "attacker.mod[attack.ability]", ranged: "attack.ranged || (attack.thrown && !atFeet(attacker, target, attack.reach))" }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: ranged, ammunition: "'none'", redirected: "''" }
-        as: { other: redirected }
+        with: { attacker: attacker, target: target, using: attack.id, ranged: ranged, ammunition: "'none'", redirected: "''", normalRange: attack.range }
+        as: { other: redirected, near: normalRange }
       - let: { victim: target }
       - each: taker
         in: "all.creature.filter(c, c.id == other)"
@@ -3967,7 +4115,7 @@ procedures:
               ability: attack.ability
               bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.bodyPb + modifier"
               ranged: ranged
-              normalRange: "ranged ? attack.range : attack.reach"
+              normalRange: "ranged ? near : attack.reach"
               unwieldy: "wet && (ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"
               opportunity: opportunity
             as: { hit: hit, critical: critical, edge: edge, natural: natural }
@@ -4127,7 +4275,7 @@ intents:
               || g.left[tables.modeRank[string(mode)]] >= tollFor(g.tow, g.towReach, to, room) + stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
-                  || (reports.passing.exists(r, r.key == 'self' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
+                  || (reports.passing.exists(r, r.key == 'self' && (r.fields.objects || r.fields.plods)) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous, g.footing))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -4178,7 +4326,7 @@ intents:
               || g.left[tables.modeRank[string(mode)]] >= tollFor(g.tow, g.towReach, to, room) + stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
-                  || (reports.passing.exists(r, r.key == 'mount' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
+                  || (reports.passing.exists(r, r.key == 'mount' && (r.fields.objects || r.fields.plods)) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous, g.footing))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -4675,6 +4823,7 @@ intents:
         with: { who: actor, parts: "[weapon.id, 'weapon']" }
       # Each attack allows one draw or stow, which readying the weapon may use.
       - set: { actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - set: { actor.handled: "actor.handled || actor.grabs == 0" }
       - call: ready
         with: { who: actor, weapon: weapon }
       - if: "'loading' in weapon.properties"
@@ -4752,6 +4901,7 @@ intents:
     effects:
       # A Nick attack is part of the Attack action, so it allows a draw or stow as the others do.
       - set: { actor.grabs: "actor.grabs + (weapon.mastery == 'nick' && weapon.id in actor.masteries ? 1 : 0) - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - set: { actor.handled: "actor.handled || actor.grabs == 0" }
       - call: ready
         with: { who: actor, weapon: weapon }
       - set: { actor.offHanded: true }
@@ -4930,6 +5080,7 @@ intents:
       - call: payAttack
         with: { who: actor, parts: "[weapon.id, 'weapon']" }
       - set: { actor.grabs: "actor.grabs + 1 - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - set: { actor.handled: "actor.handled || actor.grabs == 0" }
       - call: ready
         with: { who: actor, weapon: weapon }
       - let: { there: "all.creature.filter(c, !c.defeated && c.id != actor.id && at in spaceAt(c.pos, c.takes)).map(c, c.id)" }
@@ -5252,31 +5403,40 @@ intents:
 
   pickUp:
     doc: >-
-      Pick up a weapon lying within 5 feet, one's own or not, into a free hand. It costs what drawing one does, and takes
-      no more than the creature can carry.
+      Pick up a weapon or an item lying within 5 feet, one's own or not, into a free hand. A weapon costs what drawing one
+      does, and an item the turn's free interaction or a Utilize action. It takes no more than the creature can carry.
     actor: creature
     params:
       item: { type: string, contact: loot, in: "reports.loot.map(l, l.key)" }
     gate: >-
       cel.bind(me, reports.me[0].fields,
-        !me.crowded && !me.crowded && me.able && !me.shaped && !me.handless && (me.grabs > 0 || me.action > 0 || 'utilize' in me.may) && me.hands + (me.shield ? 1 : 0) < 2
-          && reports.loot.exists(l, l.key == item && feetBetween(me.pos, me.takes, l.fields.pos, 1) <= 5
-            && all.weapon.exists(w, w.id == l.fields.weapon && w.weight <= me.room)))
+        !me.crowded && me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+          && reports.loot.exists(l, l.key == item && feetBetween(me.pos, me.takes, l.fields.pos, 1) <= 5 && l.fields.weight <= me.room
+            && ((l.fields.weapon == '' ? !me.handled : me.grabs > 0) || me.action > 0 || 'utilize' in me.may)))
     effects:
       - each: found
         in: "targets(item)"
         do:
-          - call: interact
-            with: { who: actor }
-          - if: "actor.wields.exists(w, w.id == found.weapon.id)"
-            then:
-              - set: { actor.extra: "actor.extra + [found.weapon.id]" }
-            else:
-              - link: { rel: wields, from: actor, to: found.weapon }
           - each: other
             in: all.creature
             do:
               - withdraw: { to: other, report: loot, key: found.id }
+          - each: blade
+            in: found.weapon
+            do:
+              - call: interact
+                with: { who: actor }
+              - call: takeInHand
+                with: { who: actor, weapon: blade }
+          - each: thing
+            in: found.item
+            do:
+              - call: handle
+                with: { who: actor }
+              - call: takeUp
+                with: { who: actor, item: thing }
+              - emit: item.raised
+                with: { item: thing }
           - destroy: found
       - call: refresh
         with: { who: actor }

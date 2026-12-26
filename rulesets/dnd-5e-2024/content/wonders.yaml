@@ -5,34 +5,48 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   boots-of-speed:
     kind: item
-    fields: { name: Boots of Speed, attunement: true, category: wondrous, rarity: rare, slot: footwear, useCost: bonus, endCost: bonus, durationMax: 600, durationLeft: 600, wonders: [swift] }
+    fields: { name: Boots of Speed, attunement: true, category: wondrous, rarity: rare, slot: footwear, useCost: bonus, endCost: bonus, durationMax: 600, durationLeft: 600, recharge: longRest, wonders: [swift] }
   boots-of-striding-and-springing:
     kind: item
     fields: { name: Boots of Striding and Springing, attunement: true, category: wondrous, rarity: uncommon, slot: footwear, wonders: [striding] }
   boots-of-the-winterlands:
     kind: item
-    fields: { name: Boots of the Winterlands, attunement: true, category: wondrous, rarity: uncommon, slot: footwear, resists: [cold], coldImmune: true }
+    fields: { name: Boots of the Winterlands, attunement: true, category: wondrous, rarity: uncommon, slot: footwear, resists: [cold], coldImmune: true, wonders: [winterStride] }
   horseshoes-of-speed:
     kind: item
     fields: { name: Horseshoes of Speed, category: wondrous, rarity: rare, wonders: [horseshoes] }
   necklace-of-adaptation:
     kind: item
-    fields: { name: Necklace of Adaptation, attunement: true, category: wondrous, rarity: uncommon, waterBreathing: true }
+    fields: { name: Necklace of Adaptation, attunement: true, category: wondrous, rarity: uncommon, waterBreathing: true, breathesAnywhere: true, saveAdvantage: [poisoned] }
   bracers-of-archery:
     kind: item
-    fields: { name: Bracers of Archery, attunement: true, category: wondrous, rarity: uncommon, slot: bracers, wonders: [archery] }
+    fields: { name: Bracers of Archery, attunement: true, category: wondrous, rarity: uncommon, slot: bracers, grantsKinds: [longbow, shortbow], wonders: [archery] }
   bracers-of-defense:
     kind: item
     fields: { name: Bracers of Defense, attunement: true, category: wondrous, rarity: rare, slot: bracers, wonders: [bareBracers] }
   robe-of-the-archmagi:
     kind: item
-    fields: { name: Robe of the Archmagi, attunement: true, category: wondrous, rarity: legendary, spellcasters: true, magicResistance: true, wonders: [archmage] }
-  ring-of-elemental-command:
+    fields: { name: Robe of the Archmagi, attunement: true, category: wondrous, rarity: legendary, classes: [sorcerer, warlock, wizard], magicResistance: true, spellBonus: 2, wonders: [archmage] }
+  # Each is linked to one of the four Elemental Planes, which the GM chooses.
+  ring-of-elemental-command-air:
     kind: item
-    fields: { name: Ring of Elemental Command, attunement: true, category: ring, rarity: legendary, slot: ring, wonders: [elementalBane] }
+    fields: { name: Ring of Elemental Command (air), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: auran, resists: [lightning], wonders: [elementalBane, aloft],
+      spells: [chain-lightning, feather-fall, gust-of-wind, wind-wall], spellCost: { chain-lightning: 3, feather-fall: 0, gust-of-wind: 2, wind-wall: 1 } }
+  ring-of-elemental-command-earth:
+    kind: item
+    fields: { name: Ring of Elemental Command (earth), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: terran, resists: [acid], wonders: [elementalBane, earthen],
+      spells: [earthquake, stone-shape, stoneskin, wall-of-stone], spellCost: { earthquake: 5, stone-shape: 2, stoneskin: 3, wall-of-stone: 3 } }
+  ring-of-elemental-command-fire:
+    kind: item
+    fields: { name: Ring of Elemental Command (fire), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: ignan, immune: [fire], wonders: [elementalBane],
+      spells: [burning-hands, fireball, fire-storm, wall-of-fire], spellCost: { burning-hands: 1, fireball: 2, fire-storm: 4, wall-of-fire: 3 } }
+  ring-of-elemental-command-water:
+    kind: item
+    fields: { name: Ring of Elemental Command (water), attunement: true, category: ring, rarity: legendary, slot: ring, chargesMax: 5, charges: 5, regainDice: 1, regainDie: 4, regainFlat: 1, itemDc: 18, language: aquan, waterBreathing: true, wonders: [elementalBane, tidal],
+      spells: [create-or-destroy-water, ice-storm, tsunami, wall-of-ice, water-walk], spellCost: { create-or-destroy-water: 1, ice-storm: 2, tsunami: 5, wall-of-ice: 3, water-walk: 2 } }
   arrow-catching-shield:
-    kind: item
-    fields: { name: Arrow-Catching Shield, attunement: true, category: armor, rarity: rare, wonders: [arrowCatching] }
+    kind: armor
+    fields: { name: Arrow-Catching Shield, base: shield-armor, attunement: true, category: shield, rarity: rare, weight: 6, catches: true, wonders: [arrowCatching] }
   ring-of-feather-falling:
     kind: item
     fields: { name: Ring of Feather Falling, attunement: true, category: ring, rarity: rare, slot: ring, wonders: [feathered] }
@@ -47,22 +61,52 @@ entries:
     fields: { name: Ring of Spell Turning, attunement: true, category: ring, rarity: legendary, slot: ring, turnsSpells: true }
   dimensional-shackles:
     kind: item
-    fields: { name: Dimensional Shackles, category: wondrous, rarity: rare, bindDc: 13, bindSkill: sleightOfHand, escapeSkill: athletics, escapeDc: 30, burstDc: 30, shackles: true, bindsUpTo: large, bindsFrom: small, weight: 6 }
+    fields: { name: Dimensional Shackles, category: wondrous, rarity: rare, bindsHelpless: true, bindsPlanes: true, burstDc: 30, burstEvery: 2592000, bindsUpTo: large, bindsFrom: small, weight: 6 }
   berserker-axe:
     kind: weapon
-    fields: { name: Berserker Axe, base: greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, bonus: 1, weight: 7, attunement: true, magical: true, wonders: [berserker] }
+    fields: { name: Berserker Axe, base: greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, bonus: 1, weight: 7, attunement: true, cursed: true, rarity: rare, magical: true, wonders: [berserker] }
   oathbow:
     kind: weapon
-    fields: { name: Oathbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, weight: 2, attunement: true, magical: true, base: longbow, wonders: [oathbow] }
+    fields: { name: Oathbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, weight: 2, attunement: true, magical: true, rarity: veryRare, base: longbow, wonders: [oathbow] }
   holy-avenger:
     kind: weapon
-    fields: { name: Holy Avenger, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, bonus: 3, wonders: [holyAura], extraDice: 2, extraDie: 10, extraType: radiant, extraAgainst: [fiend, undead] }
+    fields: { name: Holy Avenger, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: legendary, classes: [paladin], bonus: 3, wonders: [holyAura], extraDice: 2, extraDie: 10, extraType: radiant, extraAgainst: [fiend, undead] }
   staff-of-withering:
+    kind: item
+    fields: { name: Staff of Withering, attunement: true, category: staff, rarity: rare, chargesMax: 3, charges: 3, regainDice: 1, regainDie: 3, weight: 4, wonders: [withering] }
+    links:
+      - { rel: doubles, to: staff-of-withering-as-weapon }
+  staff-of-withering-as-weapon:
     kind: weapon
-    fields: { name: Staff of Withering, base: quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 4, attunement: true, magical: true, wonders: [withering] }
+    fields: { name: Staff of Withering, base: quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, weight: 0, magical: true, rarity: rare, metal: false }
   sword-of-wounding:
     kind: weapon
-    fields: { name: Sword of Wounding, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, wonders: [wounding] }
+    fields: { name: Sword of Wounding, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: rare, extraDice: 2, extraType: necrotic, wonders: [wounding] }
   vorpal-sword:
     kind: weapon
-    fields: { name: Vorpal Sword, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, bonus: 3, wonders: [beheading] }
+    fields: { name: Vorpal Sword, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: legendary, bonus: 3, wonders: [beheading] }
+  scimitar-of-speed:
+    kind: weapon
+    fields: { name: Scimitar of Speed, base: scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: veryRare, bonus: 2, wonders: [swiftStrike] }
+  dagger-of-venom:
+    kind: weapon
+    fields: { name: Dagger of Venom, base: dagger, properties: [finesse, light, thrown], mastery: nick, die: 4, damageType: piercing, range: 20, longRange: 60, weight: 1, magical: true, rarity: rare, bonus: 1, wonders: [venomous] }
+  # A Weapon of Warning may be any Simple or Martial weapon. This one is a Longsword.
+  longsword-of-warning:
+    kind: weapon
+    fields: { name: Longsword of Warning, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, weight: 3, attunement: true, magical: true, rarity: uncommon, wonders: [warning] }
+  brooch-of-shielding:
+    kind: item
+    fields: { name: Brooch of Shielding, attunement: true, category: wondrous, rarity: uncommon, resists: [force], wonders: [missileProof] }
+  # Its charges are the item's, which doubles the weapon.
+  mace-of-terror:
+    kind: item
+    fields: { name: Mace of Terror, attunement: true, category: weapon, rarity: rare, weight: 0, chargesMax: 3, charges: 3, regainDice: 1, regainDie: 3, itemDc: 15, spells: [wave-of-terror], unheld: [wave-of-terror] }
+    links:
+      - { rel: doubles, to: mace-of-terror-blow }
+  mace-of-terror-blow:
+    kind: weapon
+    fields: { name: Mace of Terror, base: mace, mastery: sap, die: 6, damageType: bludgeoning, weight: 4, magical: true, rarity: rare }
+  wave-of-terror:
+    kind: spell
+    fields: { name: Wave of Terror, level: 0, isTrait: true, school: enchantment, form: area, shape: emanation, reach: self, size: 30, chooses: true, save: wis, applies: frightened, ends: saveAtTurnEnd, routs: true, lasts: 60 }

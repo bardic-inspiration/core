@@ -47,8 +47,41 @@ globals:
   # The piece of gear the check the GM calls for next is helped by, and whether someone helps with it.
   aid: { type: string, default: "" }
   aidHelped: { type: bool, default: false }
+  dawnAt: { type: int, default: -1, doc: "`game.time` when the last dawn came, or -1 before the first one that is known." }
 
 functions:
+  strays:
+    doc: >-
+      Whether what a creature is attuned to is more than 100 feet from it: where the GM says so, or where all that lie or are
+      carried on the map are that far off.
+    params: { who: creature, id: string }
+    type: bool
+    value: >-
+      !who.wields.exists(w, w.id == id) && !who.dons.exists(a, a.id == id) && !who.holds.exists(h, h.id == id || h.contains.exists(j, j.id == id))
+        && (id in who.leftBehind || cel.bind(places,
+          all.creature.filter(c, c.id != who.id && (c.wields.exists(w, w.id == id) || c.dons.exists(a, a.id == id) || c.holds.exists(h, h.id == id || h.contains.exists(j, j.id == id)))).map(c, feetBetween(c.pos, c.takes, who.pos, who.takes))
+            + all.loose.filter(l, l.weapon.exists(w, w.id == id) || l.item.exists(i, i.id == id)).map(l, feetBetween(l.pos, 1, who.pos, who.takes)),
+          places.size() > 0 && places.all(f, f > 100)))
+  lootable:
+    doc: Whether what a creature has on it can be taken with no more than a hand, as from the dead and the Unconscious.
+    params: { c: creature }
+    type: bool
+    value: "c.dead || c.unconscious"
+  handing:
+    doc: What the actor may let go of. A weapon that is also an item goes as the item.
+    params: {}
+    type: list<string>
+    value: >-
+      reports.gear.filter(g, !g.fields.contained).map(g, g.key)
+        + (reports.me[0].fields.held + reports.me[0].fields.stowed.filter(w, !(w in reports.me[0].fields.held)))
+          .filter(w, !(w in reports.me[0].fields.clings) && !reports.gear.exists(g, w in g.fields.doubles))
+  mayHand:
+    doc: Whether the actor has the interaction or the action that letting go of a thing takes.
+    params: { thing: string }
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields, me.action > 0 || 'utilize' in me.may
+        || (reports.gear.exists(g, g.key == thing) ? !me.handled : me.grabs > 0))
   onPatch:
     doc: Whether any cell of a space there is one of the cells.
     params: { at: cell, side: int, cells: list<cell> }
@@ -63,7 +96,7 @@ functions:
     doc: Whether nobody holds or carries the item, and it is neither laid on the ground nor binding anyone.
     params: { it: item }
     type: bool
-    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.effect.exists(e, e.bond && e.item == it.id)"
+    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.loose.exists(l, l.item.exists(i, i.id == it.id)) && !all.effect.exists(e, (e.bond || e.shoes > 0) && e.item == it.id)"
   taskSkills:
     doc: The skill a task is also a check of, so that proficiency in both the tool and it gives Advantage.
     params: { task: toolTask }
@@ -142,6 +175,9 @@ kinds:
       tethers: { type: bool, default: false, doc: What it catches is held until freed. }
       bindDc: { type: int, default: 0, doc: "The check that binds a creature with it, or 0." }
       bindSkill: { type: skill, default: athletics }
+      bindsHelpless: { type: bool, default: false, doc: "It goes on one that is Incapacitated with no check, and on nobody else. Its user names who else may take it off." }
+      bindsPlanes: { type: bool, default: false, doc: The bound can't teleport or travel to another plane. }
+      burstEvery: { type: int, default: 0, doc: "Seconds between two tries to burst it, or 0 for no limit." }
       escapeDc: { type: int, default: 0 }
       escapeSkill: { type: skill, default: athletics }
       escapeDamage: { type: int, default: 0, doc: Damage each failed escape deals. }
@@ -165,13 +201,12 @@ kinds:
       focusesSunlight: { type: bool, default: false, doc: A magnifying glass. }
       air: { type: int, default: -1, carry: true, doc: "Seconds of air a closed space has left for one creature, or -1 when it holds none." }
       airMax: { type: int, default: -1 }
+      breathesAnywhere: { type: bool, default: false, doc: "Its bearer needs no air of a closed space, as with `waterBreathing` none of the water's." }
       fuel: { type: bool, default: false, doc: A flask of it fuels a lamp. }
       coats: { type: bool, default: false, doc: A vial that coats a weapon or ammunition. }
       coatDie: { type: int, default: 4 }
       coatShots: { type: int, default: 3 }
       coatLasts: { type: int, default: 60 }
-      apart: { type: int, default: 0, carry: true, doc: Seconds it has been more than 100 feet from whoever is attuned to it. }
-      away: { type: bool, default: false, carry: true, doc: The GM has it more than 100 feet off. }
       curseDisadvantage: { type: list<d20Kind>, default: [], doc: "Tests a cursed one hampers for as long as its bearer is attuned, on or off." }
       language: { type: string, default: "", doc: A language it lets its bearer know. }
       catches: { type: bool, default: false, doc: Its bearer may take a ranged attack aimed at one within 5 feet. }
@@ -210,6 +245,10 @@ kinds:
       - { that: "self.charges >= 0 && self.charges <= self.chargesMax", message: an item's charges run from none to all }
       - { that: "!(self.sentient && (self.consumable || self.category in ['potion', 'scroll']))", message: a single-use item is never sentient }
 
+  armor:
+    fields:
+      catches: { type: bool, default: false, public: true, doc: Its bearer may take a ranged attack aimed at one within 5 feet. }
+
   effect:
     fields:
       item: { type: string, default: "", doc: The id of the item it comes from. }
@@ -223,6 +262,7 @@ kinds:
       potion: { type: bool, default: false, doc: A potion's effect. }
       oiled: { type: bool, default: false, doc: "Covered in oil, which fire sets burning." }
       bond: { type: bool, default: false, doc: Something binds it. }
+      shoes: { type: int, default: 0, carry: true, doc: How many of a set of magic horseshoes are on its hooves. }
       escapeEither: { type: bool, default: false, doc: "Acrobatics gets it out as well as `escapeSkill` does, whichever it is better at, as with a grapple." }
       escapeSkill: { type: skill, default: athletics }
       escapeDc: { type: int, default: 0 }
@@ -231,6 +271,10 @@ kinds:
       lockDc: { type: int, default: 0 }
       othersFree: { type: bool, default: false }
       shackled: { type: bool, default: false }
+      bindsPlanes: { type: bool, default: false }
+      openers: { type: list<string>, default: [], carry: true, doc: Ids of those who can take it off with a Utilize action. }
+      burstEvery: { type: int, default: 0 }
+      burstAfter: { type: int, default: 0, carry: true, doc: "`game.time` before which it can't be burst again." }
       coats: { type: string, default: "", doc: A weapon's id or a kind of ammunition. }
       poisonDie: { type: int, default: 4 }
       shots: { type: int, default: 0 }
@@ -239,6 +283,7 @@ kinds:
 
   creature:
     derived:
+      planeBound: { sources: { shackles: "self.effects.size() > 0 && self.effects.exists(e, e.bindsPlanes)" } }
       lamps:
         type: list<weapon>
         value: "self.itemsNulled ? [] : self.held.filter(w, w.id in self.ablaze && (w.brightRadius > 0 || w.dimRadius > 0))"
@@ -255,9 +300,29 @@ kinds:
       abilityScore:
         sources:
           study: "self.studied[a] > 0 && !self.polymorphed && (!self.shaped || a in ['int', 'wis', 'cha']) ? min(30, self.naturalAbility[a] + self.studied[a]) : 0"
+      # An item that raises Constitution raises the maximum for each level, or each Hit Die of a monster. It counts what
+      # it holds and is attuned to, not `activeItems`: the maximum falls only where `capHp` can cut what is above it, so
+      # neither an Antimagic Field nor a new form takes it away.
+      hpBoost:
+        sources:
+          constitution: >-
+            self.holds.size() == 0 && self.studied['con'] == 0 ? 0 : max(0, floorDiv(max(
+              ([self.ownAbility['con'] + self.studied['con']]
+                + self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+                  && i.setsScore > 0 && i.setsAbility == 'con').map(i, i.setsScore)).max(),
+              ([0] + self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+                  && i.raisesBy > 0 && i.raisesAbility == 'con').map(i, min(i.raisesTo, self.ownAbility['con'] + i.raisesBy))).max())
+              - self.abilityDrain['con'] - 10, 2) - self.ownConMod)
+              * (self.characterLevel > 0 ? self.characterLevel : self.ownHitDice)
+      catchesShots:
+        type: bool
+        doc: It may take a ranged attack aimed at one within 5 feet.
+        value: >-
+          self.activeItems.exists(i, i.catches)
+            || (self.shieldHeld && !self.itemsNulled && self.dons.exists(a, a.catches && !(a.id in self.doffed) && (!a.attunement || a.id in self.attuned)))
+      addsToHits: { sources: { ammunition: "self.nocked != ''" } }
       languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
-      identified: { type: "list<string>", default: [], carry: true, doc: Ids of the items whose properties it has learned. }
       learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
       studied: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: What study has added to its scores. }
       nocked: { type: string, default: "", carry: true, doc: The id of the magic ammunition it fires. }
@@ -311,6 +376,7 @@ reports:
       orbiting: bool
       ladder: bool
       throwRange: int
+      oils: bool
       spreadRange: int
       binds: bool
       tool: toolKind
@@ -322,15 +388,29 @@ reports:
       charges: int
       regains: int
       contained: bool
+      doubles: "list<string>"
       holdsWeight: int
+  # What a dead or Unconscious creature beside it has on it, in the open: not what a bag holds. Its key is the body's id and
+  # the thing's. `name` is empty for a magic item it does not know.
+  spoils:
+    recall: false
+    fields: { of: string, thing: string, name: string, category: itemCategory, weight: int }
+  # What another holds out to it, told before it is asked.
+  offered:
+    recall: false
+    fields: { from: string, name: string, category: itemCategory, weight: int }
   # A creature it can see that something binds.
   bound:
     recall: false
     subject: creature
-    fields: { burstable: bool, lockable: bool, others: bool }
+    fields: { burstable: bool, lockable: bool, others: bool, escapable: bool, opens: bool }
+  # Whom the user of shackles may still name, told before it is asked.
+  openers:
+    recall: false
+    fields: { who: "list<string>" }
 
 signals:
-  dawn.broke: { params: { creature: creature } }
+  dawn.broke: { params: {} }
   item.demands: { params: { creature: creature, item: string } }
   task.done: { params: { creature: creature, task: toolTask, success: bool } }
   sound.made: { params: { creature: creature, feet: int, heard: "list<string>" } }
@@ -363,11 +443,74 @@ reactions:
                   key: seen.id
                   subject: seen
                   with:
-                    burstable: "seen.effects.exists(e, e.bond && e.burstDc > 0)"
+                    burstable: "seen.effects.exists(e, e.bond && e.burstDc > 0 && game.time >= e.burstAfter)"
+                    escapable: "seen.effects.exists(e, e.bond && e.escapeDc > 0)"
+                    opens: "seen.effects.exists(e, e.bond && who.id in e.openers)"
                     lockable: "seen.effects.exists(e, e.bond && e.lockDc > 0)"
                     others: "seen.effects.exists(e, e.bond && e.othersFree)"
             else:
               - withdraw: { to: who, report: bound, key: seen.id }
+
+  - on: creature.told
+    doc: What lies open to its hand on a body beside it.
+    do:
+      # Told afresh each time, since what lay open before may be gone, or out of reach.
+      - withdraw: { to: who, report: spoils }
+      - let:
+          bodies: >-
+            who.defeated ? [] : all.creature.filter(c, lootable(c) && c.id != who.id && c.plane == who.plane && atFeet(c, who, 5) && spots(who, c.pos)
+              && c.wields.size() + c.holds.size() > 0)
+      - each: body
+        in: bodies
+        do:
+          - each: blade
+            in: "body.wields.filter(w, !body.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
+            do:
+              - observe: { to: who, report: spoils, key: "body.id + '/' + blade.id", with: { of: body.id, thing: blade.id, name: blade.name, category: "'weapon'", weight: blade.weight } }
+          - each: thing
+            in: body.holds
+            do:
+              - observe: { to: who, report: spoils, key: "body.id + '/' + thing.id", with: { of: body.id, thing: thing.id, name: "thingName(who, thing)", category: thing.category, weight: thing.heft } }
+  - on: spell.arriving
+    doc: Shackles that hold a creature to its plane stop a teleport, and no step through an open portal.
+    when: "who.effects.size() > 0 && who.planeBound && !game.portal"
+    do:
+      - let: { stopped: true }
+  - on: item.parted
+    doc: What an item was doing for its bearer ends, and the bearer is told no more of it.
+    do:
+      - withdraw: { to: who, report: gear, key: item.id }
+      - if: "item.active || item.orbiting"
+        then:
+          - set: { item.active: false, item.orbiting: false }
+      - call: capHp
+        with: { who: who }
+      - if: "who.nocked == item.id"
+        then:
+          - set: { who.nocked: "''" }
+      - each: over
+        in: "all.effect.filter(e, e.item == item.id && e.onRemoval)"
+        do:
+          - destroy: over
+  - on: item.landed
+    doc: A lit light set down goes on shining where it lies. One that sheds a Cone shines on nothing.
+    when: "item.lit && !item.cone"
+    do:
+      - create:
+          kind: glow
+          as: left
+          fields:
+            pos: at
+            bright: "item.hooded ? 0 : item.brightRadius"
+            reach: "item.hooded ? 5 : item.brightRadius + item.dimRadius"
+            item: item.id
+  - on: item.raised
+    when: "item.lit"
+    do:
+      - each: left
+        in: "all.glow.filter(g, g.item == item.id)"
+        do:
+          - destroy: left
 
   - on: d20.prepare
     doc: Advantage on saves against a condition, what shackles do, and a curse.
@@ -499,7 +642,7 @@ reactions:
           - each: bearer
             in: >-
               all.creature.filter(c, c.id != target.id && c.id != attacker.id && c.able && c.reaction > 0
-                && c.activeItems.exists(i, i.catches) && atFeet(c, target, 5) && knowsOf(c, target))
+                && c.catchesShots && atFeet(c, target, 5) && knowsOf(c, target))
             do:
               - if: "redirected == ''"
                 then:
@@ -515,6 +658,18 @@ reactions:
                       - set: { bearer.reaction: "bearer.reaction - 1" }
                       - let: { redirected: bearer.id }
 
+  - on: blow.dealing
+    doc: Magic ammunition adds its bonus to the damage.
+    when: "ranged && form == 'weapon' && attacker.nocked != ''"
+    do:
+      - each: bow
+        in: "all.weapon.filter(w, w.id == using && w.ammunition != 'none')"
+        do:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == bow.ammunition && i.pieces > 0)"
+            do:
+              - let: { amount: "amount + quiver.ammunitionBonus" }
+
   - on: attack.dealt
     doc: What a magic weapon does on a hit, and magic ammunition that has taken effect is spent.
     do:
@@ -523,11 +678,6 @@ reactions:
           - each: quiver
             in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == weapon.ammunition && i.pieces > 0)"
             do:
-              - if: "quiver.ammunitionBonus > 0 && !target.defeated"
-                then:
-                  - set: { game.sameHit: true }
-                  - call: harm
-                    with: { by: attacker, target: target, amount: quiver.ammunitionBonus, damageType: weapon.damageType }
               - each: still
                 in: "[quiver]"
                 do:
@@ -536,22 +686,10 @@ reactions:
                     then:
                       - call: discard
                         with: { item: still }
-      - if: "natural == 20 && !target.defeated && empowered(weapon, attacker, target)"
+      - if: "natural == 20 && !target.defeated && weapon.naturalExhaustion > 0 && empowered(weapon, attacker, target)"
         then:
-          - let: { more: weapon.naturalFlat }
-          - if: "weapon.naturalDice > 0"
-            then:
-              - roll: { as: rolled, n: weapon.naturalDice, d: weapon.naturalDie }
-              - let: { more: "more + rolled" }
-          - if: "more > 0"
-            then:
-              - set: { game.sameHit: true }
-              - call: harm
-                with: { by: attacker, target: target, amount: more, damageType: weapon.damageType }
-          - if: "weapon.naturalExhaustion > 0"
-            then:
-              - call: exhaust
-                with: { creature: target, levels: weapon.naturalExhaustion }
+          - call: exhaust
+            with: { creature: target, levels: weapon.naturalExhaustion }
       - if: "weapon.onHitDc > 0 && empowered(weapon, attacker, target) && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
         then:
           - set: { game.saveAgainst: weapon.onHitCondition, game.saveMagic: weapon.magical, game.saveBy: attacker.id }
@@ -602,14 +740,26 @@ reactions:
       - each: owner
         in: "all.creature.filter(c, c.attuned.size() > 0)"
         do:
-          - each: it
-            in: "all.item.filter(i, i.id in owner.attuned)"
+          - each: id
+            in: owner.attuned
             do:
-              - let: { far: "!owner.holds.exists(h, h.id == it.id) && !owner.holds.exists(h, h.contains.exists(j, j.id == it.id)) && (it.away || all.creature.exists(c, c.holds.exists(h, h.id == it.id) && !atFeet(c, owner, 100)))" }
-              - set: { it.apart: "far ? it.apart + seconds : 0" }
-              - if: "it.apart >= 86400 || !meetsAttunement(owner, it)"
+              - let: { fit: "all.item.filter(i, i.id == id).all(i, meetsAttunement(owner, i.classes, i.spellcasters)) && all.weapon.filter(w, w.id == id).all(w, meetsAttunement(owner, w.classes, w.spellcasters)) && all.armor.filter(a, a.id == id).all(a, meetsAttunement(owner, a.classes, a.spellcasters))", far: "strays(owner, id)" }
+              - if: "far || (id in owner.strayed && owner.strayed[id] > 0)"
                 then:
-                  - set: { owner.attuned: "owner.attuned.filter(i, i != it.id)", it.apart: "0" }
+                  - set: { "owner.strayed[id]": "far ? (id in owner.strayed ? owner.strayed[id] : 0) + seconds : 0" }
+              - if: "!fit || (far && owner.strayed[id] >= 86400)"
+                then:
+                  - call: endAttunement
+                    with: { who: owner, id: id }
+
+  - on: attunement.ended
+    doc: An Ioun Stone in orbit falls as if dropped.
+    do:
+      - each: stone
+        in: "who.holds.filter(i, i.id == id && i.orbiting)"
+        do:
+          - call: letGoItem
+            with: { from: who, item: stone, at: who.pos }
 
   - on: rest.finished
     doc: A Short Rest spent on an item's properties teaches them, but never its curse.
@@ -626,7 +776,7 @@ reactions:
       - each: back
         in: "creature.holds.filter(i, i.recharge == 'shortRest' || (long && i.recharge == 'longRest'))"
         do:
-          - set: { back.used: false }
+          - set: { back.used: false, back.durationLeft: back.durationMax }
 
   - on: time.passed
     doc: What waits on an item counts down, or up.
@@ -642,6 +792,23 @@ reactions:
               slow.readyIn: "max(0, slow.readyIn - seconds)"
               slow.dormantFor: "max(0, slow.dormantFor - seconds)"
               slow.studiedFor: "slow.studyHours > 0 ? slow.studiedFor + seconds : slow.studiedFor"
+
+  - on: time.passed
+    doc: A dawn has come once a whole day has passed since the last one, or since the match began. Each day brings one.
+    when: "game.time - max(0, game.dawnAt) >= 86400"
+    do:
+      - while: "game.time - max(0, game.dawnAt) >= 86400"
+        do:
+          - call: breakDawn
+            with: { at: "max(0, game.dawnAt) + 86400" }
+  - on: rest.finished
+    doc: >-
+      A Long Rest is a night, and ends with a dawn behind it, unless one came in the 16 hours before its end, which is what
+      must lie between two Long Rests.
+    when: "long && (game.dawnAt < 0 || game.time - game.dawnAt >= 57600)"
+    do:
+      - call: breakDawn
+        with: { at: game.time }
 
   - on: time.passed
     doc: Active items run down, lights burn, spread oil burns out, and an item restores Hit Points.
@@ -689,7 +856,7 @@ reactions:
           - if: "vault.air == 0"
             then:
               - each: inside
-                in: vault.shuts
+                in: "vault.shuts.filter(c, !c.activeItems.exists(i, i.breathesAnywhere))"
                 do:
                   - set: { inside.breathLeft: "0", inside.choking: true }
       - each: over
@@ -717,6 +884,51 @@ reactions:
                         with: { target: bearer, amount: back }
 
 procedures:
+  capHp:
+    doc: Hit Points above a maximum that what has left it no longer raises go with it.
+    params: { who: creature }
+    do:
+      - if: "who.hp > who.hpMax"
+        then:
+          - set: { who.hp: who.hpMax }
+
+  breakDawn:
+    doc: A dawn comes, and what recharges at it does.
+    params: { at: int }
+    do:
+      - set: { game.dawnAt: at }
+      - emit: dawn.broke
+      - each: it
+        in: all.item
+        do:
+          - set: { it.seizedSince: false }
+          - if: "it.recharge == 'dawn'"
+            then:
+              - set: { it.used: false }
+          - if: "it.chargesMax > 0 && it.charges < it.chargesMax && !it.mundane && (it.regainDice > 0 || it.regainFlat > 0)"
+            then:
+              - let: { back: it.regainFlat }
+              - if: "it.regainDice > 0"
+                then:
+                  - roll: { as: rolled, n: it.regainDice, d: it.regainDie }
+                  - let: { back: "back + rolled" }
+              - set: { it.charges: "min(it.chargesMax, it.charges + back)" }
+
+  handOver:
+    doc: Pays for letting go of a weapon or an item a creature has, and says which it is.
+    params: { who: creature, thing: string }
+    returns: { weapon: list<weapon>, item: list<item> }
+    do:
+      - let: { item: "who.holds.filter(i, i.id == thing)" }
+      - let: { weapon: "item.size() > 0 ? [] : who.wields.filter(w, w.id == thing)" }
+      - if: "weapon.size() > 0"
+        then:
+          - call: interact
+            with: { who: who }
+        else:
+          - call: handle
+            with: { who: who }
+
   tellGear:
     params: { who: creature, item: item, contained: bool }
     do:
@@ -739,8 +951,9 @@ procedures:
             orbiting: "item.orbiting && item.id in who.attuned"
             ladder: item.ladder
             throwRange: item.throwRange
+            oils: item.oils
             spreadRange: item.spreadRange
-            binds: "item.bindDc > 0"
+            binds: "item.bindDc > 0 || item.bindsHelpless"
             tool: item.tool
             lit: item.lit
             burns: item.burns
@@ -750,6 +963,7 @@ procedures:
             charges: "knows ? item.charges : -1"
             regains: "knows ? item.regainDice * item.regainDie + item.regainFlat : -1"
             contained: contained
+            doubles: "item.doubles.map(w, w.id)"
             holdsWeight: item.holdsWeight
 
   payCost:
@@ -788,23 +1002,21 @@ procedures:
       - each: owner
         in: "all.creature.filter(c, c.holds.exists(i, i.id == item.id))"
         do:
-          - withdraw: { to: owner, report: gear, key: item.id }
+          - each: still
+            in: "[item]"
+            do:
+              - call: partWith
+                with: { who: owner, item: still }
+      - each: left
+        in: "all.loose.filter(l, l.item.exists(i, i.id == item.id))"
+        do:
+          - destroy: left
       - each: bound
         in: "all.creature.filter(c, item.id in c.attuned)"
         do:
-          - set: { bound.attuned: "bound.attuned.filter(i, i != item.id)" }
+          - call: endAttunement
+            with: { who: bound, id: item.id }
       - destroy: item
-
-  takeUp:
-    doc: An item comes into a creature's hands, left off where something is worn in its place already.
-    params: { who: creature, item: item }
-    do:
-      - if: "item.slot != 'none' && item.slot != 'ring' && who.holds.exists(j, j.id != item.id && j.slot == item.slot && !(j.id in who.doffed))"
-        then:
-          - if: "!(item.id in who.doffed)"
-            then:
-              - set: { who.doffed: "who.doffed + [item.id]" }
-      - link: { rel: holds, from: who, to: item }
 
   give:
     doc: What an item leaves on a creature, lasting as long as the item says.
@@ -970,7 +1182,8 @@ procedures:
           - if: "still.durationMax > 0"
             then:
               - set: { still.active: true }
-          - if: "still.recharge != 'none'"
+          # One that runs for a time in all is used up when that is, not by being started.
+          - if: "still.recharge != 'none' && still.durationMax == 0"
             then:
               - set: { still.used: "still.recharge != 'cooldown'", still.readyIn: "still.recharge == 'cooldown' ? still.cooldown : 0" }
           - if: "still.chargesMax > 0"
@@ -1136,7 +1349,9 @@ procedures:
           kind: effect
           as: tie
           fields:
-            condition: "((legs && !item.shackles) || item.fixed) ? 'restrained' : 'none'"
+            condition: "((legs && !item.shackles && !item.bindsHelpless) || item.fixed) ? 'restrained' : 'none'"
+            bindsPlanes: item.bindsPlanes
+            burstEvery: item.burstEvery
             source: by
             bond: true
             item: item.id
@@ -1153,10 +1368,31 @@ procedures:
         do:
           - unlink: { rel: holds, from: owner, to: item }
           - withdraw: { to: owner, report: gear, key: item.id }
-      - if: "(legs && !item.shackles) || item.fixed"
+      - if: item.bindsHelpless
+        then:
+          - call: nameOpeners
+            with: { by: by, target: target, tie: tie }
+      - if: "(legs && !item.shackles && !item.bindsHelpless) || item.fixed"
         then:
           - emit: condition.gained
             with: { target: target, condition: "'restrained'" }
+
+  nameOpeners:
+    doc: The user of shackles names, one at a time, who besides itself may take them off.
+    params: { by: creature, target: creature, tie: effect }
+    do:
+      - let: { openers: "[by.id]", open: "by.sees.filter(c, c.id != by.id && c.id != target.id && !c.defeated).map(c, c.id)" }
+      - while: "open.size() > 0"
+        do:
+          - observe: { to: by, report: openers, key: "'openers'", with: { who: open } }
+          - prompt:
+              agent: by
+              offer: [naming]
+              as: { chose: named }
+              default: { named: "''" }
+          - let: { openers: "chose == '' ? openers : openers + [chose]", open: "chose == '' ? [] : open.filter(i, i != chose)" }
+      - withdraw: { to: by, report: openers, key: "'openers'" }
+      - set: { tie.openers: openers }
 
   untie:
     doc: A binding ends, and what bound is in the hands of whoever undid it.
@@ -1188,12 +1424,12 @@ intents:
       - let: { take: false }
 
   identify:
-    doc: A Short Rest in contact with an item, to learn its properties. It is not the rest that attunes.
+    doc: A Short Rest in contact with an item or a weapon, to learn its properties. It is not the rest that attunes.
     actor: creature
     params:
       item: { type: string, in: "['']" }
     effects:
-      - if: "actor.holds.exists(i, i.id == item)"
+      - if: "actor.holds.exists(i, i.id == item) || actor.wields.exists(w, w.id == item) || actor.dons.exists(a, a.id == item)"
         then:
           - let: { idle: "actor.resting == 'none'" }
           - call: beginRest
@@ -1213,16 +1449,13 @@ intents:
           - set: { actor.identified: "actor.identified + [item]" }
 
   farOff:
-    doc: The item is more than 100 feet off, or back within it.
+    doc: An item or a weapon it is attuned to is more than 100 feet off, or back within it.
     actor: creature
     params:
       item: { type: string, in: "['']" }
       away: { type: bool, in: "[false, true]" }
     effects:
-      - each: it
-        in: "all.item.filter(i, i.id == item)"
-        do:
-          - set: { it.away: away }
+      - set: { actor.leftBehind: "actor.leftBehind.filter(i, i != item) + (away ? [item] : [])" }
 
   nock:
     doc: Fire a magic piece of ammunition it holds, or none.
@@ -1348,12 +1581,12 @@ intents:
             do:
               - call: d20Test
                 with:
-                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + (actor.itemsNulled ? 0 : blade.bonus)",
+                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + (empowered(blade, actor, actor) ? blade.bonus : 0)",
                     advantage: false, disadvantage: false, dc: it.armorClass }
                 as: { natural: natural, success: success }
               - if: "natural != 1 && (natural == 20 || success)"
                 then:
-                  - let: { damage: "blade.flat + actor.mod['str'] + (actor.itemsNulled ? 0 : blade.bonus)" }
+                  - let: { damage: "blade.flat + actor.mod['str'] + (empowered(blade, actor, actor) ? blade.bonus : 0)" }
                   - if: "blade.dice > 0"
                     then:
                       - let: { rolled: "blade.dice * blade.die" }
@@ -1479,6 +1712,8 @@ intents:
           - if: paid
             then:
               - set: { stone.orbiting: false }
+              - call: capHp
+                with: { who: actor }
       - call: refresh
         with: { who: actor }
 
@@ -1564,7 +1799,7 @@ intents:
   throwItem:
     doc: >-
       Throw an item in place of an attack. Its target saves against 8 plus the thrower's Dexterity modifier and
-      Proficiency Bonus.
+      Proficiency Bonus. All but Oil is thrown at one it can see.
     actor: creature
     params:
       item:
@@ -1575,7 +1810,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.key != reports.known[0].fields.self
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && (c.fields.seen || reports.gear.exists(g, g.key == item && g.fields.oils))
             && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= reports.gear.filter(g, g.key == item)[0].fields.throwRange).map(c, c.key)
     gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
     effects:
@@ -1585,7 +1820,7 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
-              - if: "atFeet(actor, victim, thing.throwRange) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
+              - if: "atFeet(actor, victim, thing.throwRange) && (thing.oils || sees(actor, victim)) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
                 then:
                   # What it does is read before anything happens that may end it.
                   - let:
@@ -1632,7 +1867,7 @@ intents:
                             then:
                               - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, timeLeft: 60 } }
                               - link: { rel: affects, from: slick, to: victim }
-                      # A net stays on what it holds, and what is caught by none of it lies spent.
+                      # A net stays on what it holds, and lies where it missed.
                       - if: "net && !saved"
                         then:
                           - each: still
@@ -1648,6 +1883,9 @@ intents:
                                 then:
                                   - call: discard
                                     with: { item: still }
+                                else:
+                                  - call: letGoItem
+                                    with: { from: actor, item: still, at: victim.pos }
       - call: refresh
         with: { who: actor }
 
@@ -1759,7 +1997,9 @@ intents:
         with: { who: actor }
 
   bind:
-    doc: Bind a Grappled, Incapacitated or Restrained creature within 5 feet, as a Utilize action.
+    doc: >-
+      Bind a Grappled, Incapacitated or Restrained creature within 5 feet, as a Utilize action. What goes on the helpless
+      with no check needs one that is Incapacitated.
     actor: creature
     gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
     params:
@@ -1783,16 +2023,20 @@ intents:
             do:
               - if: >-
                   mayAct(actor, 'utilize') && atFeet(actor, victim, 5)
-                    && ('grappled' in victim.conditions || victim.incapacitated || victim.restrained)
+                    && (victim.incapacitated || (!thing.bindsHelpless && ('grappled' in victim.conditions || victim.restrained)))
                     && tables.sizeRank[victim.curSize] <= tables.sizeRank[thing.bindsUpTo]
                     && tables.sizeRank[victim.curSize] >= tables.sizeRank[thing.bindsFrom]
                 then:
                   - call: takeAction
                     with: { who: actor, kind: "'utilize'" }
-                  - call: abilityTest
-                    with: { creature: actor, ability: "tables.skillAbility[thing.bindSkill]", skills: "[thing.bindSkill]", dc: thing.bindDc, advantage: false, disadvantage: false }
-                    as: { success: success }
-                  - if: success
+                  - let: { on: true }
+                  - if: "!thing.bindsHelpless"
+                    then:
+                      - call: abilityTest
+                        with: { creature: actor, ability: "tables.skillAbility[thing.bindSkill]", skills: "[thing.bindSkill]", dc: thing.bindDc, advantage: false, disadvantage: false }
+                        as: { success: success }
+                      - let: { on: success }
+                  - if: on
                     then:
                       - each: still
                         in: "[thing]"
@@ -1810,7 +2054,7 @@ intents:
         type: string
         contact: bound
         in: >-
-          reports.me[0].fields.able ? reports.bound.filter(b, b.key == reports.known[0].fields.self
+          reports.me[0].fields.able ? reports.bound.filter(b, (b.key == reports.known[0].fields.self && b.fields.escapable)
             || (b.fields.others && reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
     gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may)"
     effects:
@@ -1821,7 +2065,7 @@ intents:
             then:
               - let: { done: false }
               - each: tie
-                in: "caught.effects.filter(e, e.bond && (caught == actor || e.othersFree))"
+                in: "caught.effects.filter(e, e.bond && e.escapeDc > 0 && (caught == actor || e.othersFree))"
                 do:
                   - if: "!done"
                     then:
@@ -1843,6 +2087,47 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  unshackle:
+    doc: "A Utilize action to take off shackles it put on, or was named for by the one who did, from a creature within 5 feet."
+    actor: creature
+    params:
+      who:
+        type: string
+        contact: bound
+        in: >-
+          reports.me[0].fields.able ? reports.bound.filter(b, b.fields.opens && reports.contact.exists(c, c.key == b.key
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5)).map(b, b.key) : []
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
+    effects:
+      - each: caught
+        in: "targets(who).filter(c, atFeet(actor, c, 5))"
+        do:
+          - call: takeAction
+            with: { who: actor, kind: "'utilize'" }
+          - each: tie
+            in: "caught.effects.filter(e, e.bond && actor.id in e.openers)"
+            do:
+              - call: untie
+                with: { who: actor, bond: tie }
+      - call: refresh
+        with: { who: actor }
+
+  nameKeeper:
+    doc: Name one more creature that may take the shackles off.
+    actor: creature
+    returns: { named: string }
+    params:
+      target: { type: string, contact: contact, in: "reports.openers[0].fields.who" }
+    effects:
+      - let: { named: target }
+
+  nameNoMore:
+    doc: Nobody else may take them off.
+    actor: creature
+    returns: { named: string }
+    effects:
+      - let: { named: "''" }
+
   burst:
     doc: An action and a Strength (Athletics) check to break what binds it, which destroys it.
     actor: creature
@@ -1850,7 +2135,7 @@ intents:
     effects:
       - let: { done: false }
       - each: tie
-        in: "actor.effects.filter(e, e.bond && e.burstDc > 0)"
+        in: "actor.effects.filter(e, e.bond && e.burstDc > 0 && game.time >= e.burstAfter)"
         do:
           - if: "!done && mayAct(actor, 'other')"
             then:
@@ -1870,6 +2155,11 @@ intents:
                         do:
                           - destroy: rope
                   - destroy: tie
+                else:
+                  - each: still
+                    in: "[tie]"
+                    do:
+                      - set: { still.burstAfter: "still.burstEvery > 0 ? game.time + still.burstEvery : 0" }
       - call: refresh
         with: { who: actor }
 
@@ -2082,54 +2372,149 @@ intents:
       - call: refresh
         with: { who: actor }
 
-  setDown:
-    doc: "Set a lit light down where it stands, which takes a hand's movement and no action. It goes on shining there."
+  dropItem:
+    doc: >-
+      Let a weapon or an item fall where it stands, as the turn's free interaction or a Utilize action. A lit light goes on
+      shining there.
     actor: creature
-    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
     params:
-      item:
-        type: string
-        contact: gear
-        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.lit && !g.fields.cone).map(g, g.key) : []"
+      item: { type: string, in: "reports.me[0].fields.able ? handing() : []" }
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
     effects:
-      - each: flame
-        in: "targets(item)"
+      - call: handOver
+        with: { who: actor, thing: item }
+        as: { weapon: weapon, goods: item }
+      - each: blade
+        in: weapon
         do:
-          - create:
-              kind: glow
-              as: left
-              fields:
-                pos: actor.pos
-                bright: "flame.hooded ? 0 : flame.brightRadius"
-                reach: "flame.hooded ? 5 : flame.brightRadius + flame.dimRadius"
-                item: flame.id
-          - unlink: { rel: holds, from: actor, to: flame }
-          - withdraw: { to: actor, report: gear, key: flame.id }
+          - call: letGo
+            with: { from: actor, weapon: blade, at: actor.pos }
+      - each: it
+        in: goods
+        do:
+          - call: letGoItem
+            with: { from: actor, item: it, at: actor.pos }
       - call: refresh
         with: { who: actor }
 
-  takeUp:
-    doc: Pick up a light set down within 5 feet, as the free object interaction of a turn.
+  giveItem:
+    doc: >-
+      Hold a weapon or an item out to a creature within 5 feet, as the turn's free interaction or a Utilize action. It is
+      the other's if it takes it, which needs a free hand.
     actor: creature
     params:
-      item: { type: string, in: "all.glow.filter(g, distance(reports.me[0].fields.pos, g.pos) <= 5).map(g, g.item)" }
-    gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+      item: { type: string, in: "reports.me[0].fields.able ? handing() : []" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && c.fields.able
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5).map(c, c.key)
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
     effects:
-      - each: flame
-        in: "all.item.filter(i, i.id == item)"
+      - call: handOver
+        with: { who: actor, thing: item }
+        as: { weapon: weapon, goods: item }
+      - each: other
+        in: "targets(target)"
         do:
-          - link: { rel: holds, from: actor, to: flame }
-      - each: left
-        in: "all.glow.filter(g, g.item == item)"
+          - let: { heavy: "(weapon.map(w, w.weight) + goods.map(i, i.heft)).sum()" }
+          - call: refresh
+            with: { who: other }
+          - observe:
+              to: other
+              report: offered
+              key: "'offered'"
+              with:
+                from: actor.id
+                name: "weapon.size() > 0 ? weapon[0].name : thingName(other, goods[0])"
+                category: "weapon.size() > 0 ? 'weapon' : string(goods[0].category)"
+                weight: heavy
+          - prompt:
+              agent: other
+              offer: [handed]
+              as: { took: take }
+              default: { take: false }
+          - withdraw: { to: other, report: offered, key: "'offered'" }
+          - if: took
+            then:
+              - each: blade
+                in: weapon
+                do:
+                  - call: giveUp
+                    with: { who: actor, weapon: blade }
+                  - call: takeInHand
+                    with: { who: other, weapon: blade }
+              - each: it
+                in: goods
+                do:
+                  - call: partWith
+                    with: { who: actor, item: it }
+                  - call: takeUp
+                    with: { who: other, item: it }
+              - call: refresh
+                with: { who: other }
+      - call: refresh
+        with: { who: actor }
+
+  acceptItem:
+    doc: Take what is held out into a free hand, if it can carry it.
+    actor: creature
+    returns: { take: bool }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+        && reports.offered.exists(o, o.fields.weight <= me.room))
+    effects:
+      - let: { take: true }
+
+  declineItem:
+    doc: Leave what is held out with its holder.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: false }
+
+  takeFrom:
+    doc: >-
+      Take a weapon or an item from the body of a dead or Unconscious creature within 5 feet, into a free hand, as the turn's
+      free interaction or a Utilize action.
+    actor: creature
+    params:
+      item: { type: string, in: "reports.spoils.map(s, s.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        !me.crowded && me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+          && reports.spoils.exists(s, s.key == item && s.fields.weight <= me.room
+            && ((s.fields.category == 'weapon' ? me.grabs > 0 : !me.handled) || me.action > 0 || 'utilize' in me.may)))
+    effects:
+      - each: body
+        in: "all.creature.filter(c, lootable(c) && atFeet(c, actor, 5) && item.startsWith(c.id + '/'))"
         do:
-          - destroy: left
+          - each: blade
+            in: "body.wields.filter(w, body.id + '/' + w.id == item)"
+            do:
+              - call: interact
+                with: { who: actor }
+              - call: giveUp
+                with: { who: body, weapon: blade }
+              - call: takeInHand
+                with: { who: actor, weapon: blade }
+          - each: thing
+            in: "body.holds.filter(i, body.id + '/' + i.id == item)"
+            do:
+              - call: handle
+                with: { who: actor }
+              - call: partWith
+                with: { who: body, item: thing }
+              - call: takeUp
+                with: { who: actor, item: thing }
       - call: refresh
         with: { who: actor }
 
   coat:
     doc: Coat a weapon, or three pieces of ammunition, as a Bonus Action.
     actor: creature
-    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless"
     params:
       item:
         type: string
@@ -2206,32 +2591,23 @@ intents:
       - if: "actor.holds.exists(i, i.id == item) && !(item in actor.doffed)"
         then:
           - set: { actor.doffed: "actor.doffed + [item]" }
+          - call: capHp
+            with: { who: actor }
+          - each: running
+            in: "actor.holds.filter(i, i.id == item && i.active)"
+            do:
+              - set: { running.active: false }
           - each: over
             in: "all.effect.filter(e, e.item == item && e.onRemoval)"
             do:
               - destroy: over
 
   dawn:
-    doc: The next dawn comes, and what recharges at it does.
+    doc: The GM has the next dawn come, before a day or a Long Rest has brought it.
     actor: creature
     effects:
-      - emit: dawn.broke
-        with: { creature: actor }
-      - each: it
-        in: all.item
-        do:
-          - set: { it.seizedSince: false }
-          - if: "it.recharge == 'dawn'"
-            then:
-              - set: { it.used: false }
-          - if: "it.chargesMax > 0 && it.charges < it.chargesMax && !it.mundane && (it.regainDice > 0 || it.regainFlat > 0)"
-            then:
-              - let: { back: it.regainFlat }
-              - if: "it.regainDice > 0"
-                then:
-                  - roll: { as: rolled, n: it.regainDice, d: it.regainDie }
-                  - let: { back: "back + rolled" }
-              - set: { it.charges: "min(it.chargesMax, it.charges + back)" }
+      - call: breakDawn
+        with: { at: game.time }
 
   commandWeapon:
     doc: A Bonus Action starts the magic of a weapon in hand, or ends it, for one attuned to it.
@@ -2527,4 +2903,7 @@ intents:
                 with: { creature: actor, levels: 1 }
 
 menus:
+  turn: [dropItem, giveItem, takeFrom, unshackle]
+  handed: [acceptItem, declineItem]
+  naming: [nameKeeper, nameNoMore]
   intercepting: [takeShot, letShot]

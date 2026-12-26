@@ -170,7 +170,7 @@ entries:
   earthquake:
     kind: spell
     fields:
-      { classes: [cleric, druid, sorcerer], name: Earthquake, level: 8, school: transmutation, form: area, shape: sphere, size: 100, range: 500, material: true, save: dex, leaves: difficult, concentration: true, lasts: 60 }
+      { classes: [cleric, druid, sorcerer], name: Earthquake, level: 8, school: transmutation, form: area, shape: sphere, size: 100, range: 500, material: true, save: dex, leaves: difficult, leavesOf: earth, concentration: true, lasts: 60 }
   eldritch-blast:
     kind: spell
     fields:
@@ -343,7 +343,7 @@ entries:
   freezing-sphere-ice:
     kind: spell
     fields:
-      { name: Freezing Sphere ice, level: 6, school: evocation, form: area, leaves: difficult, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
+      { name: Freezing Sphere ice, level: 6, school: evocation, form: area, leaves: difficult, leavesOf: ice, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
   gaseous-form:
     kind: spell
     fields:
@@ -456,7 +456,7 @@ entries:
   steed-celestial:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, noForm: true, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, hooved: true, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-celestial }
   steed-slam-fey:
@@ -465,7 +465,7 @@ entries:
   steed-fey:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, hooved: true, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fey }
   steed-slam-fiend:
@@ -474,7 +474,7 @@ entries:
   steed-fiend:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, hooved: true, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fiend }
   dragon-rend:

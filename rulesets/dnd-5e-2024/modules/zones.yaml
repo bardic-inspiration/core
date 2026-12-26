@@ -160,6 +160,14 @@ functions:
       cellAt(p).underTerrain != 'open' ? cellAt(p).underTerrain
         : cel.bind(made, over.filter(w, (w.spell.leaves != 'open' && !w.spell.hidden) || w.icy),
           made.size() == 0 ? 'open' : (made[0].spell.leaves != 'open' ? made[0].spell.leaves : 'difficult'))
+  groundMade:
+    doc: What makes a cell Difficult Terrain - what makes it so underneath, or the first area that does.
+    params: { over: "list<ongoing>", p: cell }
+    type: madeOf
+    value: >-
+      cellAt(p).underTerrain != 'open' ? cellAt(p).underMade
+        : cel.bind(over_, over.filter(w, (w.spell.leaves != 'open' && !w.spell.hidden) || w.icy),
+          over_.size() == 0 ? 'unsaid' : (over_[0].icy ? 'ice' : over_[0].spell.leavesOf))
   groundSnag:
     doc: Whether open ground is rough and camouflaged, by a hidden area over it.
     params: { over: "list<ongoing>", p: cell }
@@ -540,6 +548,7 @@ procedures:
           - at: square
             set:
               underTerrain: "cellAt(square).terrain == groundTerrain(over, square) ? cellAt(square).underTerrain : cellAt(square).terrain"
+              underMade: "cellAt(square).terrain == groundTerrain(over, square) ? cellAt(square).underMade : cellAt(square).made"
               underObscure: "cellAt(square).obscure == groundObscure(over, square) ? cellAt(square).underObscure : cellAt(square).obscure"
               underLight: "cellAt(square).light == groundLight(over, prisms, square) ? cellAt(square).underLight : cellAt(square).light"
               underBarrier: "cellAt(square).barrier == (cellAt(square).underBarrier || over.exists(w, w.spell.barrier)) ? cellAt(square).underBarrier : cellAt(square).barrier"
@@ -565,6 +574,7 @@ procedures:
           - at: square
             set:
               terrain: "groundTerrain(over, square)"
+              made: "groundMade(over, square)"
               obscure: "groundObscure(over, square)"
               light: "groundLight(over, prisms, square)"
               barrier: "cellAt(square).underBarrier || over.exists(w, w.spell.barrier)"

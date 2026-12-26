@@ -388,7 +388,7 @@ intents:
               - call: heal
                 with: { target: foe, amount: spark }
             else:
-              - set: { game.saveMagic: true, game.saveBy: actor.id }
+              - set: { game.saveMagic: true, game.saveTrait: true, game.saveBy: actor.id }
               - call: savingThrow
                 with: { creature: foe, ability: "'con'", dc: "dcOf(actor, 'cleric')" }
                 as: { saved: saved }
@@ -416,7 +416,7 @@ intents:
           all.creature.filter(c, c.magicType == 'undead' && !allied(actor, c) && !c.defeated && atFeet(c, actor, 30)
             && clearLine(actor.pos, actor.takes, c.pos, c.takes))
         do:
-          - set: { game.saveAgainst: "'frightened'", game.saveAlso: "'incapacitated'", game.saveMagic: true, game.saveBy: actor.id }
+          - set: { game.saveAgainst: "'frightened'", game.saveAlso: "'incapacitated'", game.saveMagic: true, game.saveTrait: true, game.saveBy: actor.id }
           - call: savingThrow
             with: { creature: undead, ability: "'wis'", dc: dc }
             as: { saved: saved }

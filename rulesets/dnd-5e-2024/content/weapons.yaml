@@ -6,121 +6,121 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   club:
     kind: weapon
-    fields: { name: Club, properties: [light], mastery: slow, die: 4, damageType: bludgeoning, price: 10, weight: 2, metal: false }
+    fields: { name: Club, properties: [light], mastery: slow, die: 4, damageType: bludgeoning, price: 10, weight: 2, metal: false, craftTool: carpenters, otherCraftTools: [woodcarvers] }
   dagger:
     kind: weapon
-    fields: { name: Dagger, properties: [finesse, light, thrown], mastery: nick, die: 4, damageType: piercing, range: 20, longRange: 60, price: 200, weight: 1 }
+    fields: { name: Dagger, properties: [finesse, light, thrown], mastery: nick, die: 4, damageType: piercing, range: 20, longRange: 60, price: 200, weight: 1, craftTool: smiths }
   greatclub:
     kind: weapon
-    fields: { name: Greatclub, properties: [twoHanded], mastery: push, die: 8, damageType: bludgeoning, price: 20, weight: 10, metal: false }
+    fields: { name: Greatclub, properties: [twoHanded], mastery: push, die: 8, damageType: bludgeoning, price: 20, weight: 10, metal: false, craftTool: carpenters, otherCraftTools: [woodcarvers] }
   handaxe:
     kind: weapon
-    fields: { name: Handaxe, properties: [light, thrown], mastery: vex, die: 6, damageType: slashing, range: 20, longRange: 60, price: 500, weight: 2 }
+    fields: { name: Handaxe, properties: [light, thrown], mastery: vex, die: 6, damageType: slashing, range: 20, longRange: 60, price: 500, weight: 2, craftTool: smiths }
   javelin:
     kind: weapon
-    fields: { name: Javelin, properties: [thrown], mastery: slow, die: 6, damageType: piercing, range: 30, longRange: 120, price: 50, weight: 2 }
+    fields: { name: Javelin, properties: [thrown], mastery: slow, die: 6, damageType: piercing, range: 30, longRange: 120, price: 50, weight: 2, craftTool: smiths }
   light-hammer:
     kind: weapon
-    fields: { name: Light Hammer, properties: [light, thrown], mastery: nick, die: 4, damageType: bludgeoning, range: 20, longRange: 60, price: 200, weight: 2 }
+    fields: { name: Light Hammer, properties: [light, thrown], mastery: nick, die: 4, damageType: bludgeoning, range: 20, longRange: 60, price: 200, weight: 2, craftTool: smiths }
   mace:
     kind: weapon
-    fields: { name: Mace, mastery: sap, die: 6, damageType: bludgeoning, price: 500, weight: 4 }
+    fields: { name: Mace, mastery: sap, die: 6, damageType: bludgeoning, price: 500, weight: 4, craftTool: smiths }
   quarterstaff:
     kind: weapon
-    fields: { name: Quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, price: 20, weight: 4, metal: false }
+    fields: { name: Quarterstaff, properties: [versatile], mastery: topple, die: 6, versatileDie: 8, damageType: bludgeoning, price: 20, weight: 4, metal: false, craftTool: carpenters, otherCraftTools: [woodcarvers] }
   sickle:
     kind: weapon
-    fields: { name: Sickle, properties: [light], mastery: nick, die: 4, damageType: slashing, price: 100, weight: 2 }
+    fields: { name: Sickle, properties: [light], mastery: nick, die: 4, damageType: slashing, price: 100, weight: 2, craftTool: smiths }
   spear:
     kind: weapon
-    fields: { name: Spear, properties: [thrown, versatile], mastery: sap, die: 6, versatileDie: 8, damageType: piercing, range: 20, longRange: 60, price: 100, weight: 3 }
+    fields: { name: Spear, properties: [thrown, versatile], mastery: sap, die: 6, versatileDie: 8, damageType: piercing, range: 20, longRange: 60, price: 100, weight: 3, craftTool: smiths }
   dart:
     kind: weapon
-    fields: { name: Dart, properties: [finesse, thrown], mastery: vex, die: 4, damageType: piercing, ranged: true, range: 20, longRange: 60, price: 5, metal: false }
+    fields: { name: Dart, properties: [finesse, thrown], mastery: vex, die: 4, damageType: piercing, ranged: true, range: 20, longRange: 60, price: 5, metal: false, craftTool: woodcarvers }
   light-crossbow:
     kind: weapon
-    fields: { name: Light Crossbow, properties: [ammunition, loading, twoHanded], mastery: slow, die: 8, damageType: piercing, ammunition: bolt, ranged: true, range: 80, longRange: 320, price: 2500, weight: 5 }
+    fields: { name: Light Crossbow, properties: [ammunition, loading, twoHanded], mastery: slow, die: 8, damageType: piercing, ammunition: bolt, ranged: true, range: 80, longRange: 320, price: 2500, weight: 5, craftTool: woodcarvers }
   shortbow:
     kind: weapon
-    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, price: 2500, weight: 2, metal: false }
+    fields: { name: Shortbow, properties: [ammunition, twoHanded], mastery: vex, ammunition: arrow, die: 6, damageType: piercing, ranged: true, range: 80, longRange: 320, price: 2500, weight: 2, metal: false, craftTool: woodcarvers }
   sling:
     kind: weapon
-    fields: { name: Sling, properties: [ammunition], mastery: slow, die: 4, damageType: bludgeoning, ammunition: bullet, ranged: true, range: 30, longRange: 120, price: 10, metal: false }
+    fields: { name: Sling, properties: [ammunition], mastery: slow, die: 4, damageType: bludgeoning, ammunition: bullet, ranged: true, range: 30, longRange: 120, price: 10, metal: false, craftTool: leatherworkers }
   battleaxe:
     kind: weapon
-    fields: { name: Battleaxe, category: martial, properties: [versatile], mastery: topple, die: 8, versatileDie: 10, damageType: slashing, price: 1000, weight: 4 }
+    fields: { name: Battleaxe, category: martial, properties: [versatile], mastery: topple, die: 8, versatileDie: 10, damageType: slashing, price: 1000, weight: 4, craftTool: smiths }
   flail:
     kind: weapon
-    fields: { name: Flail, category: martial, mastery: sap, die: 8, damageType: bludgeoning, price: 1000, weight: 2 }
+    fields: { name: Flail, category: martial, mastery: sap, die: 8, damageType: bludgeoning, price: 1000, weight: 2, craftTool: smiths }
   glaive:
     kind: weapon
-    fields: { name: Glaive, category: martial, properties: [heavy, reach, twoHanded], mastery: graze, die: 10, damageType: slashing, price: 2000, weight: 6 }
+    fields: { name: Glaive, category: martial, properties: [heavy, reach, twoHanded], mastery: graze, die: 10, damageType: slashing, price: 2000, weight: 6, craftTool: smiths }
   greataxe:
     kind: weapon
-    fields: { name: Greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, price: 3000, weight: 7 }
+    fields: { name: Greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, price: 3000, weight: 7, craftTool: smiths }
   greatsword:
     kind: weapon
-    fields: { name: Greatsword, category: martial, properties: [heavy, twoHanded], mastery: graze, dice: 2, die: 6, damageType: slashing, price: 5000, weight: 6 }
+    fields: { name: Greatsword, category: martial, properties: [heavy, twoHanded], mastery: graze, dice: 2, die: 6, damageType: slashing, price: 5000, weight: 6, craftTool: smiths }
   halberd:
     kind: weapon
-    fields: { name: Halberd, category: martial, properties: [heavy, reach, twoHanded], mastery: cleave, die: 10, damageType: slashing, price: 2000, weight: 6 }
+    fields: { name: Halberd, category: martial, properties: [heavy, reach, twoHanded], mastery: cleave, die: 10, damageType: slashing, price: 2000, weight: 6, craftTool: smiths }
   lance:
     kind: weapon
-    fields: { name: Lance, category: martial, properties: [heavy, reach, twoHanded], oneHandedMounted: true, mastery: topple, die: 10, damageType: piercing, price: 1000, weight: 6 }
+    fields: { name: Lance, category: martial, properties: [heavy, reach, twoHanded], oneHandedMounted: true, mastery: topple, die: 10, damageType: piercing, price: 1000, weight: 6, craftTool: smiths }
   longsword:
     kind: weapon
-    fields: { name: Longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, price: 1500, weight: 3 }
+    fields: { name: Longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, price: 1500, weight: 3, craftTool: smiths }
   maul:
     kind: weapon
-    fields: { name: Maul, category: martial, properties: [heavy, twoHanded], mastery: topple, dice: 2, die: 6, damageType: bludgeoning, price: 1000, weight: 10 }
+    fields: { name: Maul, category: martial, properties: [heavy, twoHanded], mastery: topple, dice: 2, die: 6, damageType: bludgeoning, price: 1000, weight: 10, craftTool: smiths }
   morningstar:
     kind: weapon
-    fields: { name: Morningstar, category: martial, mastery: sap, die: 8, damageType: piercing, price: 1500, weight: 4 }
+    fields: { name: Morningstar, category: martial, mastery: sap, die: 8, damageType: piercing, price: 1500, weight: 4, craftTool: smiths }
   pike:
     kind: weapon
-    fields: { name: Pike, category: martial, properties: [heavy, reach, twoHanded], mastery: push, die: 10, damageType: piercing, price: 500, weight: 18 }
+    fields: { name: Pike, category: martial, properties: [heavy, reach, twoHanded], mastery: push, die: 10, damageType: piercing, price: 500, weight: 18, craftTool: smiths }
   rapier:
     kind: weapon
-    fields: { name: Rapier, category: martial, properties: [finesse], mastery: vex, die: 8, damageType: piercing, price: 2500, weight: 2 }
+    fields: { name: Rapier, category: martial, properties: [finesse], mastery: vex, die: 8, damageType: piercing, price: 2500, weight: 2, craftTool: smiths }
   scimitar:
     kind: weapon
-    fields: { name: Scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, price: 2500, weight: 3 }
+    fields: { name: Scimitar, category: martial, properties: [finesse, light], mastery: nick, die: 6, damageType: slashing, price: 2500, weight: 3, craftTool: smiths }
   shortsword:
     kind: weapon
-    fields: { name: Shortsword, category: martial, properties: [finesse, light], mastery: vex, die: 6, damageType: piercing, price: 1000, weight: 2 }
+    fields: { name: Shortsword, category: martial, properties: [finesse, light], mastery: vex, die: 6, damageType: piercing, price: 1000, weight: 2, craftTool: smiths }
   trident:
     kind: weapon
-    fields: { name: Trident, category: martial, properties: [thrown, versatile], mastery: topple, die: 8, versatileDie: 10, damageType: piercing, range: 20, longRange: 60, price: 500, weight: 4 }
+    fields: { name: Trident, category: martial, properties: [thrown, versatile], mastery: topple, die: 8, versatileDie: 10, damageType: piercing, range: 20, longRange: 60, price: 500, weight: 4, craftTool: smiths }
   warhammer:
     kind: weapon
-    fields: { name: Warhammer, category: martial, properties: [versatile], mastery: push, die: 8, versatileDie: 10, damageType: bludgeoning, price: 1500, weight: 5 }
+    fields: { name: Warhammer, category: martial, properties: [versatile], mastery: push, die: 8, versatileDie: 10, damageType: bludgeoning, price: 1500, weight: 5, craftTool: smiths }
   war-pick:
     kind: weapon
-    fields: { name: War Pick, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: piercing, price: 500, weight: 2 }
+    fields: { name: War Pick, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: piercing, price: 500, weight: 2, craftTool: smiths }
   whip:
     kind: weapon
-    fields: { name: Whip, category: martial, properties: [finesse, reach], mastery: slow, die: 4, damageType: slashing, price: 200, weight: 3, metal: false }
+    fields: { name: Whip, category: martial, properties: [finesse, reach], mastery: slow, die: 4, damageType: slashing, price: 200, weight: 3, metal: false, craftTool: leatherworkers }
   blowgun:
     kind: weapon
-    fields: { name: Blowgun, category: martial, properties: [ammunition, loading], mastery: vex, ammunition: needle, dice: 0, flat: 1, damageType: piercing, ranged: true, range: 25, longRange: 100, price: 1000, weight: 1, metal: false }
+    fields: { name: Blowgun, category: martial, properties: [ammunition, loading], mastery: vex, ammunition: needle, dice: 0, flat: 1, damageType: piercing, ranged: true, range: 25, longRange: 100, price: 1000, weight: 1, metal: false, craftTool: woodcarvers }
   hand-crossbow:
     kind: weapon
-    fields: { name: Hand Crossbow, category: martial, properties: [ammunition, light, loading], mastery: vex, ammunition: bolt, die: 6, damageType: piercing, ranged: true, range: 30, longRange: 120, price: 7500, weight: 3 }
+    fields: { name: Hand Crossbow, category: martial, properties: [ammunition, light, loading], mastery: vex, ammunition: bolt, die: 6, damageType: piercing, ranged: true, range: 30, longRange: 120, price: 7500, weight: 3, craftTool: woodcarvers }
   heavy-crossbow:
     kind: weapon
-    fields: { name: Heavy Crossbow, category: martial, properties: [ammunition, heavy, loading, twoHanded], mastery: push, die: 10, damageType: piercing, ammunition: bolt, ranged: true, range: 100, longRange: 400, price: 5000, weight: 18 }
+    fields: { name: Heavy Crossbow, category: martial, properties: [ammunition, heavy, loading, twoHanded], mastery: push, die: 10, damageType: piercing, ammunition: bolt, ranged: true, range: 100, longRange: 400, price: 5000, weight: 18, craftTool: woodcarvers }
   longbow:
     kind: weapon
-    fields: { name: Longbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, price: 5000, weight: 2, metal: false }
+    fields: { name: Longbow, category: martial, properties: [ammunition, heavy, twoHanded], mastery: slow, ammunition: arrow, die: 8, damageType: piercing, ranged: true, range: 150, longRange: 600, price: 5000, weight: 2, metal: false, craftTool: woodcarvers }
   musket:
     kind: weapon
-    fields: { name: Musket, category: martial, properties: [ammunition, loading, twoHanded], mastery: slow, die: 12, damageType: piercing, ammunition: bullet, ranged: true, range: 40, longRange: 120, price: 50000, weight: 10 }
+    fields: { name: Musket, category: martial, properties: [ammunition, loading, twoHanded], mastery: slow, die: 12, damageType: piercing, ammunition: bullet, ranged: true, range: 40, longRange: 120, price: 50000, weight: 10, craftTool: tinkers }
   pistol:
     kind: weapon
-    fields: { name: Pistol, category: martial, properties: [ammunition, loading], mastery: vex, die: 10, damageType: piercing, ammunition: bullet, ranged: true, range: 30, longRange: 90, price: 25000, weight: 3 }
+    fields: { name: Pistol, category: martial, properties: [ammunition, loading], mastery: vex, die: 10, damageType: piercing, ammunition: bullet, ranged: true, range: 30, longRange: 90, price: 25000, weight: 3, craftTool: tinkers }
   torch:
     kind: weapon
-    fields: { name: Torch, dice: 0, flat: 1, damageType: fire, price: 1, weight: 1, metal: false }
+    fields: { name: Torch, dice: 0, flat: 1, damageType: fire, price: 1, weight: 1, metal: false, craftTool: smiths }
   # Any object swung or thrown as a makeshift weapon.
   improvised:
     kind: weapon
@@ -135,15 +135,15 @@ entries:
   # Magic weapons, which have no price of a shop's: a bonus, or extra damage, on a mundane one's numbers.
   longsword-plus-1:
     kind: weapon
-    fields: { name: Longsword +1, magical: true, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, weight: 3 }
+    fields: { name: Longsword +1, magical: true, rarity: uncommon, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, weight: 3 }
   flame-tongue:
     kind: weapon
-    fields: { name: Flame Tongue, magical: true, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, extraDice: 2, extraDie: 6, extraType: fire, weight: 3,
+    fields: { name: Flame Tongue, magical: true, rarity: rare, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, extraDice: 2, extraDie: 6, extraType: fire, weight: 3,
       attunement: true, command: true, brightRadius: 40, dimRadius: 40 }
   dragon-slayer:
     kind: weapon
-    fields: { name: Dragon Slayer, magical: true, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, extraDice: 3, extraType: slashing, extraAgainst: [dragon], weight: 3 }
+    fields: { name: Dragon Slayer, magical: true, rarity: rare, base: longsword, category: martial, properties: [versatile], mastery: sap, die: 8, versatileDie: 10, damageType: slashing, bonus: 1, extraDice: 3, extraType: slashing, extraAgainst: [dragon], weight: 3 }
   sun-blade:
     kind: weapon
-    fields: { name: Sun Blade, magical: true, base: longsword, category: martial, properties: [finesse, versatile], mastery: sap, die: 8, versatileDie: 10, damageType: radiant, bonus: 2, weight: 3,
+    fields: { name: Sun Blade, magical: true, rarity: rare, base: longsword, category: martial, properties: [finesse, versatile], trainedBy: [light], mastery: sap, die: 8, versatileDie: 10, damageType: radiant, bonus: 2, weight: 3,
       attunement: true, command: true, needsBlade: true, sunlight: true, brightRadius: 15, dimRadius: 15, extraDice: 1, extraDie: 8, extraType: radiant, extraAgainst: [undead] }

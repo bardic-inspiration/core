@@ -415,7 +415,7 @@ reactions:
                   "attacker.hitDiceSpentBy[choseDie]": "(choseDie in attacker.hitDiceSpentBy ? attacker.hitDiceSpentBy[choseDie] : 0) + 1"
               - roll: { as: back, d: "tables.dieSides[choseDie]" }
               - call: heal
-                with: { target: attacker, amount: "max(1, back + attacker.mod['con'])" }
+                with: { target: attacker, amount: "dieHeals(attacker, back)" }
 
   - on: weapon.striking
     doc: "The bonded weapon: proficiency, Charisma, and the damage type chosen."

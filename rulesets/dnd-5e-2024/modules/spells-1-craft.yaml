@@ -257,7 +257,7 @@ reactions:
   # ---- Astral Projection ----------------------------------------------------------------------------------------------
   - on: spell.aimed
     doc: "The body stays where it was, Unconscious, while the creature goes on in astral form."
-    when: "spell.projects && hit && !target.defeated && target.plane == 'material'"
+    when: "spell.projects && hit && !target.defeated && !target.planeBound && target.plane == 'material'"
     do:
       - create:
           kind: creature

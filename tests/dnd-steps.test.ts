@@ -9,7 +9,7 @@ import { behaviorsFor, choose, placeAt, read as readState, rollSaves } from './h
 import { fields, registry, signals, table, type Table, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
-const wizardry = [...content.entries].filter(([, entry]) => (entry.fields.classes as string[] | undefined)?.includes('wizard')).map(([id]) => id);
+const wizardry = [...content.entries].filter(([, entry]) => entry.kind === 'spell' && (entry.fields.classes as string[] | undefined)?.includes('wizard')).map(([id]) => id);
 const entity = (id: string) => ({ id, kind: content.entries.get(id)!.kind, fields: { ...content.entries.get(id)!.fields, castSeconds: 0 } });
 const read = (match: Match, path: string): any => readState(match.registry, match.scenario, match.state, path);
 const cell = (x: number, y = 2, z = 0) => ({ x, y, z });

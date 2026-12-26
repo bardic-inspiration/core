@@ -834,16 +834,18 @@ intents:
         then:
           - let:
               beside: >-
-                all.creature.filter(c, c.id != actor.id && !c.defeated && c.side == actor.side && c.plane == actor.plane
-                  && atFeet(actor, c, 5))
+                all.creature.filter(c, c.id != actor.id && !c.defeated && !c.planeBound && c.side == actor.side
+                  && c.plane == actor.plane && atFeet(actor, c, 5))
           - each: n
             in: "range(min(8, beside.size()))"
             do:
               - let: { gone: "beside[n]" }
               - call: depart
                 with: { who: gone, forced: false }
-          - call: depart
-            with: { who: actor, forced: false }
+          - if: "!actor.planeBound"
+            then:
+              - call: depart
+                with: { who: actor, forced: false }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
