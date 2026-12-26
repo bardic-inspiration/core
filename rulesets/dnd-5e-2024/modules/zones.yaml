@@ -23,6 +23,7 @@ kinds:
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
       drift: { type: int, default: 0, public: true, doc: Feet it moves away from its caster as each of the caster's turns starts. }
       gloom: { type: bool, default: false, public: true, doc: It fills its area with magical darkness. }
+      hidden: { type: bool, default: false, public: true, doc: It is noticed only by a Perception check against the save DC. }
       sunlight: { type: bool, default: false, public: true, doc: The light it fills its area with is sunlight. }
       drag: { type: int, default: 0, public: true, doc: "Times 5 feet of movement that each 5 feet in its area costs more." }
       movesFree: { type: bool, default: false, public: true, doc: Its caster may move it at no cost once on each of its turns. }
@@ -257,8 +258,14 @@ procedures:
         do:
           - if: "work.spell.leaves != 'open' && cellAt(square).terrain == 'open'"
             then:
-              - at: square
-                set: { terrain: work.spell.leaves }
+              # Camouflaged, it looks like the ground it was.
+              - if: work.spell.hidden
+                then:
+                  - at: square
+                    set: { snag: "true" }
+                else:
+                  - at: square
+                    set: { terrain: work.spell.leaves }
           - if: "work.spell.shroud != 'none' && cellAt(square).obscure != 'heavy'"
             then:
               - at: square
@@ -303,6 +310,10 @@ procedures:
             do:
               - at: "work.laid[i]"
                 set: { terrain: "work.wasTerrain[i]", obscure: "work.wasObscure[i]", light: "work.wasLight[i]" }
+              - if: "work.spell.hidden && work.spell.leaves != 'open'"
+                then:
+                  - at: "work.laid[i]"
+                    set: { snag: "false" }
               - if: "work.spell.gloom"
                 then:
                   - at: "work.laid[i]"

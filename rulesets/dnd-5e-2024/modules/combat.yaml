@@ -316,7 +316,14 @@ functions:
     value: >-
       cells.exists(c, !within(c, from, side) && range(8).exists(i,
         within(c, cell(i % 2 == 0 ? from.x : to.x, floorDiv(i, 2) % 2 == 0 ? from.y : to.y, i < 4 ? from.z : to.z), side)))
-  # Force, which is Invisible: these read a private layer, so no offer can.
+  entersAny:
+    doc: Whether a step of a space enters one of some cells.
+    params: { cells: list<cell>, from: cell, to: cell, squares: int, digs: bool }
+    type: bool
+    value: >-
+      cells.size() > 0 && cel.bind(room, max(1, roomAt(to, squares, digs)), cel.bind(was, max(1, roomAt(from, squares, digs)),
+        cells.exists(c, within(c, to, room) && !within(c, from, was))))
+  # Force, which is Invisible, and camouflaged ground: these read a private layer, so no offer can.
   walled:
     doc: Whether a barrier of force fills any cell of a space.
     params: { at: cell, side: int }
@@ -341,6 +348,13 @@ functions:
     params: { a: cell, b: cell }
     type: list<cell>
     value: "lineCells(a, b).filter(x, onMap(x) && cellAt(x).barrier)"
+  snagsOn:
+    doc: Whether a step of a space enters Difficult Terrain that looks like ordinary ground.
+    params: { from: cell, to: cell, squares: int, digs: bool }
+    type: bool
+    value: >-
+      cel.bind(was, max(1, roomAt(from, squares, digs)),
+        spaceAt(to, max(1, roomAt(to, squares, digs))).exists(c, onMap(c) && cellAt(c).snag && !within(c, from, was)))
   cutOff:
     doc: Whether force, which can be seen through, lies on every line from one space to another.
     params: { a: cell, sideA: int, b: cell, sideB: int }
@@ -696,6 +710,7 @@ space:
     ice: { type: bool, default: false, mutable: true, public: true }
     hindering: { type: bool, default: false, mutable: true, public: true }
     barrier: { type: bool, default: false, mutable: true }
+    snag: { type: bool, default: false, mutable: true }
     sealed: { type: bool, default: false, mutable: true }
     gloom: { type: bool, default: false, mutable: true, public: true }
     sunlit: { type: bool, default: false, mutable: true, public: true }
@@ -722,7 +737,8 @@ space:
       step: "cellsWithin(from, 5).filter(p, p != from)"
       cost: >-
         stepCost(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.speeds[2] > 0 && mover.curClimb > 0,
-          mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs))), mover.surefooted)
+          mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs)))
+            || entersAny(mover.snags, from, to, tables.squaresBySize[mover.curSize], mover.digs), mover.surefooted)
       passable: >-
         mayStep(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.spider)
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
@@ -778,6 +794,7 @@ kinds:
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
       seesThrough: { type: list<cell>, default: [], carry: true, doc: The cells of illusions it has seen for what they are. }
       feels: { type: list<cell>, default: [], carry: true, doc: The cells where it knows of a barrier of force. }
+      snags: { type: list<cell>, default: [], carry: true, doc: "The cells it knows for Difficult Terrain, though they look like ordinary ground." }
       drifting: { type: bool, default: false, carry: true, doc: "Sinking slowly, as by Feather Fall." }
       runUp: { type: int, default: 0, carry: true, doc: Feet it has just walked. }
       runStamp: { type: string, default: "", carry: true, doc: "The action, Bonus Action and attacks it had when it walked them." }
@@ -1069,6 +1086,7 @@ reports:
       special: "list<string>"
       left: "list<int>"
       through: "list<cell>"
+      snags: "list<cell>"
   # A creature it can see, itself included: what shows from outside. Its key is the creature's id, so seeing the same one
   # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
   # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
@@ -1114,6 +1132,9 @@ signals:
     doc: >-
       Everything that gives an attack roll Advantage, Disadvantage or a bonus has been counted, and the die is next. A
       reaction may read what it has, and give some up. Emitted where either creature `weighsAttacks`.
+  ground.found:
+    params: { who: creature, cells: list<cell> }
+    doc: A creature comes upon camouflaged ground in some cells, by entering it or being stopped short of it.
   creature.stepping:
     params: { mover: creature, from: cell, to: cell }
     returns: { barred: bool }
@@ -1755,13 +1776,26 @@ procedures:
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
-      - let: { stop: "walledStep(from, to, max(1, roomAt(to, mover.squares, mover.digs)))" }
+      - let:
+          stop: "walledStep(from, to, max(1, roomAt(to, mover.squares, mover.digs)))"
+          snagged: "game.ongoings > 0 && snagsOn(from, to, mover.squares, mover.digs)"
+      - let:
+          price: >-
+            stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
+              snagged || thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs))), mover.surefooted)
       # Force it could not see stops it. It walks up to it, and knows now where it met it.
       - if: stop
         then:
           - call: feel
             with: { who: mover, cells: "forceOn(from, to, max(1, roomAt(to, mover.squares, mover.digs)))" }
           - set: { mover.movement: "mover.movement - 5", mover.runUp: 0 }
+      # So does ground that proves to be Difficult Terrain, when it has too few feet left to enter it.
+      - if: "!stop && snagged && price > mover.movement + mover.speeds[tables.modeRank[string(mode)]] - mover.pace"
+        then:
+          - emit: ground.found
+            with: { who: mover, cells: "spaceAt(to, max(1, roomAt(to, mover.squares, mover.digs)))" }
+          - set: { mover.movement: "mover.movement - 5", mover.runUp: 0 }
+          - let: { stop: true }
       - if: "!stop && (game.ongoings > 0 || mover.effects.size() > 0)"
         then:
           - emit: creature.stepping
@@ -1775,11 +1809,7 @@ procedures:
       # One moved by the attack, as by a Push, or stopped by it is no longer where the step began.
       - if: "!stop && !mover.defeated && mover.pos == from && !mover.halted && (mode == 'crawl' || !mover.prone)"
         then:
-          - let:
-              price: >-
-                stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
-                  thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs))), mover.surefooted)
-              slipped: false
+          - let: { slipped: false }
           - if: "mode == 'climb' && !mover.gripped && !mover.spider && climbGrip(from, to, mover.squares, mover.digs, mover.spider) == 'poor'"
             then:
               - set: { mover.gripped: true }
@@ -1873,6 +1903,10 @@ procedures:
     doc: Tells a creature how it, or the mount it controls, can move now.
     params: { who: creature, of: creature, key: string }
     do:
+      # Ground it knew to be rough no longer is, if it sees the place or could touch it.
+      - if: "who.snags.size() > 0"
+        then:
+          - set: { who.snags: "who.snags.filter(c, onMap(c) && (cellAt(c).snag || !(feetBetween(who.pos, who.takes, c, 1) <= 5 || spots(who, c))))" }
       - let:
           modes: >-
             of.prone ? ['crawl'] : ['walk']
@@ -1924,6 +1958,7 @@ procedures:
             special: "['climb', 'swim', 'fly', 'burrow'].filter(m, of.speeds[tables.modeRank[m]] > 0 && (m == 'climb' ? of.curClimb > 0 : (m == 'swim' ? of.curSwim > 0 : true)))"
             left: left
             through: through
+            snags: who.snags
 
   refresh:
     doc: >-
@@ -2690,8 +2725,9 @@ intents:
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
-                reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
+                entersAny(g.snags, g.pos, to, g.squares, g.digs)
+                  || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
+                    && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -2733,8 +2769,9 @@ intents:
           cel.bind(kn, reports.known[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
-                reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
+                entersAny(g.snags, g.pos, to, g.squares, g.digs)
+                  || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
+                    && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -2836,7 +2873,7 @@ intents:
           - emit: creature.entered
             with: { creature: actor, from: from }
       - if: >-
-          landed && !high && !actor.defeated && spaceAt(actor.pos, actor.takes).exists(c, onMap(c) && (cellAt(c).terrain == 'difficult'
+          landed && !high && !actor.defeated && spaceAt(actor.pos, actor.takes).exists(c, onMap(c) && (cellAt(c).terrain == 'difficult' || cellAt(c).snag
             || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0))
         then:
           - call: abilityTest

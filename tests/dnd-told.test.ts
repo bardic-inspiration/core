@@ -244,11 +244,11 @@ describe('what a creature is told of others', () => {
 
 describe('what a creature has found out', () => {
   it('may be exported with it, and is forgotten on another map', () => {
-    for (const field of ['feels', 'toldForce', 'seesThrough', 'imagines', 'beholds']) expect([field, registry.kinds.get('creature')!.fields.get(field)!.carry]).toEqual([field, true]);
-    const match = pair({ fields: { feels: [[8, 2, 0]], seesThrough: [[8, 2, 0]] } });
+    for (const field of ['feels', 'toldForce', 'snags', 'seesThrough', 'imagines', 'beholds']) expect([field, registry.kinds.get('creature')!.fields.get(field)!.carry]).toEqual([field, true]);
+    const match = pair({ fields: { feels: [[8, 2, 0]], snags: [[8, 2, 0]], seesThrough: [[8, 2, 0]] } });
     act(match, 'a', 'endTurn');
     driver(match);
-    expect([told(match, 'force'), value(match, 'b', 'seesThrough')]).toEqual([[], []]);
+    expect([told(match, 'force'), value(match, 'b', 'snags'), value(match, 'b', 'seesThrough')]).toEqual([[], [], []]);
   });
 });
 
@@ -268,6 +268,91 @@ describe('a search', () => {
     // A roll is something a creature may be asked about, such as whether to reroll it.
     expect([d20s(there), d20s(none)]).toEqual([d20s(there), d20s(there)]);
     expect(told(search('glyph', 20), 'glyphs')).toHaveLength(1);
+  });
+});
+
+describe('camouflaged ground', () => {
+  const area = (id: string, more: Record<string, unknown> = {}) => spell(id, { shape: 'sphere', size: 10, range: 150, hidden: true, die: 4, damageType: 'piercing', ...more });
+  const AREAS = [area('thorns', { leaves: 'difficult', stepDice: 2 }), area('none')];
+  const put = (match: Match, x: number) => match.author('referee', [{ set: { id: 'b', field: 'pos', value: cell(x) } }] as never);
+  /** `a` casts at x = 4 while `b` is behind a wall of rock, and `b` then stands at `x`, with its turn begun. */
+  const thorns = (x: number, { what = 'thorns', b = {}, seen = false }: { what?: string; b?: Partial<Who>; seen?: boolean } = {}) => {
+    const match = pair({ at: [seen ? x : 14, 2], ...b }, { knows: ['thorns', 'none'] }, {
+      initiative: [20, 1],
+      entities: [...SPELLS, ...AREAS],
+      space: { legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [Array(5).fill('..........#.....')] },
+    });
+    rule(match, 'a', 'castAt', { spell: what, via: '', slot: 1, pool: 'slot', mark: 'a', at: cell(4) });
+    put(match, x);
+    act(match, 'a', 'endTurn');
+    driver(match);
+    return match;
+  };
+  const walk = (match: Match, x: number) => act(match, 'b', 'move', { mode: 'walk', to: cell(x) });
+  const at = (match: Match) => [value(match, 'b', 'pos.x'), value(match, 'b', 'movement')];
+  const knows = (match: Match) => [told(match, 'glyphs').length, told(match, 'gait')[0].fields.snags.length > 0];
+  const unhurt = (match: Match) => value(match, 'b', 'hp') === value(match, 'b', 'hpMax');
+
+  it('tells a driver nothing until its creature has found it', () => {
+    for (const x of [14, 7]) {
+      const there = thorns(x);
+      expect([read(there, 'cellAt(cell(6, 2, 0)).snag'), read(there, 'cellAt(cell(7, 2, 0)).snag')]).toEqual([true, false]);
+      expect(firstDifference([driver(there)], [driver(thorns(x, { what: 'none' }))])).toBeNull();
+    }
+  });
+
+  it('is found by stepping into it, which costs what Difficult Terrain does and hurts', () => {
+    const match = thorns(8);
+    walk(match, 7);
+    expect([at(match), knows(match), unhurt(match)]).toEqual([[7, 25], [0, false], true]);
+    walk(match, 6);
+    expect([at(match), knows(match), unhurt(match)]).toEqual([[6, 15], [1, true], false]);
+  });
+
+  it('stops one with too few feet left, which then knows of it and is offered no such step', () => {
+    const match = thorns(7, { b: { fields: { speed: 5 } } });
+    walk(match, 6);
+    expect([at(match), knows(match), unhurt(match)]).toEqual([[7, 0], [1, true], true]);
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'endTurn');
+    driver(match);
+    const to = offered(match, 'move').map((o) => (o.params.to as any).x);
+    expect([to.includes(6), to.includes(8)]).toEqual([false, true]);
+  });
+
+  it('is known to its caster, and to whoever saw the place as it was cast', () => {
+    const match = thorns(7, { seen: true });
+    expect(['a', 'b'].map((id) => value(match, id, 'snags').length > 0)).toEqual([true, true]);
+    expect(value(thorns(7, { seen: true, b: { has: 'blinded' } }), 'b', 'snags')).toEqual([]);
+  });
+
+  it('is found gone by one that sees the place, and not from elsewhere', () => {
+    for (const [x, left] of [[7, 0], [14, 1]] as const) {
+      const match = thorns(7, { seen: true });
+      put(match, x);
+      rule(match, 'a', 'dismiss', { which: read(match, 'all.ongoing[0].id') });
+      rule(match, 'b', 'dash');
+      expect([read(match, 'cellAt(cell(6, 2, 0)).snag'), ...knows(match)]).toEqual([false, left, left > 0]);
+      expect(value(match, 'a', 'snags')).toEqual([]);
+    }
+  });
+});
+
+describe('a linked plant', () => {
+  it('is told to one beside it that can make it out, for as long as it lasts', () => {
+    const link = { id: 'link', kind: 'spell', fields: { name: 'link', level: 1, form: 'area', shape: 'sphere', size: 5, range: 60, onAppear: false, plantLink: true, lasts: 60 } };
+    const beside = (b: Partial<Who>) => {
+      const match = pair({ at: [8, 2], ...b }, { knows: ['link'] }, { initiative: [20, 1], entities: [...SPELLS, link] });
+      rule(match, 'a', 'castAt', { spell: 'link', via: '', slot: 1, pool: 'slot', mark: 'a', at: cell(7) });
+      act(match, 'a', 'endTurn');
+      driver(match);
+      return match;
+    };
+    const match = beside({});
+    expect(told(match, 'plantways')).toHaveLength(1);
+    for (const x of [9, 10]) act(match, 'b', 'move', { mode: 'walk', to: cell(x) });
+    expect(told(match, 'plantways')).toEqual([]);
+    expect(told(beside({ has: 'blinded' }), 'plantways')).toEqual([]);
   });
 });
 

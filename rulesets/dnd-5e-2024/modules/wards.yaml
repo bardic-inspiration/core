@@ -2,6 +2,8 @@
 # affected whoever set it off. A creature its caster names as it is cast passes unaffected (`spell.spared`), one that is
 # `spotted` must be visible to set it off, and `onSound` goes off at a spell heard within it. A hidden one is found by a
 # Perception check against the caster's save DC. One set on an object breaks when the object is taken 10 feet away.
+# Rough ground that a hidden area leaves is camouflaged: it is on the map's private `snag` layer, and a creature knows of
+# it that saw it cast, has entered it or was stopped at its edge, or has searched it out.
 format: 4
 module: { id: wards, title: Glyphs and alarms }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
@@ -12,7 +14,6 @@ kinds:
     fields:
       designates: { type: bool, default: false, public: true, doc: "Its caster names at casting whom it leaves alone, itself among them." }
       onSound: { type: bool, default: false, public: true, doc: A spell cast aloud within it sets it off. }
-      hidden: { type: bool, default: false, public: true, doc: It is noticed only by a Perception check against the save DC. }
       onObject: { type: bool, default: false, public: true, doc: It is set on an object that the GM names. }
 
   ongoing:
@@ -25,6 +26,13 @@ reports:
     fields: { at: cell }
 
 reactions:
+  - on: initiative.set
+    doc: What it knew of the ground of another map says nothing of this one.
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.snags.size() > 0 && !all.ongoing.exists(w, w.spell.hidden))"
+        do:
+          - set: { who.snags: "[]" }
   - on: spell.placed
     doc: Those its caster designates, or names with a password, are left alone.
     when: "spell.designates"
@@ -43,6 +51,54 @@ reactions:
           - if: "!chose"
             then:
               - set: { work.spared: "work.spared + [other.id]" }
+  - on: spell.placed
+    doc: >-
+      The caster knows where a hidden area is. The rough ground of one is known to whoever sees any of the place as it is
+      cast.
+    when: "spell.hidden"
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.id == caster.id || (spell.leaves != 'open' && work.laid.exists(p, spots(c, p))))"
+        do:
+          - call: findArea
+            with: { who: who, work: work }
+  - on: creature.entered
+    doc: Setting foot on camouflaged ground shows it for what it is.
+    when: "game.ongoings > 0"
+    do:
+      - if: "spaceAt(creature.pos, creature.takes).exists(c, onMap(c) && cellAt(c).snag)"
+        then:
+          - emit: ground.found
+            with: { who: creature, cells: "spaceAt(creature.pos, creature.takes)" }
+  - on: ground.found
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.hidden && w.spell.leaves != 'open' && w.laid.exists(p, p in cells))"
+        do:
+          - each: one
+            in: "[who] + who.riders + who.rides"
+            do:
+              - call: findArea
+                with: { who: one, work: work }
+  - on: creature.told
+    doc: What it knew of has gone, if it sees the place or could touch it.
+    when: "recallOf(who).glyphs.size() > 0"
+    do:
+      - each: known
+        in: >-
+          recallOf(who).glyphs.filter(r, !all.ongoing.exists(w, w.id == r.key) && onMap(r.fields.at)
+            && (feetBetween(who.pos, who.takes, r.fields.at, 1) <= 5 || spots(who, r.fields.at))).map(r, r.key)
+        do:
+          - withdraw: { to: who, report: glyphs, key: known }
+          - forget: { to: who, report: glyphs, key: known }
+  - on: spell.ended
+    when: "spell.hidden"
+    do:
+      - set: { caster.snags: "caster.snags.filter(c, !(c in work.laid))" }
+      - withdraw: { to: caster, report: glyphs, key: work.id }
+      - if: "recallOf(caster).glyphs.exists(r, r.key == work.id)"
+        then:
+          - forget: { to: caster, report: glyphs, key: work.id }
   - on: spell.cast
     doc: A spell heard inside an alarm sets it off.
     when: "heard"
@@ -72,6 +128,16 @@ reactions:
                     then:
                       - call: shiftArea
                         with: { work: work, to: "it.lies[0]" }
+
+procedures:
+  findArea:
+    doc: A creature learns of a hidden area, and of the rough ground it leaves.
+    params: { who: creature, work: ongoing }
+    do:
+      - observe: { to: who, report: glyphs, key: work.id, with: { at: work.aim } }
+      - if: "work.spell.leaves != 'open'"
+        then:
+          - set: { who.snags: "who.snags + work.laid.filter(c, cellAt(c).snag && !(c in who.snags))" }
 
 intents:
   setOnObject:
@@ -122,4 +188,5 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.hidden && zoneHolds(w, w.origin, w.aim, at, 1) && rolled >= w.spellDc)"
         do:
-          - observe: { to: actor, report: glyphs, key: work.id, with: { at: work.aim } }
+          - call: findArea
+            with: { who: actor, work: work }
