@@ -606,6 +606,14 @@ describe('a trap', () => {
     expect(trapped(match).defused).toBe(true);
   });
 
+  it('takes one spike at a time from a bundle of Iron Spikes', () => {
+    const bundle = { id: 'iron', from: 'iron-spikes' };
+    const match = pair([], { entities: [trap('poisoned-darts', { cells: [[2, 2, 0]], area: [[2, 2, 0]], found: ['a:trigger'] }), bundle], links: holds('a', 'iron') }, { at: [1, 2] }, { at: [9, 2] });
+    gm(match, 'a', 'disarm', { trap: 't', way: 'wedge' });
+    step(match, 'a', 2, 2);
+    expect((match.state.entities.iron.fields as any).bundle).toBe(9);
+  });
+
   it('is kept from triggering by a spike wedged under its plate', () => {
     const spike = { id: 'iron', from: 'iron-spike' };
     const match = pair([], { entities: [trap('poisoned-darts', { cells: [[2, 2, 0]], area: [[2, 2, 0]], found: ['a:trigger'] }), spike], links: holds('a', 'iron') }, { at: [1, 2] }, { at: [9, 2] });
@@ -828,10 +836,10 @@ describe('water and weather', () => {
 
   it('puts out open flames in heavy rain or strong wind, not a lantern’s', () => {
     for (const form of ['rain', 'wind']) {
-      const lights = [{ id: 'torch', from: 'torch-light', fields: { lit: true } }, { id: 'lamp', from: 'hooded-lantern', fields: { lit: true } }];
-      const match = weather([form], [], { entities: lights, links: holds('a', 'torch', 'lamp') });
+      const lights = [{ id: 'brand', from: 'torch-light', fields: { lit: true } }, { id: 'lamp', from: 'hooded-lantern', fields: { lit: true } }];
+      const match = weather([form], [], { entities: lights, links: [...holds('a', 'brand', 'lamp'), { rel: 'wields', from: 'a', to: 'torch' }] });
       act(match, 'a', 'endTurn');
-      expect([match.state.entities.torch.fields.lit, match.state.entities.lamp.fields.lit]).toEqual([false, true]);
+      expect([match.state.entities.brand.fields.lit, match.state.entities.lamp.fields.lit]).toEqual([false, true]);
     }
   });
 

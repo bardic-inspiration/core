@@ -164,6 +164,7 @@ kinds:
       toxin: { type: "list<poison>", default: [], doc: The poison of which it is a dose. }
       smeared: { type: "list<poison>", default: [], carry: true, doc: Contact poison on it. }
       spike: { type: bool, default: false, doc: "An Iron Spike or the like, to wedge a plate or lid." }
+      bundle: { type: int, default: 0, doc: "The spikes left in a bundle of them, or 0 for one by itself." }
       sharp: { type: bool, default: false, doc: A sharp tool. }
       enclosed: { type: bool, default: false, doc: "Its flame is enclosed, as a lantern's." }
       ointment: { type: bool, default: false, doc: A dose of ointment against Sight Rot. }
@@ -1514,8 +1515,12 @@ intents:
                 in: "actor.holds.filter(i, i.spike).filter(i, i.id == actor.holds.filter(j, j.spike).map(j, j.id).first())"
                 do:
                   - set: { it.wedged: true }
-                  - call: discard
-                    with: { item: spike }
+                  - if: "spike.bundle > 1"
+                    then:
+                      - set: { spike.bundle: "spike.bundle - 1" }
+                    else:
+                      - call: discard
+                        with: { item: spike }
           - if: "way == 'deface' && (actor.id + ':glyph') in it.found && (actor.holds.exists(i, i.sharp) || actor.wields.exists(w, w.damageType != 'bludgeoning'))"
             then:
               - call: spendAction

@@ -11,7 +11,7 @@ entries:
     fields: { name: "Healer's Kit", useCost: utilize, administer: true, stabilizes: true, chargesMax: 10, charges: 10, chargeCost: 1, weight: 3, price: 500, craftTool: herbalism }
   antitoxin:
     kind: item
-    fields: { name: Antitoxin, consumable: true, useCost: bonus, saveAdvantage: [poisoned], lasts: 3600, price: 5000, craftTool: herbalism }
+    fields: { name: Antitoxin, consumable: true, useCost: bonus, saveAdvantage: [poisoned], lasts: 3600, price: 5000, craftTool: herbalism, otherCraftTools: [brewers] }
   acid:
     kind: item
     fields: { name: Acid, consumable: true, throwRange: 20, harmDice: 2, harmType: acid, weight: 1, price: 2500, craftTool: alchemists }
@@ -60,6 +60,8 @@ entries:
   torch-light:
     kind: item
     fields: { name: Torch, consumable: true, burns: true, burnSeconds: 3600, brightRadius: 20, dimRadius: 20, weight: 1, price: 1, craftTool: carpenters }
+    links:
+      - { rel: doubles, to: torch }
   lamp:
     kind: item
     fields: { name: Lamp, burns: true, usesOil: true, brightRadius: 15, dimRadius: 30, weight: 1, price: 50, craftTool: potters }
@@ -116,7 +118,7 @@ entries:
     fields: { name: String, tool: string, price: 10, craftTool: weavers }
   iron-spikes:
     kind: item
-    fields: { name: Iron Spikes, tool: spikes, weight: 5, price: 100, craftTool: smiths }
+    fields: { name: Iron Spikes, tool: spikes, spike: true, bundle: 10, weight: 5, price: 100, craftTool: smiths }
   shovel:
     kind: item
     fields: { name: Shovel, tool: shovel, weight: 5, price: 200, craftTool: tinkers }
@@ -154,13 +156,15 @@ entries:
     fields: { name: Component Pouch, pouch: true, weight: 2, price: 2500, craftTool: alchemists }
   arcane-focus-wand:
     kind: item
-    fields: { name: Wand (Arcane Focus), focusFor: [sorcerer, warlock, wizard], weight: 1, price: 1000, craftTool: woodcarvers }
+    fields: { name: Wand (Arcane Focus), focusFor: [sorcerer, warlock, wizard], weight: 1, price: 1000, craftTool: woodcarvers, otherCraftTools: [jewelers] }
   druidic-focus-staff:
     kind: item
-    fields: { name: Wooden Staff (Druidic Focus), focusFor: [druid, ranger], weight: 4, price: 500, craftTool: woodcarvers }
+    fields: { name: Wooden Staff (Druidic Focus), focusFor: [druid, ranger], weight: 4, price: 500, craftTool: woodcarvers, otherCraftTools: [painters] }
+    links:
+      - { rel: doubles, to: quarterstaff }
   holy-symbol-amulet:
     kind: item
-    fields: { name: Amulet (Holy Symbol), holySymbol: true, focusFor: [cleric, paladin], weight: 1, price: 500, craftTool: jewelers }
+    fields: { name: Amulet (Holy Symbol), holySymbol: true, focusFor: [cleric, paladin], weight: 1, price: 500, craftTool: jewelers, otherCraftTools: [painters] }
   # What the background packages hold besides.
   calligraphers-supplies: { kind: item, fields: { name: "Calligrapher's Supplies", tool: calligraphers, weight: 5, price: 1000 } }
   parchment: { kind: item, fields: { name: Parchment, price: 10, craftTool: leatherworkers } }

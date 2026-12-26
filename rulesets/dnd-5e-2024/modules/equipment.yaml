@@ -436,6 +436,7 @@ kinds:
       price: { type: int, default: 0, doc: "Its price in Copper Pieces, or what a base item it is built on costs." }
       tradeGood: { type: bool, default: false, doc: "Goods and valuables, such as gems and art, which sell at full value." }
       craftTool: { type: toolKind, default: none }
+      otherCraftTools: { type: list<toolKind>, default: [], doc: Other tools that make it as well. }
       tool: { type: toolKind, default: none, doc: "The tool or listed gear it is, whose tasks it does." }
       hoists: { type: int, default: 0, doc: "Times what its user can lift that it hoists, or 0." }
       holdsWeight: { type: int, default: 0, doc: "Pounds it holds, or 0 when it is no container." }
