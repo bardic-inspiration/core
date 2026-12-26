@@ -9,7 +9,7 @@ behaviors:
     intents:
       keepDice: 1
       # The second is 0 where only one was rolled.
-      rerollDie: "cel.bind(d, reports.dice[0].fields, max(d.first, d.second) <= 7 && die == (d.second == 0 || d.first <= d.second ? 1 : 2) ? 5 : -1)"
+      rerollDie: "cel.bind(d, reports.dice[0].fields, !d.passed && max(d.first, d.second) <= 7 && die == (d.second == 0 || d.first <= d.second ? 1 : 2) ? 5 : -1)"
       keepSummed: 1
       rerollSummed: "cel.bind(d, reports.sumDice[0].fields, d.faces[die] * 3 <= d.die && d.faces[die] == d.faces.min() ? 5 : -1)"
       keepDamage: 1
@@ -17,7 +17,7 @@ behaviors:
       keepInspiration: 1
       passInspiration: 0
       keepTemporary: 0
-      takeTemporary: 1
+      takeTemporary: "reports.temporary[0].fields.gains > reports.temporary[0].fields.has ? 1 : -1"
       alertKeep: 1
       alertSwap: -1
       alertAccept: 1
