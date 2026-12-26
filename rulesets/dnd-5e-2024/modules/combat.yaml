@@ -11,7 +11,7 @@ requires: [core, equipment]
 
 uses:
   - pattern: budget
-    with: { kind: creature, name: movement, amount: "self.halted ? 0 : self.pace", signal: turn.start, who: actor }
+    with: { kind: creature, name: movement, amount: self.pace, signal: turn.start, who: actor }
   - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
