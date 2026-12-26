@@ -715,7 +715,8 @@ intents:
       way: { type: string, in: "['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:

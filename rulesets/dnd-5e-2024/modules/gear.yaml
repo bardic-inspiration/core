@@ -304,6 +304,8 @@ reports:
       stabilizes: bool
       cone: bool
       hoods: bool
+      orbits: bool
+      orbiting: bool
       ladder: bool
       throwRange: int
       spreadRange: int
@@ -617,6 +619,10 @@ reactions:
   - on: time.passed
     doc: What waits on an item counts down, or up.
     do:
+      - each: slick
+        in: "all.thing.filter(t, t.oiled > 0)"
+        do:
+          - set: { slick.oiled: "max(0, slick.oiled - seconds)" }
       - each: slow
         in: "all.item.filter(i, i.readyIn > 0 || i.dormantFor > 0 || i.studyHours > 0)"
         do:
@@ -717,6 +723,8 @@ procedures:
             stabilizes: item.stabilizes
             cone: item.cone
             hoods: item.hoods
+            orbits: "item.orbits && item.id in who.attuned"
+            orbiting: "item.orbiting && item.id in who.attuned"
             ladder: item.ladder
             throwRange: item.throwRange
             spreadRange: item.spreadRange
@@ -740,7 +748,8 @@ procedures:
       - let: { paid: "cost != 'bonus' || who.bonus > 0" }
       - if: "paid && cost == 'bonus'"
         then:
-          - set: { who.bonus: "who.bonus - 1" }
+          - call: takeBonus
+            with: { who: who }
       - if: "cost == 'magic' || cost == 'utilize'"
         then:
           - call: takeAction
@@ -1079,6 +1088,7 @@ procedures:
       - let:
           skilled: "skills.size() > 0 ? skills.map(s, who.skillProficiency[s]).max() : 0"
           both: "tool in who.ownTools && skills.exists(s, who.proficiencyHalves[s] >= 2)"
+      - set: { game.tool: string(tool) }
       - call: d20Test
         with:
           roller: who
@@ -1090,6 +1100,7 @@ procedures:
           disadvantage: false
           dc: dc
         as: { total: total, success: success }
+      - set: { game.tool: "''" }
       - call: answer
         with: { creature: who, total: total, dc: dc, success: success }
 
@@ -1319,8 +1330,11 @@ intents:
                           - roll: { as: dealt, n: blade.dice, d: blade.die }
                           - let: { rolled: dealt }
                       - let: { damage: "damage + rolled" }
+                  - emit: thing.dealing
+                    with: { attacker: actor, ability: "'str'", weapon: blade.id, critical: "natural == 20", damageType: blade.damageType, amount: damage }
+                    as: { full: amount }
                   - call: harmThing
-                    with: { thing: it, amount: damage, damageType: blade.damageType }
+                    with: { thing: it, amount: full, damageType: blade.damageType }
 
   improvise:
     doc: >-
@@ -1386,6 +1400,52 @@ intents:
                         then:
                           - emit: attack.over
                             with: { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: 0, opportunity: false }
+
+  tossStone:
+    doc: As a Magic action, toss an Ioun Stone into orbit, where it works. No more than three orbit at once.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbits && !g.fields.orbiting && !g.fields.contained).map(g, g.key) : []"
+    gate: >-
+      !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)
+        && reports.gear.filter(g, g.fields.orbiting).size() < 3
+    effects:
+      - each: stone
+        in: "targets(item)"
+        do:
+          - call: payCost
+            with: { who: actor, cost: "'magic'" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { stone.orbiting: true }
+      - call: refresh
+        with: { who: actor }
+
+  seizeStones:
+    doc: As a Utilize action, seize and stow any number of the Ioun Stones that orbit it.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbiting).map(g, g.key) : []"
+    gate: "!reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
+    effects:
+      - each: stone
+        in: "targets(item)"
+        do:
+          - call: payCost
+            with: { who: actor, cost: "'utilize'" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { stone.orbiting: false }
+      - call: refresh
+        with: { who: actor }
 
   use:
     doc: Use an item it holds, on itself or, where the item may be given, on one within 5 feet.
@@ -1533,6 +1593,54 @@ intents:
                             then:
                               - call: discard
                                 with: { item: thing }
+      - call: refresh
+        with: { who: actor }
+
+  throwAtThing:
+    doc: >-
+      Ruled by the GM. Throw an item at an object within its range in place of an attack. An object fails the save.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.throwRange > 0 && !g.fields.contained).map(g, g.key) : []"
+      thing: { type: string, in: "['']" }
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
+    effects:
+      - each: flask
+        in: "targets(item)"
+        do:
+          - each: object
+            in: "all.thing.filter(t, t.id == thing)"
+            do:
+              # One with no cell of its own is within range as the GM says.
+              - if: "object.lies.size() == 0 || object.lies.exists(c, feetBetween(actor.pos, actor.takes, c, 1) <= flask.throwRange)"
+                then:
+                  - call: attackSpend
+                    with: { who: actor, parts: "['swap']" }
+                    as: { paid: paid }
+                  - if: paid
+                    then:
+                      - let: { damage: flask.harmFlat }
+                      - if: "flask.harmDice > 0"
+                        then:
+                          - roll: { as: rolled, n: flask.harmDice, d: flask.harmDie }
+                          - let: { damage: "damage + rolled" }
+                      - if: "flask.oils"
+                        then:
+                          - set: { object.oiled: 60 }
+                      - if: "flask.ignites && object.flammable"
+                        then:
+                          - set: { object.burning: true }
+                      - if: "damage > 0 && flask.harmsTypes.size() == 0"
+                        then:
+                          - call: harmThing
+                            with: { thing: object, amount: damage, damageType: flask.harmType }
+                      - if: "flask.consumable"
+                        then:
+                          - call: discard
+                            with: { item: flask }
       - call: refresh
         with: { who: actor }
 
@@ -1745,8 +1853,11 @@ intents:
             as: { natural: natural, success: success }
           - if: "natural != 1 && (natural == 20 || success)"
             then:
+              - emit: thing.dealing
+                with: { attacker: actor, ability: "'str'", weapon: "''", critical: "natural == 20", damageType: damageType, amount: amount }
+                as: { dealt: amount }
               - call: harmItem
-                with: { item: it, amount: amount, damageType: damageType }
+                with: { item: it, amount: dealt, damageType: damageType }
 
   utilize:
     doc: One task with a tool or piece of gear it holds, as a Utilize action.
@@ -1833,7 +1944,9 @@ intents:
         do:
           - if: "actor.bonus > 0"
             then:
-              - set: { actor.bonus: "actor.bonus - 1", lamp.hooded: "!lamp.hooded" }
+              - call: takeBonus
+                with: { who: actor }
+              - set: { lamp.hooded: "!lamp.hooded" }
       - call: refresh
         with: { who: actor }
 
@@ -1865,7 +1978,9 @@ intents:
         do:
           - if: "actor.bonus > 0 && flame.burnSeconds > 0 && actor.holds.exists(i, i.lightsFire)"
             then:
-              - set: { actor.bonus: "actor.bonus - 1", flame.lit: true }
+              - call: takeBonus
+                with: { who: actor }
+              - set: { flame.lit: true }
       - call: refresh
         with: { who: actor }
 
@@ -1950,7 +2065,8 @@ intents:
         do:
           - if: "actor.bonus > 0"
             then:
-              - set: { actor.bonus: "actor.bonus - 1" }
+              - call: takeBonus
+                with: { who: actor }
               - create:
                   kind: effect
                   as: venom
@@ -2050,8 +2166,9 @@ intents:
       - if: "actor.bonus > 0 && weapon.command && actor.held.exists(w, w.id == weapon.id) && weapon.id in actor.attuned"
         then:
           - let: { on: "!(weapon.id in actor.ablaze)" }
+          - call: takeBonus
+            with: { who: actor }
           - set:
-              actor.bonus: "actor.bonus - 1"
               actor.ablaze: "on ? actor.ablaze + [weapon.id] : actor.ablaze.filter(i, i != weapon.id)"
               actor.sunSpread: "weapon.sunlight ? 0 : actor.sunSpread"
       - call: refresh
@@ -2158,7 +2275,9 @@ intents:
       !reports.me[0].fields.crowded && !reports.me[0].fields.handless && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.gait.filter(g, g.key == 'self')[0].fields.anchor.size() > 0
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.anchor: "[]" }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.anchor: "[]" }
       # What the rope alone held up falls.
       - call: settle
       - call: refresh
@@ -2200,6 +2319,60 @@ intents:
                     set: { terrain: "'ladder'" }
               - unlink: { rel: holds, from: actor, to: thing }
               - withdraw: { to: actor, report: gear, key: thing.id }
+      - call: refresh
+        with: { who: actor }
+
+  throwGrapple:
+    doc: >-
+      Throw a Grappling Hook with a rope tied to it at a ledge or another catch within 50 feet, as a Utilize action. On a
+      DC 13 Dexterity (Acrobatics) check it catches, and the rope hangs down to be climbed. `takeLadder` takes it back.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: >-
+          reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)
+            && reports.gear.exists(g, g.fields.tool == 'rope' && !g.fields.contained)
+            ? reports.gear.filter(g, g.fields.tool == 'grapplingHook' && !g.fields.contained).map(g, g.key) : []
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields, cellsWithin(me.pos, 50).filter(p,
+            p.z > me.pos.z && terrainIs(p, 'open') && around(p).exists(n, solid(n)) && clearLine(me.pos, me.takes, p, 1)))
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    effects:
+      - each: hook
+        in: "targets(item)"
+        do:
+          - each: rope
+            in: "actor.holds.filter(i, i.tool == 'rope').filter(i, i.id == actor.holds.filter(j, j.tool == 'rope').map(j, j.id).first())"
+            do:
+              - if: "mayAct(actor, 'utilize') && terrainIs(at, 'open') && feetBetween(actor.pos, actor.takes, at, 1) <= 50"
+                then:
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
+                  - call: abilityTest
+                    with: { creature: actor, ability: "'dex'", skills: "['acrobatics']", dc: 13, advantage: false, disadvantage: false }
+                    as: { caught: success }
+                  - if: caught
+                    then:
+                      - let:
+                          hang: >-
+                            range(at.z + 1).filter(i, range(i + 1).all(j, terrainIs(at.offset(0, 0, -j), 'open')))
+                              .map(i, at.offset(0, 0, -i))
+                      - create: { kind: patch, as: stood, fields: { cells: hang, ladder: true } }
+                      - each: rung
+                        in: stood.cells
+                        do:
+                          - at: rung
+                            set: { terrain: "'ladder'" }
+                      - each: part
+                        in: "[hook, rope]"
+                        do:
+                          - link: { rel: lays, from: stood, to: part }
+                          - unlink: { rel: holds, from: actor, to: part }
+                          - withdraw: { to: actor, report: gear, key: part.id }
       - call: refresh
         with: { who: actor }
 

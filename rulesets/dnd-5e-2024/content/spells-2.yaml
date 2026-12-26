@@ -44,7 +44,7 @@ entries:
   delayed-blast-fireball-burst:
     kind: spell
     fields:
-      { name: Delayed Blast Fireball burst, level: 7, form: area, shape: sphere, size: 20, save: dex, dice: 12, die: 6, damageType: fire, half: true, ignites: true }
+      { name: Delayed Blast Fireball burst, level: 7, school: evocation, form: area, shape: sphere, size: 20, save: dex, dice: 12, die: 6, damageType: fire, half: true, ignites: true }
   demiplane:
     kind: spell
     fields:
@@ -100,7 +100,7 @@ entries:
   dragons-breath-acid-cone:
     kind: spell
     fields:
-      { name: "Dragon's Breath acid cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: acid, half: true }
+      { name: "Dragon's Breath acid cone", level: 2, school: transmutation, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: acid, half: true }
   dragons-breath-cold:
     kind: spell
     fields:
@@ -108,7 +108,7 @@ entries:
   dragons-breath-cold-cone:
     kind: spell
     fields:
-      { name: "Dragon's Breath cold cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: cold, half: true }
+      { name: "Dragon's Breath cold cone", level: 2, school: transmutation, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: cold, half: true }
   dragons-breath-fire:
     kind: spell
     fields:
@@ -116,7 +116,7 @@ entries:
   dragons-breath-fire-cone:
     kind: spell
     fields:
-      { name: "Dragon's Breath fire cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: fire, half: true }
+      { name: "Dragon's Breath fire cone", level: 2, school: transmutation, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: fire, half: true }
   dragons-breath-lightning:
     kind: spell
     fields:
@@ -124,7 +124,7 @@ entries:
   dragons-breath-lightning-cone:
     kind: spell
     fields:
-      { name: "Dragon's Breath lightning cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: lightning, half: true }
+      { name: "Dragon's Breath lightning cone", level: 2, school: transmutation, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: lightning, half: true }
   dragons-breath-poison:
     kind: spell
     fields:
@@ -132,7 +132,7 @@ entries:
   dragons-breath-poison-cone:
     kind: spell
     fields:
-      { name: "Dragon's Breath poison cone", level: 2, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: poison, half: true }
+      { name: "Dragon's Breath poison cone", level: 2, school: transmutation, form: area, shape: cone, size: 15, reach: self, save: dex, dice: 3, die: 6, dicePerLevel: 1, damageType: poison, half: true }
   dragons-breath:
     kind: spell
     fields:
@@ -310,7 +310,7 @@ entries:
   freezing-sphere-ice:
     kind: spell
     fields:
-      { name: Freezing Sphere ice, level: 6, form: area, leaves: difficult, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
+      { name: Freezing Sphere ice, level: 6, school: evocation, form: area, leaves: difficult, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
   gaseous-form:
     kind: spell
     fields:
@@ -422,9 +422,6 @@ entries:
       { name: Wight, size: medium, creatureType: undead, cr: "3", hitDice: 11, ac: 14, speed: 30, ability: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }, skills: [perception, stealth], darkvision: 60, resists: [necrotic], immune: [poison], conditionImmunities: [exhaustion, poisoned], multiattack: [[[wight-sword], [wight-sword]]] }
     links:
       - { rel: strikes, to: wight-sword }
-  mummy-fist:
-    kind: attack
-    fields: { name: Rotting Fist, ability: str, die: 10, damageType: bludgeoning }
   raised-mummy:
     kind: statBlock
     fields:

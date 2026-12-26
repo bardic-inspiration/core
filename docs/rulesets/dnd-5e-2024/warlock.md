@@ -36,7 +36,6 @@ Rest, when the book is conjured anew.
 
 ## What is left out
 
-- **Devil's Sight** gives 120 feet of Darkvision, so magical darkness still blinds. No hook lets a creature see through it.
 - A bond doesn't end for a weapon left more than 5 feet away for a minute.
 - `eraseName` doesn't ask that the Warlock touch the page.
 - A familiar's Invisibility, Shape-Shift, Scare and Heart Sight are not among its actions.

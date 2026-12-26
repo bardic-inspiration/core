@@ -2,14 +2,20 @@
 
 import { describe, expect, it } from 'vitest';
 import { exportEntities, loadContent, loadScenario, Match } from '../src/index.ts';
-import { readYaml } from '../src/load.ts';
+import { readContent, readYaml } from '../src/load.ts';
 import { classRegistry, hero, random, type Pick } from './dnd-build.ts';
 import { d20s, fields, offers, registry, rule, signals, table, targets, value, type Table, type Who } from './dnd-table.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, classes: ['cleric'], level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'radiant', ...more } });
-const CURE = spell('cure-wounds', { form: 'heal', reach: 'touch', die: 8, addsModifier: true, dicePerLevel: 2 });
+const shipped = readContent(registry, 'dnd-5e-2024');
+/** A spell as content ships it. */
+const real = (id: string) => {
+  const { kind, fields } = shipped.entries.get(id)!;
+  return { id, kind, fields: { ...fields } };
+};
+const CURE = real('cure-wounds');
 const FLAME = spell('sacred-flame', { level: 0, dice: 1, die: 8 });
 const blade = { id: 'mace', kind: 'weapon', fields: { name: 'mace', dice: 1, die: 6, damageType: 'bludgeoning' } };
 
@@ -306,19 +312,19 @@ describe('the Life Domain', () => {
 });
 
 describe('Divine Intervention', () => {
-  const big = spell('flame-strike', { level: 5, material: true, component: true });
+  const big = real('flame-strike');
   const great = spell('harm', { level: 6 });
-  const swift = spell('shield-of-faith', { time: 'reaction' });
+  const swift = spell('swift-ward', { time: 'reaction' });
   const wish = spell('wish', { classes: ['wizard'], level: 9, form: 'special', reach: 'self', dice: 0 });
   const rite = (level: number, more: Setup = {}) => pair(level, { far: 4, spells: [], entities: [big, great, swift, wish], rolls: [3, 3, 1], ...more });
-  const casts = (match: Match) => [...new Set(offered(match, 'cast').map((one) => one.spell))].sort();
+  const casts = (match: Match) => [...new Set([...offered(match, 'cast'), ...offered(match, 'castAt')].map((one) => one.spell))].sort();
 
   it('casts a Cleric spell of level 5 or lower, but no Reaction spell, with no slot or Material component', () => {
     expect(offers(rite(9))).not.toContain('clericIntervention');
     const match = rite(10);
     act(match, 'a', 'clericIntervention');
     expect(casts(match)).toEqual(['flame-strike']);
-    act(match, 'a', 'cast', { spell: 'flame-strike' });
+    act(match, 'a', 'castAt', { spell: 'flame-strike', mark: 'b' });
     expect([fields(match, 'a').slotsSpent, fields(match, 'a').action, uses(match, 'divineIntervention'), signals(match, 'spell.cast').length]).toEqual([{}, 0, 0, 1]);
   });
 
@@ -398,12 +404,12 @@ describe('creating a Cleric', () => {
     space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 3000 }, ...more,
   });
   const LIFE = ['aid', 'cure-wounds', 'lesser-restoration', 'mass-healing-word', 'revivify', 'aura-of-life', 'death-ward', 'greater-restoration', 'mass-cure-wounds'];
-  /** A spell to prepare of each level, and the Domain spells that the catalogue lacks. */
+  /** A spell to prepare of each level, and the Domain spells. */
   const stand = [
-    ...LIFE.map((id, i) => spell(id, { level: [2, 1, 2, 3, 3, 4, 4, 5, 5][i] })),
+    ...LIFE.map(real),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((level) => [0, 1, 2, 3, 4].map((n) => spell(`s${level}-${n}`, { level }))),
     ...[0, 1, 2, 3, 4, 5, 6].map((n) => spell(`c${n}`, { level: 0 })),
-    spell('guidance', { level: 0 }), spell('sacred-flame', { level: 0 }), spell('thaumaturgy', { level: 0 }), spell('bless'), spell('guiding-bolt'), spell('shield-of-faith'),
+    real('guidance'), spell('sacred-flame', { level: 0 }), spell('thaumaturgy', { level: 0 }), spell('bless'), real('guiding-bolt'), real('shield-of-faith'),
   ];
   const PACK = ['holy-symbol-amulet', 'blanket', 'holy-water', 'lamp', 'robe'];
   const catalogue = () => [{ id: 'armory', from: 'armory' }, ...PACK.map((id) => ({ id, from: id })), ...stand];

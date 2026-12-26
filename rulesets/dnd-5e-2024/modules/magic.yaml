@@ -153,7 +153,7 @@ functions:
     params: { who: creature, source: string, spell: spell }
     type: bool
     value: >-
-      !spell.material || (!spell.component && (who.noMaterial || who.castsBare || who.castsShaped)) || who.holds.exists(i, i.componentFor == spell.id)
+      !spell.material || spell.id in who.immaterial || (!spell.component && (who.noMaterial || who.castsBare || who.castsShaped)) || who.holds.exists(i, i.componentFor == spell.id || (spell.symbolWorth > 0 && i.holySymbol && i.price >= spell.symbolWorth))
         || (!spell.component && who.holds.exists(i, i.pouch || i.focusFor.exists(k, source == '' ? who.classed[k] : string(k) == classOf(who, source))
           || (i.category in ['rod', 'staff', 'wand'] && !i.mundane
             && ['sorcerer', 'warlock', 'wizard'].exists(k, source == '' ? who.classed[k] : k == classOf(who, source)))))
@@ -165,9 +165,9 @@ functions:
     type: bool
     value: >-
       needs == 'none' || ((!spell.verbal || who.castsBare || !('silenced' in who.conditions))
-        && (needs == 'immaterial' || !spell.component || !who.castsShaped)
-        && (who.freeHand || who.castsShaped || (who.castsBare ? needs == 'immaterial' || !spell.component
-          : !(spell.somatic || (spell.material && needs == 'all' && !who.noMaterial)))))
+        && (needs == 'immaterial' || !spell.component || spell.id in who.immaterial || !who.castsShaped)
+        && (who.freeHand || who.castsShaped || (who.castsBare ? needs == 'immaterial' || !spell.component || spell.id in who.immaterial
+          : !(spell.somatic || (spell.material && needs == 'all' && !who.noMaterial && !(spell.id in who.immaterial))))))
   rangeFor:
     doc: >-
       The feet a creature can cast a spell across, with what its features add to the spell's own range: those of the spell
@@ -254,9 +254,10 @@ functions:
     type: list<string>
     value: >-
       cel.bind(me, reports.me[0].fields,
-        (spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
+        (spell.id in reports.magicState[0].fields.ready ? cel.bind(at, reports.magicState[0].fields.readyVia,
+          at == '' || at in reports.magicState[0].fields.sources || reports.itemSpell.exists(r, r.fields.item == at) ? [at] : [])
           : spell.castSeconds > 0 || !hasTime(quickly(spell.time), me.action, me.bonus) ? [] : ownWays(spell))
-          + reports.itemSpell.filter(r, r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus)
+          + reports.itemSpell.filter(r, r.fields.spell == spell.id && !r.fields.long && (hasTime(r.fields.time, me.action, me.bonus)
             || (r.fields.time == 'action' && r.fields.held && 'magicItem' in me.may))).map(r, r.fields.item))
   castLevels:
     doc: The levels it can cast a spell at `via` one of its own ways or what lends it, lowest first.
@@ -322,6 +323,7 @@ globals:
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
+  lendsLong: { type: bool, default: false, doc: "The spell being lent takes its casting time of a minute or more, as from a scroll." }
 
 kinds:
   statBlock:
@@ -355,6 +357,7 @@ kinds:
       castSpared: { type: bool, default: false, carry: true, doc: "The casting under way takes no Material component, so it consumes none." }
       castsOnly: { type: string, default: "", carry: true, doc: "What alone it is asked to cast from now (`castNow`), or ''." }
       lent: { type: list<string>, default: [], carry: true, doc: "The keys of the spells it was last told are lent to it (`itemSpell`)." }
+      immaterial: { type: list<string>, default: [], doc: "Ids of the spells it casts with no Material component, one with a cost or consumed included." }
       farther: { type: "map<string,int>", default: {}, doc: "Feet a feature has added to the range of a spell, by the spell's id." }
       twoTargets: { type: list<string>, default: [], doc: "Ids of the spells it may cast on a second creature within 10 feet of the first." }
       # What its features have made of the casting under way, for one that `shapesSpells`.
@@ -566,6 +569,7 @@ kinds:
       material: { type: bool, default: false, public: true }
       component: { type: bool, default: false, public: true, doc: "It has a Material component with a cost or one it consumes, which must be at hand." }
       consumesComponent: { type: bool, default: false, public: true }
+      symbolWorth: { type: int, default: 0, public: true, doc: "Its component is a Holy Symbol worth at least this many Copper Pieces, or 0." }
       reach: { type: spellReach, default: feet, public: true, doc: "`touch` is within 5 feet, and `self` the caster alone." }
       range: { type: int, default: 0, public: true }
       targets: { type: int, default: 1, public: true, doc: "How many creatures a save or healing spell takes." }
@@ -589,6 +593,7 @@ kinds:
       autoFails: { type: list<creatureType>, default: [], public: true }
       disadvantaged: { type: list<creatureType>, default: [], public: true, doc: Creature types that save with Disadvantage. }
       friendly: { type: bool, default: false, public: true, doc: "It is aimed at the caster's own side, as healing is." }
+      anyone: { type: bool, default: false, public: true, doc: "It reaches a creature of either side, as a whisper does." }
       unwillingSave: { type: bool, default: false, public: true, doc: "A `special` spell's unwilling target may make its save, and is left unaffected on a success." }
       advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage while the caster's side fights it. }
       count: { type: int, default: 1, public: true, doc: "How many attacks or darts." }
@@ -597,6 +602,8 @@ kinds:
       dice: { type: int, default: 0, public: true }
       die: { type: int, default: 6, public: true }
       dicePerLevel: { type: int, default: 0, public: true }
+      moreDicePerLevel: { type: int, default: 0, public: true, doc: More dice of the second type for each slot level above the spell's. }
+      flatPerLevel: { type: int, default: 0, public: true, doc: Added to the rolls for each slot level above the spell's. }
       flat: { type: int, default: 0, public: true, doc: Added to each roll. }
       addsModifier: { type: bool, default: false, public: true, doc: Adds the caster's spellcasting modifier. }
       damageType: { type: damageType, default: force, public: true }
@@ -645,6 +652,7 @@ kinds:
       spellBonus: { type: int, default: 0, doc: "Added to its bearer's spell attack rolls, with its own numbers." }
       spells: { type: list<string>, default: [], doc: The ids of the spells it lets its bearer cast. }
       componentFor: { type: string, default: "", doc: The id of the spell it is the Material component of. }
+      holySymbol: { type: bool, default: false, doc: "A Holy Symbol, which some spells take as their component." }
       pouch: { type: bool, default: false, doc: A Component Pouch. }
       focusFor: { type: list<className>, default: [], doc: The classes it is a Spellcasting Focus for. }
 
@@ -693,6 +701,8 @@ relations:
   # What a lasting spell keeps up, and the spell whose lasting effect an effect is.
   upholds: { from: ongoing, to: effect, inverse: upheldBy, carry: true }
   gives: { from: effect, to: spell, inverse: givenBy, carry: true }
+  # Another effect of the same spell, with an entry of its own that is on no class's list. Whoever has the spell casts it so.
+  forms: { from: spell, to: spell, inverse: formOf }
   # What a creature has prepared, what it has learned to prepare, and what it always has prepared. Play changes the first
   # alone, so an import proves the other two.
   knows: { from: creature, to: spell, inverse: casters, carry: true }
@@ -705,7 +715,7 @@ reports:
   # its caster alone, `source` is what it is cast with the numbers of, and `needs` the components it takes. Where the lender
   # is an item it holds (`held`), an action for it is a Magic action that uses a magic item.
   itemSpell:
-    fields: { item: string, spell: string, levels: "list<int>", time: castTime, alone: bool, range: int, source: string, needs: componentNeed, held: bool }
+    fields: { item: string, spell: string, levels: "list<int>", time: castTime, alone: bool, range: int, source: string, needs: componentNeed, held: bool, long: bool }
   # What its features have made of its next casting, told while it `fitsSpells`: whether an action's casting time is a Bonus
   # Action (`quick`), the range in `feet` of each spell whose range has changed, at the same place in `keys` (`castKey`),
   # and the space it casts `from`, none for its own, with the squares that `takes`.
@@ -1244,7 +1254,7 @@ procedures:
               to: who
               report: itemSpell
               key: "via + '/' + spell.id"
-              with: { item: via, spell: spell.id, levels: levels, time: "time == 'action' && who.castsQuick ? 'bonus' : time", alone: alone, range: "rangeFor(who, from, spell)", source: from, needs: needs, held: "who.holds.exists(i, i.id == via)" }
+              with: { item: via, spell: spell.id, levels: levels, time: "time == 'action' && who.castsQuick ? 'bonus' : time", alone: alone, range: "rangeFor(who, from, spell)", source: from, needs: needs, held: "who.holds.exists(i, i.id == via)", long: game.lendsLong }
           - let: { keys: "keys + [via + '/' + spell.id]" }
 
   tellFitted:
@@ -1331,8 +1341,9 @@ procedures:
             then:
               - let: { time: "'bonus'" }
       - let:
+          takes: "needs == 'all' && !(spell.id in caster.immaterial)"
           heard: "needs != 'none' && spell.verbal && !caster.castsBare"
-          shown: "needs != 'none' && (caster.castsBare ? needs == 'all' && spell.component : spell.verbal || spell.somatic || (spell.material && needs == 'all'))"
+          shown: "needs != 'none' && (caster.castsBare ? takes && spell.component : spell.verbal || spell.somatic || (spell.material && takes))"
       - call: takeNumbers
         with: { caster: caster, from: from, numbers: "[0, 0, -99, 0]" }
         as: { before: was, held: had }
@@ -1340,7 +1351,7 @@ procedures:
       - if: "caster.castsOnly != ''"
         then:
           - set: { caster.castsOnly: "''" }
-      - if: "needs != 'all'"
+      - if: "!takes"
         then:
           - set: { caster.castSpared: true }
       - if: caster.fitsSpells
@@ -1502,7 +1513,8 @@ procedures:
     do:
       - if: "time == 'bonus'"
         then:
-          - set: { caster.bonus: "caster.bonus - 1" }
+          - call: takeBonus
+            with: { who: caster }
       - if: "time == 'action'"
         then:
           - set: { caster.action: "caster.action - 1" }
@@ -1529,7 +1541,8 @@ procedures:
     do:
       - let:
           done: >-
-            all.ongoing.filter(w, (via == '' || via in caster.castingAs) && w.caster == caster && w.casting && w.pending == 0 && w.spell.id == spell.id)
+            all.ongoing.filter(w, w.caster == caster && w.casting && w.pending == 0 && w.spell.id == spell.id
+              && (via == '' || via in caster.castingAs ? !caster.holds.exists(i, i.id == w.castFrom) : w.castFrom == via))
       - if: "done.size() > 0"
         then:
           # Released, it is no longer a spell kept up.
@@ -1575,6 +1588,10 @@ procedures:
         with: { work: work, caster: work.caster, spell: work.spell }
       - withdraw: { to: work.caster, report: sustained, key: work.id }
       - let: { touched: "work.upholds.map(e, e.affects)" }
+      # One the spell held smaller grows back, and moves to where it has room.
+      - let:
+          sizes: >-
+            all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))).map(c, c.id + '/' + string(c.squares))
       - each: held
         in: work.upholds
         do:
@@ -1586,6 +1603,13 @@ procedures:
         in: "all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id)) && c.hp > c.hpMax)"
         do:
           - set: { who.hp: who.hpMax }
+      - each: grown
+        in: >-
+          all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))
+            && !((c.id + '/' + string(c.squares)) in sizes))
+        do:
+          - emit: creature.growing
+            with: { creature: grown, size: grown.curSize, refused: false }
 
   lapse:
     doc: A spell that was there to leave an effect, and has none left, is over.
@@ -1636,7 +1660,7 @@ procedures:
           n: >-
             (spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice)
               + spell.dicePerLevel * max(0, level - spell.level)
-      - let: { total: 0, more: 0 }
+      - let: { total: 0, more: 0, extraDice: "spell.moreDice + spell.moreDicePerLevel * max(0, level - spell.level)" }
       # A rule that rolls its own dice gives back what each came to.
       - let: { own: "range(0)" }
       - if: "n > 0 && spell.ownDice"
@@ -1645,16 +1669,16 @@ procedures:
             with: { caster: caster, spell: spell, dice: "n * times", faces: "range(0)" }
             as: { made: faces }
           - let: { own: made, total: "made.sum()" }
-      - if: "n > 0 && !spell.ownDice && !caster.shapesSpells"
+      - if: "n > 0 && !spell.ownDice && !caster.shapesSpells && !caster.inspiration"
         then:
           - roll: { as: first, n: "n * times", d: spell.die }
           - let: { total: first }
-      - if: "spell.moreDice > 0 && !caster.shapesSpells"
+      - if: "extraDice > 0 && !caster.shapesSpells && !caster.inspiration"
         then:
-          - roll: { as: second, n: "spell.moreDice * times", d: spell.moreDie }
+          - roll: { as: second, n: "extraDice * times", d: spell.moreDie }
           - let: { more: second }
       # One whose features may change the roll has each die apart.
-      - if: "caster.shapesSpells && (n > 0 || spell.moreDice > 0)"
+      - if: "(caster.shapesSpells || caster.inspiration) && (n > 0 || extraDice > 0)"
         then:
           - let: { faces: own, others: "range(0)" }
           - each: i
@@ -1663,23 +1687,33 @@ procedures:
               - roll: { as: face, d: spell.die }
               - let: { faces: "faces + [face]" }
           - each: i
-            in: "range(spell.moreDice * times)"
+            in: "range(extraDice * times)"
             do:
               - roll: { as: face, d: spell.moreDie }
               - let: { others: "others + [face]" }
+          - call: inspireDice
+            with: { who: caster, faces: faces, die: spell.die }
+            as: { inspired: made }
+          - let: { faces: inspired }
+          # Inspiration left goes to the other dice.
+          - call: inspireDice
+            with: { who: caster, faces: others, die: spell.moreDie }
+            as: { further: made }
+          - let: { others: further }
           - emit: spell.rolled
             with:
               caster: caster
               spell: spell
               level: level
               damageType: "turned(caster.castTurns, caster.castPicked.size() > 0 ? caster.castPicked[0] : spell.damageType)"
-              heals: "spell.form in ['heal', 'temporary']"
+              heals: "spell.form in ['heal', 'temporary'] || (spell.form == 'special' && spell.friendly)"
               dice: faces
               moreDice: others
               bonus: 0
               moreBonus: 0
             as: { kept: dice, besides: moreDice, added: bonus, extra: moreBonus }
           - let: { total: "([added] + kept).sum()", more: "([extra] + besides).sum()" }
+      - let: { total: "total + spell.flatPerLevel * max(0, level - spell.level)" }
 
   wound:
     doc: Deals a spell's damage to one creature, its two types as two amounts.
@@ -1905,6 +1939,15 @@ procedures:
             do:
               - set: { work.choices: "spell.options", work.spell: picked }
 
+  castAs:
+    doc: The spell a caster has just cast has the effect of one of its `forms`, which the casting keeps up.
+    params: { caster: creature, spell: spell, form: spell }
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - set: { work.spell: form }
+
   reach:
     doc: Gives a target's own magic its chance against a spell. `struck` is who it affects, the caster where it is turned back.
     params: { caster: creature, spell: spell, level: int, target: creature, only: bool }
@@ -2111,7 +2154,7 @@ procedures:
                             as: { total: total, second: more }
                           - if: "victim.healsMax"
                             then:
-                              - let: { total: "spell.die * ((spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice) + spell.dicePerLevel * max(0, level - spell.level))" }
+                              - let: { total: "spell.die * ((spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice) + spell.dicePerLevel * max(0, level - spell.level)) + spell.flatPerLevel * max(0, level - spell.level)" }
                           - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
                           - if: "spell.form == 'heal'"
                             then:
@@ -2246,21 +2289,30 @@ intents:
         in: >-
           cel.bind(me, reports.me[0].fields,
             all.spell.filter(s, (s.castSeconds > 0 || s.ritual) && me.able && !me.hindered && !me.formMute && me.action > 0
-              && (s.id in reports.spellbook[0].fields.spells || riteWays(s).size() > 0) && !(s.id in reports.magicState[0].fields.ready)))
-      via: { type: string, in: "ownWays(spell) + riteWays(spell)" }
+              && (s.id in reports.spellbook[0].fields.spells || riteWays(s).size() > 0 || reports.itemSpell.exists(r, r.fields.spell == s.id && r.fields.long))
+              && !(s.id in reports.magicState[0].fields.ready)))
+      via:
+        type: string
+        in: >-
+          (spell.id in reports.spellbook[0].fields.spells || riteWays(spell).size() > 0 ? ownWays(spell) + riteWays(spell) : [])
+            + reports.itemSpell.filter(r, r.fields.spell == spell.id && r.fields.long).map(r, r.fields.item)
       rite:
         type: bool
-        in: "!spell.ritual ? [false] : spell.castSeconds == 0 || via in riteWays(spell) ? [true] : [true, false]"
+        in: >-
+          !spell.ritual || reports.itemSpell.exists(r, r.fields.item == via) ? [false]
+            : spell.castSeconds == 0 || via in riteWays(spell) ? [true] : [true, false]
       slot:
         type: int
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            rite ? [spell.level] : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+            rite ? [spell.level] : reports.itemSpell.exists(r, r.fields.item == via) ? castLevels(spell, via)
+              : slotsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
       pool:
         type: slotPool
         in: >-
           cel.bind(m, reports.magicState[0].fields,
-            rite ? ['none'] : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+            rite ? ['none'] : reports.itemSpell.exists(r, r.fields.item == via) ? ['item']
+              : poolsFor(m.slotCounts, m.pactLeft, m.pactAt, false, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -2277,7 +2329,7 @@ intents:
             level: slot
             pool: pool
             concentration: true
-            castFrom: actor.castFrom
+            castFrom: "via != '' && !(via in actor.castingAs) ? via : actor.castFrom"
             casting: true
             kept: true
             pending: "spell.castSeconds + (rite ? 600 : 0)"
@@ -2345,8 +2397,8 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, onlySelf(spell, via) ? c.key == reports.known[0].fields.self
-            : (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-              && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers))
+            : (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
+              && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
               && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
       cel.bind(me, reports.me[0].fields,
@@ -2623,8 +2675,8 @@ intents:
         in: >-
           cel.bind(a, reports.aiming[0].fields,
             cel.bind(spell, all.spell.filter(s, s.id == a.spell)[0],
-              reports.contact.filter(c, (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-                && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers))
+              reports.contact.filter(c, (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
+                && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
                 && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)
                 && (!a.distinct || !(c.key in a.chosen))
                 && nearEnough(c.fields.pos, c.fields.takes)

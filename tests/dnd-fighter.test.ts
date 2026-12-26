@@ -11,14 +11,15 @@ import { d20s, fields, offers, rule, signals, table, value, type Table, type Who
 const act = (match: Match, intent: string, params: Record<string, unknown> = {}, seat = 'a') => {
   rollSaves(match);
   // Heroic Warrior's Heroic Inspiration asks after every D20 Test.
-  if (intent !== 'keepDice') keep(match);
+  if (!intent.startsWith('keep')) keep(match);
   choose(match, seat, intent, params);
   rollSaves(match);
-  if (intent !== 'keepDice') keep(match);
+  if (!intent.startsWith('keep')) keep(match);
 };
 const keep = (match: Match) => {
-  while (offers(match).includes('keepDice')) {
-    choose(match, match.advance()!.seat, 'keepDice', {});
+  // It asks after damage dice too.
+  for (let kept; (kept = ['keepDice', 'keepSummed'].find((one) => offers(match).includes(one))); ) {
+    choose(match, match.advance()!.seat, kept, {});
     rollSaves(match);
   }
 };

@@ -11,7 +11,7 @@ type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: str
 const content = (file: string) => (readYaml(`rulesets/dnd-5e-2024/content/${file}.yaml`) as { entries: Record<string, Entry> }).entries;
 const ENTRIES = { ...content('spells'), ...content('spells-2') };
 /** The attacks and stat block of the monsters that its spells raise. */
-const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghast-bite'].includes(id));
+const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghast-bite', 'mummy-curse', 'mummy-fist'].includes(id));
 const OWN = [...RAISED, ...Object.entries(content('spells-2'))];
 /** Every entry of this place, and the stat blocks the catalogue's spells call, but not the blasts `table` has its own. */
 const entities = [
@@ -475,6 +475,23 @@ describe('Enlarge/Reduce', () => {
     end(small, 'a');
     act(small, 'b', 'attack', { target: 'a' });
     expect(lost(small, 'a')).toBe(2);
+  });
+  /** A room two squares wide and high that ends at x 4. */
+  const room = { legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [['....#...', '....#...'], ['....#...', '....#...']], levels: 4 };
+  it('does not grow one that has no room to', () => {
+    const match = duel(['enlarge-reduce'], { at: [0, 0] }, { side: 'a', at: [2, 0] }, { space: { ...room, rows: [['....#...', '###.#...'], ['....#...', '###.#...']] } });
+    act(match, 'a', 'castResize', { spell: 'enlarge-reduce', via: '', option: 'enlarge-reduce-enlarge', target: 'b' });
+    expect(value(match, 'b', 'curSize')).toBe('medium');
+  });
+  it('moves one that grows back, as taking a form does', () => {
+    const match = duel(['enlarge-reduce'], { at: [0, 0] }, { side: 'a', at: [2, 0], fields: { size: 'large', hitDice: 8 } }, { space: room });
+    act(match, 'a', 'castResize', { spell: 'enlarge-reduce', via: '', option: 'enlarge-reduce-reduce', target: 'b' });
+    end(match, 'a');
+    act(match, 'b', 'move', { mode: 'walk', to: { x: 3, y: 0, z: 0 } });
+    end(match, 'b');
+    act(match, 'a', 'dismiss');
+    match.advance();
+    expect([value(match, 'b', 'curSize'), fields(match, 'b').pos.x]).toEqual(['large', 2]);
   });
   it('resizes an object for as long as it lasts', () => {
     const match = duel(['enlarge-reduce'], {}, {}, { entities: [crate()] });

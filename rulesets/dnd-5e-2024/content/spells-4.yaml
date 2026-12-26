@@ -150,10 +150,10 @@ entries:
   # Creatures, and what is done for and to them.
   mending:
     kind: spell
-    fields: { classes: [bard, cleric, druid, sorcerer, wizard], name: Mending, level: 0, school: transmutation, form: special, reach: touch, material: true, castSeconds: 60 }
+    fields: { classes: [bard, cleric, druid, sorcerer, wizard], name: Mending, level: 0, school: transmutation, form: special, reach: touch, anyone: true, material: true, castSeconds: 60 }
   message:
     kind: spell
-    fields: { classes: [bard, druid, sorcerer, wizard], name: Message, level: 0, school: transmutation, form: special, range: 120, verbal: false, material: true }
+    fields: { classes: [bard, druid, sorcerer, wizard], name: Message, level: 0, school: transmutation, form: special, range: 120, anyone: true, verbal: false, material: true }
   prestidigitation:
     kind: spell
     fields: { classes: [bard, sorcerer, warlock, wizard], name: Prestidigitation, level: 0, school: transmutation, form: own, range: 10 }
@@ -162,7 +162,7 @@ entries:
     fields: { classes: [cleric, druid, paladin], name: Purify Food and Drink, level: 1, school: transmutation, form: own, range: 10, ritual: true }
   pass-without-trace:
     kind: spell
-    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: feet, range: 30, targets: 99, friendly: true, material: true, checkBonus: 10, skills: [stealth],
+    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: self, size: 30, material: true, auraCheck: 10, skills: [stealth],
       concentration: true, lasts: 3600 }
   prayer-of-healing:
     kind: spell
@@ -193,7 +193,7 @@ entries:
       longCast: true, deadWithin: 864000, needsBody: false, restoresParts: true, types: [humanoid] }
   seeming:
     kind: spell
-    fields: { classes: [bard, sorcerer, wizard], name: Seeming, level: 5, school: illusion, form: special, range: 30, lasts: 28800, save: cha, unwillingSave: true, targets: 99 }
+    fields: { classes: [bard, sorcerer, wizard], name: Seeming, level: 5, school: illusion, form: special, range: 30, anyone: true, lasts: 28800, save: cha, unwillingSave: true, targets: 99 }
   resurrection:
     kind: spell
     fields: { classes: [bard, cleric], name: Resurrection, level: 7, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600,

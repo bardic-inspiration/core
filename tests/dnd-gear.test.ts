@@ -565,6 +565,16 @@ describe('a Ladder', () => {
     expect([fields(match, 'b').pos, lost(match)]).toEqual([{ x: 4, y: 0, z: 2 }, 0]);
   });
 
+  it('can be a rope hung from a Grappling Hook', () => {
+    const match = table([{ id: 'b', at: [2, 0, 0] }, { id: 'a', at: [6, 0, 2] }], {
+      entities: from('grappling-hook', 'rope'), links: holds('b', 'grappling-hook', 'rope'), space: yard, rolls: [18],
+    });
+    act(match, 'b', 'throwGrapple', { item: 'grappling-hook', at: { x: 3, y: 0, z: 2 } });
+    climb(match, 'walk', 3, 0);
+    climb(match, 'climb', 3, 1);
+    expect(fields(match, 'b').pos).toEqual({ x: 3, y: 0, z: 1 });
+  });
+
   it('is taken up again, and drops whoever is on it', () => {
     // Nothing else to hold on to.
     const match = raised([4, 0, 0], drawn('........', '........', '........'));
@@ -620,7 +630,7 @@ describe('what ends', () => {
 
   it('offers a burnt-out torch no longer', () => {
     const torch = { id: 't', from: 'torch-light', fields: { lit: true, burnSeconds: 10 } };
-    const match = kit([], {}, {}, { entities: [torch], links: holds('a', 't') });
+    const match = kit([], {}, {}, { entities: [torch], links: [...holds('a', 't'), { rel: 'wields', from: 'a', to: 'torch-as-weapon' }] });
     rule(match, 'a', 'advanceTime', { seconds: 60 });
     expect([item(match, 't'), match.request().reports.gear?.some((r) => r.key === 't') ?? false]).toEqual([undefined, false]);
   });
@@ -654,5 +664,38 @@ describe('what the SRD says of a few pieces of gear', () => {
     const match = kit(['pouch'], {}, {}, { entities: [rock], links: holds('a', 'rock') });
     rule(match, 'a', 'stash', { item: 'rock', container: 'pouch' });
     expect(value(match, 'a', 'holds.map(i, i.id)')).toContain('rock');
+  });
+});
+
+describe('a flask thrown at an object', () => {
+  const crate = { id: 'crate', kind: 'thing', fields: { name: 'crate', material: 'wood', flammable: true, toughness: 30 } };
+  const throwAt = (flask: string, rolls: number[] = []) => {
+    const match = kit([flask], {}, {}, { entities: [crate], rolls });
+    rule(match, 'a', 'throwAtThing', { item: flask, thing: 'crate' });
+    match.advance();
+    return match;
+  };
+
+  it('deals an Acid’s damage with no save', () => {
+    const match = throwAt('acid', [3, 4]);
+    expect([item(match, 'crate')?.hp, item(match, 'acid')]).toEqual([23, undefined]);
+  });
+
+  it('sets what is flammable alight with Alchemist’s Fire', () => {
+    expect(item(throwAt('alchemists-fire', [2]), 'crate')?.burning).toBe(true);
+  });
+
+  it('covers it in Oil', () => {
+    expect(item(throwAt('oil'), 'crate')?.oiled).toBe(60);
+  });
+});
+
+describe('a Ring of Regeneration', () => {
+  const worn = (rolls: number[]) => kit(['ring-of-regeneration'], { fields: { missingParts: true, attuned: ['ring-of-regeneration'] } }, {}, { rolls });
+  const after = (match: Match, days: number) => (rule(match, 'a', 'advanceTime', { seconds: days * 86400 }), match.advance(), fields(match, 'a').missingParts);
+
+  it('regrows a lost part after 1d6 + 1 days', () => {
+    const match = worn([2, ...Array(1000).fill(1)]);
+    expect([after(match, 2), after(match, 1)]).toEqual([true, false]);
   });
 });

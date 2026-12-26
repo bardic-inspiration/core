@@ -84,7 +84,7 @@ reactions:
         in: "who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyIn == 0 && usable(who, i))"
         do:
           - each: one
-            in: "all.spell.filter(s, s.id in thing.casts && s.castSeconds == 0)"
+            in: "all.spell.filter(s, s.id in thing.casts)"
             do:
               - let:
                   levels: >-
@@ -97,6 +97,8 @@ reactions:
               - if: >-
                   thing.scrollSpell == '' || (!who.blinded && !who.illiterate && (who.readsScrolls || onItsList(who, one)))
                 then:
+                  # One of a minute or more takes that long, unless the item changes its time.
+                  - set: { game.lendsLong: "one.castSeconds > 0 && !(one.id in thing.spellTime)" }
                   - call: offerSpell
                     with:
                       who: who
@@ -110,6 +112,7 @@ reactions:
                       needs: "thing.scrollSpell != '' ? 'immaterial' : thing.needsComponents ? 'all' : 'none'"
                       told: told
                     as: { told: keys }
+                  - set: { game.lendsLong: "false" }
   - on: spell.sourced
     doc: The item gives the casting its numbers, and the lowest caster level.
     do:

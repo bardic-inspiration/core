@@ -65,7 +65,6 @@ const documents = Object.values(readProject(`rulesets/${NAME}`).content) as Reco
 const idsOfKind = (kind: string) => documents.flatMap((doc) => Object.entries(doc.entries ?? {}).filter(([, one]) => (one as any).kind === kind).map(([id]) => id));
 const EXTRA = Object.fromEntries([
   ...[6, 7, 8, 9].map((level) => [`arcane-${level}`, level] as const),
-  ['hex', 1] as const,
 ].map(([id, level]) => [id, { kind: 'spell', fields: spell(id, { level }).fields }]));
 const everything = {
   format: 4, content: { id: 'warlock-tests', version: registry.version, title: 'Warlock tests' }, ruleset: { id: NAME, version: registry.version },
@@ -212,8 +211,9 @@ describe('an at-will invocation', () => {
   });
 
   it('takes the most on the die of False Life for Fiendish Vigor', () => {
-    const vigor = spell('false-life', { form: 'temporary', reach: 'self', dice: 2, die: 4, flat: 4 });
-    const match = duel(5, ['fiendishVigor'], [1, 1], { more: { entities: [vigor] } });
+    const { kind, fields: shipped } = content.entries.get('false-life')!;
+    const vigor = { id: 'false-life', kind, fields: { ...shipped } };
+    const match = duel(5, ['fiendishVigor'], [1, 1], { a: { fields: { noMaterial: true } }, more: { entities: [vigor] } });
     act(match, 'a', 'cast', { spell: 'false-life' });
     expect(fields(match, 'a').tempHp).toBe(12);
   });
@@ -251,6 +251,17 @@ describe('sight', () => {
     expect(value(duel(5, []), 'a', 'curDarkvision')).toBe(0);
   });
 
+  it('sees through magical Darkness for Devil’s Sight', () => {
+    const dark = spell('dark', { level: 0, form: 'area', shape: 'sphere', size: 5, range: 60, gloom: true, darkens: true, onAppear: false, lasts: 600, dice: 0 });
+    const seen = (invocations: string[]) => {
+      const match = duel(5, invocations, [], { b: { at: [7, 2] }, spells: [dark], a: { fields: { darkvision: 120 } } });
+      act(match, 'a', 'castAt', { spell: 'dark', mark: 'b' });
+      return read(match.registry, match.scenario, match.state,
+        "all.creature.exists(a, a.id == 'a' && all.creature.exists(b, b.id == 'b' && sees(a, b) && spots(a, b.pos)))");
+    };
+    expect([seen([]), seen(['devilsSight'])]).toEqual([false, true]);
+  });
+
   it('has Truesight to 30 feet for Witch Sight', () => expect(value(duel(15, ['witchSight']), 'a', 'curTruesight')).toBe(30));
 });
 
@@ -271,6 +282,14 @@ describe('Gaze of Two Minds', () => {
   it('takes a Bonus Action to perceive through a creature it touches, with its special senses', () => {
     const match = connected();
     expect([fields(match, 'a').bonus, fields(match, 'a').gazeOn, value(match, 'a', 'curDarkvision')]).toEqual([0, 'c', 60]);
+  });
+
+  it('has the senses of a creature that itself perceives through another', () => {
+    const gazer: Who = { ...friend, fields: { ...friend.fields, warlockLevel: 5, invocations: ['gazeOfTwoMinds'], gazeOn: 'd' } };
+    const match = duel(5, ['gazeOfTwoMinds'], [], { others: [gazer, { id: 'd', at: [1, 4], side: 'a', fields: { hitDice: 20, darkvision: 30, blindsight: 10 } }] });
+    act(match, 'a', 'gazeConnect', { other: 'c' });
+    expect(['curDarkvision', 'curBlindsight'].map((sense) => value(match, 'a', sense))).toEqual([60, 10]);
+    expect(['curDarkvision', 'curBlindsight'].map((sense) => value(match, 'c', sense))).toEqual([60, 10]);
   });
 
   it('lasts to the end of the next turn, and longer only if held', () => {
@@ -671,7 +690,7 @@ describe('changing what a Warlock knows on a level', () => {
   });
 
   it('replaces an arcanum with another of its level', () => {
-    const match = made(12, [warlock, ['quickSage'], ...Array.from({ length: 10 }, (): Pick => ['quickFiend']), warlock, ['warlockPick', { pick: 'eyebite' }], ['warlockPick', { pick: 'create-undead' }]]);
+    const match = made(12, [warlock, ['quickSage'], ...Array.from({ length: 10 }, (): Pick => ['quickFiend']), warlock, ['warlockPick', { pick: 'circle-of-death' }], ['warlockPick', { pick: 'create-undead' }]]);
     expect(hero(match).arcana).toEqual(['create-undead']);
   });
 

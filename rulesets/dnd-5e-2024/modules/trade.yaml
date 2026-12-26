@@ -393,7 +393,9 @@ intents:
               days: "goods.craftDays > 0 ? goods.craftDays : magic ? max(1, floorDiv(tables.magicDays[goods.rarity], goods.consumable ? 2 : 1)) : ceilDiv(goods.price, 1000)"
               cost: "goods.craftCost > 0 ? goods.craftCost : magic ? floorDiv(tables.magicCp[goods.rarity], goods.consumable ? 2 : 1) : floorDiv(goods.price, 2)"
               needed: >-
-                goods.craftTool != 'none' ? goods.craftTool : goods.category == 'ring' ? 'jewelers'
+                goods.craftTool != 'none' ? cel.bind(ready, ([goods.craftTool] + goods.otherCraftTools).filter(k,
+                    k in actor.ownTools && actor.holds.exists(i, i.tool == k)), ready.size() > 0 ? ready[0] : goods.craftTool)
+                  : goods.category == 'ring' ? 'jewelers'
                   : goods.category in ['rod', 'staff', 'wand'] ? 'woodcarvers' : goods.category == 'scroll' ? 'calligraphers'
                   : goods.category == 'potion' ? (actor.holds.exists(i, i.tool == 'alchemists') ? 'alchemists' : 'herbalism') : 'tinkers'
           - let: { supplied: false, started: "all.work.exists(w, w.maker == actor.id && w.product == goods.id)" }

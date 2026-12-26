@@ -122,7 +122,7 @@ It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment)
 
 ### The `combat` module
 
-Requires `[core, equipment]`. It is built, but for [where a lasting area is offered](#areas): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
+Requires `[core, equipment]`. It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
 
 ### The `magic` module
 
@@ -146,42 +146,6 @@ Each class's level, an `int` field it adds to `creature`, and its features and S
 Requires `[core, equipment, combat, magic]`. Owns:
 
 Reusable monster trait and action parts.
-
-## Position
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182), built by [#369](https://github.com/bardic-inspiration/core/issues/369).
-
-**What.** What is left of where a creature stands. The space, a creature's room
-in it, squeezing, and growing into a form are [built](../docs/rulesets/dnd-5e-2024.md#position).
-
-**Shape.**
-
-- A trait that lets a creature through a space as narrow as 1 inch, such as
-  Amorphous, takes away what moving squeezed costs.
-- A creature that grows any other way than by taking a form, as when a form ends
-  and it is larger again, keeps its anchor or moves as taking a form does, and
-  where there is no room the change does not happen.
-
-**Not changing.** The [format](../docs/format.md#vertical-space) and the [host contract](../docs/host.md#vertical-space).
-
-**Makes false.** Nothing found.
-
-## Areas
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182), built by [#369](https://github.com/bardic-inspiration/core/issues/369).
-
-**What.** Where a spell that stays or arrives is offered. [Areas](../docs/rulesets/dnd-5e-2024.md#areas) are built, and
-a lasting one is offered as one that is over at once is.
-
-**Shape.**
-
-- **A summoned creature and a teleport** are offered each cell in range that the ground holds up, with a
-  [ranged](../docs/format.md#intents) `up`: the feet above that cell, in steps of 5. A summoned creature is offered only
-  the cells beside a creature its caster knows of.
-
-**Not changing.** What a ranged param is, and that a gate can't read one.
-
-**Makes false.** Nothing beyond what the [Goal](#goal) lists.
 
 ## Stat blocks and forms
 

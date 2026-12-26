@@ -47,9 +47,12 @@ kinds:
       deflects: { type: bool, default: false, carry: true }
       deflectsFar: { type: bool, default: false, carry: true }
       rerolledSave: { type: bool, default: false, carry: true }
-      windStepped: { type: bool, default: false, carry: true, doc: Has used Step of the Wind this turn. }
       windRider: { type: string, default: "", carry: true, doc: Whom Heightened Step of the Wind carries along. }
     derived:
+      # Fleet Step
+      followsBonus: { sources: { fleetStep: "self.monkLevel >= 11 && self.monkPath == 'openHand'" } }
+      # Self-Restoration
+      fasts: { sources: { selfRestoration: "self.monkLevel >= 10" } }
       classLevels: { sources: { monk: "c == 'monk' ? self.monkLevel : 0" } }
       classHitDie: { sources: { monk: "c == 'monk' ? 8 : 0" } }
       classPrimary: { sources: { monk: "c == 'monk' && self.ability['dex'] >= 13 && self.ability['wis'] >= 13" } }
@@ -162,17 +165,12 @@ reactions:
             path: who.monkPath
             martial: who.martialArts
             bonusLeft: "who.bonus > 0"
-            # Fleet Step, after a Bonus Action that was not Step of the Wind.
-            fleet: >-
-              who.monkLevel >= 11 && who.monkPath == 'openHand' && who.acting && who.bonus == 0 && !who.windStepped
+            # Fleet Step, right after a Bonus Action that was not Step of the Wind.
+            fleet: who.justBonus
             palm: "who.monkLevel >= 17 && all.effect.exists(e, e.quivering && e.source == who)"
             ailments: "who.monkLevel >= 10 ? who.conditions.filter(c, c in ['charmed', 'frightened', 'poisoned']) : []"
 
   # ---- Each turn ----
-  - on: turn.start
-    when: "actor.monkLevel >= 10"
-    do:
-      - set: { actor.windStepped: false }
   - on: turn.start
     when: "actor.monkLevel >= 18 && !actor.defeated && actor.able && focusLeft(actor) >= 3 && !actor.effects.exists(e, e.fortified)"
     do:
@@ -470,13 +468,15 @@ procedures:
       - call: grantGear
         with: { creature: creature, weapons: "['spear', 'dagger', 'dagger', 'dagger', 'dagger', 'dagger']", armor: "[]", gold: 11 }
   stepOfWind:
-    doc: Uses the Bonus Action, or Fleet Step in its place.
+    doc: Uses the Bonus Action, or with Fleet Step nothing, right after another. It isn't followed by itself.
     params: { who: creature }
     do:
-      - if: "who.bonus > 0"
+      - if: "!who.justBonus"
         then:
-          - set: { who.bonus: "who.bonus - 1" }
-      - set: { who.windStepped: true }
+          - call: takeBonus
+            with: { who: who }
+      - call: busy
+        with: { who: who }
 
 intents:
   monkTool:
@@ -598,7 +598,8 @@ intents:
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.monkState.size() > 0
         && reports.monkState[0].fields.martial
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: grantAttacks
         with: { who: actor, count: 1, parts: "['unarmed']", by: "'martialArts'" }
       - call: refresh
@@ -610,7 +611,8 @@ intents:
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.featureLeft.exists(r, r.key == 'focus' && r.fields.left > 0)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendFocus
         with: { who: actor, points: 1 }
       - call: grantAttacks
@@ -624,7 +626,8 @@ intents:
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.featureLeft.exists(r, r.key == 'focus' && r.fields.left > 0)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendFocus
         with: { who: actor, points: 1 }
       - set: { actor.disengaged: true, actor.dodging: true }
@@ -697,7 +700,8 @@ intents:
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.featureLeft.exists(r, r.key == 'wholenessOfBody' && r.fields.left > 0)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendFeature
         with: { creature: actor, feature: "'wholenessOfBody'" }
       - roll: { as: face, d: actor.martialDie }

@@ -114,11 +114,18 @@ reactions:
       - if: "windStops(mover)"
         then:
           - each: work
-            in: "all.ongoing.filter(w, w.placed && w.spell.gale && spaceAt(to, mover.takes).exists(p, p in w.cells))"
+            in: "all.ongoing.filter(w, w.placed && w.spell.gale && spaceAt(to, side).exists(p, p in w.cells))"
             do:
               - let:
                   barred: true
-                  met: "met + spaceAt(to, mover.takes).filter(p, p in work.cells)"
+                  met: "met + spaceAt(to, side).filter(p, p in work.cells)"
+  - on: creature.shoved
+    doc: Nor is one carried through it by force.
+    do:
+      - if: >-
+          windStops(target) && all.ongoing.exists(w, w.placed && w.spell.gale && spaceAt(to, target.takes).exists(p, p in w.cells))
+        then:
+          - let: { barred: true }
   - on: spell.ended
     when: "spell.gale"
     do:

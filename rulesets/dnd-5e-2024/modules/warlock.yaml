@@ -139,6 +139,7 @@ kinds:
         sources:
           devil: "warlockHas(self, 'devilsSight') ? 120 : 0"
           gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.curDarkvision)).max()"
+      gloomSight: { sources: { warlock: "warlockHas(self, 'devilsSight') ? 120 : 0" } }
       curBlindsight: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.curBlindsight)).max()" } }
       curTruesight:
         sources:

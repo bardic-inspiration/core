@@ -729,10 +729,31 @@ describe('what an item gives', () => {
     expect([str(16), str(20)]).toEqual([19, 20]);
   });
 
-  it('raises an ability score by 2, up to its maximum', () => {
-    const str = (score: number) =>
-      value(bears(['ioun-stone-of-strength'], { fields: { ability: { str: score, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } }), 'a', "curAbility['str']");
+  it('raises an ability score by 2, up to its maximum, once it is tossed into orbit', () => {
+    const stone = (score: number) => bears(['ioun-stone-of-strength'], { fields: { ability: { str: score, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } });
+    const str = (score: number) => {
+      const match = stone(score);
+      match.advance();
+      choose(match, 'a', 'tossStone', { item: 'ioun-stone-of-strength' });
+      match.advance();
+      return value(match, 'a', "curAbility['str']");
+    };
+    expect(value(stone(16), 'a', "curAbility['str']")).toBe(16);
     expect([str(16), str(19), str(20)]).toEqual([18, 20, 20]);
+  });
+
+  it('seizes and stows an orbiting stone, which then does nothing', () => {
+    const match = bears(['ioun-stone-of-strength'], { fields: { ability: { str: 16, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } });
+    match.advance();
+    choose(match, 'a', 'tossStone', { item: 'ioun-stone-of-strength' });
+    match.advance();
+    choose(match, 'a', 'endTurn');
+    match.advance();
+    choose(match, 'b', 'endTurn');
+    match.advance();
+    choose(match, 'a', 'seizeStones', { item: 'ioun-stone-of-strength' });
+    match.advance();
+    expect(value(match, 'a', "curAbility['str']")).toBe(16);
   });
 
   it('adds 5 to Sleight of Hand checks, and gives no proficiency', () => {

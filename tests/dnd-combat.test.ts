@@ -80,6 +80,14 @@ describe('a creature’s space', () => {
     expect([value(match, 'a', 'takes'), pos(match)]).toEqual([2, at(3, 1)]);
   });
 
+  it('pays nothing for squeezing through if it is amorphous', () => {
+    const house = map(['..#...', '......', '..#...'], ['..#...', '..#...', '..#...']);
+    const match = play([{ id: 'a', at: [0, 1, 0], fields: { ...big.fields, amorphous: true } }, { id: 'z', at: [5, 2, 0] }], { space: house });
+    const speed = left(match);
+    step(match, 1, 1);
+    expect([value(match, 'a', 'takes'), speed - left(match)]).toEqual([1, 5]);
+  });
+
   it('goes through no opening two sizes too small, and no wall', () => {
     // A Huge creature needs 2 by 2, and the door is 1 square.
     const house = map(['...#..', '......', '...#..'], ['...#..', '...#..', '...#..'], ['...#..', '...#..', '...#..']);
@@ -841,6 +849,26 @@ describe('a changed form', () => {
     expect(grow(map(['...#....', '...#....'], ['...#....', '...#....']), [2, 0, 0])).toEqual(['large', at(1)]);
     // A corridor one square wide holds no Large space whole.
     expect(grow(map(['........', '########'], ['........', '########']), [2, 0, 0])).toEqual(['medium', at(2)]);
+  });
+
+  const cub = { id: 'cub', kind: 'statBlock', fields: { ...bear.fields, name: 'Cub', size: 'medium' } };
+  /** A Large `a` takes a Medium form, steps to `x`, and its form ends. */
+  const shrunk = (space: Record<string, unknown>, x: number) => {
+    const match = play([{ id: 'a', at: [0, 0, 0], fields: { size: 'large', hitDice: 8 } }, { id: 'z', at: [7, 0, 0] }], {
+      space, entities: [cub, { id: 'beasts', kind: 'catalogue', fields: { name: 'Beasts' } }], links: [{ rel: 'offers', from: 'beasts', to: 'cub' }],
+    });
+    rule(match, 'a', 'assumeShape', { form: 'cub', keeps: 'polymorph', temporary: 3, lasts: 0 });
+    for (let to = 1; to <= x; to++) step(match, to);
+    match.advance();
+    rule(match, 'a', 'revertShape', {});
+    return [value(match, 'a', 'curSize'), pos(match)];
+  };
+
+  it('keeps its form where it would have no room to grow back, and else moves as taking a form does', () => {
+    // A corridor one square wide holds no Large space whole.
+    expect(shrunk(map(['........', '....####'], ['........', '....####']), 5)).toEqual(['medium', at(5)]);
+    // Against the end of a room two squares wide, it takes the square behind it too.
+    expect(shrunk(map(['....#...', '....#...'], ['....#...', '....#...']), 3)).toEqual(['large', at(2)]);
   });
 });
 

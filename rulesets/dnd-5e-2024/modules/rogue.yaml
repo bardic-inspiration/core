@@ -278,7 +278,8 @@ reactions:
     doc: "Reliable Talent: a d20 of 9 or lower is a 10 on a check that uses a proficiency."
     when: >-
       test == 'check' && roller.rogueLevel >= 7
-        && skills.exists(s, roller.ownSkills.exists(k, string(k) == string(s)))
+        && (skills.exists(s, roller.ownSkills.exists(k, string(k) == string(s)))
+          || (game.tool != '' && roller.ownTools.exists(t, string(t) == game.tool)))
     do:
       - let: { first: "max(first, 10)", second: "mode == 0 ? second : max(second, 10)" }
 
@@ -396,7 +397,8 @@ intents:
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.rogue.exists(r, r.fields.aim)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - create: { kind: effect, as: aim, fields: { source: actor, ends: "'turnEnd'", rogueAim: true } }
       - link: { rel: affects, from: aim, to: actor }
       - create: { kind: effect, as: rooted, fields: { source: actor, ends: "'turnEnd'", stops: true } }

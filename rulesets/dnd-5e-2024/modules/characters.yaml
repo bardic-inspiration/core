@@ -449,6 +449,12 @@ procedures:
           - if: "spare.size() > 0"
             then:
               - link: { rel: holds, from: creature, to: "spare[0]" }
+              # One that is also a weapon is carried as that weapon too.
+              - each: also
+                in: "spare[0].doubles"
+                do:
+                  - call: takeWeapon
+                    with: { creature: creature, weapon: also }
 
   grantCasting:
     doc: >-

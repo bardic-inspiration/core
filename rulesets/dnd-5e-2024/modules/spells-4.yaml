@@ -169,7 +169,7 @@ reactions:
 
   # Phantasmal Killer.
   - on: turn.end
-    when: "actor.effects.size() > 0"
+    when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: mark
         in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'phantasmal-killer'))"
@@ -418,8 +418,8 @@ reactions:
   - on: spell.aimed
     when: "spell.id == 'power-word-heal' && hit && !target.dead"
     do:
-      - call: heal
-        with: { target: target, amount: target.hpMax }
+      - call: healBySpell
+        with: { caster: caster, spell: spell, level: level, target: target, amount: target.hpMax }
       - if: "target.prone && target.reaction > 0 && !target.incapacitated"
         then:
           - call: refresh
@@ -516,7 +516,7 @@ reactions:
           - call: strikeRay
             with: { caster: caster, spell: spell, target: target, face: face, failed: hit }
   - on: turn.end
-    when: "actor.effects.size() > 0"
+    when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: mark
         in: "actor.effects.filter(e, e.ray == 'indigo' && e.condition == 'restrained')"

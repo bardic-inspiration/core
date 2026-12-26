@@ -115,11 +115,16 @@ reactions:
         with: { target: target, condition: "'restrained'" }
       - if: "dest.size() > 0"
         then:
-          - let: { from: target.pos }
-          - set: { target.pos: "dest[0]" }
-          - set: { grip.lifted: "!rests(target.pos, target.takes)" }
-          - emit: creature.entered
-            with: { creature: target, from: from }
+          - call: forced
+            with: { target: target, to: "dest[0]" }
+            as: { no: stopped }
+          - if: "!no"
+            then:
+              - let: { from: target.pos }
+              - set: { target.pos: "dest[0]" }
+              - set: { grip.lifted: "!rests(target.pos, target.takes)" }
+              - emit: creature.entered
+                with: { creature: target, from: from }
   - on: turn.end
     when: "game.ongoings > 0"
     do:
@@ -155,11 +160,19 @@ reactions:
       - each: work
         in: >-
           all.ongoing.filter(w, w.placed && w.spell.hut && !(mover.id in w.spared)
-            && hutHolds(w, from, mover.takes) != hutHolds(w, to, mover.takes))
+            && hutHolds(w, from, was) != hutHolds(w, to, side))
         do:
           - let:
               barred: true
-              met: "met + spaceAt(to, mover.takes).filter(c, zoneHolds(work, work.origin, work.aim, c, 1))"
+              met: "met + spaceAt(to, side).filter(c, zoneHolds(work, work.origin, work.aim, c, 1))"
+  - on: creature.shoved
+    doc: Nor does force carry one through it.
+    do:
+      - if: >-
+          all.ongoing.exists(w, w.placed && w.spell.hut && !(target.id in w.spared)
+            && hutHolds(w, from, target.takes) != hutHolds(w, to, target.takes))
+        then:
+          - let: { barred: true }
   - on: spell.ended
     when: "spell.hut"
     do:

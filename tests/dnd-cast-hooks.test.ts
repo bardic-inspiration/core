@@ -3,10 +3,16 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match, Registry } from '../src/index.ts';
+import { readContent } from '../src/load.ts';
 import { readProject } from '../src/node.ts';
 import { choose, rollSaves } from './helpers.ts';
 import { fields, inflict, registry, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 
+/** A spell as content ships it. */
+const shipped = (id: string) => {
+  const { kind, fields } = readContent(registry, 'dnd-5e-2024').entries.get(id)!;
+  return { id, kind, fields: { ...fields } };
+};
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', ...more } });
 const is = (name: string) => `'${name}' in self.tags`;
@@ -350,6 +356,25 @@ describe('Subtle Spell, for the Sorcerer', () => {
     expect(signals(match, 'spell.cast')[0]).toMatchObject({ heard: false, shown: false });
   });
 
+  it('needs no costly component for a spell that a feature waives it for, with a slot too, as Dragon Companion', () => {
+    const dear = (id: string) => spell(id, { material: true, component: true, consumesComponent: true, somatic: false, verbal: false });
+    const ruby = { id: 'ruby', kind: 'item', fields: { name: 'ruby', componentFor: 's' } };
+    const cast = (immaterial: string[], held: boolean) => {
+      const match = duel('spear', [dear('s'), dear('other')], { rolls: [3, 3, 1], a: { fields: { immaterial } }, entities: [ruby], links: held ? [{ rel: 'holds', from: 'a', to: 'ruby' }] : [] });
+      const found = [offered(match, 's').length > 0, offered(match, 'other').length > 0];
+      if (found[0]) {
+        choose(match, 'a', 'cast', { spell: 's', target: 'b' });
+        rollSaves(match);
+      }
+      return [...found, 'ruby' in match.state.entities, signals(match, 'spell.cast').map((s) => s.shown)];
+    };
+    expect(cast([], false)).toEqual([false, false, true, []]);
+    expect(cast(['s'], false)).toEqual([true, false, true, [false]]);
+    // It spends nothing it holds.
+    expect(cast(['s'], true)).toEqual([true, false, true, [false]]);
+    expect(cast([], true)).toEqual([true, false, false, [true]]);
+  });
+
   it('still takes a component with a cost, and it shows', () => {
     const ruby = { id: 'ruby', kind: 'item', fields: { name: 'ruby', componentFor: 's' } };
     const cast = (held: boolean) => {
@@ -463,7 +488,7 @@ describe('an Eldritch Invocation', () => {
   });
 
   it('knows its own casting, so Fiendish Vigor has the most on the die', () => {
-    const match = duel('vigor', [], { a: lists, entities: [spell('false-life', { form: 'temporary', reach: 'self', dice: 2, die: 4, flat: 4 })], rolls: [1, 1] });
+    const match = duel('vigor', [], { a: { ...lists, fields: { ...lists.fields, noMaterial: true } }, entities: [shipped('false-life')], rolls: [1, 1] });
     act(match, 'a', 'cast', { spell: 'false-life' });
     expect([fields(match, 'a').tempHp, fields(match, 'a').vigor]).toEqual([12, false]);
   });

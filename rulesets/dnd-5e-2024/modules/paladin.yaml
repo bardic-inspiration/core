@@ -7,7 +7,7 @@
 format: 4
 module: { id: paladin, title: Paladin }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, spell-rules, feats, characters]
+requires: [core, equipment, combat, magic, spellcraft, spell-rules, feats, characters]
 
 enums:
   className: [paladin]
@@ -72,6 +72,16 @@ kinds:
       shineReach:
         sources:
           sacredWeapon: "self.paladinLevel >= 3 && self.effects.exists(e, e.sacredWeapon != '') ? 40 : 0"
+      # Divine Sense.
+      locatesType:
+        sources:
+          paladin: "self.paladinLevel >= 3 && t in ['celestial', 'fiend', 'undead'] && self.effects.exists(e, e.divining) ? 60 : 0"
+      # Holy Nimbus's light is sunlight.
+      inSunlight:
+        sources:
+          holyNimbus: >-
+            game.paladinAuras && all.creature.exists(p, p.paladinLevel >= 20 && p.effects.exists(e, e.holyNimbus) && auraOn(p)
+              && p.plane == self.plane && atFeet(p, self, auraFeet(p)) && clearLine(p.pos, p.takes, self.pos, self.takes))
       # Smite of Protection, whose Half Cover is another's to be given too.
       swaysAttacks: { sources: { paladin: "game.paladinAuras && smiteWarded(self)" } }
   effect:
