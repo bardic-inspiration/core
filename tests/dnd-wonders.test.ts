@@ -59,6 +59,22 @@ describe('defense', () => {
     expect(value(match, 'a', 'spellDcBonus')).toMatchObject({ own: 2 });
   });
 
+  it('gives the Robe of the Archmagi 2 more on spell attacks', () => {
+    const attack = (items: string[]) => value(bearing(items, { fields: { castsAs: 5 } }), 'a', 'spellAttack') as number;
+    expect(attack(['robe-of-the-archmagi']) - attack([])).toBe(2);
+  });
+
+  it('gives Advantage against the Poisoned condition with a Necklace of Adaptation', () => {
+    const fang = { id: 'fang', kind: 'weapon', fields: { name: 'fang', die: 4, damageType: 'piercing', onHitDc: 15, onHitCondition: 'poisoned' } };
+    const bitten = (items: string[]) => {
+      const match = table([{ id: 'a', wields: ['fang'] }, { id: 'b', fields: { hitDice: 20, attuned: items } }],
+        { entities: [fang, ...from(...items)], links: items.map((to) => ({ rel: 'holds', from: 'b', to })), rolls: [15, 1, 2, 18] });
+      act(match, 'a', 'attack', { target: 'b', weapon: 'fang' });
+      return value(match, 'b', 'conditions');
+    };
+    expect([bitten([]), bitten(['necklace-of-adaptation'])]).toEqual([['poisoned'], []]);
+  });
+
   it('turns Death Saving Throws of 9 or lower into 10 with a Periapt of Wound Closure', () => {
     const match = bearing(['periapt-of-wound-closure'], {}, {}, { rolls: [2] });
     rule(match, 'a', 'hurt', { amount: fields(match, 'a').hp, damageType: 'fire' });

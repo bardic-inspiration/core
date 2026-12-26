@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, table, value, type Table, type Who } from './dnd-table.ts';
 
 const ARROWS = { ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 } };
 const blade = (id: string, more: Record<string, unknown> = {}) => ({ id, kind: 'weapon', fields: { name: id, die: 8, damageType: 'slashing', ...more } });
@@ -44,5 +44,15 @@ describe('what a magic weapon adds of its own damage type', () => {
     const match = armed(['dragon-slayer'], {}, { fields: { creatureType: 'dragon', resists: ['slashing'] } }, { rolls: [15, 1, 1, 1, 1] });
     strike(match, 'dragon-slayer');
     expect(lost(match)).toBe(4);
+  });
+});
+
+describe('a Flame Tongue', () => {
+  it('goes out when another attack puts it away', () => {
+    const match = armed(['flame-tongue'], { wields: ['flame-tongue', 'maul'], fields: { attuned: ['flame-tongue'], stowed: ['maul'], attacksPerAction: 2 } }, {}, { entities: [{ from: 'maul' }], rolls: [15, 1, 1] });
+    act(match, 'a', 'commandWeapon', { weapon: 'flame-tongue' });
+    expect(fields(match, 'a').ablaze).toEqual(['flame-tongue']);
+    strike(match, 'maul');
+    expect([fields(match, 'a').stowed, fields(match, 'a').ablaze]).toEqual([['flame-tongue'], []]);
   });
 });

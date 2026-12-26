@@ -17,7 +17,7 @@ entries:
     fields: { name: Horseshoes of Speed, category: wondrous, rarity: rare, wonders: [horseshoes] }
   necklace-of-adaptation:
     kind: item
-    fields: { name: Necklace of Adaptation, attunement: true, category: wondrous, rarity: uncommon, waterBreathing: true }
+    fields: { name: Necklace of Adaptation, attunement: true, category: wondrous, rarity: uncommon, waterBreathing: true, saveAdvantage: [poisoned] }
   bracers-of-archery:
     kind: item
     fields: { name: Bracers of Archery, attunement: true, category: wondrous, rarity: uncommon, slot: bracers, wonders: [archery] }
@@ -26,7 +26,7 @@ entries:
     fields: { name: Bracers of Defense, attunement: true, category: wondrous, rarity: rare, slot: bracers, wonders: [bareBracers] }
   robe-of-the-archmagi:
     kind: item
-    fields: { name: Robe of the Archmagi, attunement: true, category: wondrous, rarity: legendary, classes: [sorcerer, warlock, wizard], magicResistance: true, wonders: [archmage] }
+    fields: { name: Robe of the Archmagi, attunement: true, category: wondrous, rarity: legendary, classes: [sorcerer, warlock, wizard], magicResistance: true, spellBonus: 2, wonders: [archmage] }
   ring-of-elemental-command:
     kind: item
     fields: { name: Ring of Elemental Command, attunement: true, category: ring, rarity: legendary, slot: ring, wonders: [elementalBane] }

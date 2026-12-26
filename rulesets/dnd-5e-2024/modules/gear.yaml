@@ -348,6 +348,7 @@ reports:
       orbiting: bool
       ladder: bool
       throwRange: int
+      oils: bool
       spreadRange: int
       binds: bool
       tool: toolKind
@@ -861,6 +862,7 @@ procedures:
             orbiting: "item.orbiting && item.id in who.attuned"
             ladder: item.ladder
             throwRange: item.throwRange
+            oils: item.oils
             spreadRange: item.spreadRange
             binds: "item.bindDc > 0"
             tool: item.tool
@@ -1687,7 +1689,7 @@ intents:
   throwItem:
     doc: >-
       Throw an item in place of an attack. Its target saves against 8 plus the thrower's Dexterity modifier and
-      Proficiency Bonus.
+      Proficiency Bonus. All but Oil is thrown at one it can see.
     actor: creature
     params:
       item:
@@ -1698,7 +1700,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.key != reports.known[0].fields.self
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && (c.fields.seen || reports.gear.exists(g, g.key == item && g.fields.oils))
             && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= reports.gear.filter(g, g.key == item)[0].fields.throwRange).map(c, c.key)
     gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
     effects:
@@ -1708,7 +1710,7 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
-              - if: "atFeet(actor, victim, thing.throwRange) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
+              - if: "atFeet(actor, victim, thing.throwRange) && (thing.oils || sees(actor, victim)) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
                 then:
                   # What it does is read before anything happens that may end it.
                   - let:
@@ -1755,7 +1757,7 @@ intents:
                             then:
                               - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, timeLeft: 60 } }
                               - link: { rel: affects, from: slick, to: victim }
-                      # A net stays on what it holds, and what is caught by none of it lies spent.
+                      # A net stays on what it holds, and lies where it missed.
                       - if: "net && !saved"
                         then:
                           - each: still
@@ -1771,6 +1773,9 @@ intents:
                                 then:
                                   - call: discard
                                     with: { item: still }
+                                else:
+                                  - call: letGoItem
+                                    with: { from: actor, item: still, at: victim.pos }
       - call: refresh
         with: { who: actor }
 

@@ -3286,6 +3286,10 @@ procedures:
           - set: { who.stowed: "who.wields.map(w, w.id) + who.extra" }
           - call: takeOut
             with: { who: who, weapon: weapon }
+          # The flames of one put away go out.
+          - if: "who.ablaze.size() > 0"
+            then:
+              - set: { who.ablaze: "who.ablaze.filter(i, who.held.exists(w, w.id == i))" }
         else:
           - if: "!who.held.exists(w, w.id == weapon.id)"
             then:
