@@ -261,6 +261,14 @@ describe('Ritual Adept', () => {
   });
 });
 
+describe('a Spellcasting Focus', () => {
+  it('may be the spellbook', () => {
+    const dust = spell('dust', { material: true });
+    const ways = (holds: boolean) => offered(duel(1, [dust], [], { more: { entities: [book], links: holds ? [{ rel: 'holds', from: 'a', to: 'book' }] : [] } }), 'dust').length;
+    expect([ways(true) > 0, ways(false)]).toEqual([true, 0]);
+  });
+});
+
 describe('changing what is prepared', () => {
   const [one, two] = [spell('one'), spell('two')];
   const wizard = (level: number) => duel(level, [one], [], {
@@ -278,6 +286,21 @@ describe('changing what is prepared', () => {
     act(match, 'a', 'unprepareSpell', { spell: 'one' });
     act(match, 'a', 'prepareSpell', { spell: 'two' });
     expect(fields(match, 'a').preparedBy.wizard).toEqual(['two']);
+  });
+
+  it('replaces one cantrip after a Long Rest', () => {
+    const match = duel(1, [splash], [], { more: { entities: [spell('flick', { level: 0, dice: 1 })] } });
+    rest(match, 'longRest');
+    act(match, 'a', 'unprepareSpell', { spell: 'splash' });
+    act(match, 'a', 'prepareSpell', { spell: 'flick' });
+    expect(fields(match, 'a').preparedBy.wizard).toEqual(['flick']);
+    expect(asked(match)).not.toContain('unprepareSpell');
+  });
+
+  it('gives back every slot after a Long Rest', () => {
+    const match = duel(5, [], [], { a: { fields: { slotsSpent: { '1': 4, '3': 2 } } } });
+    rest(match, 'longRest');
+    expect(slots(match).slice(1, 4)).toEqual([4, 3, 2]);
   });
 
   it('is Memorize Spell after a Short Rest, from level 5 and one spell only', () => {
@@ -403,6 +426,7 @@ describe('a built Wizard', () => {
       .toEqual([6, ['int', 'wis'], ['simple'], []]);
     expect(hero(low).skills).toEqual(expect.arrayContaining(['arcana', 'investigation']));
     expect([sheet(low, "classPrimary['wizard']"), links(low, 'holds').some((id) => id.endsWith('wizard-spellbook'))]).toEqual([true, true]);
+    expect(links(low, 'wields').map((id) => id.split('/').at(-1)).sort()).toEqual(expect.arrayContaining(['dagger', 'quarterstaff']));
   });
 
   it('casts with Intelligence from a spellbook, with the table’s cantrips, prepared spells and slots', () => {
@@ -451,7 +475,8 @@ describe('a built Wizard', () => {
   const top = made(20, PRESET);
 
   it('gets Ability Score Improvements at 4, 8, 12 and 16, and an Epic Boon at 19', () => {
-    expect(signals(top, 'feat.due').length).toBeGreaterThanOrEqual(5);
+    expect(signals(top, 'feat.due').filter((one) => one.category === 'any')).toHaveLength(5);
+    expect(sheet(top, "cantripMax['wizard']")).toBe(5);
   });
 
   it('masters a spell of level 1 and of level 2, and signs two of level 3, at levels 18 and 20', () => {
