@@ -39,6 +39,27 @@ stages that failed.
 A run can't be shorter than its longest test file.
 [`testing.md`](testing.md#what-a-run-costs) says what keeps it short.
 
+## Shares
+
+On GitHub the check is split over four `share` jobs, side by side, because one
+machine takes too long for it. `npm run check -- --shard=<share>/<count>` runs
+one share anywhere: it typechecks and runs that share of the test files, and
+the first share runs `scripts/check.ts` too. The files are dealt out by time,
+longest first, each to the share with the least to do
+([`tests/sequencer.ts`](../tests/sequencer.ts)), so every file is in exactly
+one share whether or not its time is listed. Within a share they run as they do
+in a whole run.
+
+`gate` is the required check. It runs whatever happened before it, since GitHub
+counts a skipped job as passed, and passes only when `classify` succeeded and
+either every share succeeded or the change is docs alone. A share that failed,
+was cancelled, timed out or never started turns it red.
+
+The number of shares is the length of the `matrix.share` list in `ci.yml`,
+which the jobs read as `strategy.job-total`. To change it, change the list.
+[`tests/gate.test.ts`](../tests/gate.test.ts) holds the shares to every test
+file, the list to `1` through its length, and `gate` to these results.
+
 ## What CI must do
 
 1. **Run on every PR and every push to `main`**, plus on manual dispatch.
@@ -47,8 +68,8 @@ A run can't be shorter than its longest test file.
 3. **Be the merge gate.** `gate` and `kit / pr` are required status checks;
    red is never merged, and no test is skipped, disabled, or marked
    `continue-on-error` to get green.
-4. **Take the docs-only fast path.** A docs-only PR skips setup and `check`,
-   but the job still runs and reports green. The `classify` job decides from
+4. **Take the docs-only fast path.** A docs-only PR skips the shares, and with
+   them setup and `check`, but `gate` still runs and reports green. The `classify` job decides from
    the policy's `docs` paths, rather than GitHub's `paths-ignore`, because a
    workflow skipped by a path filter never reports, and a required check waits
    for it forever. A Markdown file that a test reads is excepted in the policy.
