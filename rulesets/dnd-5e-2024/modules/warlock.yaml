@@ -578,13 +578,13 @@ reactions:
       - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations } }
 
   - on: creature.told
-    doc: Those of a Warlock's side who see it are told of the Book of Shadows it would let them write in.
-    when: "all.creature.exists(w, w.side == who.side && warlockHas(w, 'giftOfTheProtectors'))"
+    doc: A Warlock's allies who see it are told of the Book of Shadows it would let them write in.
+    when: "warlockHas(who, 'giftOfTheProtectors')"
     do:
-      - each: w
-        in: "all.creature.filter(c, c.id != who.id && c.side == who.side && warlockHas(c, 'giftOfTheProtectors') && sees(who, c))"
+      - each: friend
+        in: "all.creature.filter(c, c.id != who.id && c.side == who.side && sees(c, who))"
         do:
-          - observe: { to: who, report: openBook, key: w.id, with: { open: true } }
+          - observe: { to: friend, report: openBook, key: who.id, with: { open: true } }
 
   - on: creature.told
     doc: What Pact of the Chain tells of the forms and of a familiar.
@@ -1052,7 +1052,7 @@ intents:
     doc: A Bonus Action bonds a Melee weapon, conjured into its hand or already there.
     actor: creature
     params:
-      weapon: { type: weapon, in: "all.weapon.filter(w, reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) && !w.ranged && (w.bonus == 0 || w.id in reports.known[0].fields.weapons))" }
+      weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && (w.bonus == 0 || w.id in reports.known[0].fields.weapons)) : []" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
       - if: "weapon.bonus == 0 || !all.creature.exists(c, c.id != actor.id && (c.pactWeapon == weapon.id || c.wields.exists(w, w.id == weapon.id)))"
