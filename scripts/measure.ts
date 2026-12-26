@@ -25,7 +25,7 @@ export interface Shipped {
   ruleset: string;
   scenario: string;
   registry: Registry;
-  /** The ruleset's default behavior set, loaded apart from it. */
+  /** Every behavior set of the ruleset that needs no extension, the default first. */
   behaviors: Behaviors;
   loaded: Scenario;
 }

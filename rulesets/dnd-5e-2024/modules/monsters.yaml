@@ -1059,6 +1059,8 @@ reactions:
                     with: { target: target, condition: hit.inflicts, source: attacker, ends: hit.inflictsEnds, lasts: 0, knockedOut: false, asleep: false }
               - if: >-
                   hit.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in attacker.grapplees)
+                    // The blow may have knocked it off a cliff, out of reach.
+                    && atFeet(attacker, target, attacker.grappleReach)
                     && (attacker.monster.size() == 0 || attacker.monster[0].grappleLimbs == 0
                       || attacker.grapplees.size() < attacker.monster[0].grappleLimbs)
                 then:
@@ -1843,6 +1845,7 @@ procedures:
                 with: { by: owner, target: target, feet: aura.pulls }
           - if: >-
               !passed && aura.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in owner.grapplees)
+                && atFeet(owner, target, owner.grappleReach)
             then:
               - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: owner, dc: aura.grapples } }
               - link: { rel: affects, from: held, to: target }

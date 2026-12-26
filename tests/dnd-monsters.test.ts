@@ -1071,6 +1071,15 @@ describe('a grapple that does more', () => {
     expect(before - hp(match, 'b')).toBe(6);
   });
 
+  it('takes no hold of one that its blow sends down a cliff, out of its reach', () => {
+    const cliff = { legend: { c: { terrain: 'rock', levels: 4 }, f: {} }, rows: [Array(5).fill('ccccffffff')], levels: 8 };
+    const match = battle([{ id: 'a', from: 'bugbear-warrior', at: [3, 2, 4] }, { id: 'b', from: 'guard', at: [4, 2, 3], fields: { fallsAtZero: true, spiderClimb: true, hold: 'climbing', hp: 1 } }], { space: cliff, initiative: [20, 1], rolls: [19, 1, 1] });
+    act(match, 'a', 'useAttack', { attack: 'bugbear-grab', target: 'b' });
+    act(match, 'a', 'finishOff');
+    expect([hp(match, 'b'), fields(match, 'b').pos.z]).toEqual([0, 0]);
+    expect(value(match, 'b', "effects.exists(e, e.condition == 'grappled')")).toBe(false);
+  });
+
   it('costs a Bugbear no extra movement to drag who it holds, and gives its Hammer Advantage', () => {
     const match = beside('bugbear-warrior', 'guard', [15, 1, 1, 10, 11, 1]);
     act(match, 'a', 'useAttack', { attack: 'bugbear-grab', target: 'b' });
