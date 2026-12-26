@@ -2305,6 +2305,60 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  throwGrapple:
+    doc: >-
+      Throw a Grappling Hook with a rope tied to it at a ledge or another catch within 50 feet, as a Utilize action. On a
+      DC 13 Dexterity (Acrobatics) check it catches, and the rope hangs down to be climbed. `takeLadder` takes it back.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: >-
+          reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)
+            && reports.gear.exists(g, g.fields.tool == 'rope' && !g.fields.contained)
+            ? reports.gear.filter(g, g.fields.tool == 'grapplingHook' && !g.fields.contained).map(g, g.key) : []
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields, cellsWithin(me.pos, 50).filter(p,
+            p.z > me.pos.z && terrainIs(p, 'open') && around(p).exists(n, solid(n)) && clearLine(me.pos, me.takes, p, 1)))
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    effects:
+      - each: hook
+        in: "targets(item)"
+        do:
+          - each: rope
+            in: "actor.holds.filter(i, i.tool == 'rope').filter(i, i.id == actor.holds.filter(j, j.tool == 'rope').map(j, j.id).first())"
+            do:
+              - if: "mayAct(actor, 'utilize') && terrainIs(at, 'open') && feetBetween(actor.pos, actor.takes, at, 1) <= 50"
+                then:
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
+                  - call: abilityTest
+                    with: { creature: actor, ability: "'dex'", skills: "['acrobatics']", dc: 13, advantage: false, disadvantage: false }
+                    as: { caught: success }
+                  - if: caught
+                    then:
+                      - let:
+                          hang: >-
+                            range(at.z + 1).filter(i, range(i + 1).all(j, terrainIs(at.offset(0, 0, -j), 'open')))
+                              .map(i, at.offset(0, 0, -i))
+                      - create: { kind: patch, as: stood, fields: { cells: hang, ladder: true } }
+                      - each: rung
+                        in: stood.cells
+                        do:
+                          - at: rung
+                            set: { terrain: "'ladder'" }
+                      - each: part
+                        in: "[hook, rope]"
+                        do:
+                          - link: { rel: lays, from: stood, to: part }
+                          - unlink: { rel: holds, from: actor, to: part }
+                          - withdraw: { to: actor, report: gear, key: part.id }
+      - call: refresh
+        with: { who: actor }
+
   takeLadder:
     doc: Take up a ladder that was stood, from within 5 feet, as a Utilize action. Whoever it held up falls.
     actor: creature

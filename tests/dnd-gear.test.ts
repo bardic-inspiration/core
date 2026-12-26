@@ -565,6 +565,16 @@ describe('a Ladder', () => {
     expect([fields(match, 'b').pos, lost(match)]).toEqual([{ x: 4, y: 0, z: 2 }, 0]);
   });
 
+  it('can be a rope hung from a Grappling Hook', () => {
+    const match = table([{ id: 'b', at: [2, 0, 0] }, { id: 'a', at: [6, 0, 2] }], {
+      entities: from('grappling-hook', 'rope'), links: holds('b', 'grappling-hook', 'rope'), space: yard, rolls: [18],
+    });
+    act(match, 'b', 'throwGrapple', { item: 'grappling-hook', at: { x: 3, y: 0, z: 2 } });
+    climb(match, 'walk', 3, 0);
+    climb(match, 'climb', 3, 1);
+    expect(fields(match, 'b').pos).toEqual({ x: 3, y: 0, z: 1 });
+  });
+
   it('is taken up again, and drops whoever is on it', () => {
     // Nothing else to hold on to.
     const match = raised([4, 0, 0], drawn('........', '........', '........'));
