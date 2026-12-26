@@ -20,7 +20,7 @@ entries:
   grease:
     kind: spell
     fields:
-      { classes: [sorcerer, wizard], name: Grease, level: 1, school: conjuration, form: area, shape: cube, size: 10, range: 60, material: true, leaves: difficult, save: dex, applies: prone,
+      { classes: [sorcerer, wizard], name: Grease, level: 1, school: conjuration, form: area, shape: square, size: 10, range: 60, material: true, leaves: difficult, save: dex, applies: prone,
         triggers: [enter, endTurn], lasts: 60 }
   shield:
     kind: spell
