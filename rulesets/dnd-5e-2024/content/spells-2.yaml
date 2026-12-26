@@ -158,7 +158,7 @@ entries:
   dream:
     kind: spell
     fields:
-      { classes: [bard, warlock, wizard], name: Dream, willing: true, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, stops: true, lasts: 28800 }
+      { classes: [bard, warlock, wizard], name: Dream, willing: true, level: 5, school: illusion, form: bestow, reach: touch, material: true, castSeconds: 60, applies: incapacitated, apart: true, stops: true, lasts: 28800 }
   druidcraft:
     kind: spell
     fields:

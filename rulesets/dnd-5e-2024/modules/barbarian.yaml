@@ -106,12 +106,10 @@ procedures:
       - if: "who.barbarianLevel >= 6"
         then:
           - each: calmed
-            in: "who.effects.filter(e, e.condition == 'charmed' || e.condition == 'frightened')"
+            in: "['charmed', 'frightened'].filter(c, who.effects.exists(e, e.condition == c || e.also == c))"
             do:
-              - let: { was: calmed.condition }
-              - destroy: calmed
-              - emit: condition.ended
-                with: { target: who, condition: was }
+              - call: liftCondition
+                with: { target: who, condition: calmed }
       - create:
           kind: effect
           as: fury

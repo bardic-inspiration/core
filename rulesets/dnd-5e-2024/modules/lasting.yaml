@@ -64,13 +64,18 @@ kinds:
         doc: The spells whose lasting effects are on it, each once.
         value: >-
           self.effects.size() == 0 && (self.holds.size() == 0 || !self.holds.exists(i, i.grants.size() > 0)) ? []
-            : cel.bind(all_of, self.effects.filter(e, e.suppressedFor == 0 && e.gives.size() > 0).map(e, e.gives[0])
+            : cel.bind(all_of, self.inForce.filter(e, e.gives.size() > 0).map(e, e.gives[0])
                 + (self.holds.size() == 0 || !self.holds.exists(i, i.grants.size() > 0) ? []
                   : all.spell.filter(s, self.activeItems.exists(i, s.id in i.grants))),
               range(all_of.size()).filter(i, !range(all_of.size()).exists(j, j > i && all_of[j].id == all_of[i].id)).map(i, all_of[i]))
       resisting: { sources: { spells: "self.boons.exists(b, t in b.resist)" } }
       immuneTo: { sources: { spells: "self.boons.exists(b, t in b.immune)" } }
-      immuneToCondition: { sources: { spells: "self.boons.exists(b, c in b.proof)" } }
+      # What is in force depends on what it is immune to, so this reads the effects and not `boons`.
+      immuneToCondition:
+        sources:
+          spells: >-
+            self.effects.exists(e, e.suppressedFor == 0 && e.gives.exists(s, c in s.proof))
+              || (self.holds.size() > 0 && self.holds.exists(i, i.grants.size() > 0) && self.activeItems.exists(i, i.grants.exists(g, all.spell.exists(s, s.id == g && c in s.proof))))
       unveiled: { sources: { spells: "self.boons.exists(b, b.unveils)" } }
       muted: { sources: { spells: "self.boons.exists(b, b.mutes)" } }
       attackedWithAdvantage: { sources: { spells: "self.boons.exists(b, b.attackers == 'advantage')" } }
@@ -172,6 +177,8 @@ reactions:
     doc: A raised Hit Point maximum raises Hit Points with it, a cure ends what it names, and a budget taken away goes at once.
     when: hit
     do:
+      # One immune to the condition the spell applies keeps what a creature with the condition loses.
+      - let: { takes: "spell.applies == 'none' || spell.apart || !target.immuneToCondition[spell.applies]" }
       - if: "spell.cures.size() > 0"
         then:
           - each: cured
@@ -183,14 +190,14 @@ reactions:
           - set: { target.hp: "min(target.hpMax, target.hp + spell.hpBoost + spell.hpBoostPerLevel * max(0, level - spell.level))" }
           - call: wake
             with: { target: target }
-      - if: spell.noReactions
+      - if: "spell.noReactions && takes"
         then:
           - set: { target.reaction: 0 }
-      - if: spell.noActions
+      - if: "spell.noActions && takes"
         then:
           - call: barActions
             with: { who: target }
-      - if: spell.noBonus
+      - if: "spell.noBonus && takes"
         then:
           - set: { target.bonus: 0 }
 

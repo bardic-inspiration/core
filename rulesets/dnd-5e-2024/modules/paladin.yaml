@@ -101,11 +101,12 @@ functions:
   auraOn:
     doc: >-
       Whether a Paladin has its aura now. It reads the effects rather than `incapacitated`, which the aura's own
-      immunities feed.
+      immunities feed, and passes over what hangs on a condition the aura itself keeps off its Paladin.
     params: { p: creature }
     type: bool
     value: >-
       p.paladinLevel >= 6 && !p.defeated && !p.dead && !p.effects.exists(e, e.suppressedFor == 0
+        && !(e.hangsOn == 'charmed' && p.paladinLevel >= 7) && !(e.hangsOn == 'frightened' && p.paladinLevel >= 10)
         && (e.condition in ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']
           || e.also in ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']))
   inAura:
@@ -235,25 +236,6 @@ procedures:
           gold: 9
       - call: grantItems
         with: { creature: creature, items: "['holy-symbol-amulet', 'backpack', 'blanket', 'holy-water', 'lamp', 'robe', 'tinderbox']" }
-
-  liftCondition:
-    doc: Ends a condition a creature has, from whatever gives it.
-    params: { target: creature, condition: condition }
-    do:
-      - each: held
-        in: "target.effects.filter(e, e.condition == condition)"
-        do:
-          - if: "held.also != 'none' && held.also != condition"
-            then:
-              - set: { held.condition: held.also, held.also: "'none'" }
-            else:
-              - destroy: held
-      - each: held
-        in: "target.effects.filter(e, e.also == condition)"
-        do:
-          - set: { held.also: "'none'" }
-      - emit: condition.ended
-        with: { target: target, condition: condition }
 
   imbue:
     doc: Sacred Weapon on the weapon named, for 10 minutes.

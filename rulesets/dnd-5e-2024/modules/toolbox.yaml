@@ -991,7 +991,7 @@ reactions:
       - if: "test == 'save' && ability == 'con' && game.contagious && roller.effects.exists(e, e.favored)"
         then:
           - let: { advantage: true }
-      - if: "test == 'check' && roller.effects.exists(e, ability in e.hampers && e.suppressedFor == 0)"
+      - if: "test == 'check' && roller.inForce.exists(e, ability in e.hampers)"
         then:
           - let: { disadvantage: true }
       - if: "test == 'check' && 'deception' in skills && roller.honestOnly"

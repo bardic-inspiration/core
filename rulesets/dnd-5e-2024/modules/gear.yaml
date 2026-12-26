@@ -940,14 +940,10 @@ procedures:
           - call: grantTemp
             with: { creature: target, amount: "floorDiv(buffer * half, 2)" }
       - each: ended
-        in: "target.effects.filter(e, half > 0 && e.condition != 'none' && e.condition in removes)"
-        do:
-          - destroy: ended
-      - each: stopped
         in: "half > 0 ? removes : []"
         do:
-          - emit: condition.ended
-            with: { target: target, condition: stopped }
+          - call: liftCondition
+            with: { target: target, condition: ended }
       - if: "tires > 0 && half > 0"
         then:
           - call: exhaust

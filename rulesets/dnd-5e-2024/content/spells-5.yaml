@@ -155,7 +155,7 @@ entries:
       - { rel: forms, to: symbol-discord-open }
   symbol-discord-open:
     kind: spell
-    fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: charmed, disadvantageOn: [attack, check], holdsFor: 60 }
+    fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: charmed, apart: true, disadvantageOn: [attack, check], holdsFor: 60 }
   symbol-fear:
     kind: spell
     fields: { name: Symbol of Fear, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }

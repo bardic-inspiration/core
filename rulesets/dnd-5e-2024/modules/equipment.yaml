@@ -8,7 +8,7 @@ requires: [core]
 uses:
   # Armor Class is a base calculation and a Shield, plus whatever lasting effects add or take away.
   - pattern: stacking
-    with: { kind: creature, name: armorSum, base: self.curAc, source: "self.effects.map(e, e.acBonus) + [self.acExtra]", rule: sum }
+    with: { kind: creature, name: armorSum, base: self.curAc, source: "self.inForce.map(e, e.acBonus) + [self.acExtra]", rule: sum }
 
 enums:
   weaponCategory: [simple, martial, improvised]

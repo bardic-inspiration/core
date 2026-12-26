@@ -551,7 +551,7 @@ reactions:
       - each: order
         in: "actor.effects.filter(e, e.s1Tag == 'compelled')"
         do:
-          - if: "actor.able"
+          - if: "actor.able && actor.inForce.exists(e, e.source == order.source && e.gives.exists(s, s.id == 'compulsion'))"
             then:
               - let: { master: order.source }
               - call: march
@@ -622,21 +622,17 @@ reactions:
       - each: held
         in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
         do:
-          - set: { held.also: "'poisoned'", held.s1Tag: "'contagion'" }
+          - set: { held.also: "'poisoned'", held.hangs: "'poisoned'", held.s1Tag: "'contagion'" }
       - emit: condition.gained
         with: { target: target, condition: "'poisoned'" }
-  - on: spell.aimed
-    when: "hit && spell.removes.size() > 0 && 'poisoned' in spell.removes"
+  - on: condition.lifting
+    when: "condition == 'poisoned' && held.s1Tag == 'contagion'"
     do:
-      - each: held
-        in: "target.effects.filter(e, e.s1Tag == 'contagion')"
-        do:
-          - call: savingThrow
-            with: { creature: target, ability: "'con'", dc: held.dc }
-            as: { saved: saved }
-          - if: saved
-            then:
-              - destroy: held
+      - set: { game.saveMagic: true }
+      - call: savingThrow
+        with: { creature: target, ability: "'con'", dc: held.dc }
+        as: { saved: saved }
+      - let: { stays: "stays || !saved" }
 
 
 intents:

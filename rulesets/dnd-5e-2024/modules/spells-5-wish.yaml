@@ -171,9 +171,10 @@ procedures:
           - set: { one.hpDrain: 0, one.exhaustion: 0 }
           - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
           - each: ill
-            in: "one.effects.filter(e, e.condition == 'charmed' || e.condition == 'petrified')"
+            in: "['charmed', 'petrified']"
             do:
-              - destroy: ill
+              - call: liftCondition
+                with: { target: one, condition: ill }
           - call: liftCurse
             with: { target: one }
           - call: healBySpell

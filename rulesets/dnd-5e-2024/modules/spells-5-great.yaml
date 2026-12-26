@@ -286,10 +286,10 @@ reactions:
             do:
               - set: { dread.fleeFrom: "[work.aim]" }
   - on: turn.start
-    when: "actor.effects.exists(e, e.fleeFrom.size() > 0)"
+    when: "actor.inForce.exists(e, e.fleeFrom.size() > 0)"
     do:
       - each: dread
-        in: "actor.effects.filter(e, e.fleeFrom.size() > 0)"
+        in: "actor.inForce.filter(e, e.fleeFrom.size() > 0)"
         do:
           - call: flee
             with: { who: actor, from: "dread.fleeFrom[0]", feet: "dread.gives[0].fleesFeet" }

@@ -575,19 +575,8 @@ intents:
       condition: { type: condition, in: "['charmed', 'frightened', 'poisoned']" }
     gate: "string(condition) in reports.monkState[0].fields.ailments"
     effects:
-      - each: held
-        in: "actor.effects.filter(e, e.condition == condition || e.also == condition)"
-        do:
-          - if: "held.also == condition"
-            then:
-              - set: { held.also: "'none'" }
-          - if: "held.condition == condition"
-            then:
-              - if: "held.also == 'none'"
-                then:
-                  - destroy: held
-                else:
-                  - set: { held.condition: held.also, held.also: "'none'" }
+      - call: liftCondition
+        with: { target: actor, condition: condition }
       - call: settle
 
   # ---- On its turn ----

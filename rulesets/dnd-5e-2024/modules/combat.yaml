@@ -22,7 +22,7 @@ uses:
   # Speed is a stat-block number plus whatever lasting effects add or take away.
   - pattern: stacking
     # Each Exhaustion level takes 5 feet.
-    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "self.effects.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, self.effects.exists(e, e.slowed) ? -10 : 0, self.effects.exists(e, e.doublesSpeed) ? self.curSpeed : 0, self.effects.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, self.effects.exists(e, e.stops) ? -10000 : 0, self.speedExtra]", rule: sum }
+    with: { kind: creature, name: speedNow, base: self.curSpeed, source: "cel.bind(on, self.inForce, on.map(e, e.speedBonus) + [-5 * self.exhaustion, -self.armorSlow, on.exists(e, e.slowed) ? -10 : 0, on.exists(e, e.doublesSpeed) ? self.curSpeed : 0, on.exists(e, e.halvesSpeed) ? -floorDiv(self.curSpeed, 2) : 0, on.exists(e, e.stops) ? -10000 : 0, self.speedExtra])", rule: sum }
 
 functions:
   # Space. A cell is a 5-foot cube, and a creature's space is a cube of `side` cells on a side from its `pos`.
@@ -985,11 +985,11 @@ kinds:
       bonusBy: { type: string, default: "", carry: true, doc: What that Bonus Action gave it attacks as. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
-      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
-      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
+      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.inForce.map(e, e.grantsClimb)).max()" } }
+      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.inForce.map(e, e.grantsSwim)).max()" } }
+      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.inForce.map(e, e.grantsFly)).max()" } }
       curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
-      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
+      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.inForce.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
       quietBy:
@@ -1081,8 +1081,8 @@ kinds:
       bonusTakes: { type: "map<actionKind,bool>", each: k, combine: any, sources: { none: "false" }, doc: The kinds of action it may take as a Bonus Action. }
       followsBonus: { type: bool, combine: any, sources: { none: "false" }, doc: "Something may come right after a Bonus Action of its own, so `bonus.taken` is emitted and `justBonus` is kept." }
       justBonus: { type: bool, value: "self.bonusAt >= 0 && self.bonusAt == self.action", doc: "It has taken a Bonus Action and nothing since, neither movement, an action nor an attack that the Bonus Action didn't give." }
-      eitherAct: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.eitherAct)" }, doc: "On its turn it takes an action or a Bonus Action, not both. Looked at only for one with an effect on it." }
-      oneDeed: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.oneDeed)" }, doc: "On its turn it moves, takes an action or takes a Bonus Action, and does only one of them. Looked at only for one with an effect on it." }
+      eitherAct: { type: bool, combine: any, sources: { effects: "self.inForce.exists(e, e.eitherAct)" }, doc: "On its turn it takes an action or a Bonus Action, not both. Looked at only for one with an effect on it." }
+      oneDeed: { type: bool, combine: any, sources: { effects: "self.inForce.exists(e, e.oneDeed)" }, doc: "On its turn it moves, takes an action or takes a Bonus Action, and does only one of them. Looked at only for one with an effect on it." }
       barsActions: { type: bool, combine: any, sources: { none: "false" }, doc: "It can take no action, so it is given no additional one, and having none left doesn't mean it took one." }
       barsBonus: { type: bool, combine: any, sources: { none: "false" }, doc: "It can take no Bonus Action, and having none left doesn't mean it took one." }
       oneAttack: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Attack action, a Multiattack too, gives one attack. What a Multiattack has that is no attack stays." }

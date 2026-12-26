@@ -87,7 +87,7 @@ entries:
     fields: { classes: [bard, paladin], name: Heroism, willing: true, level: 1, school: enchantment, form: bestow, reach: touch, targetsPerLevel: 1, concentration: true, lasts: 60, proof: [frightened], fortifies: true }
   hideous-laughter:
     kind: spell
-    fields: { classes: [bard, warlock, wizard], name: Hideous Laughter, level: 1, school: enchantment, form: save, range: 30, material: true, save: wis, targetsPerLevel: 1, applies: incapacitated, ends: saveAtTurnEnd, concentration: true, lasts: 60, laughs: true }
+    fields: { classes: [bard, warlock, wizard], name: Hideous Laughter, level: 1, school: enchantment, form: save, range: 30, material: true, save: wis, targetsPerLevel: 1, applies: incapacitated, apart: true, ends: saveAtTurnEnd, concentration: true, lasts: 60, laughs: true }
   holy-aura:
     kind: spell
     fields: { classes: [cleric], name: Holy Aura, level: 8, school: abjuration, form: special, reach: self, material: true, component: true, concentration: true, lasts: 60, aura: 30, blinds: [fiend, undead] }

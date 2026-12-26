@@ -666,6 +666,7 @@ kinds:
       moreType: { type: damageType, default: force, public: true }
       half: { type: bool, default: false, public: true, doc: Deals half damage on a successful save. }
       applies: { type: condition, default: none, public: true, doc: The lasting effect it leaves on a hit or a failed save. }
+      apart: { type: bool, default: false, public: true, doc: "What else its lasting effect does doesn't hang on the condition it `applies`. Unsaid, one immune to that condition is untouched by the effect." }
       ends: { type: expiry, default: never, public: true }
       slow: { type: int, default: 0, public: true, doc: Feet of Speed its lasting effect takes away. }
       concentration: { type: bool, default: false, public: true }
@@ -1743,6 +1744,7 @@ procedures:
               as: mark
               fields:
                 condition: spell.applies
+                apart: spell.apart
                 source: caster
                 ends: spell.ends
                 speedBonus: "-spell.slow"
