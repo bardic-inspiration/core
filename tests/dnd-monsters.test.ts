@@ -54,8 +54,10 @@ const act = (match: Match, seat: string, intent: string, params: Record<string, 
   choose(match, seat, intent, params);
   rollSaves(match);
 };
+const d20Saves = (match: Match) => signals(match, 'save.rolled').length;
 const hp = (match: Match, id: string) => fields(match, id).hp as number;
 const full = (match: Match, id: string) => value(match, id, 'hpMax') as number;
+const offered = (match: Match, intent: string) => (rollSaves(match), match.request().options.filter((o) => o.intent === intent).length);
 const has = (match: Match, id: string) => value(match, id, 'conditions') as string[];
 
 describe('the monsters module', () => {
@@ -95,6 +97,13 @@ describe('the numbers of each stat block', () => {
 });
 
 describe('a Multiattack and an Initiative modifier', () => {
+  it('mixes the named attacks of an Earth Elemental in any combination', () => {
+    const match = pair('earth-elemental', 'guard', [2, 2]);
+    act(match, 'a', 'useAttack', { attack: 'earth-rock-launch', target: 'b' });
+    act(match, 'a', 'useAttack', { attack: 'earth-slam', target: 'b' });
+    expect([signals(match, 'attack.rolled').length, offered(match, 'useAttack')]).toEqual([2, 0]);
+  });
+
   it("adds the stat block's Initiative modifier in place of Dexterity's", () => {
     const match = battle([{ id: 'a', from: 'adult-black-dragon' }, { id: 'b', from: 'guard', at: [8, 4] }]);
     expect(fields(match, 'a').initiative).toBe(20 + 12);
@@ -147,6 +156,30 @@ describe("what a hit does", () => {
     hurt(match, 'a', 8, 'force');
     act(match, 'a', 'useAttack', { attack: 'rat-bites', target: 'b' });
     expect(full(match, 'b') - hp(match, 'b')).toBe(3);
+  });
+});
+
+describe('a grapple', () => {
+  it("holds a creature a Giant Crab's Claw hits, with the escape DC of the block, and with no hand", () => {
+    const match = pair('giant-crab', 'guard', [15, 2]);
+    act(match, 'a', 'useAttack', { attack: 'giant-crab-claw', target: 'b' });
+    expect([has(match, 'b').includes('grappled'), value(match, 'a', 'handsBusy'), value(match, 'b', 'effects.map(e, e.dc)')]).toEqual([true, 0, [11]]);
+  });
+});
+
+describe("a Troll's attacks and its Charge", () => {
+  it('makes three Rend attacks as one Attack action, each at the one target it is aimed at', () => {
+    const match = pair('troll', 'guard', [2, 2, 2]);
+    for (let i = 0; i < 3; i++) act(match, 'a', 'useAttack', { attack: 'troll-rend', target: 'b' });
+    expect([signals(match, 'attack.rolled').length, offered(match, 'useAttack')]).toEqual([3, 0]);
+  });
+
+  it('moves up to half its Speed straight at an enemy as a Bonus Action', () => {
+    const match = battle([{ id: 'a', from: 'troll', at: [1, 4] }, { id: 'b', from: 'guard', at: [12, 4] }]);
+    act(match, 'a', 'monsterCharge', { target: 'b' });
+    for (let i = 0; i < 3; i++) act(match, 'a', 'move', { mode: 'walk', to: { x: 2 + i, y: 4, z: 0 } });
+    act(match, 'a', 'endReadied');
+    expect([fields(match, 'a').bonus, fields(match, 'a').movement, offered(match, 'monsterCharge')]).toEqual([0, 30, 0]);
   });
 });
 
@@ -216,6 +249,19 @@ describe('what keeps a monster up', () => {
 });
 
 describe('auras and bursts', () => {
+  it('stops an aura while its monster is Incapacitated', () => {
+    const match = pair('ghast', 'guard');
+    rule(match, 'a', 'inflict', { condition: 'stunned', by: '', lasts: 0 });
+    expect(has(match, 'b')).not.toContain('poisoned');
+    expect(d20Saves(match)).toBe(0);
+  });
+
+  it('takes half of a burst on a success', () => {
+    const match = pair('guard', 'magmin', [18, 3, 4]);
+    hurt(match, 'b', 13);
+    expect(full(match, 'a') - hp(match, 'a')).toBe(3);
+  });
+
   it("poisons who starts its turn by a Ghast and fails, and spares who saved for a day", () => {
     const failed = pair('ghast', 'guard', [2]);
     act(failed, 'a', 'endTurn');
@@ -241,7 +287,7 @@ describe('auras and bursts', () => {
 });
 
 describe('traits', () => {
-  it("gives a Satyr Advantage on saves against magic, and none against a breath", () => {
+  it("gives a Satyr Advantage on saves against magic", () => {
     const match = pair('guard', 'satyr');
     expect(value(match, 'b', 'magicResistant')).toBe(true);
   });
@@ -260,6 +306,11 @@ describe('traits', () => {
     hurt(match, 'b', 5, 'force');
     rule(match, 'b', 'mend', { amount: 5 });
     expect(full(match, 'b') - hp(match, 'b')).toBe(5);
+  });
+
+  it('has a Giant Spider climb without a check, ceilings too', () => {
+    const match = battle([{ id: 'a', from: 'giant-spider' }]);
+    expect(value(match, 'a', 'spider')).toBe(true);
   });
 
   it('lets an Earth Elemental burrow through rock', () => {
@@ -313,6 +364,13 @@ describe('Legendary Resistance', () => {
 });
 
 describe('Legendary Actions', () => {
+  it('gives none to a dragon that is Incapacitated', () => {
+    const match = battle([{ id: 'a', from: 'guard', at: [3, 4] }, { id: 'b', from: 'adult-black-dragon', at: [5, 4] }]);
+    rule(match, 'b', 'inflict', { condition: 'stunned', by: '', lasts: 0 });
+    act(match, 'a', 'endTurn');
+    expect(offered(match, 'legendaryAct')).toBe(0);
+  });
+
   it("lets a dragon act as another creature's turn ends, and gives its uses back as its own starts", () => {
     const match = battle([{ id: 'a', from: 'guard', at: [3, 4] }, { id: 'b', from: 'adult-black-dragon', at: [5, 4] }], { rolls: [15, 1, 1, 1] });
     act(match, 'a', 'endTurn');

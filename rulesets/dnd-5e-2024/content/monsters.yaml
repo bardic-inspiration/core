@@ -406,3 +406,16 @@ entries:
   adult-black-dragon:
     kind: creature
     fields: { name: Adult Black Dragon, statBlock: [adult-black-dragon-stats] }
+  giant-crab-claw:
+    kind: attack
+    fields: { name: Claw, die: 6, damageType: bludgeoning, grapples: 11, upTo: medium }
+  giant-crab-stats:
+    kind: statBlock
+    fields:
+      { blindsight: 30, name: Giant Crab, creatureType: beast, size: medium, cr: "1/8", hitDice: 3, ac: 15, speed: 30, swim: 30, ability: { str: 13, dex: 13, con: 11, int: 1, wis: 9, cha: 3 },
+        skills: [stealth], grappleLimbs: 2, traits: [amphibious] }
+    links:
+      - { rel: strikes, to: giant-crab-claw }
+  giant-crab:
+    kind: creature
+    fields: { name: Giant Crab, statBlock: [giant-crab-stats] }

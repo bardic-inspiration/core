@@ -8,7 +8,6 @@ requires: [core, equipment, combat, magic]
 enums:
   monsterTrait:
     - magicResistance
-    - evasion
     - undeadFortitude
     - incorporeal
     - earthGlide
@@ -57,10 +56,10 @@ kinds:
       initiative: { type: int, default: -100, doc: "Its Initiative modifier, where that is not its Dexterity modifier alone." }
       regenerates: { type: int, default: 0, doc: Hit Points it regains at the start of each of its turns. }
       regenerationStops: { type: list<damageType>, default: [] }
-      holdsBreath: { type: int, default: 0, doc: Seconds it can hold its breath. }
       sheds: { type: int, default: 0, doc: Feet of Bright Light it sheds. }
       shedsDim: { type: int, default: 0, doc: Feet of Dim Light beyond that. }
       auras: { type: list<monsterAura>, default: [] }
+      grappleLimbs: { type: int, default: 0, doc: "How many creatures its grappling attacks hold at once, or 0 for any number." }
       legendaryResistance: { type: int, default: 0, doc: Times a day it succeeds on a failed save. }
       legendaryUses: { type: int, default: 0 }
       legendary: { type: list<legendaryAction>, default: [] }
@@ -73,7 +72,6 @@ kinds:
       daily: { type: "map<string,int>", default: {}, doc: "Uses a day of each of those." }
       dailyAs: { type: "map<string,string>", default: {}, doc: "The use of `daily` a spell draws on, where not one of its own." }
       charger: { type: bool, default: false, doc: "It can move up to half its Speed straight toward an enemy as a Bonus Action." }
-      attackSwaps: { type: list<string>, default: [], doc: "Which of them may be cast in place of an attack of its Multiattack." }
 
   attack:
     fields:
@@ -109,10 +107,10 @@ kinds:
         type: list<statBlock>
         value: "self.shaped ? [self.wears[0].form] : self.statBlock"
       traits: { type: "list<monsterTrait>", value: "self.monster.size() > 0 ? self.monster[0].traits : []" }
+      grappleHands: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].grappleLimbs > 0 ? 0 : 1" } }
       lendsNow: { type: "list<spell>", value: "self.monster.size() > 0 ? self.monster[0].lends : []" }
       charges: { type: bool, value: "self.monster.size() > 0 && all.attack.exists(a, a.chargeFeet > 0 && a in self.monster[0].strikes)" }
       magicResistant: { sources: { monsters: "'magicResistance' in self.traits" } }
-      evades: { sources: { monsters: "a == 'dex' && 'evasion' in self.traits && !self.incapacitated" } }
       dropWard: { sources: { monsterFortitude: "'undeadFortitude' in self.traits" } }
       passesCreatures: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
       passesObjects: { sources: { monsterGhost: "'incorporeal' in self.traits" } }
@@ -120,7 +118,6 @@ kinds:
       sharesSpace: { sources: { monsters: "'swarm' in self.traits || 'fireForm' in self.traits" } }
       unhealable: { sources: { monsterSwarm: "'swarm' in self.traits ? 100000 : 0" } }
       waitsAtZero: { sources: { monsterWaits: "'diesOnlyUnregenerated' in self.traits" } }
-      breathSeconds: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].holdsBreath : 0" } }
       shineBright: { sources: { monsters: "self.monster.size() > 0 ? self.monster[0].sheds : 0" } }
       shineReach: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].sheds > 0 ? self.monster[0].sheds + self.monster[0].shedsDim : 0" } }
       swaysAttacks: { sources: { monsterFury: "'bloodiedFury' in self.traits" } }
@@ -132,7 +129,7 @@ kinds:
         value: "spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)"
 
 globals:
-  monsterSwap: { type: string, default: "", doc: The id of the spell a monster is casting in place of an attack. }
+  monsterCasting: { type: string, default: "", doc: The id of the spell a Legendary Action is casting. }
 
 reports:
   # The Legendary Actions it may take, told as it is asked.
@@ -170,11 +167,11 @@ intents:
           - set: { actor.granted: "[]", actor.grantedBy: "[]" }
       - if: "action.casts != ''"
         then:
-          - set: { game.monsterSwap: action.casts }
+          - set: { game.monsterCasting: action.casts }
           - call: castNow
             with: { who: actor, via: "'legendary'" }
             as: { done: cast }
-          - set: { game.monsterSwap: "''" }
+          - set: { game.monsterCasting: "''" }
 
   keepSave:
     doc: Legendary Resistance.
@@ -315,26 +312,22 @@ reactions:
           all.spell.filter(s, (s in who.lendsNow || s.id in who.monster[0].lendsKnown) && !(s.id in who.spentParts)
             && cel.bind(use, s.id in who.monster[0].dailyAs ? who.monster[0].dailyAs[s.id] : s.id,
               !(use in who.monster[0].daily) || !(use in who.usesSpent) || who.usesSpent[use] < who.monster[0].daily[use])
-            && (who.castsOnly == 'legendary' ? s.id == game.monsterSwap : who.castsOnly == ''))
+            && (who.castsOnly == 'legendary' ? s.id == game.monsterCasting : who.castsOnly == ''))
         do:
-          - let:
-              swaps: >-
-                spell.id in who.monster[0].attackSwaps && who.acting && (who.routine.exists(way, way.exists(part, spell.id in part))
-                  || (who.action > 0 && who.curMultiattack.exists(way, way.exists(part, spell.id in part))))
           - call: offerSpell
             with:
               who: who
-              via: "who.castsOnly == 'legendary' ? 'legendary' : swaps ? 'monsterSwap' : 'monster'"
+              via: "who.castsOnly == 'legendary' ? 'legendary' : 'monster'"
               from: "''"
               spell: spell
               levels: "[spell.id in who.monster[0].lentAt ? who.monster[0].lentAt[spell.id] : spell.level]"
-              time: "who.castsOnly == 'legendary' || swaps ? 'free' : spell.time"
+              time: "who.castsOnly == 'legendary' ? 'free' : spell.time"
               alone: false
               needs: "'immaterial'"
               told: told
             as: { told: keys }
   - on: spell.sourced
-    when: "via in ['monster', 'monsterSwap', 'legendary'] && caster.monster.size() > 0"
+    when: "via in ['monster', 'legendary'] && caster.monster.size() > 0"
     do:
       - if: "spell.id in caster.monster[0].lentDc"
         then:
@@ -343,12 +336,8 @@ reactions:
         then:
           - set: { caster.castAttack: "caster.monster[0].lentAttack" }
   - on: spell.drawn
-    when: "via in ['monster', 'monsterSwap', 'legendary'] && caster.monster.size() > 0"
+    when: "via in ['monster', 'legendary'] && caster.monster.size() > 0"
     do:
-      - if: "via == 'monsterSwap'"
-        then:
-          - call: payAttack
-            with: { who: caster, parts: "[spell.id]" }
       - if: "spell.id in caster.monster[0].recharge"
         then:
           - set: { caster.spentParts: "caster.spentParts + [spell.id]" }
@@ -390,7 +379,10 @@ reactions:
                 then:
                   - call: impose
                     with: { target: target, condition: hit.inflicts, source: attacker, ends: hit.inflictsEnds, lasts: 0, knockedOut: false, asleep: false }
-              - if: "hit.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in attacker.grapplees)"
+              - if: >-
+                  hit.grapples > 0 && !target.immuneToCondition['grappled'] && !(target.id in attacker.grapplees)
+                    && (attacker.monster.size() == 0 || attacker.monster[0].grappleLimbs == 0
+                      || attacker.grapplees.size() < attacker.monster[0].grappleLimbs)
                 then:
                   - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: attacker, dc: hit.grapples } }
                   - link: { rel: affects, from: held, to: target }
