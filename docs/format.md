@@ -253,6 +253,13 @@ A kind's `content` says what a match makes of a
   shared one in both directions. Content and a scenario's starting
   state are what give a shared entity its fields and links.
 
+An entity's fields are given their values in this order: those its creator
+gives and those with a `default`, then each `init`, in the order written. So an
+`init` may read any field but its own and one with a later `init`. One that
+would, itself or through a derived value, is refused at compile time, even
+where a creator could give the field (`INV-2`). One that reads it through a
+function or another entity fails when the entity is made.
+
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
 when an instance is created (by a scenario, a `create` effect, or a referee),

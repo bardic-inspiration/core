@@ -1502,6 +1502,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       spec.visible = compileVisible(kindDoc.visible, self, `kinds.${name}.visible`);
       registry.secrets = true;
     }
+    /** What each `init` reads of `self`, in the order they are worked out. */
+    const initReads = new Map<string, Set<string>>();
     for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
       if (typeof raw !== 'string' && raw.visible !== undefined) {
         spec.fields.get(field)!.visible = compileVisible(raw.visible, self, `kinds.${name}.fields.${field}.visible`);
@@ -1509,7 +1511,10 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       }
       if (typeof raw !== 'string' && raw.init !== undefined) {
         const fieldType = spec.fields.get(field)!.type;
-        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)]);
+        const reads = new Set<string>();
+        initReads.set(field, reads);
+        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)], issue, 'ruleset.', full,
+          (ast) => collectSelfReads(ast, reads));
       }
     }
     const kindReads = new Map<string, Set<string>>();
@@ -1529,6 +1534,19 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const compiled = derivedExprs(derivedDoc).map(([part, source]) =>
         expr(source, vars, `${at}.${part}`, [celType(want)], issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads)));
       derivedSpec.value = derivedDoc.combine === undefined ? compiled[0] : compose(derivedDoc.combine, compiled, `ruleset.${at}`, celType(want));
+    }
+    // An entity is given its fields in order, so an `init` finds nothing in its own field or in one with a later `init`.
+    const unmade = new Set(initReads.keys());
+    for (const [field, reads] of initReads) {
+      const reached = new Set(reads);
+      // A set visits what is added to it while it is walked.
+      for (const read of reached) for (const further of kindReads.get(read) ?? []) reached.add(further);
+      const missing = [...reached].find((read) => unmade.has(read));
+      if (missing !== undefined) {
+        issue('invalid', `kinds.${name}.fields.${field}.init`, missing === field ? 'is worked out from the field itself, which has no value yet'
+          : `is worked out from "${missing}", which has an init after it and no value yet: write "${missing}" first`);
+      }
+      unmade.delete(field);
     }
     (kindDoc.checks ?? []).forEach((check, index) => {
       spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });

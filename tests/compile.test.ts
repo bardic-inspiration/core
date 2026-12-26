@@ -349,6 +349,35 @@ describe('compile-time static checks', () => {
   });
 });
 
+describe('what a field starts with', () => {
+  /** The minimal ruleset, whose `token` has `fields` and `derived` beside its own. */
+  const starting = (fields: Record<string, unknown>, derived: Record<string, unknown> = {}) => {
+    const doc = tiny() as any;
+    Object.assign(doc.kinds.token.fields, fields);
+    doc.kinds.token.derived = { ...doc.kinds.token.derived, ...derived };
+    return doc;
+  };
+  const five = { type: 'int', init: '5' };
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>?]>([
+    ['itself', { a: { type: 'int', init: 'self.a + 1' } }],
+    ['a later one', { a: { type: 'int', init: 'self.b + 1' }, b: five }],
+    ['a later one through a derived value', { a: { type: 'int', init: 'self.twice' }, b: five }, { twice: { type: 'int', value: 'self.once * 2' }, once: { type: 'int', value: 'self.b' } }],
+    ['a later one through a source', { a: { type: 'int', init: 'self.sum' }, b: five }, { sum: { type: 'int', combine: 'sum', sources: { one: '1', two: 'self.b' } } }],
+  ])('is refused when it is worked out from %s, with its path (INV-2)', (_what, fields, derived) => {
+    expect(refusal(() => compileWith(starting(fields, derived)))).toMatch(/ruleset\.kinds\.token\.fields\.a\.init: /);
+  });
+
+  it('may be worked out from an earlier one, a default and a derived value of those', () => {
+    const registry = compileWith(starting(
+      { b: five, a: { type: 'int', init: 'self.b + self.next + self.late' }, late: { type: 'int', default: 100 } }, { next: { type: 'int', value: 'self.b + 1' } },
+    ));
+    const scenario = loadScenario(registry, tinyScenario());
+    const made = scenario.setup.find((event) => event.t === 'create' && event.kind === 'token') as { fields: Record<string, unknown> };
+    expect(made.fields).toMatchObject({ b: 5, a: 111, late: 100 });
+  });
+});
+
 describe('scenario', () => {
   const registry = compileWith(tiny());
   const scenarioRefusals: [string, (doc: any) => void, RegExp][] = [
