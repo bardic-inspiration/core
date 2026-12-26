@@ -323,7 +323,8 @@ reactions:
             with: { creature: creature, source: "'paladin'", id: "'divine-smite'", how: "'always'" }
           - call: grantFreeCast
             with: { creature: creature, source: "'paladin'", id: "'divine-smite'", uses: 1 }
-          - if: creature.paladinQuick
+          # One who has Defense already, from another class, chooses another style: a feat is taken once.
+          - if: "creature.paladinQuick && !('defense' in creature.feats)"
             then:
               - set: { creature.paladinStyle: "'feat'", creature.styleFeature: true }
               - call: takeFeat
