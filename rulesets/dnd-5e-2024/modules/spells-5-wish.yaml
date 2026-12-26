@@ -336,7 +336,6 @@ intents:
           offer: [wishes, takeBack]
           as: { use: use, copied: copied, form: form, kind: kind }
           default: { use: "'none'", copied: "spell", form: "''", kind: "'force'" }
-      - withdraw: { to: actor, report: wishable, key: "'wishable'" }
       - let: { went: "use != 'none'", target: "''", at: actor.pos }
       - if: "use == 'spell'"
         then:
@@ -402,6 +401,7 @@ intents:
             with: { caster: actor, via: via, was: was, had: had }
           - call: refresh
             with: { who: actor }
+      - withdraw: { to: actor, report: wishable, key: "'wishable'" }
 
   wishSpell:
     doc: >-

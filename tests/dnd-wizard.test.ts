@@ -7,7 +7,7 @@ import { readProject } from '../src/node.ts';
 import { readYaml } from '../src/load.ts';
 import { build, classRegistry, hero, links, random, type Pick } from './dnd-build.ts';
 import { choose, read, rollSaves } from './helpers.ts';
-import { fields, NAME, registry, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, NAME, offering, registry, rule, signals, table, type Table, value, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) => ({
   id, kind: 'spell',
@@ -280,7 +280,8 @@ describe('changing what is prepared', () => {
   });
 
   it('replaces one cantrip after a Long Rest', () => {
-    const match = duel(1, [splash], [], { more: { entities: [spell('flick', { level: 0, dice: 1 })] } });
+    const flick = spell('flick', { level: 0, dice: 1 });
+    const match = duel(1, [splash], [], { more: { entities: [flick, ...offering([flick]).entities], links: offering([flick]).links } });
     rest(match, 'longRest');
     act(match, 'a', 'unprepareSpell', { spell: 'splash' });
     act(match, 'a', 'prepareSpell', { spell: 'flick' });

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { fields, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, offering, registry, rule, table, type Table, value, type Who } from './dnd-table.ts';
 
 const content = readContent(registry, 'dnd-5e-2024');
 type Entity = Record<string, unknown>;
@@ -294,7 +294,8 @@ describe('spells with a rule of their own', () => {
   });
 
   it('Animal Shapes turns each willing creature into a Beast, which may end it for itself, and ends with its Temporary Hit Points', () => {
-    const match = cast('animal-shapes', { b: { at: [2, 2], side: 'red' }, also: ['wolf-stats'] });
+    const offer = offering([{ id: 'wolf-stats', kind: 'statBlock' }]);
+    const match = cast('animal-shapes', { b: { at: [2, 2], side: 'red' }, also: ['wolf-stats'], entities: offer.entities, links: offer.links });
     at(match, 'animal-shapes', 8, 'a');
     act(match, 'a', 'aim', { target: 'b' });
     done(match);

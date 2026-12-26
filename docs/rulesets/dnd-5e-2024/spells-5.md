@@ -26,7 +26,7 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
   `placeAt`). One cast by an intent of its own (`wishCasting`), such as Dimension Door, Dispel Magic or Revivify, is lent
   to the caster `via` `wish`, to cast at once with no slot, time or components. If the caster holds it (`holdCasting`), as
   it does for one that the GM rules, such as Teleport, it may still be cast until its turn ends. Shield and Feather Fall
-  take effect by themselves. Counterspell and the smites can't be copied, as they have no spell or hit to answer. Its immunity (`wishImmunity`, then `wishAgainst` for the spell) is to a spell, not to another magical effect.
+  take effect by themselves. Counterspell and the smites can't be copied, as they have no spell or hit to answer. It copies, and is immune to, a spell a catalogue offers or the caster has, as told in `wishable` while it asks. Its immunity (`wishImmunity`, then `wishAgainst` for the spell) is to a spell, not to another magical effect.
 - **True Polymorph** into a creature of any kind is `polymorphInto`, the GM's. `castShape` offers the Wolf and an
   object, since an agent reads no stat block. An object made of a creature is nowhere until the spell ends, and one turned
   into a creature is `animateObject`, the GM's.

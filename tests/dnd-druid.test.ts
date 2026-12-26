@@ -7,7 +7,7 @@ import { readYaml } from '../src/load.ts';
 import { readProject } from '../src/node.ts';
 import { build, classRegistry, hero, links, random, type Pick } from './dnd-build.ts';
 import { choose, read, rollSaves } from './helpers.ts';
-import { fields, NAME, registry, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
+import { fields, NAME, offering, registry, rule, signals, table, type Table, value, type Who } from './dnd-table.ts';
 
 const content = (name: string) => readYaml(`rulesets/${NAME}/content/${name}.yaml`) as { entries: Record<string, any> };
 const ENTRIES = { ...content('monsters').entries, ...content('spells-2').entries, ...content('druid').entries };
@@ -38,7 +38,12 @@ function duel(level: number, rolls: number[] = [], { a = {}, b = {}, others = []
       },
     },
     { id: 'b', at: [3, 2], ...b, fields: { hitDice: 20, ...b.fields } }, ...others,
-  ], { blocks, links: strikes, ...more, entities: [...spells, familiar, ...(more.entities ?? [])], rolls });
+  ], {
+    blocks, ...more, rolls,
+    // A catalogue offers the forms and Find Familiar, which Wild Companion lends.
+    entities: [...spells, familiar, ...(more.entities ?? []), ...offering([...blocks, familiar]).entities],
+    links: [...(more.links ?? strikes), ...offering([...blocks, familiar]).links],
+  });
 }
 const act = (match: Match, intent: string, params: Record<string, unknown> = {}, seat = 'a') => {
   match.advance();

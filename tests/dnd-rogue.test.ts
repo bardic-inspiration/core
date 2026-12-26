@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { loadContent, loadScenario, Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { build, classRegistry, contentFor, creation, exported, hero, levelUp, load, playing, random, type Pick } from './dnd-build.ts';
-import { d20s, fields, offers, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, offering, offers, rule, signals, table, type Table, value, type Who } from './dnd-table.ts';
 import { choose, read, rollSaves } from './helpers.ts';
 
 const weapon = (id: string, more: Record<string, unknown> = {}) =>
@@ -322,8 +322,9 @@ describe('what else the class gives', () => {
   it('is offered no Mastery of a kind of which the match holds a weapon it may not master', () => {
     // A Sun Blade is a Longsword with Finesse: the kind stays closed to a Rogue while a plain one is Martial alone.
     const martial = (id: string, more: Record<string, unknown> = {}) => weapon(id, { category: 'martial', mastery: 'sap', ...more });
+    const weapons = [martial('longblade'), martial('sunblade', { base: 'longblade', properties: ['finesse'] }), martial('estoc', { properties: ['finesse'] })];
     const match = pair({ fields: rogue(1, { weaponTraining: ['simple'] }) }, {}, [], {
-      entities: [martial('longblade'), martial('sunblade', { base: 'longblade', properties: ['finesse'] }), martial('estoc', { properties: ['finesse'] })],
+      entities: [...weapons, ...offering(weapons).entities], links: offering(weapons).links,
     });
     const offered = read(match.registry, match.scenario, match.state, "masterKinds(all.creature.filter(c, c.id == 'a').first(), 'rogue')");
     expect(offered).toEqual(['estoc']);
