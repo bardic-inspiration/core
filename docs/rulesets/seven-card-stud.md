@@ -40,8 +40,8 @@ cards showing, are public, and so is the hand they make (`handUp`,
 `categoryUp`). `down` is private: each player is told their own (`down`), and
 the reading of their hand (`strength`: `value` from 0 to 100, and `hand`). A
 behavior that reads another player's `hand` is refused at compile time. The
-street, the bets and limit of the street, the raises made and the common card
-are public globals. The bet and the smallest raise are told to the player
+two bet sizes, the limit and the most a bet may be on this street, the cap, the
+raises made and the common card are public globals. The bet and the smallest raise are told to the player
 about to act (`bets`).
 
 - **A folded hand** turns its cards over when the betting round it folded in

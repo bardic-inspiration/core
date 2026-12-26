@@ -25,7 +25,7 @@ npm run play -- holdem four-handed 1
 |---|---|
 | Ask | The first decision names agent `p-west` and seat `west`. Inspect `match.request()` at this prompt to see the options in order (fold, call, raise) and the bounds for a raise (40 to 1000). Only West's own reports are in this request. |
 | Choose | West has no default behavior. The random driver chooses to call. A different driver could suspect a bluff and raise to 40 on the same offer. |
-| Record | The `intent` names the call and records `of: 3`. The writes that follow it carry the intent's `cause`. The chip writes point back to the choice through `cause`. |
+| Record | The `intent` names the call and records `of: 3`. The writes its effects make, such as those that move the chips, carry its `seq` as their `cause`. |
 
 To try the alternative, [fork](api.md#replay-and-forks) at that first
 `intent`, call `advance()`, then `submit(2, { to: 40 })`. The new
@@ -64,17 +64,10 @@ private. Each branch replays without the driver that chose it.
 ### Choose
 
 - A **driver** is given a request and returns either the index of one option or
-  `{ index, values? }` when the chosen option has `ranges`:
-
-  | Field | Holds |
-  |---|---|
-  | `reports`, `recall` | The deciding agent's reports now held, and what it recalls. |
-  | `entities`, `actor`, `game`, `map` | The public kinds' live entities with their public fields, the deciding agent's id when its kind is public, the public globals, and the public map. |
-  | `options` | The decision's options. |
-  | `pick(count)` | An integer in `[0, count)` drawn from the seat's own stream. |
-
-  The request names no hidden state ([`api.md`](api.md#drivers)).
-
+  `{ index, values? }` when the chosen option has `ranges`. The request holds the
+  deciding agent's evidence, the options, and `pick(count)`, a draw from the
+  seat's own stream, and names no hidden state. [`api.md`](api.md#drivers) lists
+  its fields.
 - Bundled drivers keep no private state between decisions and draw only
   through `pick`. Core cannot make a human or external driver forget
   evidence seen while controlling another agent.

@@ -546,7 +546,7 @@ reactions:
             then:
               - set: { creature.attuned: "creature.attuned.filter(i, i != blade.id)", creature.ablaze: "creature.ablaze.filter(i, i != blade.id)" }
             else:
-              - if: "creature.attuned.size() < 3"
+              - if: "creature.attuned.size() < creature.attuneMax"
                 then:
                   - set: { creature.attuned: "creature.attuned + [blade.id]" }
       - set: { creature.focus: "''" }
