@@ -279,7 +279,7 @@ export function apply(state: State, event: Write | Marker): State {
     case 'global': {
       const value = event.key === undefined ? event.value : put(state.game[event.field] as Record<string, Value>, event.key, event.value);
       if (holds(state.game, event.field, value)) return state;
-      return freeze({ ...state, game: withKey(state.game, event.field, value) }, true);
+      return freeze({ ...state, game: withKey(state.game, event.field, freeze(value, true)) }, true);
     }
     case 'ground': {
       const name = cellKey(event.at);

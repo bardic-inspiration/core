@@ -80,6 +80,9 @@ describe('a write', () => {
     const copy = structuredClone(before);
     const writes: Write[] = [
       { t: 'set', id: 'a', field: 'list', value: [2] }, { t: 'set', id: 'a', field: 'map', key: 'k', value: 2 }, { t: 'roll', n: 1, d: 6, values: [1], rng: 9 },
+      { t: 'global', field: 'order', value: [{ x: 1, y: 2 }] }, { t: 'global', field: 'piles', key: 'k', value: [2] }, { t: 'global', field: 'turn', value: 1 },
+      { t: 'create', id: 'b', kind: 'token', fields: { list: [1] } }, { t: 'link', rel: 'likes', from: 'a', to: 'a' }, { t: 'destroy', id: 'a' },
+      { t: 'ground', at: { x: 0, y: 0 }, layer: 'height', value: 1 }, { t: 'observe', agent: 'a', report: 'seen', key: 'k', fields: { at: [1] } },
     ];
     const frozen = (value: unknown): boolean => typeof value !== 'object' || value === null || (Object.isFrozen(value) && Object.values(value).every(frozen));
     for (const event of writes) {
