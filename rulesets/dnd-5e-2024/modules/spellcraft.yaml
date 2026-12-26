@@ -147,18 +147,18 @@ intents:
   useAgain:
     doc: >-
       Use a lasting spell again on a later turn, at a creature it can see, or for an area at the space the creature is in.
-      A spell that conjured a thing strikes from it.
+      A spell that conjured a thing strikes from it, and an attempt on a creature out of its reach still costs.
     actor: creature
     params:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.again != 'reaction')).map(r, r.key)" }
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
-    gate: >-
-      reports.me[0].fields.able && cel.bind(r, reports.sustained.filter(x, x.key == which)[0].fields,
-        all.spell.filter(s, s.id == r.spell)[0].again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
-        && all.spell.filter(s, s.id == reports.sustained.filter(x, x.key == which)[0].fields.spell)[0].atThing
-          ? true : reports.contact.exists(c, c.key == target
-            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
-              <= all.spell.filter(s, s.id == reports.sustained.filter(x, x.key == which)[0].fields.spell)[0].range)
+    gate:
+      - "reports.me[0].fields.able"
+      - >-
+        cel.bind(spell, all.spell.filter(s, s.id == reports.sustained.filter(r, r.key == which)[0].fields.spell)[0],
+          (spell.again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+          && (spell.atThing || reports.contact.exists(c, c.key == target
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= spell.range)))
     effects:
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
@@ -171,14 +171,14 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
+              - if: "spell.again == 'bonus'"
+                then:
+                  - call: takeBonus
+                    with: { who: actor }
+                else:
+                  - set: { actor.action: "actor.action - 1" }
               - if: "!spell.atThing || atFeetOf(work.aim, victim.pos, 5)"
                 then:
-                  - if: "spell.again == 'bonus'"
-                    then:
-                      - call: takeBonus
-                        with: { who: actor }
-                    else:
-                      - set: { actor.action: "actor.action - 1" }
                   - if: "spell.form == 'area'"
                     then:
                       - call: feel

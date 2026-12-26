@@ -9,6 +9,7 @@ import { compileBehaviors, loadMap, loadScenario, Match, UtilitySeat, type Behav
 import { loadProject, readProject } from '../src/node.ts';
 import { measure, readRecords, RECORDS_DIR, RULESETS_DIR } from '../scripts/measure.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
+import { fields, table as field } from './dnd-table.ts';
 import { choose, entriesOf, play } from './helpers.ts';
 
 const NAME = 'dnd-5e-2024';
@@ -415,6 +416,20 @@ describe('the rally extension', () => {
       expect(told.some((entry) => entry.fields.left === 0)).toBe(shouts.length > 0);
     }
     expect(taken).toBeGreaterThan(0);
+  });
+
+  it('gives Temporary Hit Points to the creature and to each ally within 10 feet, on every side', () => {
+    const spots: Record<string, [number, number, number]> = {
+      west: [8, 10, 0], far: [12, 10, 0], north: [10, 8, 0], corner: [8, 12, 0], left: [7, 10, 0], above: [10, 10, 2], beyond: [13, 10, 0], outside: [10, 7, 0], high: [10, 10, 3],
+    };
+    const match = field([
+      { id: 'a', side: 'red', at: [10, 10], fields: { hp: 5 } }, { id: 'b', side: 'blue', at: [11, 11] },
+      ...Object.entries(spots).map(([id, at]) => ({ id, side: 'red', at, fields: at[2] > 0 ? { flySpeed: 30, hold: 'flying' } : {} })),
+    ], { reg: project.registry, rolls: [4], space: { width: 20, height: 20, levels: 5 } });
+    choose(match, 'a', 'rally', {});
+    match.advance();
+    const given = Object.keys(match.state.entities).filter((id) => match.state.entities[id].kind === 'creature' && fields(match, id).tempHp > 0);
+    expect(given.sort()).toEqual(['a', 'above', 'corner', 'far', 'north', 'west']);
   });
 });
 

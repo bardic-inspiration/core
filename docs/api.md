@@ -61,7 +61,7 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.log`, `match.state` | The log so far and the state it folds to. `fold(log.slice(0, n))` is the state at any earlier point. |
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
 | `match.view(seat)` | The state without what the ruleset's [`visible`](format.md#visibility) rules hide from every live agent of the seat; unfiltered for a referee, and for a ruleset that says `visible` nowhere. |
-| `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals. |
+| `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals, and no other agent's reports. |
 | `match.experience(agentId)` | What a live agent holds and recalls now, as `{ reports, recall }`, with or without a decision pending. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
@@ -81,8 +81,8 @@ documents of the [modules](format.md#modules) the base lists, in any order.
 `registry.tables` holds the
 ruleset's tables after extensions, by name, as plain `Value`s, so a caller
 can read a table without compiling an expression. `compile`,
-`compileBehaviors`, `loadScenario`, `loadMap`, `compileExpression`, and
-`bindSeats` refuse with a `CompileError` whose `issues` list every reason,
+`compileBehaviors`, `loadScenario`, `loadContent`, `loadMap`,
+`compileExpression`, and `bindSeats` refuse with a `CompileError` whose `issues` list every reason,
 each with its `code`, `path`, and `message`. A rule that cannot be carried
 out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
 [`matches.md`](matches.md) "Playing").
@@ -107,8 +107,8 @@ out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
 `match.explain()` returns, for the pending decision, every candidate binding
 of every offered intent, legal or not:
 
-- `intents[].domains`: each evaluation of a param's `in` list, with the
-  params bound before it (`given`), its size, and the host calls it made.
+- `intents[].domains`: each evaluation of a param's `in` list, or of the keys
+  a `contact` param offers, with the params bound before it (`given`), its size, and the host calls it made.
 - `intents[].candidates`: each binding, whether it is `legal`, its index
   among the decision's options when it is, and every gate in order: its
   source, `pass`, `fail`, or `error`, and the host calls it made. The types also
@@ -538,16 +538,16 @@ them. Both tables are closed and guarded by tests.
 | `hidden` | Reading something hidden from the viewer. |
 | `missing` | An entity, address, seat, declaration, or driver that does not exist. |
 | `invalid-value` | A value of the wrong type, out of range, or failing a kind or cell check. |
-| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt, an export that could not be imported. |
+| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` with no repeating prompt above it, an export that could not be imported. |
 | `no-option` | Choosing an option that is not offered, or by anything but an integer index. |
 | `ambiguous-option` | Choosing by intent when more than one option matches. |
 | `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
-| `cycle` | A derived value that depends on itself. |
+| `cycle` | A derived value, or a path search, that depends on itself. |
 | `limit` | A bound reached, such as the flow's step bound. |
-| `diverged` | `replay` or `fork` found the rules and the log disagree, or the log is malformed. |
+| `diverged` | `replay` or `fork` found the rules and the log disagree, `Match.restore` was given a snapshot that is not this match's, or the log or snapshot is malformed or of another format. |
 | `expression` | An expression failed while being evaluated. |
 | `no-space` | A space function where the ruleset or match has no space, or a cell off the map. |
-| `wrong-registry` | A behavior or expression compiled against another registry. |
+| `wrong-registry` | A behavior compiled against another registry, or a coverage tracker made for one. |
 
 `CompileError` issue codes (`CompileErrorCode`):
 
