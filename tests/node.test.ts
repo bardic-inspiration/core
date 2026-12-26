@@ -157,10 +157,11 @@ describe('readYaml, readProject, and loadProject', () => {
 
 describe('simulateInWorkers', () => {
   // Split so that no case is long. A random driver drops what it holds and fights on without it, so the seeds of the
-  // skirmish are split too. The case below them crosses scenarios, drivers and seeds in one run.
+  // skirmish are split too. The case of another scenario crosses drivers and seeds in one run.
   it.each([
-    ['of a scenario\'s own drivers and random ones, seed 2', ['worg-vs-scout'], ['default', 'random'], [2]],
-    ['of a scenario\'s own drivers and random ones, seeds 1 and 3', ['worg-vs-scout'], ['default', 'random'], [1, 3]],
+    ['of a scenario\'s own drivers', ['worg-vs-scout'], ['default'], [1, 2, 3]],
+    ['of random drivers, seed 2', ['worg-vs-scout'], ['random'], [2]],
+    ['of random drivers, seeds 1 and 3', ['worg-vs-scout'], ['random'], [1, 3]],
     ['of another scenario\'s own drivers and random ones', ['mage-duel'], ['default', 'random'], [1, 2, 3]],
     ['of drivers a function makes for each match, seed 2', ['worg-vs-scout'], ['custom'], [2]],
     ['of drivers a function makes for each match, seeds 1 and 3', ['worg-vs-scout'], ['custom'], [1, 3]],
