@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Match } from '../src/index.ts';
-import { readYaml } from '../src/load.ts';
+import { readContent, readYaml } from '../src/load.ts';
 import { loadScenario, choose, read as readState, rollSaves } from './helpers.ts';
 import { fields, registry, rule, signals, table, value, type Who } from './dnd-table.ts';
 import { act as cast, at, used } from './dnd-spells-4.ts';
@@ -1291,5 +1291,14 @@ describe('the speeds, immunities, senses and damage of each stat block', () => {
       const got = `${dice ? `${dice}d${own.die}` : ''}${flat ? (flat > 0 ? '+' : '') + flat : ''} ${own.damageType}${own.moreDice ? ` + ${own.moreDice}d${own.moreDie ?? 6} ${own.moreType}` : ''}`;
       expect([attack, got]).toEqual([attack, damage]);
     }
+  });
+});
+
+describe('the stat blocks of the catalogue', () => {
+  it('each have actions and Legendary Actions of their own, and no other block\'s', () => {
+    const holders = new Map<string, string[]>();
+    for (const [id, one] of readContent(registry, 'dnd-5e-2024').entries as unknown as Map<string, { kind: string; fields: Record<string, any> }>) if (one.kind === 'statBlock') for (const part of [...(one.fields.auras ?? []), ...(one.fields.legendary ?? [])]) holders.set(part, [...(holders.get(part) ?? []), id]);
+    expect(holders.size).toBeGreaterThan(20);
+    expect([...holders].filter(([, of]) => of.length > 1)).toEqual([]);
   });
 });

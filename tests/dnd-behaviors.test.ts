@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { analyzeMatches, bindSeats, Match, UtilitySeat, type AnalyzedMatch, type Scenario } from '../src/index.ts';
 import { readProject } from '../src/node.ts';
 import { behaviorsFor, loadScenario } from './helpers.ts';
-import { BASE, NAME, registry } from './dnd-table.ts';
+import { loadScenarioFile, readContent } from '../src/load.ts';
+import { BASE, NAME, registry, signals, table, value, type Who } from './dnd-table.ts';
 
 const behaviors = behaviorsFor(registry);
 const words = (text: string) => text.trim().split(/\s+/);
@@ -123,5 +124,124 @@ describe('the profiles', () => {
   });
 });
 
-const unused: [typeof analyzeMatches, typeof UtilitySeat, AnalyzedMatch[]] = [analyzeMatches, UtilitySeat, []];
+// ---- What each choice of a caster comes to ------------------------------------------------------------------------
+
+describe('a caster', () => {
+  const content = readContent(registry, NAME);
+  const spell = (id: string) => ({ id, kind: 'spell', fields: content.entries.get(id)!.fields });
+  const SPELLS = ['wall-of-fire', 'wall-of-stone', 'misty-step', 'fire-storm', 'fire-bolt'].map(spell);
+  /** What a caster with one spell and a cantrip does with its turn under a behavior, up to the end of it. */
+  const turn = (name: string, knows: string, who: Who[], fields: Record<string, unknown> = {}) => {
+    const match = table([
+      { id: 'mage', side: 'us', at: [2, 6], knows: [knows, 'fire-bolt'], fields: { castsAs: 13, hitDice: 10, slots: { 1: 4, 2: 3, 3: 3, 4: 3, 5: 2, 6: 1, 7: 1 }, ...fields } },
+      ...who,
+    ], {
+      space: { width: 24, height: 13, levels: 4 },
+      entities: [...SPELLS.filter((one) => ['fire-bolt', knows].includes(one.id)), { id: 'pouch', kind: 'item', fields: { name: 'pouch', pouch: true } }],
+      links: [{ rel: 'holds', from: 'mage', to: 'pouch' }],
+    });
+    const seat = new UtilitySeat(behaviors.byName.get(name)!);
+    const done: { intent: string; params: Record<string, any> }[] = [];
+    for (let decision = match.advance(); decision && done.at(-1)?.intent !== 'endTurn' && done.length < 40; decision = match.advance()) {
+      const choice = seat.choose(match.request());
+      const index = typeof choice === 'number' ? choice : choice.index;
+      if (decision.agent === 'mage') done.push(decision.options[index] as never);
+      match.submit(index, typeof choice === 'number' ? undefined : choice.values);
+    }
+    return { match, done, did: done.map((one) => one.intent) };
+  };
+  const foe = (id: string, x: number, y: number): Who => ({ id, side: 'them', at: [x, y], fields: { hitDice: 10 } });
+
+  it('runs a wall of fire through the enemies in a row, and through no friend', () => {
+    const { match, done, did } = turn('artillery', 'wall-of-fire', [foe('x', 14, 3), foe('y', 14, 6), foe('z', 14, 9), { ...foe('friend', 11, 6), side: 'us' }]);
+    expect(did).toContain('castWall');
+    expect(done.find((one) => one.intent === 'runWall')!.params.run).toBe('south');
+    const burnt = signals(match, 'save.rolled').map((one) => one.creature);
+    expect(new Set(burnt)).toEqual(new Set(['x', 'y', 'z']));
+  });
+
+  it('keeps the wall for more than it could burn better', () => {
+    expect(turn('artillery', 'wall-of-fire', [{ ...foe('friend', 13, 6), side: 'us' }, foe('x', 14, 6)]).did).not.toContain('takeBack');
+  });
+
+  it('raises a wall to stand behind across the way to it, when it is hurt', () => {
+    const { did, done } = turn('artillery', 'wall-of-stone', [foe('x', 14, 6), foe('y', 14, 7)], { hp: 12 });
+    expect(did).toContain('castWall');
+    expect(done.find((one) => one.intent === 'placeAt')!.params.at).toMatchObject({ x: 8, y: 6 });
+    expect(done.find((one) => one.intent === 'runWall')!.params.run).toBe('south');
+    expect(turn('artillery', 'wall-of-stone', [foe('x', 14, 6), foe('y', 14, 7)]).did).not.toContain('castWall');
+  });
+
+  it('teleports out of a fight hand to hand, as far as it can', () => {
+    const { match, did } = turn('artillery', 'misty-step', [foe('x', 3, 6)]);
+    expect(did.slice(0, 2)).toEqual(['castStep', 'placeAt']);
+    expect(value(match, 'mage', 'pos.x')).toBeLessThanOrEqual(8);
+    const far = match.state.entities.mage.fields.pos as { x: number; y: number };
+    expect(Math.max(Math.abs(far.x - 3), Math.abs(far.y - 6))).toBeGreaterThanOrEqual(6);
+    expect(did).not.toContain('takeBack');
+  });
+
+  it('has a storm of fire fall on a crowd, and none on a friend', () => {
+    const { match, did } = turn('artillery', 'fire-storm', [foe('x', 14, 6), foe('y', 15, 6), foe('z', 14, 7), { ...foe('friend', 9, 6), side: 'us' }]);
+    expect(did).toContain('castStorm');
+    expect(new Set(signals(match, 'save.rolled').map((one) => one.creature))).toEqual(new Set(['x', 'y', 'z']));
+  });
+});
+
+// ---- Nobody stands idle, or asks for the same thing for ever ----------------------------------------------------
+
+describe('in a fight', () => {
+  /** What changes a match, beside the dice, what somebody chose and what somebody was told. */
+  const CHANGES = new Set(['set', 'link', 'unlink', 'create', 'destroy']);
+  const changed = (match: Match, from: number) => match.log.slice(from).some((event) => CHANGES.has(event.t));
+  const offer = (match: Match) => JSON.stringify(match.request().options.map(({ intent, params }) => [intent, params]));
+  const seen = new Set<string>();
+
+  it.each(['sunken-crypt', 'ravine-bridge', 'devils-court', 'mage-duel'])('nobody passes an attack by, and nothing that is offered on a turn does nothing: %s', (name) => {
+    const scenario = loadScenarioFile(registry, NAME, name);
+    const seats = bindSeats(scenario, behaviors);
+    const match = new Match(registry, scenario, 1);
+    const [idle, vain]: string[][] = [[], []];
+    /** What was offered and chosen before, and where the log then stood. */
+    let last = { agent: '', from: 0, offer: '', chose: '' };
+    for (let decision = match.advance(); decision; decision = match.advance()) {
+      const { agent, options } = decision;
+      const side = (id: unknown) => (match.state.entities[id as string]?.fields as { side?: string } | undefined)?.side;
+      const seat = seats[decision.seat];
+      const request = match.request();
+      const onTurn = options.some(({ intent }) => intent === 'endTurn');
+      const now = onTurn ? offer(match) : '';
+      if (onTurn && agent === last.agent && now === last.offer && !changed(match, last.from)) vain.push(`${agent}: ${last.chose}`);
+      if (vain.length > 0) break;
+      if (onTurn) {
+        // Each intent once, on a branch: whoever is asked just the same again, with nothing changed, would choose it again.
+        const fresh = options.map(({ intent }, index) => ({ intent, index })).filter(({ intent }) => intent !== 'endTurn' && !seen.has(intent) && seen.add(intent));
+        const snapshot = fresh.length > 0 ? match.snapshot() : null;
+        for (const { intent, index } of fresh) {
+          const branch = Match.restore(registry, scenario, snapshot!);
+          branch.advance();
+          const from = branch.log.length;
+          branch.submit(index);
+          const next = branch.advance();
+          if (next?.agent === agent && !changed(branch, from) && offer(branch) === now) vain.push(`${agent}: ${intent} ${JSON.stringify(options[index].params)}`);
+        }
+      }
+      const choice = seat.choose(request);
+      const index = typeof choice === 'number' ? choice : choice.index;
+      const attacks = options.filter(({ intent, params }) => ['attack', 'useAttack'].includes(intent) && side(params.target) !== side(agent));
+      if (options[index].intent === 'endTurn' && attacks.length > 0) idle.push(`${agent} in round ${(match.state.game as { round: number }).round}`);
+      last = { agent, from: match.log.length, offer: now, chose: JSON.stringify(options[index]) };
+      match.submit(index, typeof choice === 'number' ? undefined : choice.values);
+    }
+    expect(vain).toEqual([]);
+    expect(idle).toEqual([]);
+    expect(match.log.at(-1)).toMatchObject({ t: 'end' });
+  });
+
+  it('tries most of what there is to do', () => {
+    expect(seen.size).toBeGreaterThan(50);
+  });
+});
+
+const unused: [typeof analyzeMatches, AnalyzedMatch[]] = [analyzeMatches, []];
 void unused;

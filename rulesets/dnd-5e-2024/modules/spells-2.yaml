@@ -1957,12 +1957,16 @@ intents:
           - call: refresh
             with: { who: actor }
   addCube:
+    doc: One more Cube of a Fire Storm, against one already placed.
     actor: creature
     returns: { one: cell, go: bool }
     params:
       at:
         type: cell
-        in: "cellsWithin(reports.me[0].fields.pos, 200).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z)"
+        in: >-
+          cel.bind(laid, reports.granted.filter(g, g.key == 'storm')[0].fields.what,
+            cellsWithin(reports.me[0].fields.pos, 200).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z && !(string(p.x) + ',' + string(p.y) in laid)
+              && [p.offset(2, 0, 0), p.offset(-2, 0, 0), p.offset(0, 2, 0), p.offset(0, -2, 0)].exists(q, string(q.x) + ',' + string(q.y) in laid)))
     effects:
       - let: { one: at, go: true }
   stopStorm:

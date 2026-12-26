@@ -178,7 +178,7 @@ describe('the shipped spellcasters', () => {
     };
     const first = scored();
     const step = first.options.findIndex((option) => option.intent === 'castStep');
-    expect(first.scores[step]).toBe(500);
+    expect(first.scores[step]).toBe(Math.max(...first.scores));
     match.submit(step);
     const second = scored();
     const best = second.options.filter((_option, i) => second.scores[i] === Math.max(...second.scores));

@@ -342,6 +342,29 @@ describe('the creature type another looks to be', () => {
   });
 });
 
+describe('what a creature sees another do with its action', () => {
+  const deeds = (match: Match, id = 'b') => match.experience(id).recall.acted.map(({ fields: { who, did, at } }: any) => [who, did, at]);
+
+  it('is told to those that see it, with whose it was and in what round', () => {
+    const match = pair({ at: [4, 2] }, { wields: ['club'] });
+    act(match, 'a', 'dodge');
+    expect(deeds(match)).toEqual([['a', 'dodge', 1]]);
+    // Nobody is told of its own.
+    expect(deeds(match, 'a')).toEqual([]);
+    for (const [intent, params] of [['cast', { spell: 'dart', target: 'b' }], ['dash', {}], ['disengage', {}], ['attack', { weapon: 'club', target: 'b' }]] as const) {
+      const one = pair({ at: [2, 2] }, { wields: ['club'] });
+      act(one, 'a', intent, params);
+      expect(deeds(one)).toEqual([['a', intent, 1]]);
+    }
+  });
+
+  it('is not told to one that can\'t see it', () => {
+    const match = pair({ at: [9, 2], has: 'blinded' });
+    act(match, 'a', 'dodge');
+    expect(deeds(match)).toEqual([]);
+  });
+});
+
 describe('what a creature has found out', () => {
   it('may be exported with it, and is forgotten on another map', () => {
     for (const field of ['feels', 'toldForce', 'snags', 'seesThrough', 'imagines', 'beholds']) expect([field, registry.kinds.get('creature')!.fields.get(field)!.carry]).toEqual([field, true]);

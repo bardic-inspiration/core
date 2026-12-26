@@ -440,7 +440,7 @@ helpers:
     type: int
     value: >-
       spoken(spell) || foes().size() == 0 ? -1
-        : bars(spell) ? (hurt() && beset(reports.me[0].fields.pos) == 0 && near(reports.me[0].fields.pos) >= 15 ? 180 - price(slot) : -1)
+        : bars(spell) ? (hurt() && beset(reports.me[0].fields.pos) == 0 && near(reports.me[0].fields.pos) >= 15 ? 300 - price(slot) : -1)
         : cel.bind(most, recall.contact.filter(c, c.key in foes()).map(c, wallThrough(spell, c.fields.pos)).max(),
             most <= 0 ? -1 : 30 + floorDiv(floorDiv(pains(spell, slot) * (spell.half ? 3 : 2) * 3, 8) * most * 3, 4) - price(slot))
   placedWell:
@@ -457,8 +457,14 @@ helpers:
             : form == 'summon' ? 1000 - near(at)
             : form == 'wall' ? (bars(which[0]) ? 1000 - distance(at, midway())
                 : recall.contact.exists(c, c.key in foes() && c.fields.pos.x == at.x && c.fields.pos.y == at.y) ? wallThrough(which[0], at) : -1)
-            : form == 'firestorm' || what == 'delayed-blast-fireball' ? crowd(at, 5)
+            : form == 'firestorm' ? cubed(at) : what == 'delayed-blast-fireball' ? crowd(at, 5)
             : 0))))
+  cubed:
+    doc: The enemies that a Cube of a Fire Storm at a cell would take in, less two for each friend.
+    params: { at: cell }
+    type: int
+    value: >-
+      recall.contact.filter(c, catches('cube', at, at, 10, 1, c.fields.pos, c.fields.takes)).map(c, friend(c.key) ? -2 : c.key in foes() ? 1 : 0).sum()
   crowd:
     doc: The enemies near a cell, unless one of its own side is there too.
     params: { at: cell, feet: int }
@@ -598,9 +604,8 @@ behaviors:
       runWall: >-
         cel.bind(r, reports.raising[0].fields, cel.bind(spell, all.spell.filter(s, s.id == r.spell)[0],
           bars(spell) ? (run == across() ? 10 : 0) : runsInto(spell, r.at, run)))
-      # Each cube catches whoever is near its middle, and up to nine more follow the first.
       castStorm: >-
-        cel.bind(most, recall.contact.filter(c, c.key in foes()).map(c, crowd(c.fields.pos, 5)), most.size() == 0 || most.max() == 0 ? -1
+        cel.bind(most, recall.contact.filter(c, c.key in foes()).map(c, cubed(c.fields.pos)), most.size() == 0 || most.max() <= 0 ? -1
           : 30 + floorDiv(pains(spell, slot) * 9 * most.max(), 16) - price(slot))
       # Out of a fight that goes badly, as far as it can see to go.
       castDoor: "hurt() && beset(reports.me[0].fields.pos) > 0 ? 150 : -1"
@@ -624,7 +629,7 @@ behaviors:
       exhale: &breath "crowd(at, 5) > 0 ? 80 + crowd(at, 5) * 30 : -1"
       spiritBreath: *breath
       rollFlames: "crowd(to, 5) > 0 ? 80 : -1"
-      addCube: "crowd(at, 5) > 0 ? 10 : 0"
+      addCube: "cubed(at) * 10"
       quakeFissure: "crowd(where, 5) > 0 ? 10 : 0"
       slashBlade: 90
       evokeBlade: 80

@@ -2168,11 +2168,11 @@ procedures:
                   - set: { who.action: 0, who.extras: "[]", who.extraKinds: "[]", who.extraAttacks: "[]" }
 
   tellDeed:
-    doc: Tells each creature that knows where another is what it does with its action.
+    doc: Tells each creature that sees another, or knows where it is, what it does with its action.
     params: { by: creature, did: deed }
     do:
       - each: watcher
-        in: "by.seenBy.filter(w, w.id != by.id && w.able)"
+        in: "all.creature.filter(w, w.id != by.id && w.able && (by.seenBy.exists(s, s.id == w.id) || sees(w, by)))"
         do:
           - call: actedTo
             with: { to: watcher, who: by.id, did: did, at: game.round }
