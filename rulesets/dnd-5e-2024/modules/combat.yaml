@@ -911,6 +911,8 @@ space:
             && overlaps(to, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs), c.pos, c.takes))
 
 globals:
+  # What the d20 showed for the weapon attack whose damage is being added up, or 0.
+  natural: { type: int, default: 0 }
   attackFrom: { type: list<cell>, default: [], doc: "Where the next attack roll comes from, when not from its attacker." }
   sensing: { type: int, default: 0, doc: How many sensors are in place. }
   ongoings: { type: int, default: 0, doc: "How many spells are being kept up, so that what only they can change is asked only then." }
@@ -1487,9 +1489,11 @@ signals:
     params: { creature: creature, from: cell }
     doc: A creature has moved, or been moved, into another cell.
   attack.aimed:
-    params: { attacker: creature, target: creature, ranged: bool, ammunition: ammunition }
-    returns: { redirected: string }
-    doc: An attack is about to be rolled. A reaction may name another creature that becomes its target.
+    params: { attacker: creature, target: creature, using: string, ranged: bool, ammunition: ammunition }
+    returns: { redirected: string, normalRange: int }
+    doc: >-
+      An attack is about to be rolled. A reaction may name another creature that becomes its target, or change the range
+      past which a ranged one has Disadvantage. `using` is as in `attack.prepare`.
   attack.dealt:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int, edge: int }
     doc: A weapon attack has hit, and its damage has been dealt.
@@ -1514,6 +1518,10 @@ signals:
     doc: >-
       An attack of any kind has hit and dealt its damage. `weapon` for a weapon, an Unarmed Strike or a stat block's attack.
       `dealt` is what the target took of all of it, and `dealtMore` how much of that was of the attack's second type.
+  head.parting:
+    params: { target: creature }
+    returns: { kept: bool }
+    doc: A blade is about to take a creature's head off. A reaction may have it keep the head, and take damage instead.
   attack.miss: { params: { attacker: creature, target: creature, weapon: weapon, edge: int } }
   attack.over:
     params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, hit: bool, critical: bool, edge: int, dealt: int, dealtMore: int, opportunity: bool }
@@ -3303,6 +3311,10 @@ procedures:
           - set: { who.stowed: "who.wields.map(w, w.id) + who.extra" }
           - call: takeOut
             with: { who: who, weapon: weapon }
+          # The flames of one put away go out.
+          - if: "who.ablaze.size() > 0"
+            then:
+              - set: { who.ablaze: "who.ablaze.filter(i, who.held.exists(w, w.id == i))" }
         else:
           - if: "!who.held.exists(w, w.id == weapon.id)"
             then:
@@ -3412,8 +3424,8 @@ procedures:
             then:
               - set: { attacker.lightThrown: true }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: ranged, ammunition: weapon.ammunition, redirected: "''" }
-        as: { other: redirected }
+        with: { attacker: attacker, target: target, using: weapon.id, ranged: ranged, ammunition: weapon.ammunition, redirected: "''", normalRange: weapon.range }
+        as: { other: redirected, near: normalRange }
       - let: { victim: target }
       - each: taker
         in: "all.creature.filter(c, c.id == other)"
@@ -3432,7 +3444,7 @@ procedures:
               ability: ability
               bonus: "proficiency + modifier + (woken ? weapon.bonus : 0) + (weapon.ranged ? attacker.rangedBonus : 0) + swing"
               ranged: ranged
-              normalRange: "ranged ? weapon.range : weapon.meleeReach"
+              normalRange: "ranged ? near : weapon.meleeReach"
               unwieldy: >-
                 ('heavy' in weapon.properties && attacker.curAbility[weapon.ranged ? 'dex' : 'str'] < 13)
                   || (wet && (ranged || (attacker.curSwim == 0 && weapon.damageType != 'piercing')))
@@ -3464,20 +3476,29 @@ procedures:
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
-              - let: { magic: charged }
+              # Dice of the attack's own type are part of the one damage roll.
+              - let: { magic: "weapon.extraType == kind ? 0 : charged", extra: "extra + (weapon.extraType == kind ? charged : 0)", laden: "weapon.extraType != kind" }
+          - if: "natural == 20 && woken"
+            then:
+              - let: { extra: "extra + weapon.naturalFlat" }
+              - if: "weapon.naturalDice > 0"
+                then:
+                  - roll: { as: keen, n: "weapon.naturalDice * (critical ? 2 : 1)", d: weapon.naturalDie }
+                  - let: { extra: "extra + keen" }
           - call: openBlow
             with: { target: victim }
             as: { opened: opened, held: held, before: before }
           - let: { open: opened, outer: held, earlier: before }
           - emit: attack.hit
             with: { attacker: attacker, target: victim, weapon: weapon, critical: critical, edge: edge }
+          - set: { game.natural: natural }
           - call: tallyHit
             with:
               { attacker: attacker, target: victim, form: "'weapon'", using: weapon.id, ability: ability, ranged: ranged,
                 critical: critical, edge: edge, opportunity: opportunity, damageType: kind,
                 amount: "damage + extra + added + boost + (natural == 20 ? attacker.overwhelm : 0)", more: magic, moreType: weapon.extraType }
             as: { total: total }
-          - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden }
+          - set: { game.melee: "!ranged", game.critical: critical, game.anotherType: laden, game.natural: 0 }
           - let: { before: "victim.hp + victim.tempHp", down: victim.unconscious }
           - call: harm
             with: { by: attacker, target: victim, amount: total, damageType: kind }
@@ -3570,8 +3591,8 @@ procedures:
         as: { opportunity: taken }
       - let: { modifier: "attacker.mod[attack.ability]", ranged: "attack.ranged || (attack.thrown && !atFeet(attacker, target, attack.reach))" }
       - emit: attack.aimed
-        with: { attacker: attacker, target: target, ranged: ranged, ammunition: "'none'", redirected: "''" }
-        as: { other: redirected }
+        with: { attacker: attacker, target: target, using: attack.id, ranged: ranged, ammunition: "'none'", redirected: "''", normalRange: attack.range }
+        as: { other: redirected, near: normalRange }
       - let: { victim: target }
       - each: taker
         in: "all.creature.filter(c, c.id == other)"
@@ -3589,7 +3610,7 @@ procedures:
               ability: attack.ability
               bonus: "attacker.toHit > -1000 ? attacker.toHit : attacker.pb + modifier"
               ranged: ranged
-              normalRange: "ranged ? attack.range : attack.reach"
+              normalRange: "ranged ? near : attack.reach"
               unwieldy: "wet && (ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"
               opportunity: opportunity
             as: { hit: hit, critical: critical, edge: edge, natural: natural }

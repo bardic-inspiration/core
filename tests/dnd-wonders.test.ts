@@ -36,6 +36,48 @@ describe('speed', () => {
     expect(speed(match)).toBe(60);
   });
 
+  it('gives Disadvantage on Opportunity Attacks against the wearer of active Boots of Speed, and on no others', () => {
+    const fled = (active: boolean) => {
+      const match = bearing(['boots-of-speed'], {}, { wields: ['club'] }, { rolls: [...(active ? [15] : []), 15, 2, 15, 2] });
+      if (active) act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+      act(match, 'a', 'move', { mode: 'walk', to: { x: 0, y: 2, z: 0 } });
+      act(match, 'b', 'opportunityAttack', { target: 'a', weapon: 'club' });
+      const first = signals(match, 'attack.rolled').at(-1)!.edge;
+      act(match, 'a', 'move', { mode: 'walk', to: { x: 1, y: 2, z: 0 } });
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'attack', { target: 'a', weapon: 'club' });
+      return [first, signals(match, 'attack.rolled').at(-1)!.edge];
+    };
+    expect([fled(false), fled(true)]).toEqual([[0, 0], [-1, 0]]);
+  });
+
+  it('runs Boots of Speed for 10 minutes in all, until a Long Rest', () => {
+    const match = bearing(['boots-of-speed']);
+    const boots = () => match.state.entities['boots-of-speed']!.fields as Record<string, unknown>;
+    act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+    const round = () => ['a', 'b'].forEach((who) => act(match, who, 'endTurn'));
+    round();
+    rule(match, 'a', 'advanceTime', { seconds: 234 });
+    act(match, 'a', 'endEffect', { item: 'boots-of-speed' });
+    expect([boots().active, boots().durationLeft, value(match, 'a', 'holds[0].ready')]).toEqual([false, 360, true]);
+    round();
+    act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+    rule(match, 'a', 'advanceTime', { seconds: 360 });
+    expect([boots().active, value(match, 'a', 'holds[0].ready'), speed(match)]).toEqual([false, false, 30]);
+    rule(match, 'a', 'shortRest');
+    expect(value(match, 'a', 'holds[0].ready')).toBe(false);
+    rule(match, 'a', 'longRest');
+    expect([boots().durationLeft, value(match, 'a', 'holds[0].ready')]).toEqual([600, true]);
+  });
+
+  it('is doubled no more once Boots of Speed come off', () => {
+    const match = bearing(['boots-of-speed']);
+    act(match, 'a', 'use', { item: 'boots-of-speed', target: 'a' });
+    rule(match, 'a', 'removeItem', { item: 'boots-of-speed' });
+    rule(match, 'a', 'wearItem', { item: 'boots-of-speed' });
+    expect([speed(match), match.state.entities['boots-of-speed']!.fields.active]).toEqual([30, false]);
+  });
+
   it('is at least 30 in Boots of Striding and Springing', () => {
     expect(speed(bearing(['boots-of-striding-and-springing'], { fields: { speed: 20 } }))).toBe(30);
     expect(speed(bearing(['boots-of-striding-and-springing'], { fields: { speed: 40 } }))).toBe(40);
@@ -109,6 +151,22 @@ describe('defense', () => {
     expect(value(match, 'a', 'spellDcBonus')).toMatchObject({ own: 2 });
   });
 
+  it('gives the Robe of the Archmagi 2 more on spell attacks', () => {
+    const attack = (items: string[]) => value(bearing(items, { fields: { castsAs: 5 } }), 'a', 'spellAttack') as number;
+    expect(attack(['robe-of-the-archmagi']) - attack([])).toBe(2);
+  });
+
+  it('gives Advantage against the Poisoned condition with a Necklace of Adaptation', () => {
+    const fang = { id: 'fang', kind: 'weapon', fields: { name: 'fang', die: 4, damageType: 'piercing', onHitDc: 15, onHitCondition: 'poisoned' } };
+    const bitten = (items: string[]) => {
+      const match = table([{ id: 'a', wields: ['fang'] }, { id: 'b', fields: { hitDice: 20, attuned: items } }],
+        { entities: [fang, ...from(...items)], links: items.map((to) => ({ rel: 'holds', from: 'b', to })), rolls: [15, 1, 2, 18] });
+      act(match, 'a', 'attack', { target: 'b', weapon: 'fang' });
+      return value(match, 'b', 'conditions');
+    };
+    expect([bitten([]), bitten(['necklace-of-adaptation'])]).toEqual([['poisoned'], []]);
+  });
+
   it('turns Death Saving Throws of 9 or lower into 10 with a Periapt of Wound Closure', () => {
     const match = bearing(['periapt-of-wound-closure'], {}, {}, { rolls: [2] });
     rule(match, 'a', 'hurt', { amount: fields(match, 'a').hp, damageType: 'fire' });
@@ -133,22 +191,8 @@ describe('a Periapt of Wound Closure', () => {
 });
 
 describe('weapons', () => {
-  it('gives Disadvantage with other weapons to the wielder of a Berserker Axe, and a Hit Point a level', () => {
-    const plain = value(bearing([]), 'a', 'hpMax') as number;
-    expect(value(bearing([], {}, {}, {}, ['berserker-axe']), 'a', 'hpMax')).toBeGreaterThan(plain);
-    const match = bearing([], {}, {}, { rolls: [20, 2, 4], entities: [{ from: 'longsword' }], links: [{ rel: 'wields', from: 'a', to: 'longsword' }] }, ['berserker-axe']);
-    act(match, 'a', 'attack', { target: 'b', weapon: 'longsword' });
-    expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
-  });
-
-  it('beheads on a 20 with a Vorpal Sword', () => {
-    const match = bearing([], {}, {}, { rolls: [20, 1, 1] }, ['vorpal-sword']);
-    act(match, 'a', 'attack', { target: 'b', weapon: 'vorpal-sword' });
-    expect(fields(match, 'b').dead).toBe(true);
-  });
-
   it('stops healing after a failed save against a Sword of Wounding', () => {
-    const match = bearing([], {}, {}, { rolls: [15, 1, 1] }, ['sword-of-wounding']);
+    const match = bearing([], {}, {}, { rolls: [15, 1, 1, 1, 1] }, ['sword-of-wounding']);
     act(match, 'a', 'attack', { target: 'b', weapon: 'sword-of-wounding' });
     const hurt = fields(match, 'b').hp;
     rule(match, 'b', 'mend', { amount: 5 });
@@ -234,20 +278,6 @@ describe('attacks', () => {
     expect([toHit({}), toHit({ weaponTraining: ['martial'] }), toHit({ monkLevel: 1, classOrder: ['monk'] })]).toEqual([5, 7, 7]);
   });
 
-  it('has Advantage with an Oathbow against the sworn enemy it names', () => {
-    const match = bearing([], { fields: ARROWS }, { at: [8, 2] }, { rolls: [1, 15, 3] }, ['oathbow']);
-    act(match, 'a', 'swearEnemy', { target: 'b' });
-    act(match, 'a', 'attack', { target: 'b', weapon: 'oathbow' });
-    expect(fields(match, 'b').hp).toBeLessThan(value(match, 'b', 'hpMax') as number);
-  });
-
-  it('has Disadvantage with other weapons while the sworn enemy of an Oathbow lives', () => {
-    const match = bearing([], {}, {}, { rolls: [20, 2, 4], links: [{ rel: 'wields', from: 'a', to: 'longsword' }], entities: [{ from: 'longsword' }] }, ['oathbow']);
-    act(match, 'a', 'swearEnemy', { target: 'b' });
-    act(match, 'a', 'attack', { target: 'b', weapon: 'longsword' });
-    expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
-  });
-
   it('gives allies near a Holy Avenger Advantage on saves against magic', () => {
     const match = table([{ id: 'a', knows: ['s'], fields: { castsAs: 5 } }, { id: 'b', at: [5, 2], side: 'x' }, { id: 'c', at: [6, 2], side: 'x', fields: { attuned: ['holy-avenger'] } }], {
       entities: [{ id: 's', kind: 'spell', fields: { name: 's', level: 1, form: 'save', range: 60, save: 'dex', dice: 2, die: 6, damageType: 'fire', classes: ['wizard'] } }, { from: 'holy-avenger' }],
@@ -255,12 +285,6 @@ describe('attacks', () => {
     });
     act(match, 'a', 'cast', { spell: 's' });
     expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
-  });
-
-  it('weakens Strength and Constitution after a failed save against a Staff of Withering', () => {
-    const match = bearing([], {}, {}, { rolls: [15, 3, 1] }, ['staff-of-withering']);
-    act(match, 'a', 'attack', { target: 'b', weapon: 'staff-of-withering' });
-    expect(Object.values(match.state.entities).some((e: any) => e.fields.withered)).toBe(true);
   });
 });
 

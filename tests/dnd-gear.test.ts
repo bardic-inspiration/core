@@ -189,6 +189,22 @@ describe('using an item', () => {
 });
 
 describe('thrown gear', () => {
+  it.each(['net', 'acid', 'alchemists-fire', 'holy-water'])('is aimed at one its thrower can see: %s', (name) => {
+    expect(choices(kit([name]), 'throwItem', 'target')).toEqual(['b']);
+    expect(choices(kit([name], { has: 'blinded' }), 'throwItem', 'target')).toEqual([]);
+  });
+
+  it('is Oil, at one its thrower need not see', () => {
+    expect(choices(kit(['oil'], { has: 'blinded' }), 'throwItem', 'target')).toEqual(['b']);
+  });
+
+  it('is a Net that lies where it missed, to be picked up again', () => {
+    const match = kit(['net'], {}, { at: [4, 2] }, { rolls: [20] });
+    act(match, 'a', 'throwItem', { item: 'net', target: 'b' });
+    expect([value(match, 'a', 'holds.size()'), conditions(match, 'b')]).toEqual([0, []]);
+    expect(Object.values(match.state.entities).filter((e) => e.kind === 'loose').map((e) => e.fields.pos)).toEqual([{ x: 4, y: 2, z: 0 }]);
+  });
+
   it('replaces one attack, against a Dexterity save of 8 plus Dexterity and Proficiency', () => {
     const match = kit(['acid'], { fields: { attacksPerAction: 2 } }, { at: [5, 2] }, { rolls: [5, 3, 4] });
     act(match, 'a', 'throwItem', { item: 'acid', target: 'b' });
@@ -656,6 +672,14 @@ describe('what ends', () => {
     rule(match, 'b', 'shutIn', { item: 'chest' });
     rule(match, 'a', 'advanceTime', { seconds: 6 });
     expect(fields(match, 'b').choking).toBe(true);
+  });
+
+  it('leaves breath to one in a closed space who wears a Necklace of Adaptation', () => {
+    const chest = { id: 'chest', kind: 'item', fields: { name: 'chest', air: 600, airMax: 600 } };
+    const match = kit(['necklace-of-adaptation'], { fields: { attuned: ['necklace-of-adaptation'] } }, {}, { entities: [chest] });
+    for (const who of ['a', 'b']) rule(match, who, 'shutIn', { item: 'chest' });
+    rule(match, 'a', 'advanceTime', { seconds: 600 });
+    expect(['a', 'b'].map((who) => fields(match, who).choking)).toEqual([false, true]);
   });
 
   it('cures nothing with a potion lost to miscibility', () => {

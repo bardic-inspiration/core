@@ -201,6 +201,7 @@ kinds:
       focusesSunlight: { type: bool, default: false, doc: A magnifying glass. }
       air: { type: int, default: -1, carry: true, doc: "Seconds of air a closed space has left for one creature, or -1 when it holds none." }
       airMax: { type: int, default: -1 }
+      breathesAnywhere: { type: bool, default: false, doc: "Its bearer needs no air of a closed space, as with `waterBreathing` none of the water's." }
       fuel: { type: bool, default: false, doc: A flask of it fuels a lamp. }
       coats: { type: bool, default: false, doc: A vial that coats a weapon or ammunition. }
       coatDie: { type: int, default: 4 }
@@ -302,6 +303,7 @@ kinds:
         value: >-
           self.activeItems.exists(i, i.catches)
             || (self.shieldHeld && !self.itemsNulled && self.dons.exists(a, a.catches && !(a.id in self.doffed) && (!a.attunement || a.id in self.attuned)))
+      addsToHits: { sources: { ammunition: "self.nocked != ''" } }
       languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
       learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
@@ -357,6 +359,7 @@ reports:
       orbiting: bool
       ladder: bool
       throwRange: int
+      oils: bool
       spreadRange: int
       binds: bool
       tool: toolKind
@@ -635,6 +638,18 @@ reactions:
                       - set: { bearer.reaction: "bearer.reaction - 1" }
                       - let: { redirected: bearer.id }
 
+  - on: blow.dealing
+    doc: Magic ammunition adds its bonus to the damage.
+    when: "ranged && form == 'weapon' && attacker.nocked != ''"
+    do:
+      - each: bow
+        in: "all.weapon.filter(w, w.id == using && w.ammunition != 'none')"
+        do:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == bow.ammunition && i.pieces > 0)"
+            do:
+              - let: { amount: "amount + quiver.ammunitionBonus" }
+
   - on: attack.dealt
     doc: What a magic weapon does on a hit, and magic ammunition that has taken effect is spent.
     do:
@@ -643,10 +658,6 @@ reactions:
           - each: quiver
             in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == weapon.ammunition && i.pieces > 0)"
             do:
-              - if: "quiver.ammunitionBonus > 0 && !target.defeated"
-                then:
-                  - call: harm
-                    with: { by: attacker, target: target, amount: quiver.ammunitionBonus, damageType: weapon.damageType }
               - each: still
                 in: "[quiver]"
                 do:
@@ -655,21 +666,10 @@ reactions:
                     then:
                       - call: discard
                         with: { item: still }
-      - if: "natural == 20 && !target.defeated"
+      - if: "natural == 20 && !target.defeated && weapon.naturalExhaustion > 0 && bonded(attacker, weapon)"
         then:
-          - let: { more: weapon.naturalFlat }
-          - if: "weapon.naturalDice > 0"
-            then:
-              - roll: { as: rolled, n: weapon.naturalDice, d: weapon.naturalDie }
-              - let: { more: "more + rolled" }
-          - if: "more > 0"
-            then:
-              - call: harm
-                with: { by: attacker, target: target, amount: more, damageType: weapon.damageType }
-          - if: "weapon.naturalExhaustion > 0"
-            then:
-              - call: exhaust
-                with: { creature: target, levels: weapon.naturalExhaustion }
+          - call: exhaust
+            with: { creature: target, levels: weapon.naturalExhaustion }
       - if: "weapon.onHitDc > 0 && bonded(attacker, weapon) && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
         then:
           - set: { game.saveAgainst: weapon.onHitCondition, game.saveBy: attacker.id }
@@ -756,7 +756,7 @@ reactions:
       - each: back
         in: "creature.holds.filter(i, i.recharge == 'shortRest' || (long && i.recharge == 'longRest'))"
         do:
-          - set: { back.used: false }
+          - set: { back.used: false, back.durationLeft: back.durationMax }
 
   - on: time.passed
     doc: What waits on an item counts down, or up.
@@ -836,7 +836,7 @@ reactions:
           - if: "vault.air == 0"
             then:
               - each: inside
-                in: vault.shuts
+                in: "vault.shuts.filter(c, !c.activeItems.exists(i, i.breathesAnywhere))"
                 do:
                   - set: { inside.breathLeft: "0", inside.choking: true }
       - each: over
@@ -923,6 +923,7 @@ procedures:
             orbiting: "item.orbiting && item.id in who.attuned"
             ladder: item.ladder
             throwRange: item.throwRange
+            oils: item.oils
             spreadRange: item.spreadRange
             binds: "item.bindDc > 0 || item.bindsHelpless"
             tool: item.tool
@@ -1157,7 +1158,8 @@ procedures:
           - if: "still.durationMax > 0"
             then:
               - set: { still.active: true }
-          - if: "still.recharge != 'none'"
+          # One that runs for a time in all is used up when that is, not by being started.
+          - if: "still.recharge != 'none' && still.durationMax == 0"
             then:
               - set: { still.used: "still.recharge != 'cooldown'", still.readyIn: "still.recharge == 'cooldown' ? still.cooldown : 0" }
           - if: "still.chargesMax > 0"
@@ -1772,7 +1774,7 @@ intents:
   throwItem:
     doc: >-
       Throw an item in place of an attack. Its target saves against 8 plus the thrower's Dexterity modifier and
-      Proficiency Bonus.
+      Proficiency Bonus. All but Oil is thrown at one it can see.
     actor: creature
     params:
       item:
@@ -1783,7 +1785,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.key != reports.known[0].fields.self
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && (c.fields.seen || reports.gear.exists(g, g.key == item && g.fields.oils))
             && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= reports.gear.filter(g, g.key == item)[0].fields.throwRange).map(c, c.key)
     gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
     effects:
@@ -1793,7 +1795,7 @@ intents:
           - each: victim
             in: "targets(target)"
             do:
-              - if: "atFeet(actor, victim, thing.throwRange) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
+              - if: "atFeet(actor, victim, thing.throwRange) && (thing.oils || sees(actor, victim)) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
                 then:
                   # What it does is read before anything happens that may end it.
                   - let:
@@ -1840,7 +1842,7 @@ intents:
                             then:
                               - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, timeLeft: 60 } }
                               - link: { rel: affects, from: slick, to: victim }
-                      # A net stays on what it holds, and what is caught by none of it lies spent.
+                      # A net stays on what it holds, and lies where it missed.
                       - if: "net && !saved"
                         then:
                           - each: still
@@ -1856,6 +1858,9 @@ intents:
                                 then:
                                   - call: discard
                                     with: { item: still }
+                                else:
+                                  - call: letGoItem
+                                    with: { from: actor, item: still, at: victim.pos }
       - call: refresh
         with: { who: actor }
 
@@ -2561,6 +2566,10 @@ intents:
       - if: "actor.holds.exists(i, i.id == item) && !(item in actor.doffed)"
         then:
           - set: { actor.doffed: "actor.doffed + [item]" }
+          - each: running
+            in: "actor.holds.filter(i, i.id == item && i.active)"
+            do:
+              - set: { running.active: false }
           - each: over
             in: "all.effect.filter(e, e.item == item && e.onRemoval)"
             do:

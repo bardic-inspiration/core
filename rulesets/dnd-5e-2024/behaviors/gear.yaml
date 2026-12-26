@@ -47,10 +47,13 @@ behaviors:
       storeSpell: -1
       breakStaff: -1
       openFissure: "friend(target) ? -5 : 100"
-      swearEnemy: "friend(target) ? -5 : 1100 - gap(reports.me[0].fields.pos, target)"
+      swearEnemy: "friend(target) ? 0 : 2"
+      withholdOath: 1
       drawPearl: -1
       swiftStrike: "seen().exists(c, gap(reports.me[0].fields.pos, c) <= 5) ? 60 : -1"
       coatVenom: "seen().size() > 0 ? 60 : -1"
       affixShoe: -1
       compelElemental: "friend(target) ? -5 : 60"
       removeShoe: -1
+      wither: "friend(reports.withering[0].fields.who) ? 0 : 2"
+      holdCharge: 1
