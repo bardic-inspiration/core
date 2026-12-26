@@ -327,7 +327,7 @@ reactions:
             as: { no: kept }
           - if: no
             then:
-              - let: { stopped: true }
+              - let: { stopped: true, shows: "'ward'" }
 
   # Searing Smite.
   - on: turn.start
@@ -712,8 +712,12 @@ intents:
                   - set: { thing.burning: true }
               - call: harmThing
                 with: { thing: thing, amount: total, damageType: "'fire'" }
-              - call: harmThing
-                with: { thing: thing, amount: more2, damageType: "'bludgeoning'" }
+              # The fire may have left nothing of it to crush.
+              - each: still
+                in: "[thing]"
+                do:
+                  - call: harmThing
+                    with: { thing: still, amount: more2, damageType: "'bludgeoning'" }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

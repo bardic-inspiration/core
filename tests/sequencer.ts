@@ -24,7 +24,7 @@ export const SECONDS: Record<string, number> = {
   'dnd-fighter': 13, modules: 12, log: 12, 'dnd-characters': 12, 'dnd-cleric': 12, 'dnd-spells-5': 12, 'dnd-magic': 12,
   'dnd-spells-4-beings': 12, 'dnd-harm': 12, 'dnd-lasting': 11, 'dnd-equipment': 11, 'dnd-told': 11, suspension: 11,
   'dnd-spell-hooks': 11, 'international-draughts': 10, 'dnd-toolbox': 10, pack: 9, 'dnd-cast-hooks': 9, map: 9,
-  'determinism-worg-vs-scout': 8, 'dnd-aim': 6, 'dnd-steps': 6,
+  'determinism-worg-vs-scout': 8, 'dnd-stopped': 7, 'nobody-left': 5, 'dnd-aim': 6, 'dnd-steps': 6,
 };
 
 /** What a file not listed above weighs. */

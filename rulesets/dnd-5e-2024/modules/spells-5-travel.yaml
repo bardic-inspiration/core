@@ -204,7 +204,7 @@ reactions:
           !blocked && all.ongoing.exists(w, w.placed && w.spell.hut && w.spell.screens >= level
             && hutHolds(w, caster.pos, caster.takes) && !hutHolds(w, target.pos, target.takes))
         then:
-          - let: { blocked: true }
+          - let: { blocked: true, shows: "'barrier'" }
   - on: creature.entered
     doc: It ends when its caster leaves it.
     when: "game.ongoings > 0"

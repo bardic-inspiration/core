@@ -107,7 +107,7 @@ reactions:
     do:
       - call: feel
         with: { who: caster, cells: "[forceBetween(spotOf(caster), target.pos).first()]" }
-      - let: { stopped: true }
+      - let: { stopped: true, shows: "'told'" }
   - on: creature.told
     doc: It sees what force its senses show, and finds the force it knew of gone where it sees or could touch the place.
     when: >-
@@ -163,13 +163,16 @@ reactions:
         do:
           - destroy: part
   - on: spell.touching
-    doc: An area that screens out spells stops one cast from outside it at what is inside.
+    doc: >-
+      An area that screens out spells stops one cast from outside it at what is inside.
     do:
-      - if: >-
-          !blocked && all.ongoing.exists(w, w.placed && screenOf(w) >= level
-            && zoneHolds(w, w.origin, w.aim, target.pos, target.takes) && !zoneHolds(w, w.origin, w.aim, caster.pos, caster.takes))
+      - let:
+          screens: >-
+            blocked ? [] : all.ongoing.filter(w, w.placed && screenOf(w) >= level
+              && zoneHolds(w, w.origin, w.aim, target.pos, target.takes) && !zoneHolds(w, w.origin, w.aim, caster.pos, caster.takes))
+      - if: "screens.size() > 0"
         then:
-          - let: { blocked: true }
+          - let: { blocked: true, shows: "screens.exists(w, !w.spell.screensUnseen) ? 'barrier' : shows" }
 
 intents:
   runWall:

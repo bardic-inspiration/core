@@ -379,4 +379,15 @@ describe('Meteor Swarm', () => {
     act(match, 'a', 'stopAiming');
     expect(signals(match, 'spell.aimed').map((s) => s.target.id ?? s.target)).toEqual(['a', 'b']);
   });
+
+  it('destroys an object with its fire, and has nothing left of it to crush', () => {
+    const crate = { id: 'crate', kind: 'thing', fields: { name: 'crate', material: 'wood', size: 'small', lies: [{ x: 25, y: 3, z: 0 }] } };
+    const match = table(
+      [{ id: 'a', side: 'red', at: [1, 2], knows: ['meteor-swarm'], fields: { slots: { '9': 1 }, noMaterial: true } }, { id: 'b', side: 'blue', at: [25, 2] }],
+      { rolls: Array(60).fill(6), initiative: [20, 1], space: { width: 40, height: 5, levels: 4 }, entities: [...used(['meteor-swarm']), crate] },
+    );
+    act(match, 'a', 'castSwarm', { target: 'b' });
+    act(match, 'a', 'stopAiming');
+    expect(match.state.entities.crate).toBeUndefined();
+  });
 });

@@ -625,7 +625,7 @@ intents:
                   - set: { dead.questionedWait: 864000 }
                   - observe: { to: actor, report: corpse, key: dead.id, with: { who: dead.id, questions: 5 } }
                 else:
-                  - observe: { to: actor, report: nothing, key: dead.id, with: { target: dead.id } }
+                  - observe: { to: actor, report: nothing, key: dead.id, with: { target: dead.id, spell: spell.id, at: game.round } }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh
