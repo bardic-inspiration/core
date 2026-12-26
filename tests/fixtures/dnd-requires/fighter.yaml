@@ -1,2 +1,2 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-fighter: [core, combat, characters]
+fighter: [core, equipment, combat, characters, feats]
