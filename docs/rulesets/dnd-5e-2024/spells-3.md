@@ -10,7 +10,7 @@ the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says whic
 | [`spells-3`](../../../rulesets/dnd-5e-2024/modules/spells-3.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `summons`, `toolbox`, `spell-move`, `spell-rules`, `spellcraft` | What a spell helps, hinders or heals |
 | [`spells-3-wards`](../../../rulesets/dnd-5e-2024/modules/spells-3-wards.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `summons`, `gear`, `spell-move`, `wards`, `spells-3` | Glyph of Warding, Guardian of Faith, Gust of Wind, Hallow, Magic Circle and the Globe of Invulnerability |
 | [`spells-3-prisons`](../../../rulesets/dnd-5e-2024/modules/spells-3-prisons.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `zones`, `senses`, `item-powers`, `spell-rules`, `spellcraft`, `spells-3`, `spells-3-wards`, `spells-3-objects` | Gate, Imprisonment, Levitate, Magic Jar, Maze and Meld into Stone |
-| [`spells-3-objects`](../../../rulesets/dnd-5e-2024/modules/spells-3-objects.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `gear`, `spell-rules`, `spellcraft`, `revival`, `spells-3`, `spells-3-wards` | Objects, remains, doors and finding |
+| [`spells-3-objects`](../../../rulesets/dnd-5e-2024/modules/spells-3-objects.yaml) | `core`, `equipment`, `combat`, `magic`, `lasting`, `gear`, `spell-rules`, `spellcraft`, `revival`, `spells-3`, `spells-3-wards`, `trade` | Objects, remains, doors and finding |
 
 The behavior set [`spells`](../../../rulesets/dnd-5e-2024/behaviors/spells.yaml) scores the intents these modules add.
 

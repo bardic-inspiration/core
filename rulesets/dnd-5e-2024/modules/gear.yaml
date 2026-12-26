@@ -380,7 +380,6 @@ reports:
       oils: bool
       spreadRange: int
       binds: bool
-      helpless: bool
       tool: toolKind
       lit: bool
       burns: bool
@@ -960,7 +959,6 @@ procedures:
             oils: item.oils
             spreadRange: item.spreadRange
             binds: "item.bindDc > 0 || item.bindsHelpless"
-            helpless: item.bindsHelpless
             tool: item.tool
             lit: item.lit
             burns: item.burns
@@ -2021,7 +2019,6 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, c.key != reports.known[0].fields.self
-            && (!c.fields.able || (!reports.gear.exists(g, g.key == item && g.fields.helpless) && (c.fields.grappled || c.fields.restrained)))
             && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5).map(c, c.key)
       legs: { type: bool, in: "[false, true]" }
     effects:

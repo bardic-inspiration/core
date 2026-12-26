@@ -1811,12 +1811,6 @@ reactions:
     do:
       - call: refresh
         with: { who: creature }
-  - on: creature.died
-    doc: Nor can one that died on its own turn do anything more.
-    when: creature.acting
-    do:
-      - call: refresh
-        with: { who: creature }
   - on: guise.taking
     doc: One that takes a form of its own moves to where it fits, too.
     when: "guise.size.size() > 0 && tables.squaresBySize[guise.size[0]] > creature.squares"

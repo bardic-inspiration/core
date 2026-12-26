@@ -1103,6 +1103,15 @@ describe('a grapple that does more', () => {
     expect(hp(match, 'b')).toBe(before);
   });
 
+  it('grabs nobody once it is dead, though its turn goes on', () => {
+    const strike = beside('giant-crocodile', 'troll', [20, ...Array(20).fill(1)], 3);
+    hurt(strike, 'a', 1000);
+    act(strike, 'a', 'useAttack', { attack: 'croc-bite', target: 'b' });
+    const aura = beside('behir', 'troll', Array(20).fill(1), 3);
+    hurt(aura, 'a', 1000);
+    act(aura, 'a', 'monsterTarget', { deed: 'behir-constrict', target: 'b' });
+    expect([has(strike, 'b'), has(aura, 'b')]).toEqual([[], []]);
+  });
   it("lets go of a Giant Crocodile's Restraint the moment its grapple is broken", () => {
     const match = beside('giant-crocodile', 'troll', [15, 1, 1, 1, 20], 3);
     act(match, 'a', 'useAttack', { attack: 'croc-bite', target: 'b' });

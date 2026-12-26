@@ -138,14 +138,14 @@ reactions:
         then:
           - set: { who.beholds: "shown.size() + known.size() > 0" }
   - on: creature.told
-    doc: Whom its orders reach, whose minds it is linked to.
+    doc: Whose minds it is linked to, whether or not they can obey. That one is immune shows when an order does nothing.
     when: "game.ongoings > 0 && all.ongoing.exists(w, w.spell.commands && w.caster == who)"
     do:
       - observe:
           to: who
           report: swayed
           key: "'swayed'"
-          with: { who: "all.creature.filter(c, c.plane == who.plane && c.inForce.exists(e, e.source == who && e.gives.exists(s, s.commands))).map(c, c.id)" }
+          with: { who: "all.creature.filter(c, c.plane == who.plane && c.effects.exists(e, e.source == who && e.gives.exists(s, s.commands))).map(c, c.id)" }
   - on: spell.ended
     when: "spell.commands && !all.ongoing.exists(w, w.id != work.id && w.spell.commands && w.caster == caster)"
     do:
@@ -347,7 +347,7 @@ intents:
         in: "targets(target)"
         do:
           - each: held
-            in: "whom.inForce.filter(e, e.source == actor && e.gives.exists(s, s.commands) && whom.plane == actor.plane)"
+            in: "whom.effects.filter(e, e.source == actor && e.gives.exists(s, s.commands) && whom.plane == actor.plane)"
             do:
               - set: { held.compels: "way == 'halt' ? 'none' : way", held.stops: "way == 'halt'" }
 
