@@ -770,7 +770,7 @@ kinds:
           Each mode's speed, in the order of `moveMode`. What adds to or takes from Speed does so to every speed it has,
           halving does too, and a creature with no Climb or Swim Speed climbs or swims with its Speed.
         value: >-
-          self.flyOnly ? [0, 0, 0, 0, self.halted ? 0 : max(0, self.curFly), 0] :
+          self.effects.size() > 0 && self.flyOnly ? [0, 0, 0, 0, self.halted ? 0 : max(0, self.curFly), 0] :
           [self.halted ? 0 : self.pace, self.halted ? 0 : self.pace]
             + [self.curClimb > 0 ? self.curClimb : self.curSpeed, self.curSwim > 0 ? self.curSwim : self.curSpeed, self.curFly,
               self.curBurrow].map(s,
@@ -1743,7 +1743,7 @@ procedures:
             halted: who.halted
             blinded: who.blinded
             shaped: who.shaped
-            handless: who.flyOnly
+            handless: "who.effects.size() > 0 && who.flyOnly"
             burning: who.burning
             shield: who.shieldHeld
             spareShield: "!who.shieldHeld && who.dons.exists(a, a.category == 'shield')"
@@ -1761,7 +1761,7 @@ procedures:
             offHanded: who.offHanded
             mounted: who.mounted
             # Those it won't be offered to attack: who charmed it, or everyone where it can't attack at all.
-            charmers: "who.pacifist ? all.creature.map(c, c.id) : who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
+            charmers: "who.effects.size() > 0 && who.pacifist ? all.creature.map(c, c.id) : who.effects.filter(e, e.condition == 'charmed' && 'charmed' in who.conditions).map(e, e.source.id)"
             fears: "who.effects.filter(e, e.condition == 'frightened' && 'frightened' in who.conditions).map(e, e.source.id)"
             action: who.action
             bonus: who.bonus

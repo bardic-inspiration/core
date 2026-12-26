@@ -250,13 +250,14 @@ kinds:
       sizeShift:
         type: int
         combine: sum
-        doc: Size categories added to or taken from its size. A module that changes it adds a source.
+        doc: Size categories an effect on it adds to or takes from its size. A module that changes it adds a source.
         sources: { none: "0" }
       curSize:
         type: size
         value: >-
-          cel.bind(s, self.shaped ? self.wears[0].form.size : (self.enlarged ? 'large' : self.ownSize), self.sizeShift == 0 ? s
-            : ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'][clamp(tables.sizeRank[s] + self.sizeShift, 0, 5)])
+          cel.bind(s, self.shaped ? self.wears[0].form.size : (self.enlarged ? 'large' : self.ownSize),
+            self.effects.size() == 0 || self.sizeShift == 0 ? s
+              : ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'][clamp(tables.sizeRank[s] + self.sizeShift, 0, 5)])
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
       sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
       dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "It can drop to 1 Hit Point in place of 0. A module adds a source, and hears `drop.warded`." }
