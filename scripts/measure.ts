@@ -34,7 +34,7 @@ export interface Shipped {
 export function shipped(): Shipped[] {
   const out: Shipped[] = [];
   for (const ruleset of readdirSync(RULESETS_DIR).sort()) {
-    const project = loadProject(join(RULESETS_DIR, ruleset), { behaviorSets: ['default'] });
+    const project = loadProject(join(RULESETS_DIR, ruleset));
     for (const [scenario, loaded] of Object.entries(project.scenarios)) {
       out.push({ ruleset, scenario, registry: project.registry, behaviors: project.behaviors, loaded });
     }
