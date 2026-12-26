@@ -1752,4 +1752,31 @@ describe('the parts played', () => {
     turn(match, 'a', 'b');
     expect(has(match, 'b')).not.toContain('frightened');
   });
+
+  it.each([['copper-dragon-wyrmling', 'copper-wyrmling-acid-breath'], ['behir', 'behir-lightning-breath']])('breathes a %s’s Line', (who, deed) => {
+    const match = battle([{ id: 'a', from: who, at: [3, 4] }, { id: 'b', from: 'troll', at: [7, 4] }], { rolls: [1, ...Array(20).fill(4)], initiative: [20, 1], space: { width: 30, height: 9, levels: 5 } });
+    act(match, 'a', 'monsterBreathe', { deed, mark: 'b' });
+    expect([lost(match, 'b') > 0, offered(match, 'monsterBreathe')]).toEqual([true, 0]);
+  });
+
+  it('hurls a Treant’s Hail of Bark from afar', () => {
+    const match = beside('treant', 'troll', [19, 1, 1, 1, 1], 12);
+    act(match, 'a', 'useAttack', { attack: 'treant-hail', target: 'b' });
+    expect(lost(match, 'b')).toBe(4 + 6);
+  });
+
+  it('leaves one a Lamia’s Corrupting Touch curses Charmed and Poisoned, until the curse is removed', () => {
+    const match = beside('lamia', 'troll', [1, 2, 2, 2], 1);
+    act(match, 'a', 'monsterTarget', { deed: 'lamia-touch', target: 'b' });
+    expect([lost(match, 'b'), ['charmed', 'poisoned'].every((one) => has(match, 'b').includes(one)), value(match, 'b', "effects.exists(e, e.curse != 'none')")]).toEqual([6, true, true]);
+    rule(match, 'b', 'advanceTime', { seconds: 3600 });
+    expect(has(match, 'b')).not.toContain('charmed');
+  });
+
+  it('gives an adult dragon one more Legendary Resistance and action in its lair', () => {
+    for (const who of ['adult-black-dragon', 'adult-white-dragon', 'adult-green-dragon', 'adult-gold-dragon', 'adult-copper-dragon', 'sphinx-of-lore']) {
+      const match = beside(who, 'guard', [], 8);
+      expect([who, value(match, 'a', 'monster[0].lairUses'), value(match, 'a', 'monster[0].lairResistance')]).toEqual([who, 1, 1]);
+    }
+  });
 });
