@@ -505,7 +505,11 @@ reactions:
     do:
       - if: "roller.featureUses['darkLuck'] > ('darkLuck' in roller.usesSpent ? roller.usesSpent['darkLuck'] : 0)"
         then:
-          - observe: { to: roller, report: dice, key: "'dice'", with: { first: first, second: second, total: "standing(mode, first, second, bonus)" } }
+          - observe:
+              to: roller
+              report: dice
+              key: "'dice'"
+              with: { test: test, ability: ability, first: first, second: second, total: "standing(mode, first, second, bonus)", passed: false, failed: true }
           - prompt: { agent: roller, offer: [darkLuck, holdReaction], as: { chose: used }, default: { used: false } }
           - withdraw: { to: roller, report: dice, key: "'dice'" }
           - if: chose

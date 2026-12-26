@@ -319,11 +319,13 @@ reactions:
     doc: A soul free and willing goes to a grown clone, without what the old body had.
     when: "creature.cloneReady == 0"
     do:
+      - observe: { to: creature, report: calling, key: "'calling'", with: { who: creature.id, side: creature.side, spell: "'clone'" } }
       - prompt:
           agent: creature
           offer: [comeBack, stayDead]
           as: { back: yes }
           default: { yes: "false" }
+      - withdraw: { to: creature, report: calling, key: "'calling'" }
       - if: back
         then:
           - set: { creature.cloneReady: "-1", creature.dead: "false", creature.defeated: "false", creature.pos: "creature.cloneAt[0]" }
@@ -589,6 +591,7 @@ procedures:
     params: { work: ongoing, target: creature }
     do:
       - let: { by: work.caster }
+      - set: { game.saveBy: by.id, game.saveSpell: work.spell.id }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: work.spellDc }
         as: { saved: saved }

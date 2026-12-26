@@ -549,7 +549,9 @@ functions:
       !watcher.unconscious && lookAt(watcher, target, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes))
         && coverFrom(watcher.pos, watcher.takes, target.pos, target.takes, [], []) < 2
   concealed:
-    doc: "Whether a creature could hide from an enemy: out of its sight, or behind Three-Quarters Cover or more."
+    doc: >-
+      Whether a creature could hide from an enemy: out of its sight, or behind Three-Quarters Cover or more. Blindsight
+      finds it in the dark and while it is Invisible, and Truesight does both within its range.
     params: { who: creature, from: creature }
     type: bool
     value: >-
@@ -1215,7 +1217,8 @@ reports:
   known:
     fields: { self: string, side: string, speed: int, hpMax: int, reach: int, nimbleEscape: bool, weapons: "list<string>", mastered: "list<string>", attacks: "list<string>", allies: "list<string>", str: int, strMod: int, rank: int }
   # What a creature knows of its own state. It is told again when its own turn comes round, after each thing it does,
-  # and before a reaction is asked of it. `action` counts the actions that may be of any kind, and `may` lists the kinds that
+  # and before a reaction or a saving throw is asked of it. `conditions` are those it has, each once, and `successes` and
+  # `failures` its Death Saving Throws. `action` counts the actions that may be of any kind, and `may` lists the kinds that
   # an additional action or its Bonus Action allows besides. `attacksLeft` counts the attacks that may be anything, and `left`
   # lists what the others may be: `weapon`, `unarmed`, `own` or `swap`, an id or an ability's name. Off its turn it has
   # none of these but what `left` lists.
@@ -1224,6 +1227,11 @@ reports:
     fields:
       pos: cell
       hp: int
+      tempHp: int
+      conditions: "list<string>"
+      exhaustion: int
+      successes: int
+      failures: int
       movement: int
       halted: bool
       blinded: bool
@@ -1345,6 +1353,25 @@ reports:
     recall: false
     subject: attack
     fields: { reach: int, maxRange: int }
+  # A weapon it has seen another attack with, a spell it has seen another strike with, or a form it has seen another take: `what` is
+  # `weapon`, `spell` or `form`, and `id` that of the entry. Told the first time, and remembered.
+  used:
+    fields: { who: string, what: string, id: string }
+  # How its last attack roll at a creature came out, keyed by that creature's id, or `unseen` where the attacker didn't know
+  # whom it struck at: `who` is then ''. An attack on a place where nobody is misses as any does.
+  landed:
+    recall: false
+    fields: { who: string, hit: bool, critical: bool, at: int }
+  # How the last saving throw of a creature came out (`who`), keyed by its id: told to that creature, and to whoever forced
+  # it and sees that creature. A spell that does nothing to one that could save seems to have been saved against.
+  withstood:
+    recall: false
+    fields: { who: string, saved: bool, at: int }
+  # The last damage another dealt it, keyed by that one's id, or `unseen` where it doesn't know who did: `who` is then ''.
+  # `amount` is what it took, Temporary Hit Points among it.
+  struck:
+    recall: false
+    fields: { who: string, amount: int, at: int }
   # Who a Cleave may reach, and with which weapon, told before the attacker is asked.
   cleavable:
     recall: false
@@ -1479,6 +1506,62 @@ signals:
     doc: A creature has been told what it can know now. A module with more to tell tells it here.
 
 reactions:
+  - on: save.asked
+    doc: Before a saving throw a creature is told how it stands, and who forces it if it knows of that one.
+    do:
+      - call: tellSelf
+        with: { who: creature }
+      - if: "by != '' && !known"
+        then:
+          - let: { known: "all.creature.exists(c, c.id == by && (c.seenBy.exists(s, s.id == creature.id) || knowsOf(creature, c)))" }
+  - on: save.rolled
+    doc: The one that saved is told how it went, and so is the one that forced it, which also learns of an Immunity by it.
+    do:
+      - call: tellSave
+        with: { to: creature, of: creature, saved: saved }
+      - each: forcer
+        in: "all.creature.filter(c, c.id == by && c.id != creature.id)"
+        do:
+          - call: tellSave
+            with: { to: forcer, of: creature, saved: saved }
+          - each: spared
+            in: "against.filter(c, !saved && creature.immuneToCondition[c])"
+            do:
+              - emit: wound.shrugged
+                with: { by: forcer, target: creature, to: string(spared), immune: true }
+  - on: wound.shrugged
+    doc: Told once, to one that knows of the creature it tried to hurt.
+    when: >-
+      by.id != target.id && by.sees.exists(s, s.id == target.id)
+        && !recallOf(by).resist.exists(k, k.key == target.id + '/' + to && k.fields.immune == immune)
+    do:
+      - observe: { to: by, report: resist, key: "target.id + '/' + to", with: { to: to, immune: immune } }
+  - on: damage.landed
+    doc: One that another has hurt is told who did, if it knows of that one, and how much.
+    when: "by.id != target.id && !target.defeated"
+    do:
+      - let: { known: "by.seenBy.exists(s, s.id == target.id) || knowsOf(target, by)" }
+      - observe:
+          to: target
+          report: struck
+          key: "known ? by.id : 'unseen'"
+          with: { who: "known ? by.id : ''", amount: amount, at: game.round }
+  - on: guise.changed
+    doc: Whoever sees a creature turn into another form of its own knows it for what it is.
+    when: "creature.guise.size() > 0"
+    do:
+      - call: tellUse
+        with: { by: creature, what: "'form'", id: "creature.guise[0].id" }
+  - on: body.changed
+    do:
+      - call: tellSelf
+        with: { who: creature }
+  - on: condition.gained
+    doc: A creature knows at once what has come over it.
+    when: "!target.defeated && target.rolled"
+    do:
+      - call: tellSelf
+        with: { who: target }
   - on: wound.taken
     doc: Damage ends what a displacing item does until its bearer's next turn starts.
     when: "amount > 0 && target.activeItems.exists(i, i.hampersAttacks)"
@@ -2177,6 +2260,15 @@ procedures:
           - call: actedTo
             with: { to: watcher, who: by.id, did: did, at: game.round }
 
+  tellUse:
+    doc: Tells each creature that sees another what it uses (`what` as in the report `used`), the first time it does.
+    params: { by: creature, what: string, id: string }
+    do:
+      - each: watcher
+        in: "all.creature.filter(w, w.id != by.id && w.able && !recallOf(w).used.exists(k, k.key == by.id + '/' + id) && sees(w, by))"
+        do:
+          - observe: { to: watcher, report: used, key: "by.id + '/' + id", with: { who: by.id, what: what, id: id } }
+
   takeAction:
     doc: >-
       Pays for an action of a kind. An additional action that allows the kind goes before one that may be anything. Where two
@@ -2779,13 +2871,10 @@ procedures:
             fare: "of.leapFeet > 0 ? of.leapCost : -1"
             toward: of.legToward
 
-  refresh:
+  tellSelf:
     doc: >-
-      Tells a creature what it can know now: its own state, and each creature
-      it can see, itself included, if what shows of it has changed. A creature that has gone out of sight or
-      been defeated is taken back, and a memory of where it was is forgotten
-      once it is known to be gone. The rules call it when the creature's turn
-      comes, after each thing it does, and before it is asked for a reaction.
+      Tells a creature its own state alone. The rules call it where that has changed and nothing asks the creature yet, and
+      before a saving throw, which is asked for too often to look around at each.
     params: { who: creature }
     do:
       - call: introduce
@@ -2817,6 +2906,11 @@ procedures:
           with:
             pos: who.pos
             hp: who.hp
+            tempHp: who.tempHp
+            conditions: who.conditions
+            exhaustion: who.exhaustion
+            successes: who.successes
+            failures: who.failures
             movement: who.movement
             halted: who.halted
             blinded: who.blinded
@@ -2875,6 +2969,18 @@ procedures:
                 && !c.defeated && c.plane == who.plane && !yoked(who, c) && !who.sharesSpace && !c.sharesSpace && overlaps(who.pos, who.takes, c.pos, c.takes))
             holding: who.grapplees
             grapplers: "who.effects.filter(e, e.condition == 'grappled' && e.source != who).map(e, e.source.id)"
+
+  refresh:
+    doc: >-
+      Tells a creature what it can know now: its own state, and each creature
+      it can see, itself included, if what shows of it has changed. A creature that has gone out of sight or
+      been defeated is taken back, and a memory of where it was is forgotten
+      once it is known to be gone. The rules call it when the creature's turn
+      comes, after each thing it does, and before it is asked for a reaction.
+    params: { who: creature }
+    do:
+      - call: tellSelf
+        with: { who: who }
       - each: c
         in: all.creature
         do:
@@ -3117,8 +3223,31 @@ procedures:
           critical: >-
             hit && (natural == 20 || ((form == 'weapon' || form == 'unarmed') && natural > 1 && natural >= attacker.critFrom)
               || ((target.paralyzed || target.unconscious) && span <= 5))
+      - call: tellSwing
+        with: { attacker: attacker, target: target.id, hit: hit, critical: critical }
       - emit: attack.rolled
         with: { attacker: attacker, target: target, hit: hit, critical: critical, edge: edge }
+
+  tellSwing:
+    doc: >-
+      Tells an attacker whether its attack hit, and whether critically. Of a `target` it doesn't know of, or none (''), it
+      is told that alone.
+    params: { attacker: creature, target: string, hit: bool, critical: bool }
+    do:
+      - let: { known: "attacker.id == target || attacker.sees.exists(s, s.id == target)" }
+      - observe:
+          to: attacker
+          report: landed
+          key: "known ? target : 'unseen'"
+          with: { who: "known ? target : ''", hit: hit, critical: critical, at: game.round }
+
+  tellSave:
+    doc: Tells one that forced a saving throw how it came out, if it sees the creature that made it.
+    params: { to: creature, of: creature, saved: bool }
+    do:
+      - if: "to.id == of.id || sees(to, of)"
+        then:
+          - observe: { to: to, report: withstood, key: of.id, with: { who: of.id, saved: saved, at: game.round } }
 
   reveal:
     doc: Ends a creature's hiding.
@@ -3263,6 +3392,8 @@ procedures:
     do:
       - call: takeOpportunity
         as: { opportunity: taken }
+      - call: tellUse
+        with: { by: attacker, what: "'weapon'", id: weapon.id }
       # A thrown melee weapon is one used past its reach.
       - let:
           ranged: "weapon.ranged || (weapon.thrown && !atFeet(attacker, target, weapon.meleeReach))"
@@ -3317,6 +3448,9 @@ procedures:
                   || (wet && (ranged || (attacker.curSwim == 0 && weapon.damageType != 'piercing')))
               opportunity: opportunity
             as: { hit: hit, critical: critical, edge: edge, natural: natural }
+        else:
+          - call: tellSwing
+            with: { attacker: attacker, target: victim.id, hit: false, critical: false }
       - if: hit
         then:
           # A Versatile weapon takes both hands when the other is free.
@@ -3472,6 +3606,9 @@ procedures:
               unwieldy: "wet && (ranged || (attacker.curSwim == 0 && attack.damageType != 'piercing'))"
               opportunity: opportunity
             as: { hit: hit, critical: critical, edge: edge, natural: natural }
+        else:
+          - call: tellSwing
+            with: { attacker: attacker, target: victim.id, hit: false, critical: false }
       - if: hit
         then:
           - let: { damage: attack.flat, added: 0, extra: 0 }
@@ -4400,8 +4537,15 @@ intents:
           - if: "weapon.ranged && weapon.ammunition != 'none'"
             then:
               - set: { "actor.ammo[weapon.ammunition]": "actor.ammo[weapon.ammunition] - 1", "actor.ammoSpent[weapon.ammunition]": "actor.ammoSpent[weapon.ammunition] + 1" }
+          # The die is cast all the same, so that the attacker can't tell an empty place from a miss.
+          - call: d20Test
+            with:
+              { roller: actor, test: "'attack'", ability: "weapon.ranged ? 'dex' : 'str'", skills: "[]", bonus: "actor.pb + actor.mod[weapon.ranged ? 'dex' : 'str']",
+                advantage: false, disadvantage: true, dc: "tables.nowhere['dc']" }
           - call: reveal
             with: { who: actor }
+          - call: tellSwing
+            with: { attacker: actor, target: "''", hit: false, critical: false }
       - if: "actor.attackFrom != ''"
         then:
           - set: { actor.attackFrom: "''" }

@@ -146,16 +146,16 @@ procedures:
     returns: { saved: bool }
     do:
       - call: forcedSave
-        with: { target: target, ability: ability, dc: work.spellDc, magical: work.spell.magical, by: work.caster.id }
+        with: { target: target, ability: ability, dc: work.spellDc, magical: work.spell.magical, by: work.caster.id, spell: work.spell.id }
         as: { made: saved }
       - let: { saved: made }
 
   forcedSave:
     doc: The same save, for a rule that has one after another make it, any of whom may end the casting.
-    params: { target: creature, ability: ability, dc: int, magical: bool, by: string }
+    params: { target: creature, ability: ability, dc: int, magical: bool, by: string, spell: string }
     returns: { saved: bool }
     do:
-      - set: { game.saveMagic: magical, game.saveBy: by }
+      - set: { game.saveMagic: magical, game.saveBy: by, game.saveSpell: spell }
       - call: savingThrow
         with: { creature: target, ability: ability, dc: dc }
         as: { made: saved }
@@ -525,7 +525,7 @@ reactions:
             in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == actor.plane && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
             do:
               - call: forcedSave
-                with: { target: shaken, ability: "'dex'", dc: dc, magical: magical, by: actor.id }
+                with: { target: shaken, ability: "'dex'", dc: dc, magical: magical, by: actor.id, spell: "'earthquake'" }
                 as: { held: saved }
               - if: "!held"
                 then:
@@ -560,7 +560,7 @@ reactions:
                         in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && overlaps(spot, 1, c.pos, c.takes))"
                         do:
                           - call: forcedSave
-                            with: { target: faller, ability: "'dex'", dc: dc, magical: magical, by: actor.id }
+                            with: { target: faller, ability: "'dex'", dc: dc, magical: magical, by: actor.id, spell: "'earthquake'" }
                             as: { clung: saved }
                           # One that saves goes with the edge of the crack.
                           - if: clung
@@ -634,7 +634,7 @@ reactions:
         in: "target.effects.filter(e, e.condition == 'none' && e.source == caster && e.gives.exists(s, s.id == spell.id))"
         do:
           - destroy: blank
-      - set: { game.saveEdge: "tables.sizeRank[target.curSize] >= 3 ? 1 : 0", game.saveMagic: true, game.saveBy: caster.id }
+      - set: { game.saveEdge: "tables.sizeRank[target.curSize] >= 3 ? 1 : 0", game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: spell.id }
       - call: savingThrow
         with: { creature: target, ability: "'str'", dc: caster.spellDc }
         as: { slipped: saved }
@@ -1693,7 +1693,7 @@ intents:
       - each: under
         in: "all.creature.filter(c, !c.defeated && feetBetween(at, 1, c.pos, c.takes) <= floorDiv(height, 2))"
         do:
-          - set: { game.saveMagic: true, game.saveBy: actor.id }
+          - set: { game.saveMagic: true, game.saveBy: actor.id, game.saveSpell: "'earthquake'" }
           - call: savingThrow
             with: { creature: under, ability: "'dex'", dc: actor.spellDc }
             as: { clear: saved }
@@ -2233,13 +2233,13 @@ intents:
           - each: work
             in: "all.ongoing.filter(w, w.raises.exists(b, b == actor))"
             do:
-              - let: { dc: work.spellDc, magical: work.spell.magical, by: work.caster.id, kind: work.damageType }
+              - let: { dc: work.spellDc, magical: work.spell.magical, by: work.caster.id, cast: work.spell.id, kind: work.damageType }
               - roll: { as: total, n: 2, d: 6 }
               - each: caught
                 in: "all.creature.filter(c, c.id != actor.id && !c.defeated && c.plane == actor.plane && catches('cone', beamFrom('cone', actor.pos, actor.takes, at), at, 30, actor.takes, c.pos, c.takes))"
                 do:
                   - call: forcedSave
-                    with: { target: caught, ability: "'dex'", dc: dc, magical: magical, by: by }
+                    with: { target: caught, ability: "'dex'", dc: dc, magical: magical, by: by, spell: cast }
                     as: { saved: saved }
                   - call: harm
                     with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', saved, true, total)", damageType: kind }

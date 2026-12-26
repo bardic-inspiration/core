@@ -146,7 +146,7 @@ procedures:
           - each: work
             in: "all.ongoing.filter(w, w.caster == body && w.spell.prison == 'jar')"
             do:
-              - set: { game.saveMagic: true }
+              - set: { game.saveMagic: true, game.saveBy: "work.caster.id == body.id ? '' : work.caster.id", game.saveSpell: work.spell.id }
               - call: savingThrow
                 with: { creature: body, ability: "'cha'", dc: work.spellDc }
                 as: { saved: saved }
@@ -640,7 +640,7 @@ intents:
                     || e.gives.exists(s, s.id == 'protection-from-evil-and-good'))
                     && !all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && sheltered(w, host))
                 then:
-                  - set: { game.saveMagic: true }
+                  - set: { game.saveMagic: true, game.saveBy: actor.id, game.saveSpell: casting.spell.id }
                   - call: savingThrow
                     with: { creature: host, ability: "'cha'", dc: casting.spellDc }
                     as: { saved: saved }

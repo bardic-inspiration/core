@@ -76,6 +76,7 @@ reactions:
       - each: held
         in: "actor.effects.filter(e, e.s1Tag == 'elemental')"
         do:
+          - set: { game.saveBy: held.source.id, game.saveEffect: held.id }
           - call: savingThrow
             with: { creature: actor, ability: "'dex'", dc: held.dc }
             as: { saved: saved }
@@ -353,6 +354,7 @@ procedures:
           - withdraw: { to: caster, report: aiming, key: "'aiming'" }
           - if: chose
             then:
+              - set: { game.saveBy: caster.id, game.saveSpell: work.spell.id }
               - call: savingThrow
                 with: { creature: target, ability: "'dex'", dc: caster.spellDc }
                 as: { saved: saved }
@@ -405,7 +407,7 @@ procedures:
     do:
       - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, to, 1)))"
         then:
-          - let: { caster: work.caster, up: "max(0, work.level - work.spell.level)" }
+          - let: { caster: work.caster, up: "max(0, work.level - work.spell.level)", cast: work.spell.id }
           - call: takeNumbers
             with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
             as: { was: was, had: had }
@@ -428,6 +430,7 @@ procedures:
                         with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
               - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
+                  - set: { game.saveBy: caster.id, game.saveSpell: cast }
                   - call: savingThrow
                     with: { creature: target, ability: "'str'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -441,6 +444,7 @@ procedures:
                           - set: { still.lies: "[target.pos]" }
               - if: "deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
+                  - set: { game.saveBy: caster.id, game.saveSpell: cast }
                   - call: savingThrow
                     with: { creature: target, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }

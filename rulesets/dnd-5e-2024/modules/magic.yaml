@@ -368,6 +368,7 @@ functions:
 
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
+  castUnseen: { type: bool, default: false, doc: "The last casting had no components, so that nobody could tell it was one." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
@@ -683,6 +684,11 @@ kinds:
         combine: any
         doc: Its area does something with nobody in it, so it may be put where no creature is. A module with more such parts adds a source.
         sources: { ground: "self.leaves != 'open' || self.barrier || self.seals" }
+      keepsSecret:
+        type: bool
+        combine: any
+        doc: "Those it works on take what it makes for real, or can't make it out, so nobody is told which spell it was. A module with more such spells adds a source."
+        sources: { screens: self.screensUnseen }
     checks:
       - { that: "!self.concentration || self.lasts > 0", message: a Concentration spell has a duration }
       - { that: "self.level >= 0 && self.level <= 9", message: spell levels run from 0 to 9 }
@@ -950,6 +956,32 @@ signals:
     doc: A lasting spell is about to end, with what it keeps up still in place.
 
 reactions:
+  - on: save.asked
+    doc: >-
+      What a creature is asked to shake off is known to it by the spell that left it. A spell whose image it is to take for
+      real isn't named, and nobody is known for a casting that showed nothing.
+    when: "game.saveSpell != '' || game.saveEffect != ''"
+    do:
+      - each: held
+        in: "creature.effects.filter(e, spell == '' && e.id == game.saveEffect && e.gives.size() > 0)"
+        do:
+          - let: { spell: "held.gives[0].id" }
+      - if: "all.spell.exists(s, s.id == spell && s.keepsSecret)"
+        then:
+          - let: { spell: "''" }
+      - if: "game.castUnseen && game.saveEffect == '' && by != creature.id"
+        then:
+          - let: { known: false }
+  - on: spell.aimed
+    doc: >-
+      A spell is known by what comes of it. Whoever sees both its caster and one that it strikes knows which it was. An
+      image, a hidden thing or an unseen wall strikes nobody as it is cast, and so isn't named.
+    when: "spell.form in ['attack', 'save', 'darts', 'area'] && !spell.keepsSecret && !game.castUnseen && caster.id != target.id"
+    do:
+      - each: watcher
+        in: "all.creature.filter(w, w.id != caster.id && w.able && !recallOf(w).used.exists(k, k.key == caster.id + '/' + spell.id) && sees(w, caster) && sees(w, target))"
+        do:
+          - observe: { to: watcher, report: used, key: "caster.id + '/' + spell.id", with: { who: caster.id, what: "'spell'", id: spell.id } }
   - on: turn.start
     doc: One spell slot per turn, whoever's turn it is.
     do:
@@ -987,7 +1019,7 @@ reactions:
       - let: { on: "all.ongoing.filter(w, w.concentration && w.caster == target)[0]" }
       - if: "!on.steady"
         then:
-          - set: { game.saveEdge: "on.eased ? 1 : 0" }
+          - set: { game.saveEdge: "on.eased ? 1 : 0", game.saveSpell: on.spell.id }
           - call: savingThrow
             with: { creature: target, ability: "'con'", dc: "min(30, max(10, floorDiv(amount, 2)))" }
             as: { held: saved }
@@ -1196,8 +1228,15 @@ procedures:
       - if: slotted
         then:
           - set: { caster.slotSpent: true }
-      - call: tellDeed
-        with: { by: caster, did: "'cast'" }
+      # A casting with no components shows nothing of itself.
+      - let: { plain: "heard || shown" }
+      - if: "game.castUnseen == plain"
+        then:
+          - set: { game.castUnseen: "!plain" }
+      - if: plain
+        then:
+          - call: tellDeed
+            with: { by: caster, did: "'cast'" }
       - emit: spell.cast
         with: { caster: caster, spell: spell, level: cast, pool: pool, heard: heard, shown: shown, countered: false, spoiled: false }
         as: { stopped: countered, botched: spoiled }
@@ -1563,6 +1602,7 @@ procedures:
               game.saveAgainst: spell.applies
               game.saveMagic: spell.magical
               game.saveBy: caster.id
+              game.saveSpell: spell.id
               game.saveEdge: "spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0"
               game.saveHindered: "target.magicType in spell.disadvantaged || target.id in caster.castHinders"
           - call: savingThrow
@@ -1914,6 +1954,7 @@ procedures:
     returns: { saved: bool }
     do:
       - let: { saved: "target.id in caster.castSpares" }
+      - let: { rolls: false }
       - if: "saved || target.magicType in spell.autoSaves"
         then:
           - let: { saved: true }
@@ -1921,7 +1962,8 @@ procedures:
           - if: "spell.school == 'illusion' && target.curTruesight >= feetBetween(caster.pos, caster.takes, target.pos, target.takes)"
             then:
               - let: { saved: true }
-          - if: "!saved && !(target.magicType in spell.autoFails) && !game.saveFailed"
+          - let: { rolls: "!saved && !(target.magicType in spell.autoFails) && !game.saveFailed" }
+          - if: rolls
             then:
               - if: "!spell.noCover"
                 then:
@@ -1932,6 +1974,10 @@ procedures:
                 as: { made: saved }
               - let: { saved: made }
               - set: { game.saveCover: 0 }
+      - if: "!rolls && !target.defeated"
+        then:
+          - call: tellSave
+            with: { to: caster, of: target, saved: saved }
       # One that is spared, or that a spell does nothing to once it saves, takes nothing even where the rest take half.
       - let:
           half: "spell.half || (spell.level == 0 && caster.cantripsGraze)"
@@ -2093,6 +2139,10 @@ procedures:
               key: "target.id + '/' + spell.id"
               with: { target: target.id, spell: spell.id, level: level, whole: "shows == 'barrier'", at: game.round }
         else:
+          - if: "shows != 'told' && (spell.form in ['save', 'area', 'shape'] || (spell.unwillingSave && target.side != caster.side))"
+            then:
+              - call: tellSave
+                with: { to: caster, of: target, saved: true }
           - if: "shows != 'told' && !(spell.form in ['save', 'area', 'shape', 'counter']) && !(spell.unwillingSave && target.side != caster.side)"
             then:
               - observe:
@@ -2245,10 +2295,8 @@ procedures:
               - if: "!stopped && spell.types.size() > 0 && !(victim.magicType in spell.types)"
                 then:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
-                  - if: "spell.form != 'save'"
-                    then:
-                      - call: tellStopped
-                        with: { caster: caster, spell: spell, level: level, target: victim, shows: "'unseen'" }
+                  - call: tellStopped
+                    with: { caster: caster, spell: spell, level: level, target: victim, shows: "'unseen'" }
                 else:
                   - if: "!stopped"
                     then:
