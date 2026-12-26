@@ -664,7 +664,7 @@ entries:
     fields: { name: Sleep Breath, condition: incapacitated, repeats: true, worse: [brass-asleep] }
   brass-sleep-breath:
     kind: monsterAura
-    fields: { name: Sleep Breath, at: action, radius: 0, cone: 15, save: con, dc: 11, fresh: true, leaves: [brass-sleeping], multiattack: [brass-rend] }
+    fields: { name: Sleep Breath, at: action, radius: 0, cone: 15, save: con, dc: 11, fresh: true, leaves: [brass-sleeping] }
   brass-fire-breath:
     kind: monsterAura
     fields: { name: Fire Breath, at: action, radius: 0, line: 20, save: dex, dc: 11, dice: 4, die: 6, damageType: fire, half: true }
@@ -881,7 +881,7 @@ entries:
     fields: { name: Constrict, at: action, radius: 0, range: 5, save: str, dc: 18, dice: 5, die: 8, flat: 6, damageType: bludgeoning, grapples: 16, holds: [behir-held], multiattack: [behir-bite] }
   behir-bite:
     kind: attack
-    fields: { name: Bite, dice: 2, die: 12, damageType: piercing, moreDice: 2, moreDie: 10, moreType: lightning }
+    fields: { name: Bite, reach: 10, dice: 2, die: 12, damageType: piercing, moreDice: 2, moreDie: 10, moreType: lightning }
   behir-stats:
     kind: statBlock
     fields: 
@@ -899,7 +899,7 @@ entries:
     fields: { name: Bite, dice: 3, die: 10, damageType: piercing, upTo: large, grapples: 15, holds: [croc-held] }
   croc-tail:
     kind: attack
-    fields: { name: Tail, dice: 3, die: 8, damageType: bludgeoning, upTo: large, inflicts: prone }
+    fields: { name: Tail, reach: 10, dice: 3, die: 8, damageType: bludgeoning, upTo: large, inflicts: prone }
   giant-crocodile-stats:
     kind: statBlock
     fields: 
@@ -963,10 +963,10 @@ entries:
     fields: { name: Lamia, statBlock: [lamia-stats] }
   bugbear-grab:
     kind: attack
-    fields: { name: Grab, dice: 2, die: 6, damageType: bludgeoning, upTo: medium, grapples: 12 }
+    fields: { name: Grab, reach: 10, dice: 2, die: 6, damageType: bludgeoning, upTo: medium, grapples: 12 }
   bugbear-hammer:
     kind: attack
-    fields: { name: Light Hammer, dice: 3, die: 4, damageType: bludgeoning, thrown: true, range: 20, longRange: 60, edgeIf: [held] }
+    fields: { name: Light Hammer, reach: 10, dice: 3, die: 4, damageType: bludgeoning, thrown: true, range: 20, longRange: 60, edgeIf: [held] }
   bugbear-warrior-stats:
     kind: statBlock
     fields: 
@@ -1023,7 +1023,7 @@ entries:
     fields: { name: Whelm, also: restrained, chokes: true, dice: 2, die: 8, damageType: bludgeoning, pullable: true }
   water-whelm:
     kind: monsterAura
-    fields: { name: Whelm, at: action, radius: 0, save: str, dc: 15, dice: 4, die: 8, flat: 4, damageType: bludgeoning, grapples: 14, holds: [whelm-held] }
+    fields: { name: Whelm, at: action, radius: 0, save: str, dc: 15, dice: 4, die: 8, flat: 4, damageType: bludgeoning, half: true, grapples: 14, holds: [whelm-held] }
   water-slam:
     kind: attack
     fields: { name: Slam, dice: 2, die: 8, damageType: bludgeoning, upTo: medium, inflicts: prone }
@@ -1048,7 +1048,7 @@ entries:
   invisible-stalker-stats:
     kind: statBlock
     fields: 
-      { name: Invisible Stalker, creatureType: elemental, size: large, cr: "6", hitDice: 13, ac: 14, speed: 50, fly: 50, hover: true, ability: { str: 16, dex: 19, con: 14, int: 10, wis: 15, cha: 11 }, skills: [perception, stealth], expertise: [perception, stealth], resists: [bludgeoning, piercing, slashing], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, initiative: 7, traits: [fireForm], auras: [stalker-vortex], multiattack: [[[stalker-swipe], [stalker-swipe], [stalker-swipe]]] }
+      { name: Invisible Stalker, creatureType: elemental, size: large, cr: "6", hitDice: 13, ac: 14, speed: 50, fly: 50, hover: true, ability: { str: 16, dex: 19, con: 14, int: 10, wis: 15, cha: 11 }, skills: [perception, stealth], expertise: [perception, stealth], resists: [bludgeoning, piercing, slashing], immune: [poison], conditionImmunities: [exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious], darkvision: 60, initiative: 7, traits: [fireForm, invisible], auras: [stalker-vortex], multiattack: [[[stalker-swipe], [stalker-swipe], [stalker-swipe]]] }
     links:
       - { rel: strikes, to: stalker-swipe }
   invisible-stalker:
@@ -1074,7 +1074,7 @@ entries:
     fields: { name: Freezing Burst, at: action, radius: 0, range: 120, sphere: 30, save: con, dc: 14, dice: 2, die: 6, damageType: cold, leaves: [frozen] }
   white-rend:
     kind: attack
-    fields: { name: Rend, dice: 2, die: 6, damageType: slashing, moreDice: 1, moreDie: 8, moreType: cold }
+    fields: { name: Rend, reach: 10, dice: 2, die: 6, damageType: slashing, moreDice: 1, moreDie: 8, moreType: cold }
   white-breath:
     kind: monsterAura
     fields: { name: Cold Breath, at: action, radius: 0, cone: 60, save: con, dc: 19, dice: 12, die: 8, damageType: cold, half: true }
@@ -1101,7 +1101,7 @@ entries:
     fields: { name: Noxious Miasma, at: action, radius: 0, range: 90, sphere: 20, save: con, dc: 17, dice: 2, die: 6, damageType: poison, leaves: [corroded-hide] }
   green-rend:
     kind: attack
-    fields: { name: Rend, dice: 2, die: 8, damageType: slashing, moreDice: 2, moreDie: 6, moreType: poison }
+    fields: { name: Rend, reach: 10, dice: 2, die: 8, damageType: slashing, moreDice: 2, moreDie: 6, moreType: poison }
   green-breath:
     kind: monsterAura
     fields: { name: Poison Breath, at: action, radius: 0, cone: 60, save: con, dc: 18, dice: 16, die: 6, damageType: poison, half: true }
@@ -1125,7 +1125,7 @@ entries:
     fields: { name: Banish, at: action, radius: 0, range: 120, save: cha, dc: 21, dice: 3, die: 6, damageType: force, banishes: true }
   adult-gold-rend:
     kind: attack
-    fields: { name: Rend, dice: 2, die: 8, damageType: slashing, moreDice: 1, moreDie: 8, moreType: fire }
+    fields: { name: Rend, reach: 10, dice: 2, die: 8, damageType: slashing, moreDice: 1, moreDie: 8, moreType: fire }
   adult-gold-breath:
     kind: monsterAura
     fields: { name: Fire Breath, at: action, radius: 0, cone: 60, save: dex, dc: 21, dice: 12, die: 10, damageType: fire, half: true }
@@ -1179,7 +1179,7 @@ entries:
     fields: { name: Giggling Magic, at: action, radius: 0, range: 90, save: cha, dc: 17, dice: 7, die: 6, damageType: psychic, leaves: [giggling] }
   adult-copper-rend:
     kind: attack
-    fields: { name: Rend, dice: 2, die: 10, damageType: slashing, moreDice: 1, moreDie: 8, moreType: acid }
+    fields: { name: Rend, reach: 10, dice: 2, die: 10, damageType: slashing, moreDice: 1, moreDie: 8, moreType: acid }
   copper-acid-breath:
     kind: monsterAura
     fields: { name: Acid Breath, at: action, radius: 0, line: 60, save: dex, dc: 18, dice: 12, die: 8, damageType: acid, half: true }

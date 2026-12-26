@@ -8,6 +8,7 @@ requires: [core, equipment, combat, magic]
 enums:
   monsterTrait:
     - magicResistance
+    - invisible
     - undeadFortitude
     - incorporeal
     - earthGlide
@@ -267,6 +268,8 @@ kinds:
         type: list<statBlock>
         value: "self.shaped ? [self.wears[0].form] : self.statBlock"
       traits: { type: "list<monsterTrait>", value: "self.monster.size() > 0 ? self.monster[0].traits : []" }
+      # Being Invisible is a trait of one, and nothing it does ends it.
+      alwaysInvisible: { sources: { monsters: "'invisible' in self.traits" } }
       grappleHands: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].grappleLimbs > 0 ? 0 : 1" } }
       # A reaction spell it lends can answer on that spell's trigger.
       itemWard: { sources: { monsters: "self.monster.size() > 0 && self.monster[0].lendsKnown.exists(id, all.spell.exists(s, s.id == id && s.form == 'ward'))" } }
@@ -779,7 +782,7 @@ reactions:
 
   - on: save.failing
     when: >-
-      creature.monster.size() > 0 && creature.monster[0].legendaryResistance > 0 && creature.able
+      creature.monster.size() > 0 && creature.monster[0].legendaryResistance > 0
         && (!('legendaryResistance' in creature.usesSpent)
           || creature.usesSpent['legendaryResistance'] < creature.monster[0].legendaryResistance + (creature.inLair ? creature.monster[0].lairResistance : 0))
     do:

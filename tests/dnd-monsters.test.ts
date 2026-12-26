@@ -13,6 +13,11 @@ interface Numbers {
   hits: Record<string, number>; dcs?: Record<string, number>;
 }
 const NUMBERS = readYaml('tests/fixtures/dnd-monsters/numbers.yaml') as Record<string, Numbers>;
+/** The melee attacks of the SRD's blocks that reach farther than 5 feet. */
+const REACH: Record<string, number> = Object.fromEntries([
+  'adult-copper-rend', 'adult-gold-rend', 'behir-bite', 'black-rend', 'bugbear-grab', 'bugbear-hammer', 'croc-tail', 'earth-slam', 'green-rend',
+  'ice-tail', 'infernal-glaive', 'iron-golem-blade', 'troll-rend', 'white-rend',
+].map((id) => [id, 10]));
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
 interface One {
@@ -362,6 +367,32 @@ describe('recharge and uses', () => {
   });
 });
 
+describe('what the numbers leave out', () => {
+  const entries = (readYaml('rulesets/dnd-5e-2024/content/monsters.yaml') as any).entries as Record<string, any>;
+
+  it('gives each melee attack the reach of its block, which is 5 feet unless listed', () => {
+    const long = Object.entries(entries).filter(([, entry]) => entry.kind === 'attack' && (entry.fields.reach ?? 5) !== 5)
+      .map(([id, entry]) => [id, entry.fields.reach]).sort();
+    expect(Object.fromEntries(long)).toEqual(REACH);
+  });
+
+  it('gives a Brass Dragon Wyrmling no Rend beside its Sleep Breath', () => {
+    expect(entries['brass-sleep-breath'].fields.multiattack).toBeUndefined();
+  });
+
+  it('halves the damage of Whelm on a success', () => {
+    const match = battle([{ id: 'a', from: 'water-elemental', at: [3, 3] }, { id: 'b', from: 'guard', at: [3, 3] }], { rolls: [20, 1, 1, 1, 1] });
+    act(match, 'a', 'monsterBurst', { deed: 'water-whelm' });
+    expect(full(match, 'b') - hp(match, 'b')).toBe(4);
+  });
+
+  it('keeps an Invisible Stalker Invisible, whatever it does', () => {
+    const match = battle([{ id: 'a', from: 'invisible-stalker', at: [3, 3] }, { id: 'b', from: 'guard', at: [5, 3] }], { initiative: [20, 20, 1], rolls: [1, 1] });
+    act(match, 'a', 'useAttack', { attack: 'stalker-swipe', target: 'b' });
+    expect([has(match, 'a'), signals(match, 'attack.rolled')[0].edge]).toEqual([['invisible'], 1]);
+  });
+});
+
 describe('Legendary Resistance', () => {
   it('turns a failed save into a success, three times a day', () => {
     const match = pair('guard', 'adult-black-dragon', [1, 1, 1, 1]);
@@ -373,6 +404,14 @@ describe('Legendary Resistance', () => {
       return signals(match, 'save.rolled').at(-1)!.saved;
     });
     expect(saves).toEqual([true, true, true, false]);
+  });
+
+  it('works while the monster is Incapacitated, as it takes no action', () => {
+    const match = pair('guard', 'adult-black-dragon', [1]);
+    rule(match, 'b', 'inflict', { condition: 'stunned', by: '', lasts: 0 });
+    rule(match, 'b', 'askSave', { ability: 'wis', dc: 15 });
+    rollSaves(match);
+    expect(match.request().options.map((o) => o.intent)).toContain('keepSave');
   });
 });
 
@@ -1070,7 +1109,7 @@ describe('a grapple that does more', () => {
   });
 
   it("lets an Invisible Stalker's Vortex take a creature's voice and hurt it as the stalker's turns start", () => {
-    const match = battle([{ id: 'a', from: 'invisible-stalker', at: [3, 4] }, { id: 'b', from: 'guard', at: [3, 4] }], { rolls: [1, 1, 3, 3] });
+    const match = battle([{ id: 'a', from: 'invisible-stalker', at: [3, 4] }, { id: 'b', from: 'guard', at: [3, 4] }], { initiative: [20, 20, 1], rolls: [1, 1, 3, 3] });
     act(match, 'a', 'monsterBurst', { deed: 'stalker-vortex' });
     expect(has(match, 'b')).toContain('silenced');
     const before = hp(match, 'b');

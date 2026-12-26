@@ -463,13 +463,14 @@ kinds:
         sources: { none: "false" }
       magicResistant: { type: bool, combine: any, sources: { none: "false" }, doc: "It has Advantage on saving throws against spells and other magical effects." }
       swaysSaves: { type: bool, combine: any, sources: { none: "false" }, doc: "It can change a saving throw that failed, its own or another's, so `save.failing` is emitted." }
+      alwaysInvisible: { type: bool, combine: any, sources: { none: "false" }, doc: "It has the Invisible condition for good. A module that makes it so adds a source." }
       # A condition it is immune to has no effect on it, and one is there or not however many effects give it.
       felt:
         type: list<string>
         value: >-
-          self.effects.size() == 0 ? [] : cel.bind(on, self.effects.filter(e, e.suppressedFor == 0),
-            (on.map(e, e.condition) + on.filter(e, e.also != 'none').map(e, e.also))
-              .filter(c, c != 'none' && !self.immuneToCondition[c]).map(c, string(c)).distinct())
+          self.effects.size() == 0 ? (self.alwaysInvisible ? ['invisible'] : []) : cel.bind(on, self.effects.filter(e, e.suppressedFor == 0),
+            ((on.map(e, e.condition) + on.filter(e, e.also != 'none').map(e, e.also))
+              .filter(c, c != 'none' && !self.immuneToCondition[c]).map(c, string(c)) + (self.alwaysInvisible ? ['invisible'] : [])).distinct())
       petrified: { type: bool, value: "'petrified' in self.felt" }
       conditions: { type: list<string>, value: "self.felt.filter(c, !(c == 'poisoned' && self.petrified))" }
       blinded: { type: bool, value: "'blinded' in self.conditions" }
