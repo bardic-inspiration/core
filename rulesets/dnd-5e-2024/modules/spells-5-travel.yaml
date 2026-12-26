@@ -152,11 +152,35 @@ reactions:
                 all.creature.filter(c, !c.defeated && hutHolds(work, c.pos, c.takes)).map(c, c.id)
   - on: creature.stepping
     do:
-      - if: >-
-          all.ongoing.exists(w, w.placed && w.spell.hut && !(mover.id in w.spared)
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.hut && !(mover.id in w.spared)
             && hutHolds(w, from, mover.takes) != hutHolds(w, to, mover.takes))
-        then:
-          - let: { barred: true }
+        do:
+          - let:
+              barred: true
+              met: "met + spaceAt(to, mover.takes).filter(c, zoneHolds(work, work.origin, work.aim, c, 1))"
+  - on: spell.ended
+    when: "spell.hut"
+    do:
+      - let: { cells: zoneCells(work) }
+      - each: who
+        in: "all.creature.filter(c, c.bars.size() > 0)"
+        do:
+          - set: { who.bars: "who.bars.filter(c, !(c in cells))" }
+          - withdraw: { to: who, report: barred, key: "'hut'" }
+  - on: creature.told
+    doc: One it bars from outside is told where a hut stands.
+    when: "game.ongoings > 0 || who.bars.size() > 0"
+    do:
+      - let: { cells: "who.bars.filter(c, false)" }
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.hut && !(who.id in w.spared) && !hutHolds(w, who.pos, who.takes))
+        do:
+          - let: { cells: "cells + zoneCells(work)" }
+      - call: tellBar
+        with: { who: who, key: "'hut'", cells: "cells" }
   - on: attack.prepare
     when: "game.ongoings > 0"
     do:

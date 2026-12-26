@@ -2420,6 +2420,8 @@ intents:
           - call: chooseType
             with: { caster: actor, spell: form }
             as: { damageType: chosen }
+          - call: feel
+            with: { who: actor, cells: "spell.reach == 'self' ? [at].filter(c, false) : firstForce(spotOf(actor), at)" }
           - call: spellArea
             with:
               caster: actor
@@ -2629,14 +2631,19 @@ intents:
             do:
               - call: shapeCasting
                 with: { caster: actor, spell: spell, level: level, damageType: spell.damageType, targets: "[victim.id]" }
-              - call: saveAgainstSpell
-                with: { caster: actor, spell: spell, target: victim }
-                as: { saved: saved }
-              - if: "!saved"
+              - call: reach
+                with: { caster: actor, spell: spell, level: level, target: victim, only: true }
+                as: { struck: struck, stopped: stopped }
+              - if: "!stopped && struck.id == victim.id"
                 then:
-                  - let: { countered: true }
-                  - emit: spell.countered
-                    with: { caster: victim, spell: spell, level: level }
+                  - call: saveAgainstSpell
+                    with: { caster: actor, spell: spell, target: victim }
+                    as: { saved: saved }
+                  - if: "!saved"
+                    then:
+                      - let: { countered: true }
+                      - emit: spell.countered
+                        with: { caster: victim, spell: spell, level: level }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
 

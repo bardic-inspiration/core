@@ -161,6 +161,8 @@ intents:
                   - call: chooseType
                     with: { caster: actor, spell: form }
                     as: { damageType: chosen }
+                  - call: feel
+                    with: { who: actor, cells: "form.reach == 'self' ? [victim.pos].filter(c, false) : firstForce(actor.pos, victim.pos)" }
                   - call: spellArea
                     with:
                       caster: actor

@@ -629,9 +629,11 @@ reactions:
               - if: flame.consumable
                 then:
                   - destroy: flame
-      # A light set down goes out with what sheds it.
+      # A light set down goes out with what sheds it. One a spell made, on a thing or on nothing, is the spell's to end.
       - each: dead
-        in: "all.glow.filter(g, g.item != '' && !all.item.exists(i, i.id == g.item && i.lit))"
+        in: >-
+          all.glow.filter(g, g.item != '' && !all.thing.exists(t, t.id == g.item)
+            && !all.item.exists(i, i.id == g.item && i.lit))
         do:
           - destroy: dead
       - each: hurt
