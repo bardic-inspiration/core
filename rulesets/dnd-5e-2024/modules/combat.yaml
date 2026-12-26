@@ -204,6 +204,25 @@ functions:
             : true)
           && ((to.z != from.z && stairStep(from, to, max(1, roomAt(from, squares, digs)), room, digs))
             || squarely(from, to, room, digs)))
+  mayPass:
+    doc: >-
+      Whether a step goes into solid ground or an object: any step but into a force barrier for one that passes through
+      objects, and a burrow through stone too for one that passes through rock.
+    params: { from: cell, to: cell, mode: string, squares: int, objects: bool }
+    type: bool
+    value: >-
+      mode != 'climb' && (objects || (mode == 'burrow' && spaceAt(to, squares).all(c, onMap(c) && cellAt(c).terrain != 'bars')
+          && (reachesInto(to, squares, 'rock') || reachesInto(to, squares, 'earth') || reachesInto(from, squares, 'rock'))))
+        && (mode != 'walk' && mode != 'crawl' || to.z == from.z || stairUnder(to.z > from.z ? from : to, squares))
+        && (mode != 'swim' || reachesInto(to, squares, 'water') || reachesInto(from, squares, 'water'))
+        && spaceAt(to, squares).all(c, onMap(c) && !cellAt(c).barrier)
+  passStepsFrom:
+    doc: The cells next to one that a creature passing through solid things could step to and `stepsFrom` leaves out.
+    params: { at: cell, mode: string, squares: int, objects: bool, known: "list<cell>" }
+    type: list<cell>
+    value: >-
+      range(27).map(i, at.offset(i % 3 - 1, floorDiv(i, 3) % 3 - 1, floorDiv(i, 9) - 1))
+        .filter(p, p != at && onMap(p) && !(p in known) && mayPass(at, p, mode, squares, objects))
   climbGrip:
     doc: The grip a climbing step is made by, that of the place it ends, or of the place it leaves to climb off.
     params: { from: cell, to: cell, squares: int, digs: bool, spider: bool }
@@ -465,7 +484,7 @@ functions:
     params: { who: creature, other: creature }
     type: bool
     value: >-
-      yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny' || other.plane != who.plane
+      who.passesCreatures || who.sharesSpace || other.sharesSpace || yoked(who, other) || allied(who, other) || other.incapacitated || other.curSize == 'tiny' || other.plane != who.plane
         || abs(tables.sizeRank[who.curSize] - tables.sizeRank[other.curSize]) >= 2
         || (who.nimble && tables.sizeRank[other.curSize] > tables.sizeRank[who.curSize])
   atFeet:
@@ -796,7 +815,7 @@ kinds:
           rides.
         value: >-
           self.riding ? max(1, roomAt(self.pos, self.rides[0].squares, self.rides[0].digs))
-            : cel.bind(room, roomAt(self.pos, self.squares, self.digs), room == 0 ? self.squares : room)
+            : cel.bind(room, roomAt(self.pos, self.squares, self.digs), room == 0 || self.passesSolid ? self.squares : room)
       # Dodge's benefits are lost while Incapacitated or at Speed 0.
       hidden: { type: bool, value: "self.effects.exists(e, e.hiding)" }
       seesEthereal: { type: bool, combine: any, doc: A spell or feature lets it see into the Ethereal Plane., sources: { none: "false" } }
@@ -846,11 +865,19 @@ kinds:
           riding: "self.riding"
           roped: "!inRope(self.anchor, self.pos.offset(0, 0, -1), self.takes)"
           drifting: "self.drifting"
+          embedded: "self.passesSolid && spaceAt(self.pos, self.takes).exists(c, filled(c))"
       grapplees:
         type: list<string>
         doc: The creatures it has Grappled.
         value: "all.creature.filter(c, c.effects.exists(e, e.condition == 'grappled' && e.source == self)).map(c, c.id)"
-      handsBusy: { type: int, value: "self.hands + self.grapplees.size()", doc: A grapple takes a hand. }
+      grappleReach: { type: int, combine: max, sources: { own: "5" }, doc: "Feet its grapples hold at, dragging included. A module that gives it more adds a source." }
+      grappleHands: { type: int, combine: min, sources: { own: "1" }, doc: "Hands each of its grapples takes. A module whose creature grapples with something else adds a source." }
+      handsBusy: { type: int, value: "self.hands + self.grapplees.size() * self.grappleHands" }
+      sharesSpace: { type: bool, combine: any, sources: { none: "false" }, doc: "It may stop in another creature's space, and another in its own. A module that has it so adds a source." }
+      passesCreatures: { type: bool, combine: any, sources: { none: "false" }, doc: "It may move through any creature. A module that lets it adds a source." }
+      passesObjects: { type: bool, combine: any, sources: { none: "false" }, doc: "It may move through walls, floors and other objects, as Difficult Terrain. A module that lets it adds a source." }
+      passesRock: { type: bool, combine: any, sources: { none: "false" }, doc: "It may burrow through stone as it does earth. A module that lets it adds a source." }
+      passesSolid: { type: bool, value: "self.passesObjects || self.passesRock" }
       led: { type: bool, value: "all.creature.exists(r, r.steering && r.rides.exists(m, m.id == self.id))", doc: A controlled mount. }
       ownSpeed: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].speed : self.speed" }
       ownAttacksPerAction:
@@ -1008,6 +1035,15 @@ reports:
       special: "list<string>"
       left: "list<int>"
       through: "list<cell>"
+  # Told only to one that may move where others can't, under the key of the gait it goes with: `sharers` are the
+  # creatures it sees that let another into their space.
+  passing:
+    recall: false
+    fields:
+      objects: bool
+      rock: bool
+      shares: bool
+      sharers: "list<string>"
   # A creature it can see, itself included: what shows from outside. Its key is the creature's id, so seeing the same one
   # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
   # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
@@ -1307,6 +1343,15 @@ reactions:
           - set: { actor.hold: "'ground'" }
           - call: settle
   - on: turn.end
+    doc: One that passes through objects and ends its turn inside one takes 1d10 Force damage.
+    when: "actor.passesObjects && !actor.defeated"
+    do:
+      - if: "spaceAt(actor.pos, actor.takes).exists(c, filled(c))"
+        then:
+          - roll: { as: hurtBy, n: 1, d: 10 }
+          - call: harm
+            with: { by: actor, target: actor, amount: hurtBy, damageType: "'force'" }
+  - on: turn.end
     doc: A Vex lasts to the end of its source's next turn.
     do:
       - set: { actor.acting: false }
@@ -1319,7 +1364,7 @@ reactions:
               - destroy: vex
   - on: turn.end
     doc: Out of breath or choking, it gains a level of Exhaustion at the end of each of its turns.
-    when: "actor.choking"
+    when: "actor.choking && !actor.defeated"
     do:
       - call: exhaust
         with: { creature: actor, levels: 1 }
@@ -1337,7 +1382,7 @@ reactions:
     doc: An effect that a save ends is saved against at the end of each of the creature's turns.
     do:
       - each: lasting
-        in: "actor.effects.filter(e, e.ends == 'saveAtTurnEnd')"
+        in: "actor.effects.filter(e, !actor.defeated && e.ends == 'saveAtTurnEnd')"
         do:
           - call: resave
             with: { target: actor, held: lasting }
@@ -1410,7 +1455,7 @@ procedures:
           - each: grip
             in: >-
               held.effects.filter(e, e.condition == 'grappled' && e.source != held
-                && (e.source.incapacitated || e.source.defeated || !atFeet(e.source, held, e.dc > 0 ? 5 : 1000)))
+                && (e.source.incapacitated || e.source.defeated || !atFeet(e.source, held, e.dc > 0 ? e.source.grappleReach : 1000)))
             do:
               - destroy: grip
       # An enemy with a plain view of one who hides finds it if its Passive Perception meets the DC.
@@ -1446,7 +1491,7 @@ procedures:
     do:
       - if: >-
           !who.defeated && who.curSize != 'tiny' && !who.prone && all.creature.exists(c, c.id != who.id && !c.defeated
-            && !yoked(who, c) && overlaps(who.pos, who.takes, c.pos, c.takes)
+            && c.plane == who.plane && !yoked(who, c) && !who.sharesSpace && !c.sharesSpace && overlaps(who.pos, who.takes, c.pos, c.takes)
             && tables.sizeRank[who.curSize] <= tables.sizeRank[c.curSize])
         then:
           - call: impose
@@ -1631,7 +1676,7 @@ procedures:
                 critical: critical, edge: edge, opportunity: opportunity, damageType: kind,
                 amount: "max(0, rolled + attacker.mod[ability] + boost) + (natural == 20 ? attacker.overwhelm : 0)", more: 0, moreType: kind }
             as: { total: total }
-          - set: { game.melee: true }
+          - set: { game.melee: true, game.critical: critical }
           - call: harm
             with: { by: attacker, target: target, amount: total, damageType: kind }
             as: { dealt: dealt }
@@ -1733,7 +1778,8 @@ procedures:
           - let:
               price: >-
                 stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
-                  thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs))), mover.surefooted)
+                  thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs)))
+                    || (mover.passesObjects && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted)
               slipped: false
           - if: "mode == 'climb' && !mover.gripped && !mover.spider && climbGrip(from, to, mover.squares, mover.digs, mover.spider) == 'poor'"
             then:
@@ -1750,14 +1796,14 @@ procedures:
               - call: carry
                 with: { mount: mover }
               - each: other
-                in: "all.creature.filter(c, c.id in caught && !atFeet(mover, c, 5))"
+                in: "all.creature.filter(c, c.id in caught && !atFeet(mover, c, mover.grappleReach))"
                 do:
                   - let: { left: other.pos, trail: "other.pos.offset(dx, dy, dz)" }
-                  - if: "fits(trail, other.takes, other.digs) && inRope(other.anchor, trail, other.takes) && !overlaps(trail, other.takes, mover.pos, mover.takes) && feetBetween(mover.pos, mover.takes, trail, other.takes) <= 5"
+                  - if: "fits(trail, other.takes, other.digs) && inRope(other.anchor, trail, other.takes) && !overlaps(trail, other.takes, mover.pos, mover.takes) && feetBetween(mover.pos, mover.takes, trail, other.takes) <= mover.grappleReach"
                     then:
                       - set: { other.pos: trail }
                     else:
-                      - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= 5"
+                      - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= mover.grappleReach"
                         then:
                           - set: { other.pos: from }
                   - if: >-
@@ -1856,6 +1902,16 @@ procedures:
                       && overlaps(q, max(1, roomAt(q, of.squares, of.digs)), c.pos, c.takes)))
                 then:
                   - let: { through: "through + [near]" }
+      - let: { sharers: "who.sees.filter(s, s.sharesSpace).map(s, s.id)" }
+      - if: "of.passesSolid || of.sharesSpace || sharers.size() > 0"
+        then:
+          - observe:
+              to: who
+              report: passing
+              key: key
+              with: { objects: of.passesObjects, rock: of.passesRock, shares: of.sharesSpace, sharers: sharers }
+        else:
+          - withdraw: { to: who, report: passing, key: key }
       - observe:
           to: who
           report: gait
@@ -1944,7 +2000,7 @@ procedures:
             steering: who.steering
             crowded: >-
               !who.defeated && !who.halted && who.movement >= 10 && !who.riding && all.creature.exists(c, c.id != who.id
-                && !c.defeated && !yoked(who, c) && overlaps(who.pos, who.takes, c.pos, c.takes))
+                && !c.defeated && c.plane == who.plane && !yoked(who, c) && !who.sharesSpace && !c.sharesSpace && overlaps(who.pos, who.takes, c.pos, c.takes))
             holding: who.grapplees
             grapplers: "who.effects.filter(e, e.condition == 'grappled' && e.source != who).map(e, e.source.id)"
       - each: c
@@ -2631,7 +2687,9 @@ intents:
         in: >-
           reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
             g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? []
-              : stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber))
+              : cel.bind(steps, stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber),
+                !reports.passing.exists(r, r.key == 'self' && (r.fields.objects || r.fields.rock)) ? steps
+                  : steps + passStepsFrom(g.pos, string(mode), g.squares, reports.passing.filter(r, r.key == 'self')[0].fields.objects, steps)))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == ''"
       - >-
@@ -2642,14 +2700,16 @@ intents:
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
+                  || (reports.passing.exists(r, r.key == 'self' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.yoked)
-              && overlaps(to, room, c.fields.pos, c.fields.takes))
+              && overlaps(to, room, c.fields.pos, c.fields.takes)
+              && !reports.passing.exists(r, r.key == 'self' && (r.fields.shares || c.key in r.fields.sharers)))
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
@@ -2675,7 +2735,9 @@ intents:
         in: >-
           reports.gait.filter(g, g.key == 'mount').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields,
             g.halted || g.left[tables.modeRank[string(mode)]] < 5 ? []
-              : stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber))
+              : cel.bind(steps, stepsFrom(g.pos, string(mode), g.squares, g.digs, g.spider, g.climber),
+                !reports.passing.exists(r, r.key == 'mount' && (r.fields.objects || r.fields.rock)) ? steps
+                  : steps + passStepsFrom(g.pos, string(mode), g.squares, reports.passing.filter(r, r.key == 'mount')[0].fields.objects, steps)))
     gate:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.steering && reports.me[0].fields.able"
       - >-
@@ -2686,14 +2748,16 @@ intents:
             g.left[tables.modeRank[string(mode)]] >= 15
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
-                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes)), g.sure))))
+                  && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
+                  || (reports.passing.exists(r, r.key == 'mount' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, cel.bind(room, max(1, roomAt(to, g.squares, g.digs)),
           !reports.contact.exists(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.yoked)
-              && overlaps(to, room, c.fields.pos, c.fields.takes))
+              && overlaps(to, room, c.fields.pos, c.fields.takes)
+              && !reports.passing.exists(r, r.key == 'mount' && (r.fields.shares || c.key in r.fields.sharers)))
             || g.through.exists(p, p == to)))
       # The Frightened can't willingly move closer to what they fear, where they can see it.
       - >-
@@ -3212,7 +3276,7 @@ intents:
         in: "targets(target)"
         do:
           - call: strike
-            with: { attacker: actor, weapon: weapon, target: victim, bare: actor.bareOffHand }
+            with: { attacker: actor, weapon: weapon, target: victim, bare: "true" }
 
   holdCleave:
     actor: creature
@@ -3841,15 +3905,14 @@ flow:
                             agent: actor
                             offer: [turn]
                             repeat: true
-                    - if: "!actor.defeated"
-                      then:
+                    # A turn ends even for one that died on it, so what follows another's turn isn't lost.
+                    - emit: turn.end
+                      with: { actor: actor }
+                    - each: beast
+                      in: "actor.steering ? actor.rides : []"
+                      do:
                         - emit: turn.end
-                          with: { actor: actor }
-                        - each: beast
-                          in: "actor.steering ? actor.rides : []"
-                          do:
-                            - emit: turn.end
-                              with: { actor: beast }
+                          with: { actor: beast }
             # A round is 6 seconds.
             - call: passTime
               with: { seconds: 6 }
