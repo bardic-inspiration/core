@@ -149,7 +149,7 @@ entries:
   # Magic items used rather than worn.
   ring-of-regeneration:
     kind: item
-    fields: { name: Ring of Regeneration, category: ring, rarity: veryRare, slot: ring, attunement: true, regenDice: 1, regenEvery: 600 }
+    fields: { name: Ring of Regeneration, category: ring, rarity: veryRare, slot: ring, attunement: true, regenDice: 1, regenEvery: 600, regrows: true }
   # What casters carry for Material components.
   component-pouch:
     kind: item

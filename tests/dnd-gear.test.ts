@@ -679,3 +679,13 @@ describe('a flask thrown at an object', () => {
     expect(item(throwAt('oil'), 'crate')?.oiled).toBe(60);
   });
 });
+
+describe('a Ring of Regeneration', () => {
+  const worn = (rolls: number[]) => kit(['ring-of-regeneration'], { fields: { missingParts: true, attuned: ['ring-of-regeneration'] } }, {}, { rolls });
+  const after = (match: Match, days: number) => (rule(match, 'a', 'advanceTime', { seconds: days * 86400 }), match.advance(), fields(match, 'a').missingParts);
+
+  it('regrows a lost part after 1d6 + 1 days', () => {
+    const match = worn([2, ...Array(1000).fill(1)]);
+    expect([after(match, 2), after(match, 1)]).toEqual([true, false]);
+  });
+});

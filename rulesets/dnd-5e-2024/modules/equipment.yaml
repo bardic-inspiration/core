@@ -258,7 +258,7 @@ kinds:
         type: list<item>
         doc: "The items that work for it. One that needs Attunement works only once attuned, and in a form only those the form wears."
         value: >-
-          self.shaped && self.wears[0].worn.size() == 0 ? [] : self.holds.filter(i, (!self.shaped || i.id in self.wears[0].worn) && !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned)
+          self.shaped && self.wears[0].worn.size() == 0 ? [] : self.holds.filter(i, (!self.shaped || i.id in self.wears[0].worn) && !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
             && (i.pair == '' || self.holds.filter(j, j.pair == i.pair && !(j.id in self.doffed)).size() >= 2))
       abilityScore:
         sources:
@@ -437,6 +437,8 @@ kinds:
       tradeGood: { type: bool, default: false, doc: "Goods and valuables, such as gems and art, which sell at full value." }
       craftTool: { type: toolKind, default: none }
       otherCraftTools: { type: list<toolKind>, default: [], doc: Other tools that make it as well. }
+      orbits: { type: bool, default: false, doc: "It works only while it orbits its bearer's head, as an Ioun Stone does." }
+      orbiting: { type: bool, default: false, carry: true }
       tool: { type: toolKind, default: none, doc: "The tool or listed gear it is, whose tasks it does." }
       hoists: { type: int, default: 0, doc: "Times what its user can lift that it hoists, or 0." }
       holdsWeight: { type: int, default: 0, doc: "Pounds it holds, or 0 when it is no container." }
@@ -529,7 +531,7 @@ reactions:
                     in: "all.creature.filter(c, thing.id in c.attuned)"
                     do:
                       - set: { other.attuned: "other.attuned.filter(i, i != thing.id)" }
-                  - set: { creature.attuned: "creature.attuned + [thing.id]" }
+                  - set: { creature.attuned: "creature.attuned + [thing.id]", thing.orbiting: false }
       - each: blade
         in: "creature.wields.filter(w, w.id == creature.focus && w.attunement)"
         do:

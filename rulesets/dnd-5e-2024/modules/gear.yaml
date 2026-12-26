@@ -304,6 +304,8 @@ reports:
       stabilizes: bool
       cone: bool
       hoods: bool
+      orbits: bool
+      orbiting: bool
       ladder: bool
       throwRange: int
       spreadRange: int
@@ -721,6 +723,8 @@ procedures:
             stabilizes: item.stabilizes
             cone: item.cone
             hoods: item.hoods
+            orbits: "item.orbits && item.id in who.attuned"
+            orbiting: "item.orbiting && item.id in who.attuned"
             ladder: item.ladder
             throwRange: item.throwRange
             spreadRange: item.spreadRange
@@ -1390,6 +1394,52 @@ intents:
                         then:
                           - emit: attack.over
                             with: { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: 0, opportunity: false }
+
+  tossStone:
+    doc: As a Magic action, toss an Ioun Stone into orbit, where it works. No more than three orbit at once.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbits && !g.fields.orbiting && !g.fields.contained).map(g, g.key) : []"
+    gate: >-
+      !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)
+        && reports.gear.filter(g, g.fields.orbiting).size() < 3
+    effects:
+      - each: stone
+        in: "targets(item)"
+        do:
+          - call: payCost
+            with: { who: actor, cost: "'magic'" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { stone.orbiting: true }
+      - call: refresh
+        with: { who: actor }
+
+  seizeStones:
+    doc: As a Utilize action, seize and stow any number of the Ioun Stones that orbit it.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbiting).map(g, g.key) : []"
+    gate: "!reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
+    effects:
+      - each: stone
+        in: "targets(item)"
+        do:
+          - call: payCost
+            with: { who: actor, cost: "'utilize'" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { stone.orbiting: false }
+      - call: refresh
+        with: { who: actor }
 
   use:
     doc: Use an item it holds, on itself or, where the item may be given, on one within 5 feet.
