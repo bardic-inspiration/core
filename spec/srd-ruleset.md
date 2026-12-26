@@ -122,8 +122,7 @@ It is built: see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md#equipment)
 
 ### The `combat` module
 
-Requires `[core, equipment]`. It is built, but for [where a lasting area is offered](#areas) and the Gameplay Toolbox's units (traps, poisons,
-contagions, curses and environmental effects): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
+Requires `[core, equipment]`. It is built, but for [where a lasting area is offered](#areas): see [the ruleset's page](../docs/rulesets/dnd-5e-2024.md).
 
 ### The `magic` module
 
@@ -150,7 +149,7 @@ Reusable monster trait and action parts.
 
 ## Position
 
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182), built by [#369](https://github.com/bardic-inspiration/core/issues/369).
 
 **What.** What is left of where a creature stands. The space, a creature's room
 in it, squeezing, and growing into a form are [built](../docs/rulesets/dnd-5e-2024.md#position).
@@ -169,7 +168,7 @@ in it, squeezing, and growing into a form are [built](../docs/rulesets/dnd-5e-20
 
 ## Areas
 
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
+Plan: [#182](https://github.com/bardic-inspiration/core/issues/182), built by [#369](https://github.com/bardic-inspiration/core/issues/369).
 
 **What.** Where a spell that stays or arrives is offered. [Areas](../docs/rulesets/dnd-5e-2024.md#areas) are built, and
 a lasting one is offered as one that is over at once is.

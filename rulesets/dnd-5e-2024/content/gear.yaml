@@ -53,7 +53,7 @@ entries:
     fields: { name: Rope, tool: rope, bindDc: 10, bindSkill: sleightOfHand, escapeSkill: acrobatics, escapeDc: 15, burstDc: 20, weight: 5, price: 100, craftTool: weavers }
   manacles:
     kind: item
-    fields: { name: Manacles, bindDc: 13, bindSkill: sleightOfHand, escapeSkill: sleightOfHand, escapeDc: 20, burstDc: 25, lockDc: 15, shackles: true, bindsUpTo: medium, weight: 6, price: 200, craftTool: tinkers }
+    fields: { name: Manacles, bindDc: 13, bindSkill: sleightOfHand, escapeSkill: sleightOfHand, escapeDc: 20, burstDc: 25, lockDc: 15, shackles: true, bindsUpTo: medium, weight: 6, price: 200, craftTool: tinkers, bindsFrom: small }
   candle:
     kind: item
     fields: { name: Candle, consumable: true, burns: true, burnSeconds: 3600, brightRadius: 5, dimRadius: 5, price: 1, craftTool: herbalism }
@@ -77,7 +77,7 @@ entries:
     fields: { name: Basic Poison, coats: true, price: 10000, craftTool: poisoners }
   costume:
     kind: item
-    fields: { name: Costume, aidSkills: [deception, performance], aidAdvantage: true, weight: 4, price: 500, craftTool: disguise }
+    fields: { name: Costume, aidAbilities: [str, dex, con, int, wis, cha], aidAdvantage: true, weight: 4, price: 500, craftTool: disguise }
   crowbar:
     kind: item
     fields: { name: Crowbar, aidAbilities: [str], aidAdvantage: true, weight: 5, price: 200, craftTool: smiths }
@@ -89,7 +89,7 @@ entries:
     fields: { name: Map, aidSkills: [survival], aidBonus: 5, price: 100, craftTool: cartographers }
   magnifying-glass:
     kind: item
-    fields: { name: Magnifying Glass, aidSkills: [investigation], aidAdvantage: true, focusesSunlight: true, price: 10000, craftTool: glassblowers }
+    fields: { name: Magnifying Glass, aidAbilities: [int, wis], aidAdvantage: true, focusesSunlight: true, price: 10000, craftTool: glassblowers }
   portable-ram:
     kind: item
     fields: { name: Portable Ram, aidAbilities: [str], aidBonus: 4, helperAdvantage: true, weight: 35, price: 400, craftTool: carpenters }
@@ -145,28 +145,13 @@ entries:
     kind: item
     fields: { name: Lute, tool: lute, weight: 2, price: 3500 }
   # Magic items used rather than worn.
-  wand-of-winds:
-    kind: item
-    fields: { name: Wand of Winds, category: wand, rarity: uncommon, attunement: true, useCost: magic, command: true, chargesMax: 7, charges: 7, regainDice: 1, regainFlat: 1, lastCharge: destroyed, imposes: invisible, lasts: 60 }
-  horn-of-three:
-    kind: item
-    fields: { name: Horn of Three, category: wondrous, rarity: rare, useCost: magic, chargesMax: 3, charges: 3, tempDice: 1, tempDie: 10 }
-  staff-of-rest:
-    kind: item
-    fields: { name: Staff of Rest, category: staff, rarity: uncommon, useCost: bonus, recharge: shortRest, removes: [poisoned, frightened], exhaustionChange: -1 }
-  boots-of-haste:
-    kind: item
-    fields: { name: Boots of Vigor, category: wondrous, rarity: rare, slot: footwear, useCost: bonus, endCost: bonus, durationMax: 600, durationLeft: 600, imposes: invisible, endsOnRemoval: true, endsIncapacitated: true }
   ring-of-regeneration:
     kind: item
     fields: { name: Ring of Regeneration, category: ring, rarity: veryRare, slot: ring, attunement: true, regenDice: 1, regenEvery: 600 }
-  oil-of-etherealness:
-    kind: item
-    fields: { name: Oil of Vanishing, category: potion, rarity: rare, consumable: true, useCost: free, applySeconds: 600, administer: true, imposes: invisible, lasts: 3600 }
   # What casters carry for Material components.
   component-pouch:
     kind: item
-    fields: { name: Component Pouch, pouch: true, weight: 2, price: 2500, craftTool: leatherworkers }
+    fields: { name: Component Pouch, pouch: true, weight: 2, price: 2500, craftTool: alchemists }
   arcane-focus-wand:
     kind: item
     fields: { name: Wand (Arcane Focus), focusFor: [sorcerer, warlock, wizard], weight: 1, price: 1000, craftTool: woodcarvers }
@@ -178,9 +163,9 @@ entries:
     fields: { name: Amulet (Holy Symbol), focusFor: [cleric, paladin], weight: 1, price: 500, craftTool: jewelers }
   # What the background packages hold besides.
   calligraphers-supplies: { kind: item, fields: { name: "Calligrapher's Supplies", tool: calligraphers, weight: 5, price: 1000 } }
-  parchment: { kind: item, fields: { name: Parchment, price: 10 } }
-  robe: { kind: item, fields: { name: Robe, weight: 4, price: 100 } }
-  travelers-clothes: { kind: item, fields: { name: "Traveler's Clothes", weight: 4, price: 200 } }
-  pouch: { kind: item, fields: { name: Pouch, weight: 1, price: 50 } }
-  pouch-2: { kind: item, fields: { name: Pouch, weight: 1, price: 50 } }
-  quiver: { kind: item, fields: { name: Quiver, weight: 1, price: 100 } }
+  parchment: { kind: item, fields: { name: Parchment, price: 10, craftTool: leatherworkers } }
+  robe: { kind: item, fields: { name: Robe, weight: 4, price: 100, craftTool: weavers } }
+  travelers-clothes: { kind: item, fields: { name: "Traveler's Clothes", weight: 4, price: 200, craftTool: weavers } }
+  pouch: { kind: item, fields: { name: Pouch, weight: 1, price: 50, craftTool: leatherworkers, holdsWeight: 6, holdsVolume: 345 } }
+  pouch-2: { kind: item, fields: { name: Pouch, weight: 1, price: 50, craftTool: leatherworkers, holdsWeight: 6, holdsVolume: 345 } }
+  quiver: { kind: item, fields: { name: Quiver, weight: 1, price: 100, craftTool: leatherworkers } }

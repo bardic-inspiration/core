@@ -22,6 +22,7 @@ tables:
   bodyWeight: { tiny: 10, small: 45, medium: 170, large: 800, huge: 4000, gargantuan: 16000 }
 
 globals:
+  contagious: { type: bool, default: false, doc: The saving throw being made is to fight off a contagion. }
   # The seconds after midnight at which the match began, for what waits on the stroke of midnight.
   startOfDay: { type: int, default: 0 }
 
@@ -342,6 +343,17 @@ procedures:
                     then:
                       - set: { sickness.drew: "sickness.drew + before - target.hp" }
 
+  fightOff:
+    doc: A Constitution save against a contagion, which recuperation helps.
+    params: { creature: creature, dc: int }
+    returns: { saved: bool }
+    do:
+      - set: { game.contagious: "true" }
+      - call: savingThrow
+        with: { creature: creature, ability: "'con'", dc: dc }
+        as: { saved: saved }
+      - set: { game.contagious: "false" }
+
   expose:
     doc: A creature meets a contagion, and saves against catching it.
     params: { target: creature, plague: contagion, dc: int, from: string }
@@ -351,8 +363,8 @@ procedures:
             && !target.effects.exists(e, e.plague.size() > 0 && e.plague[0].id == plague.id
               && (!e.immunity || e.shields == '' || e.shields == from))
         then:
-          - call: savingThrow
-            with: { creature: target, ability: "'con'", dc: dc }
+          - call: fightOff
+            with: { creature: target, dc: dc }
             as: { saved: saved }
           - if: saved
             then:
@@ -736,7 +748,7 @@ reactions:
               - call: snap
                 with: { trap: trap, by: creature }
           - each: trap
-            in: "all.trap.filter(t, t.spikeDice > 0 && !t.armed && from.z > creature.pos.z && from.x == creature.pos.x && from.y == creature.pos.y && onPatch(creature.pos, creature.takes, t.bottom))"
+            in: "all.trap.filter(t, t.spikeDice > 0 && !t.armed && from.z > creature.pos.z && creature.hold != 'flying' && from.x == creature.pos.x && from.y == creature.pos.y && onPatch(creature.pos, creature.takes, t.bottom))"
             do:
               - roll: { as: spikes, n: trap.spikeDice, d: trap.spikeDie }
               - call: harm
@@ -849,8 +861,8 @@ reactions:
       - each: sickness
         in: "creature.effects.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].cureSaves > 0)"
         do:
-          - call: savingThrow
-            with: { creature: creature, ability: "'con'", dc: "sickness.plague[0].cureDc" }
+          - call: fightOff
+            with: { creature: creature, dc: "sickness.plague[0].cureDc" }
             as: { saved: saved }
           - if: saved
             then:
@@ -869,8 +881,8 @@ reactions:
           - each: sickness
             in: "who.effects.filter(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].daily)"
             do:
-              - call: savingThrow
-                with: { creature: who, ability: "'con'", dc: "sickness.plague[0].cureDc" }
+              - call: fightOff
+                with: { creature: who, dc: "sickness.plague[0].cureDc" }
                 as: { saved: saved }
               - if: saved
                 then:
@@ -895,8 +907,8 @@ reactions:
           damageType != 'psychic' && target.exhaustion > 0 && target.hp > 0
             && target.effects.exists(e, e.plague.size() > 0 && !e.immunity && !e.dormant && e.plague[0].laughter)
         then:
-          - call: savingThrow
-            with: { creature: target, ability: "'con'", dc: 13 }
+          - call: fightOff
+            with: { creature: target, dc: 13 }
             as: { saved: saved }
           - if: "!saved"
             then:
@@ -957,7 +969,7 @@ reactions:
       - if: "test == 'save' && roller.sweltering"
         then:
           - let: { disadvantage: true }
-      - if: "test == 'save' && ability == 'con' && roller.effects.exists(e, e.favored)"
+      - if: "test == 'save' && ability == 'con' && game.contagious && roller.effects.exists(e, e.favored)"
         then:
           - let: { advantage: true }
       - if: "test == 'check' && roller.effects.exists(e, ability in e.hampers && e.suppressedFor == 0)"
@@ -989,19 +1001,24 @@ reactions:
                   - if: "fading.plague[0].ointmentCures > 0 && fading.salved >= fading.plague[0].ointmentCures"
                     then:
                       - destroy: fading
-          - each: ticking
-            in: "all.effect.filter(e, e.nextIn > 0)"
-            do:
-              - set: { ticking.nextIn: "max(0, ticking.nextIn - seconds)" }
+          # Every day that passed at once asks its own save.
           - each: who
-            in: "all.creature.filter(c, c.effects.exists(e, e.nextIn == 0))"
+            in: "all.creature.filter(c, c.effects.exists(e, e.nextIn > 0))"
             do:
               - each: due
-                in: "who.effects.filter(e, e.nextIn == 0)"
+                in: "who.effects.filter(e, e.nextIn > 0)"
                 do:
-                  - set: { due.nextIn: 86400 }
-                  - call: repeatDose
-                    with: { target: who, sickness: due }
+                  - let:
+                      days: "seconds >= due.nextIn ? 1 + floorDiv(seconds - due.nextIn, 86400) : 0"
+                  - set:
+                      due.nextIn: "seconds >= due.nextIn ? 86400 - ((seconds - due.nextIn) % 86400) : due.nextIn - seconds"
+                  - each: day
+                    in: range(days)
+                    do:
+                      - if: "who.effects.exists(e, e.id == due.id)"
+                        then:
+                          - call: repeatDose
+                            with: { target: who, sickness: due }
           - each: waning
             in: "all.effect.filter(e, e.left > 0)"
             do:
