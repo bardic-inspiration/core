@@ -630,6 +630,11 @@ describe('Hallow', () => {
     for (const x of [19, 18, 17, 16]) if (canStep(match, x)) step(match, 'b', x);
     expect(fields(match, 'b').pos.x).toBeGreaterThan(16);
   });
+  it('gives courage to one that is Frightened, whose size it asks', () => {
+    const match = duel(['hallow'], { at: [4, 2] }, { at: [9, 2], fields: { creatureType: 'fiend' }, has: 'frightened', by: 'a' }, { space: { width: 50, height: 5, levels: 2 } });
+    lay(match, 'hallow', 'hallow-courage', 'a', 'fiend', '', 'fiend', '');
+    expect([value(match, 'b', 'takes'), has(match, 'b', 'frightened')]).toEqual([1, false]);
+  });
   it('lays dark over its area, which light can’t end', () => {
     const match = hallow('hallow-darkness', { at: [9, 2] });
     expect(value(match, 'a', 'sees').some((c: any) => c.id === 'b')).toBe(false);

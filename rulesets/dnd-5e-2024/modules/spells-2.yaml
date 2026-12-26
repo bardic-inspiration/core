@@ -22,10 +22,11 @@ kinds:
     derived:
       sizeShift:
         sources:
+          # Not `inForce`: what a creature is immune to may depend on where it is, and so on its size.
           spells2: >-
             self.effects.size() == 0 ? 0
-              : (self.inForce.exists(e, e.gives.exists(s, s.id == 'enlarge-reduce-enlarge')) ? 1 : 0)
-                - (self.inForce.exists(e, e.gives.exists(s, s.id == 'enlarge-reduce-reduce')) ? 1 : 0)
+              : (self.effects.exists(e, !e.outdone && e.gives.exists(s, s.id == 'enlarge-reduce-enlarge')) ? 1 : 0)
+                - (self.effects.exists(e, !e.outdone && e.gives.exists(s, s.id == 'enlarge-reduce-reduce')) ? 1 : 0)
       pacifist: { sources: { spells2: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id in ['gaseous-form', 'find-familiar']))" } }
       flyOnly: { sources: { gas: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
       sharesSpace: { sources: { mist: "self.effects.size() > 0 && self.effects.exists(e, e.gives.exists(s, s.id == 'gaseous-form'))" } }
