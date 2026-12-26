@@ -160,7 +160,7 @@ entries:
     fields: { name: Wooden Staff (Druidic Focus), focusFor: [druid, ranger], weight: 4, price: 500, craftTool: woodcarvers }
   holy-symbol-amulet:
     kind: item
-    fields: { name: Amulet (Holy Symbol), focusFor: [cleric, paladin], weight: 1, price: 500, craftTool: jewelers }
+    fields: { name: Amulet (Holy Symbol), holySymbol: true, focusFor: [cleric, paladin], weight: 1, price: 500, craftTool: jewelers }
   # What the background packages hold besides.
   calligraphers-supplies: { kind: item, fields: { name: "Calligrapher's Supplies", tool: calligraphers, weight: 5, price: 1000 } }
   parchment: { kind: item, fields: { name: Parchment, price: 10, craftTool: leatherworkers } }

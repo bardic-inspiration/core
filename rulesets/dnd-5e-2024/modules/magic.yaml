@@ -148,7 +148,7 @@ functions:
     params: { who: creature, source: string, spell: spell }
     type: bool
     value: >-
-      !spell.material || (!spell.component && (who.noMaterial || who.castsBare || who.castsShaped)) || who.holds.exists(i, i.componentFor == spell.id)
+      !spell.material || (!spell.component && (who.noMaterial || who.castsBare || who.castsShaped)) || who.holds.exists(i, i.componentFor == spell.id || (spell.symbolWorth > 0 && i.holySymbol && i.price >= spell.symbolWorth))
         || (!spell.component && who.holds.exists(i, i.pouch || i.focusFor.exists(k, source == '' ? who.classed[k] : string(k) == classOf(who, source))
           || (i.category in ['rod', 'staff', 'wand'] && !i.mundane
             && ['sorcerer', 'warlock', 'wizard'].exists(k, source == '' ? who.classed[k] : k == classOf(who, source)))))
@@ -560,6 +560,7 @@ kinds:
       material: { type: bool, default: false, public: true }
       component: { type: bool, default: false, public: true, doc: "It has a Material component with a cost or one it consumes, which must be at hand." }
       consumesComponent: { type: bool, default: false, public: true }
+      symbolWorth: { type: int, default: 0, public: true, doc: "Its component is a Holy Symbol worth at least this many Copper Pieces, or 0." }
       reach: { type: spellReach, default: feet, public: true, doc: "`touch` is within 5 feet, and `self` the caster alone." }
       range: { type: int, default: 0, public: true }
       targets: { type: int, default: 1, public: true, doc: "How many creatures a save or healing spell takes." }
@@ -639,6 +640,7 @@ kinds:
       spellBonus: { type: int, default: 0, doc: "Added to its bearer's spell attack rolls, with its own numbers." }
       spells: { type: list<string>, default: [], doc: The ids of the spells it lets its bearer cast. }
       componentFor: { type: string, default: "", doc: The id of the spell it is the Material component of. }
+      holySymbol: { type: bool, default: false, doc: "A Holy Symbol, which some spells take as their component." }
       pouch: { type: bool, default: false, doc: A Component Pouch. }
       focusFor: { type: list<className>, default: [], doc: The classes it is a Spellcasting Focus for. }
 

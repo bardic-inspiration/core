@@ -66,7 +66,7 @@ entries:
   bless:
     kind: spell
     fields:
-      { classes: [cleric, paladin], name: Bless, level: 1, school: enchantment, form: bestow, range: 30, material: true, targets: 3, targetsPerLevel: 1, bonusDie: 4, bonusOn: [attack, save],
+      { classes: [cleric, paladin], name: Bless, level: 1, school: enchantment, form: bestow, range: 30, material: true, component: true, symbolWorth: 500, targets: 3, targetsPerLevel: 1, bonusDie: 4, bonusOn: [attack, save],
         concentration: true, lasts: 60 }
   detect-magic:
     kind: spell

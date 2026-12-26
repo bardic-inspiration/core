@@ -35,7 +35,8 @@ describe('the Otherworldly Steed', () => {
   });
 
   it('frightens one that fails a Wisdom save, a Fiend’s Bonus Action once a Long Rest', () => {
-    const match = party(['bless'], [steed('fiend'), foe()], { rolls: [1] });
+    const symbol = { id: 'symbol', kind: 'item', fields: { name: 'symbol', holySymbol: true, price: 500 } };
+    const match = party(['bless'], [steed('fiend'), foe()], { rolls: [1], entities: [symbol], links: [{ rel: 'holds', from: 'a', to: 'symbol' }] });
     turnTo(match);
     act(match, 'a', 'fellGlare', { target: 'b' });
     expect(has(match)).toContain('frightened');

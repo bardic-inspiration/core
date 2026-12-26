@@ -661,8 +661,21 @@ describe('the spells in content', () => {
   /** A caster of level 9 who knows one spell from content, with what its stat blocks link to. */
   const knowing = (id: string, more: string[] = [], who: Parameters<typeof party>[1] = {}, rolls: number[] = []) => {
     const ids = [id, ...more];
-    return party([], { ...who, a: { knows: [id], fields: { castsAs: 9, noMaterial: true } } }, { rolls, entities: from(...ids), links: linked(...ids) });
+    const symbol = { id: 'symbol', kind: 'item', fields: { name: 'symbol', holySymbol: true, price: 500 } };
+    return party([], { ...who, a: { knows: [id], fields: { castsAs: 9, noMaterial: true } } },
+      { rolls, entities: [...from(...ids), symbol], links: [...linked(...ids), { rel: 'holds', from: 'a', to: 'symbol' }] });
   };
+
+  it('Bless takes a Holy Symbol worth 5 GP', () => {
+    const offered = (price: number) => {
+      const symbol = { id: 'symbol', kind: 'item', fields: { name: 'symbol', holySymbol: true, price } };
+      const match = party([], { a: { knows: ['bless'], fields: { castsAs: 9, noMaterial: true } } },
+        { entities: [...from('bless'), symbol], links: [...linked('bless'), { rel: 'holds', from: 'a', to: 'symbol' }] });
+      match.advance();
+      return match.request().options.some((o) => o.intent === 'cast' && o.params.spell === 'bless');
+    };
+    expect([offered(100), offered(500)]).toEqual([false, true]);
+  });
 
   it('Light makes what it touches shine', () => {
     const match = knowing('light');
