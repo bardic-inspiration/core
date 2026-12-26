@@ -398,7 +398,7 @@ describe('Pact of the Blade', () => {
 
   it('adds the Proficiency Bonus to it once, for one whose other class is proficient with it', () => {
     const finesse = { id: 'sword', kind: 'weapon', fields: { ...blade.fields, properties: ['finesse'] } };
-    const match = duel(3, ['pactOfTheBlade'], [10, 4], { a: { fields: { classOrder: ['rogue', 'warlock'], ownRogueLevel: 1, weaponTraining: ['simple'] } }, b: { fields: { statedAc: 16 } }, more: { entities: [finesse] } });
+    const match = duel(3, ['pactOfTheBlade'], [10, 4], { a: { fields: { classOrder: ['rogue', 'warlock'], ownRogueLevel: 1, weaponTraining: ['simple'] } }, b: { fields: { statedAc: 16 } }, more: { entities: [finesse, ...armory.entities], links: armory.links } });
     act(match, 'a', 'conjurePact', { weapon: 'sword' });
     act(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
     // Level 4 in all: +2. Charisma +3, once. 15 misses Armor Class 16.
