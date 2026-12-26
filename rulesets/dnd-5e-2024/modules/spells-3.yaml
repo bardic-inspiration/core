@@ -225,7 +225,7 @@ reactions:
       - each: held
         in: "target.effects.filter(e, e.gives.exists(s, s.laughs))"
         do:
-          - set: { game.saveEdge: 1, game.saveMagic: true }
+          - set: { game.saveEdge: 1, game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
           - call: savingThrow
             with: { creature: target, ability: held.save, dc: held.dc }
             as: { saved: saved }
@@ -330,7 +330,7 @@ reactions:
               # One that takes none of the damage has nothing to let go for.
               - if: "burnt > 0 && !holder.defeated"
                 then:
-                  - set: { game.saveMagic: true }
+                  - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: spell.id }
                   - call: savingThrow
                     with: { creature: holder, ability: "'con'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -452,7 +452,7 @@ reactions:
             in: "all.ongoing.filter(w, attacker.magicType in w.spell.blinds && !w.quelled && !keptOff(w, attacker.pos, attacker.takes) && !parted(w.caster, attacker) && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
             do:
               - let: { by: work.caster, spell: work.spell }
-              - set: { game.saveMagic: true }
+              - set: { game.saveMagic: true, game.saveBy: by.id, game.saveSpell: spell.id }
               - call: savingThrow
                 with: { creature: attacker, ability: "'con'", dc: work.spellDc }
                 as: { saved: saved }
@@ -590,7 +590,7 @@ intents:
       - each: held
         in: "actor.effects.filter(e, e.gives.exists(s, s.dances))"
         do:
-          - set: { game.saveMagic: true }
+          - set: { game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
           - call: savingThrow
             with: { creature: actor, ability: held.save, dc: held.dc }
             as: { saved: saved }

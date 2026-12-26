@@ -17,7 +17,7 @@ behaviors:
       keepInspiration: 1
       passInspiration: 0
       keepTemporary: 0
-      takeTemporary: 1
+      takeTemporary: "reports.temporary[0].fields.gains > reports.temporary[0].fields.has ? 1 : -1"
       alertKeep: 1
       alertSwap: -1
       alertAccept: 1

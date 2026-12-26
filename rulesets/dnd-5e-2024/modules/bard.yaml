@@ -540,7 +540,7 @@ procedures:
         do:
           - if: >-
               creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'bard')).size() < creature.cantripMax['bard']
-                && all.spell.exists(s, s.id == id && s.level == 0 && 'bard' in s.classes)
+                && all.spell.exists(s, s.id == id && s.level == 0 && 'bard' in s.classes && openSpell(creature, s))
             then:
               - call: learnSpell
                 with: { creature: creature, source: "'bard'", id: id, how: "'known'" }

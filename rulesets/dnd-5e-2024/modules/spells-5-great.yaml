@@ -178,7 +178,7 @@ procedures:
               - each: hurt
                 in: "all.creature.filter(c, c.id in struck && !c.defeated && c.plane == areaPlane(still) && under(still, c.pos) && !keptOff(still, c.pos, c.takes) && !parted(caster, c))"
                 do:
-                  - set: { game.saveMagic: true, game.saveBy: caster.id }
+                  - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: spell.id }
                   - call: savingThrow
                     with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -255,7 +255,7 @@ procedures:
       - each: who
         in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && !(c.id in kept) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
         do:
-          - set: { game.saveMagic: true, game.saveBy: caster.id }
+          - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: "'tsunami'" }
           - call: savingThrow
             with: { creature: who, ability: "'str'", dc: caster.spellDc }
             as: { saved: saved }
@@ -660,7 +660,7 @@ intents:
               - each: who
                 in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge) && !keptOff(work, c.pos, c.takes) && !c.sealedIn)"
                 do:
-                  - set: { game.saveMagic: true, game.saveBy: actor.id }
+                  - set: { game.saveMagic: true, game.saveBy: actor.id, game.saveSpell: "'tsunami'" }
                   - call: savingThrow
                     with: { creature: who, ability: "'str'", dc: actor.spellDc }
                     as: { saved: saved }

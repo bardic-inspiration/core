@@ -142,7 +142,7 @@ entries:
       - { rel: forms, to: symbol-stun }
   symbol-death:
     kind: spell
-    fields: { name: Symbol of Death, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: con, dice: 10, die: 10, damageType: necrotic, half: true }
+    fields: { name: Symbol of Death, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: con, damageType: necrotic }
     links:
       - { rel: forms, to: symbol-death-open }
   symbol-death-open:

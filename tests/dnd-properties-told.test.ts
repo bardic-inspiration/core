@@ -12,12 +12,27 @@ import { addCounts, briers, distances, faults, gapOf, LIMITS, noDraws, playCount
 describe('the 5e behaviors', () => {
   const behaviors = skirmishBehaviors();
 
-  it('predict an enemy better when they are told more of what it does', () => {
+  // The seeds are played in two cases, since one of them all runs near a case's time limit.
+  const ambushes: AnalyzedMatch[] = [];
+  const foretold = { sentry: { predictions: 0, brier: 0 }, lurker: { predictions: 0, brier: 0 } };
+  const HALVES = [SEEDS.slice(0, SEEDS.length / 2), SEEDS.slice(SEEDS.length / 2)];
+  it.each(HALVES.map((seeds) => ({ seeds, from: seeds[0], to: seeds.at(-1) })))('play an ambush and foresee it, seeds $from to $to', ({ seeds }) => {
     const scenario = ambush();
-    const suite = SEEDS.map((seed) => ({ scenario, log: new Match(registry, scenario, seed).run(bindSeats(scenario, behaviors)).log }));
-    const told = (agent: string) => suite.reduce((sum, { log }) => sum + log.filter((event) => event.t === 'observe' && event.report === 'acted' && event.agent === agent).length, 0);
+    const suite = seeds.map((seed) => ({ scenario, log: new Match(registry, scenario, seed).run(bindSeats(scenario, behaviors)).log }));
+    const found = briers(registry, suite, behaviors, (agent) => agent);
+    for (const [agent, all] of Object.entries(foretold)) {
+      const { predictions, brier } = found[agent];
+      all.brier = (all.brier * all.predictions + brier * predictions) / (all.predictions + predictions);
+      all.predictions += predictions;
+    }
+    ambushes.push(...suite);
+  });
+
+  it('predict an enemy better when they are told more of what it does', () => {
+    expect(ambushes.length).toBe(SEEDS.length);
+    const told = (agent: string) => ambushes.reduce((sum, { log }) => sum + log.filter((event) => event.t === 'observe' && event.report === 'acted' && event.agent === agent).length, 0);
     expect(told('sentry')).toBeGreaterThan(told('lurker') * 1.5);
-    const { sentry, lurker } = briers(registry, suite, behaviors, (agent) => agent);
+    const { sentry, lurker } = foretold;
     expect(Math.min(sentry.predictions, lurker.predictions)).toBeGreaterThan(200);
     expect(sentry.brier).toBeLessThanOrEqual(lurker.brier - LIMITS.brier);
   });

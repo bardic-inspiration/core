@@ -58,6 +58,13 @@ tables:
     "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
 
 functions:
+  openSpell:
+    doc: >-
+      Whether a creature may be offered a spell to choose: one a catalogue offers, or one it has already. Never one that
+      is only in the match, which may be there for somebody it knows nothing of.
+    params: { who: creature, spell: spell }
+    type: bool
+    value: "spell.spellOfferedBy.size() > 0 || who.knows.exists(s, s.id == spell.id) || who.learned.exists(s, s.id == spell.id)"
   feud:
     doc: What `feuds` holds two sides that fight under, in either order.
     params: { one: string, other: string }
@@ -465,6 +472,7 @@ kinds:
   creature:
     fields:
       castingAbility: { type: ability, default: int }
+      castUnseen: { type: bool, default: false, carry: true, doc: "Its last casting had no components, so that nobody could tell it was one." }
       castingAs: { type: "map<string,ability>", default: {}, doc: "The ability it casts with, by what it has spells from (`spellSource`). Empty for one that casts all with `castingAbility`." }
       sourceClass: { type: "map<string,string>", default: {}, doc: "The class whose spells those of a source count as, where there is one." }
       preparedBy: { type: "map<string,list<string>>", default: {}, carry: true, doc: "What it has prepared from each source, cantrips among them. Each is a spell it `knows`." }
@@ -778,6 +786,11 @@ kinds:
         combine: any
         doc: Its area does something with nobody in it, so it may be put where no creature is. A module with more such parts adds a source.
         sources: { ground: "self.leaves != 'open' || self.barrier || self.seals" }
+      keepsSecret:
+        type: bool
+        combine: any
+        doc: "Those it works on take what it makes for real, or can't make it out, so nobody is told which spell it was. A module with more such spells adds a source."
+        sources: { screens: self.screensUnseen }
     checks:
       - { that: "!self.concentration || self.lasts > 0", message: a Concentration spell has a duration }
       - { that: "self.level >= 0 && self.level <= 9", message: spell levels run from 0 to 9 }
@@ -860,6 +873,7 @@ relations:
   # alone, so an import proves the other two.
   knows: { from: creature, to: spell, inverse: casters, carry: true }
   learned: { from: creature, to: spell, inverse: learners }
+  offersSpells: { from: catalogue, to: spell, inverse: spellOfferedBy }
   always: { from: creature, to: spell, inverse: keepers }
 
 reports:
@@ -1065,6 +1079,32 @@ signals:
     doc: A lasting spell is about to end, with what it keeps up still in place.
 
 reactions:
+  - on: save.asked
+    doc: >-
+      What a creature is asked to shake off is known to it by the spell that left it. A spell whose image it is to take for
+      real isn't named, and nobody is known for a casting that showed nothing.
+    when: "game.saveSpell != '' || game.saveEffect != ''"
+    do:
+      - each: held
+        in: "creature.effects.filter(e, spell == '' && e.id == game.saveEffect && e.gives.size() > 0)"
+        do:
+          - let: { spell: "held.gives[0].id" }
+      - if: "all.spell.exists(s, s.id == spell && s.keepsSecret)"
+        then:
+          - let: { spell: "''" }
+      - if: "game.saveEffect == '' && game.saveSpell != '' && by != creature.id && all.creature.exists(c, c.id == by && c.castUnseen)"
+        then:
+          - let: { known: false }
+  - on: spell.aimed
+    doc: >-
+      A spell is known by what comes of it. Whoever sees both its caster and one that it strikes knows which it was. An
+      image, a hidden thing or an unseen wall strikes nobody as it is cast, and so isn't named.
+    when: "spell.form in ['attack', 'save', 'darts', 'area'] && !spell.keepsSecret && !caster.castUnseen && caster.id != target.id"
+    do:
+      - each: watcher
+        in: "all.creature.filter(w, w.id != caster.id && w.able && !recallOf(w).used.exists(k, k.key == caster.id + '/' + spell.id) && sees(w, caster) && sees(w, target))"
+        do:
+          - observe: { to: watcher, report: used, key: "caster.id + '/' + spell.id", with: { who: caster.id, what: "'spell'", id: spell.id } }
   - on: attack.rolled
     when: "attacker.side != target.side && !(feud(attacker.side, target.side) in game.feuds)"
     do:
@@ -1118,7 +1158,7 @@ reactions:
       - let: { on: "all.ongoing.filter(w, w.concentration && w.caster == target)[0]" }
       - if: "!on.steady"
         then:
-          - set: { game.saveEdge: "on.eased ? 1 : 0" }
+          - set: { game.saveEdge: "on.eased ? 1 : 0", game.saveSpell: on.spell.id }
           - call: savingThrow
             with: { creature: target, ability: "'con'", dc: "min(30, max(10, floorDiv(amount, 2)))" }
             as: { held: saved }
@@ -1327,8 +1367,15 @@ procedures:
       - if: slotted
         then:
           - set: { caster.slotSpent: true }
-      - call: tellDeed
-        with: { by: caster, did: "'cast'" }
+      # A casting with no components shows nothing of itself.
+      - let: { plain: "heard || shown" }
+      - if: "caster.castUnseen == plain"
+        then:
+          - set: { caster.castUnseen: "!plain" }
+      - if: plain
+        then:
+          - call: tellDeed
+            with: { by: caster, did: "'cast'" }
       # Concentration is lost the moment another spell that needs it is begun, whatever comes of that one.
       - if: "!game.inert && holdsTo(caster, spell, cast)"
         then:
@@ -1707,6 +1754,7 @@ procedures:
               game.saveAgainst: spell.applies
               game.saveMagic: spell.magical
               game.saveBy: caster.id
+              game.saveSpell: spell.id
               game.saveEdge: "spell.advantageInFight && fought(caster, target) ? 1 : 0"
               game.saveHindered: "target.magicType in spell.disadvantaged || target.id in caster.castHinders"
           - call: savingThrow
@@ -1731,11 +1779,11 @@ procedures:
   nameSome:
     doc: >-
       Has a creature pick up to `most` of the creatures in `among` for a spell, to `spare` or to `hinder` as `why` says. It
-      is asked only about others, and those it knows of, so the question gives no one away.
+      is asked only about others, and those it knows the place of now, so the question gives no one away.
     params: { who: creature, spell: spell, why: string, among: "list<string>", most: int }
     returns: { chosen: "list<string>" }
     do:
-      - let: { chosen: "among.filter(i, false)", open: "among.filter(i, i != who.id && recallOf(who).contact.exists(c, c.key == i))", more: true }
+      - let: { chosen: "among.filter(i, false)", open: "among.filter(i, i != who.id && who.sees.exists(c, c.id == i))", more: true }
       - while: "more && chosen.size() < most && chosen.size() < open.size()"
         do:
           - observe: { to: who, report: naming, key: "'naming'", with: { spell: spell.id, why: why, among: open, chosen: chosen } }
@@ -2146,6 +2194,7 @@ procedures:
     returns: { saved: bool }
     do:
       - let: { saved: "target.id in caster.castSpares" }
+      - let: { rolls: false }
       - if: "saved || target.magicType in spell.autoSaves || (spell.slumber && target.sleepless) || (spell.tires && target.immuneToCondition['exhaustion'])"
         then:
           - let: { saved: true }
@@ -2153,7 +2202,8 @@ procedures:
           - if: "spell.school == 'illusion' && target.curTruesight >= feetBetween(caster.pos, caster.takes, target.pos, target.takes)"
             then:
               - let: { saved: true }
-          - if: "!saved && !(target.magicType in spell.autoFails) && !game.saveFailed"
+          - let: { rolls: "!saved && !(target.magicType in spell.autoFails) && !game.saveFailed" }
+          - if: rolls
             then:
               - if: "!spell.noCover"
                 then:
@@ -2164,6 +2214,10 @@ procedures:
                 as: { made: saved }
               - let: { saved: made }
               - set: { game.saveCover: 0 }
+      - if: "!rolls && !target.defeated"
+        then:
+          - call: tellSave
+            with: { to: caster, of: target, saved: saved }
       # One that is spared, or that a spell does nothing to once it saves, takes nothing even where the rest take half.
       - let:
           half: "spell.half || (spell.level == 0 && caster.cantripsGraze)"
@@ -2243,10 +2297,10 @@ procedures:
               - let: { take: "!shut" }
           # It is asked only about those it knows of, so the question gives no one away.
           # A spell that takes only so many takes none its caster doesn't know of.
-          - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
+          - if: "spell.atMost > 0 && !caster.sees.exists(c, c.id == caught.id)"
             then:
               - let: { take: false }
-          - if: "take && spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
+          - if: "take && spell.chooses && caster.sees.exists(c, c.id == caught.id)"
             then:
               - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[caught.id]", distinct: true } }
               - prompt:
@@ -2356,6 +2410,10 @@ procedures:
               key: "target.id + '/' + spell.id"
               with: { target: target.id, spell: spell.id, level: level, whole: "shows == 'barrier'", at: game.round }
         else:
+          - if: "shows != 'told' && (spell.form in ['save', 'area', 'shape'] || (spell.unwillingSave && target.side != caster.side))"
+            then:
+              - call: tellSave
+                with: { to: caster, of: target, saved: true }
           - if: "shows != 'told' && !(spell.form in ['save', 'area', 'shape', 'counter']) && !(spell.unwillingSave && target.side != caster.side)"
             then:
               - observe:
@@ -2510,10 +2568,8 @@ procedures:
               - if: "!stopped && spell.types.size() > 0 && !(victim.magicType in spell.types)"
                 then:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
-                  - if: "spell.form != 'save'"
-                    then:
-                      - call: tellStopped
-                        with: { caster: caster, spell: spell, level: level, target: victim, shows: "'unseen'" }
+                  - call: tellStopped
+                    with: { caster: caster, spell: spell, level: level, target: victim, shows: "'unseen'" }
                 else:
                   - if: "!stopped"
                     then:
@@ -2633,7 +2689,7 @@ procedures:
           own: "source == ''"
           open: >-
             source == '' ? who.learned.filter(s, !who.always.exists(a, a.id == s.id)).map(s, s.id)
-              : all.spell.filter(s, preparable(who, source, s) && !(s.id in idsOf(who.alwaysBy, source))).map(s, s.id)
+              : all.spell.filter(s, preparable(who, source, s) && openSpell(who, s) && !(s.id in idsOf(who.alwaysBy, source))).map(s, s.id)
       - while: more
         do:
           - let: { held: "own ? who.knows.map(s, s.id) : idsOf(who.preparedBy, source)" }

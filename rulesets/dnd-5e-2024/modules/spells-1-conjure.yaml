@@ -75,7 +75,7 @@ reactions:
       - each: held
         in: bound
         do:
-          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: held.source.id }
+          - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: held.source.id, game.saveEffect: held.id }
           - call: savingThrow
             with: { creature: actor, ability: "'dex'", dc: held.dc }
             as: { saved: saved }
@@ -376,7 +376,7 @@ procedures:
           - if: chose
             then:
               - let: { dc: "work.castDc > 0 ? work.castDc : caster.spellDc" }
-              - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: caster.id }
+              - set: { game.saveAgainst: "'restrained'", game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: work.spell.id }
               - call: savingThrow
                 with: { creature: target, ability: "'dex'", dc: dc }
                 as: { saved: saved }
@@ -480,7 +480,7 @@ procedures:
                         with: { caster: caster, target: target, using: "'arcane-hand'", critical: crit, edge: edge, amount: hurtBy, damageType: "'force'" }
               - if: "!shut && deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
-                  - set: { game.saveMagic: true, game.saveBy: caster.id }
+                  - set: { game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: wielded.id }
                   - call: savingThrow
                     with: { creature: target, ability: "'str'", dc: caster.spellDc }
                     as: { saved: saved }
@@ -494,7 +494,7 @@ procedures:
                           - set: { still.lies: "[target.pos]" }
               - if: "!shut && deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
                 then:
-                  - set: { game.saveAgainst: "'grappled'", game.saveMagic: true, game.saveBy: caster.id }
+                  - set: { game.saveAgainst: "'grappled'", game.saveMagic: true, game.saveBy: caster.id, game.saveSpell: wielded.id }
                   - call: savingThrow
                     with: { creature: target, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }

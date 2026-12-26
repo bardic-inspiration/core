@@ -389,7 +389,7 @@ describe('INV-6: a fact it has not been told', () => {
     expect(found.index).toBe(1);
     expect(plain.seen.every((one) => (one.request.reports as { resist: unknown[] }).resist.length === 0)).toBe(true);
     expect(resisting.seen[0].request.reports).toEqual(plain.seen[0].request.reports);
-    expect((resisting.seen[1].request.reports as { resist: unknown[] }).resist).toEqual([{ key: 'b/fire', fields: { damageType: 'fire' } }]);
+    expect((resisting.seen[1].request.reports as { resist: unknown[] }).resist).toEqual([{ key: 'b/fire', fields: { to: 'fire', immune: false } }]);
     // At its next turn it scores a fire spell at the target by what it has seen, and a force spell as before.
     const score = (one: CapturedDecision, spell: string) => {
       const options = one.request.options as { intent: string; params: Record<string, unknown> }[];

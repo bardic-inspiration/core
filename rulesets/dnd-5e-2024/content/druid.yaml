@@ -81,6 +81,7 @@ entries:
     kind: catalogue
     fields: { name: Beast forms }
     links:
+      - { rel: offersSpells, to: find-familiar }
       - { rel: offers, to: familiar-rat }
       - { rel: offers, to: familiar-spider }
       - { rel: offers, to: familiar-owl }

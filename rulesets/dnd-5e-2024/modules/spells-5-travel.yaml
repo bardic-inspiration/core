@@ -341,7 +341,7 @@ intents:
                   - let: { saved: "saved || shut" }
               - if: "!saved"
                 then:
-                  - set: { game.saveMagic: true, game.saveBy: actor.id }
+                  - set: { game.saveMagic: true, game.saveBy: actor.id, game.saveSpell: "'telekinesis'" }
                   - call: savingThrow
                     with: { creature: who, ability: "'str'", dc: actor.spellDc }
                     as: { held: saved }

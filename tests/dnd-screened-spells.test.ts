@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { rollSaves } from './helpers.ts';
-import { act, cell, end, field, has, lost, mage, NULL, ongoing, settle, ward } from './dnd-screens.ts';
+import { act, cell, dice, end, field, has, lost, mage, NULL, ongoing, settle, ward } from './dnd-screens.ts';
 import { fields, offers, rule, targets, value, type Table, type Who } from './dnd-table.ts';
 
 const WIDE = { width: 60, height: 9, levels: 4 };
@@ -213,6 +213,44 @@ describe('a Globe of Invulnerability', () => {
   });
 });
 
+describe('a Symbol that is set off', () => {
+  /** `a` draws it at its feet and steps away. `f`, `near` and `b` are in its sphere when `b` sets it off. */
+  const triggered = (shelter: string | null) => {
+    const match = field([
+      mage('a', [1, 4], 'red', ['symbol']), mage('f', [12, 4], 'red', shelter ? [shelter] : [], { fields: { hitDice: 60 } }),
+      { id: 'near', side: 'red', at: [8, 7], fields: { hitDice: 60 } }, { id: 'b', side: 'blue', at: [6, 4], fields: { hitDice: 60 } },
+    ], {
+      rolls: ones, space: WIDE, also: ['symbol-death', 'symbol-death-open'],
+      entities: [{ id: 'gem', kind: 'item', fields: { name: 'gem', componentFor: 'symbol' } }], links: [{ rel: 'holds', from: 'a', to: 'gem' }],
+    });
+    const others = ['f', 'near', 'b'];
+    act(match, 'a', 'beginCast', { spell: 'symbol' });
+    for (let turn = 0; turn < 9; turn++) {
+      end(match, 'a', ...others);
+      act(match, 'a', 'keepCasting');
+    }
+    end(match, 'a', ...others);
+    act(match, 'a', 'castAt', { spell: 'symbol', mark: 'a' }, false);
+    act(match, 'a', 'pickOption', { choice: 'symbol-death' });
+    act(match, 'a', 'move', { to: cell(0, 4), mode: 'walk' });
+    end(match, 'a');
+    if (shelter) ward(match, 'f', shelter, 8);
+    end(match, 'f', 'near');
+    const rolled = dice(match, 10);
+    for (const x of [5, 4, 3, 2]) if (dice(match, 10) === rolled) act(match, 'b', 'move', { to: cell(x, 4), mode: 'walk' });
+    return { hurt: ['near', 'b', 'f'].map((id) => lost(match, id)), rolls: dice(match, 10) - rolled };
+  };
+  it('deals what it rolls once to all in its sphere, and nothing to one that a ward keeps it from', () => {
+    const open = triggered(null);
+    expect(open.rolls).toBe(1);
+    expect(open.hurt[0]).toBeGreaterThan(0);
+    expect(new Set(open.hurt).size).toBe(1);
+    for (const shelter of [NULL, 'globe-of-invulnerability']) {
+      expect(triggered(shelter)).toEqual({ rolls: 1, hurt: [open.hurt[0], open.hurt[0], 0] });
+    }
+  });
+});
+
 describe('Telekinesis on a thing', () => {
   it.each([['rock', { '#': { terrain: 'rock' } }], ['nothing', { '#': {} }]])('has %s in its way', (what, legend) => {
     const rows = ['..........', '..........', '....#.....', '..........', '..........'];
@@ -251,6 +289,38 @@ describe('force between a creature and what comes at it', () => {
     const block = { id: 'roarer', kind: 'statBlock', fields: { name: 'Roarer', creatureType: 'beast', size: 'medium', cr: '1', hitDice: 4, ac: 12, speed: 30, ability: { str: 10, dex: 10, con: 10, int: 3, wis: 10, cha: 10 }, auras: ['roar'] } };
     expect(both((walled) => hurts(parted(walled, { id: 'm', side: 'red', at: [6, 4], fields: { statBlock: ['roarer'] } }, (m) => act(m, 'm', 'monsterBurst', { deed: 'roar' }),
       { blocks: [roar, block] })))).toEqual([true, false]);
+  });
+
+  /** An action that takes in all within 20 feet of the creature it picks. */
+  const BURST = { id: 'sleet', kind: 'monsterAura', fields: { name: 'Sleet', at: 'action', radius: 0, range: 60, sphere: 20, save: 'con', dc: 16, dice: 1, die: 6, damageType: 'cold' } };
+  const SLEETER = { id: 'sleeter', kind: 'statBlock', fields: { name: 'Sleeter', creatureType: 'beast', size: 'medium', cr: '1', hitDice: 4, ac: 12, speed: 30, ability: { str: 10, dex: 10, con: 10, int: 3, wis: 10, cha: 10 }, auras: ['sleet'] } };
+  const sleeter = (at: Who['at']): Who => ({ id: 'm', side: 'red', at, fields: { statBlock: ['sleeter'] } });
+  const picked = (at: Who['at']): Who => ({ id: 'p', side: 'blue', at, fields: { hitDice: 60 } });
+  const burst = (match: Match) => {
+    act(match, 'm', 'monsterTarget', { deed: 'sleet', target: 'p' });
+    return [lost(match, 'p') > 0, hurts(match)];
+  };
+  it('stops a monster’s sphere at a wall of force, whatever is on its own side of it', () => {
+    expect(both((walled) => {
+      const match = field([mage('c', [1, 8], 'red', ['wall-of-force']), sleeter([5, 4]), picked([7, 4]), { id: 'b', side: 'blue', at: [9, 4], fields: { hitDice: 60 } }], { initiative: [20, 15, 1, 1], rolls: ones, space: WIDE, blocks: [BURST, SLEETER] });
+      if (walled) {
+        act(match, 'c', 'castWall', { spell: 'wall-of-force', at: cell(8, 4), up: 0 }, false);
+        act(match, 'c', 'runWall', { run: 'south', side: 1 });
+      }
+      end(match, 'c');
+      return burst(match);
+    })).toEqual([[true, true], [true, false]]);
+  });
+
+  it.each<[string, Who['at'], Who['at'], boolean]>([
+    ['reaches one its monster has no line to', [0, 3], [2, 1], true],
+    ['misses one its monster has a line to', [2, 1], [0, 3], false],
+  ])('measures a monster’s sphere from its middle: it %s', (_, at, middle, hurt) => {
+    // The rock lies between the west and `b`, and not between the north and either.
+    const rows = ['..........', '..........', '..#.......', '..#.......', '..#.......'];
+    const space = { legend: { '.': {}, '#': { terrain: 'rock' } }, levels: 3, rows: [0, 1, 2].map(() => rows) };
+    const match = field([sleeter(at), picked(middle), { id: 'b', side: 'blue', at: [4, 3], fields: { hitDice: 60 } }], { initiative: [20, 1, 1], rolls: ones, space, blocks: [BURST, SLEETER] });
+    expect(burst(match)).toEqual([true, hurt]);
   });
 
   it('stops a creature that Telekinesis pulls', () => {
