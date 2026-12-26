@@ -73,6 +73,19 @@ describe('Sneak Attack', () => {
   });
 });
 
+describe('a Rogue’s weapons', () => {
+  it('is proficient with Finesse and Light Martial weapons only if it began as a Rogue', () => {
+    const attack = (classOrder: string[]) => {
+      const martial = weapon('rapier', { category: 'martial', properties: ['finesse'], damageType: 'piercing' });
+      const match = table([{ id: 'a', wields: ['rapier'], fields: rogue(1, { classOrder, weaponTraining: ['simple'] }) }, { id: 'b', fields: { statedAc: 15 } }], { rolls: [10, 1], entities: [martial] });
+      swing(match);
+      return signals(match, 'attack.rolled')[0].hit;
+    };
+    // 10 + Dexterity 3, and 2 with proficiency, against Armor Class 15.
+    expect([attack(['rogue']), attack(['wizard', 'rogue'])]).toEqual([true, false]);
+  });
+});
+
 describe('Cunning Strike', () => {
   const poisoner = { entities: [kit('kit', 'poisoners')], links: [{ rel: 'holds', from: 'a', to: 'kit' }] };
 

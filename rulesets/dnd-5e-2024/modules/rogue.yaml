@@ -31,7 +31,7 @@ kinds:
       classLevels: { sources: { rogue: "c == 'rogue' ? self.rogueLevel : 0" } }
       classHitDie: { sources: { rogue: "c == 'rogue' ? 8 : 0" } }
       classPrimary: { sources: { rogue: "c == 'rogue' && self.ability['dex'] >= 13" } }
-      martialWith: { sources: { rogue: "self.rogueLevel > 0 && p in ['finesse', 'light']" } }
+      martialWith: { sources: { rogue: "self.rogueLevel > 0 && p in ['finesse', 'light'] && !(self.classOrder.size() > 0 && self.classOrder[0] != 'rogue')" } }
       masteryMax: { sources: { rogue: "c == 'rogue' && self.rogueLevel > 0 ? 2 : 0" } }
       masterySwaps: { sources: { rogue: "c == 'rogue' ? 99 : 0" } }
       # Sneak Attack, and what comes after an attack: Cunning Strike.

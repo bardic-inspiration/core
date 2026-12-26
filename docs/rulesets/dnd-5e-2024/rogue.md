@@ -11,6 +11,8 @@ The class is chosen at a level as any other is (`takeClass`), or by the [preset]
 (Stealth alone for a multiclass), Expertise in the first two and at level 6 the others, the Thief, and the starting
 package. It asks Weapon Mastery and feats as usual.
 
+Only a character whose first class is Rogue is proficient with Finesse and Light Martial weapons by it.
+
 The starting package's Leather Armor and weapons come from a catalogue of them, and its Thieves' Tools, Quiver and
 Burglar's Pack from `rogue-kit` in [`content/rogue.yaml`](../../../rulesets/dnd-5e-2024/content/rogue.yaml), which also
 offers a Poisoner's Kit and needs `content/gear.yaml`. The Burglar's Pack is one item: what is in it is not.

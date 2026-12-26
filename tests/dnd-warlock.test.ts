@@ -383,6 +383,15 @@ describe('Pact of the Blade', () => {
     expect(lost(match, 'b')).toBe(7);
   });
 
+  it('adds the Proficiency Bonus to it once, for one whose other class is proficient with it', () => {
+    const finesse = { id: 'sword', kind: 'weapon', fields: { ...blade.fields, properties: ['finesse'] } };
+    const match = duel(3, ['pactOfTheBlade'], [10, 4], { a: { fields: { classOrder: ['rogue', 'warlock'], rogueLevel: 1, weaponTraining: ['simple'] } }, b: { fields: { statedAc: 16 } }, more: { entities: [finesse] } });
+    act(match, 'a', 'conjurePact', { weapon: 'sword' });
+    act(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
+    // Level 4 in all: +2. Charisma +3, once. 15 misses Armor Class 16.
+    expect(signals(match, 'attack.rolled')[0].hit).toBe(false);
+  });
+
   it('deals Necrotic, Psychic or Radiant damage, or its own', () => {
     const match = armed(3, [], [15, 4], {}, { fields: { immune: ['slashing'] } });
     act(match, 'a', 'pactDamageType', { kind: 'radiant' });
