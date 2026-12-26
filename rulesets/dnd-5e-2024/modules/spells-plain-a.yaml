@@ -150,16 +150,9 @@ procedures:
         then:
           - call: rollDamage
             with: { caster: caster, spell: spell, level: level, times: "critical ? 2 : 1" }
-            as: { total: total, more: more }
-          - call: wound
-            with: { caster: caster, spell: spell, target: target, amount: "total + caster.castingModifier", more: more, damageType: spell.damageType }
-            as: { dealt: dealt, dealtMore: dealtMore }
-          - if: "!target.defeated"
-            then:
-              - emit: blow.landed
-                with:
-                  { attacker: caster, target: target, form: "'spell'", using: spell.id, ranged: false, critical: critical, edge: edge,
-                    weapon: false, dealt: dealt, dealtMore: dealtMore }
+            as: { total: total }
+          - call: spellBlow
+            with: { caster: caster, target: target, using: spell.id, critical: critical, edge: edge, amount: "total + caster.castingModifier", damageType: "turned(caster.castTurns, spell.damageType)" }
 
   beastShape:
     doc: Has the caster of Animal Shapes pick a Beast for one creature. Only the first form gives Temporary Hit Points.

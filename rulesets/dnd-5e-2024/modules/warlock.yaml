@@ -930,6 +930,7 @@ procedures:
               - call: openBlow
                 with: { target: target }
                 as: { opened: opened, kept: held, before: before }
+              - set: { game.melee: "!ranged && !attack.pactSaveOnly", game.critical: critical }
               - call: harm
                 with: { by: pet, target: target, amount: damage, damageType: dealsAs }
               - if: "second > 0 && !target.defeated"

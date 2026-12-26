@@ -75,6 +75,32 @@ functions:
     params: { spell: spell, level: int }
     type: bool
     value: "spell.concentration && (spell.freeAt == 0 || level < spell.freeAt)"
+  sameSpell:
+    doc: Whether two spells are one spell, whichever of its options or forms each is.
+    params: { a: spell, b: spell }
+    type: bool
+    value: >-
+      a.id == b.id || a.name == b.name || all.spell.exists(s, (a.id in s.options && b.id in s.options)
+        || (s.forms.size() > 1 && s.forms.exists(f, f.id == a.id) && s.forms.exists(f, f.id == b.id)))
+  outdoes:
+    doc: >-
+      Whether an effect on a creature is all that counts of a spell that another effect on it comes from too, by another
+      casting. The effects of one spell cast several times don't combine: the one of the higher level applies, and the
+      later of two alike.
+    params: { who: creature, other: effect, one: effect }
+    type: bool
+    value: >-
+      other.id != one.id && other.suppressedFor == 0 && other.gives.size() > 0
+        && (other.source != one.source
+          || (other.upheldBy.size() > 0 && one.upheldBy.size() > 0 && other.upheldBy[0].id != one.upheldBy[0].id))
+        && sameSpell(other.gives[0], one.gives[0])
+        && cel.bind(more, (other.upheldBy.size() > 0 ? other.upheldBy[0].level : 0) - (one.upheldBy.size() > 0 ? one.upheldBy[0].level : 0),
+          more > 0 || (more == 0 && who.effects.filter(e, e.id == one.id || e.id == other.id)[0].id == one.id))
+  holdsTo:
+    doc: Whether the casting a creature is making takes its Concentration, which an item or a feature may spare it.
+    params: { caster: creature, spell: spell, level: int }
+    type: bool
+    value: "concentrates(spell, level) && !game.unheld && caster.unheldFor != spell.id"
   hasTime:
     doc: Whether a creature with `action` and `bonus` left has the casting time `time` on its turn.
     params: { time: castTime, action: int, bonus: int }
@@ -405,6 +431,7 @@ kinds:
       castMod: { type: int, default: -99, carry: true, doc: "The spellcasting modifier of the casting under way, or -99 for its own." }
       castTier: { type: int, default: 0, carry: true, doc: "The cantrip tier of the casting under way, or 0 for its own." }
       castFrom: { type: string, default: "", carry: true, doc: "The source of the casting under way, whose ability it uses." }
+      unheldFor: { type: string, default: "", carry: true, doc: "The id of a spell whose next casting takes none of its Concentration, as a feature may have it." }
       castRange: { type: int, default: -1, carry: true, doc: "The feet the casting under way reaches, or -1 for the spell's own." }
       castRaise: { type: int, default: 0, carry: true, doc: "How many levels higher than its slot the casting under way counts as." }
       castSpared: { type: bool, default: false, carry: true, doc: "The casting under way takes no Material component, so it consumes none." }
@@ -650,7 +677,8 @@ kinds:
       friendly: { type: bool, default: false, public: true, doc: "It helps whom it is cast on, as healing does, so one that is charmed may cast it on its charmer." }
       willing: { type: bool, default: false, public: true, doc: "It is cast only on a willing creature: one of the caster's side, or the caster." }
       anyone: { type: bool, default: false, public: true, doc: "It does no harm and no good, as a whisper does, so it may be cast on its caster and on one that charms it." }
-      slumber: { type: bool, default: false, public: true, doc: "It puts a creature to sleep by magic, so it passes over one that is `sleepless`." }
+      slumber: { type: bool, default: false, public: true, doc: "It puts a creature to sleep by magic, so it passes over one that is `sleepless`, which succeeds on its save." }
+      tires: { type: bool, default: false, public: true, doc: One immune to Exhaustion succeeds on its save. }
       unwillingSave: { type: bool, default: false, public: true, doc: "A `special` spell's unwilling target may make its save, and is left unaffected on a success." }
       advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage while the caster's side fights it. }
       count: { type: int, default: 1, public: true, doc: "How many attacks or darts." }
@@ -703,6 +731,7 @@ kinds:
       turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
     derived:
       magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
+      outdone: { sources: { spell: "self.gives.size() > 0 && self.affects.exists(c, c.effects.size() > 1 && c.effects.exists(e, outdoes(c, e, self)))" } }
 
   item:
     fields:
@@ -729,6 +758,7 @@ kinds:
       castMod: { type: int, default: -99 }
       castTier: { type: int, default: 0 }
       castFrom: { type: string, default: "", doc: What its caster cast it from. }
+      outdone: { type: list<string>, default: [], doc: "Ids of the creatures another casting of the spell is all that counts for, as its area appears." }
       castRange: { type: int, default: -1, carry: true, doc: "The feet it was cast across, where a feature changed them, or -1." }
       casting: { type: bool, default: false, carry: true, doc: It is still being cast. }
       pending: { type: int, default: 0, carry: true, doc: Seconds of casting left. }
@@ -1202,6 +1232,11 @@ procedures:
           - set: { caster.slotSpent: true }
       - call: tellDeed
         with: { by: caster, did: "'cast'" }
+      # Concentration is lost the moment another spell that needs it is begun, whatever comes of that one.
+      - if: "!game.inert && holdsTo(caster, spell, cast)"
+        then:
+          - call: breakConcentration
+            with: { who: caster }
       - emit: spell.cast
         with: { caster: caster, spell: spell, level: cast, pool: pool, heard: heard, shown: shown, countered: false, spoiled: false }
         as: { stopped: countered, botched: spoiled }
@@ -1263,8 +1298,8 @@ procedures:
             do:
               - call: endSpell
                 with: { work: old }
-      # A new Concentration spell ends the old one.
-      - if: "!game.inert && concentrates(spell, level) && !game.unheld"
+      # A new Concentration spell ends the old one, and one that takes effect with no casting of its own hasn't yet.
+      - if: "!game.inert && holdsTo(caster, spell, level)"
         then:
           - call: breakConcentration
             with: { who: caster }
@@ -1279,7 +1314,7 @@ procedures:
                 level: level
                 pool: pool
                 left: "spanOf(spell, level)"
-                concentration: "concentrates(spell, level) && !game.unheld"
+                concentration: "holdsTo(caster, spell, level)"
                 castDc: caster.castDc
                 castAttack: caster.castAttack
                 castMod: caster.castMod
@@ -1889,10 +1924,12 @@ procedures:
                 critical: critical, edge: edge, opportunity: false, damageType: "turned(caster.castTurns, damageType)",
                 amount: "total + spell.flat + (natural == 20 ? caster.overwhelm : 0)", more: more, moreType: "turned(caster.castTurns, spell.moreType)" }
             as: { amount: total }
-          - set: { game.critical: critical }
+          - set: { game.critical: critical, game.melee: "!ranged" }
           - call: wound
             with: { caster: caster, spell: spell, target: target, amount: amount, more: more, damageType: damageType }
             as: { dealt: dealt, dealtMore: dealtMore }
+          # A spell that hits and deals no damage has used up neither.
+          - set: { game.critical: false, game.melee: false }
           - call: afflict
             with: { caster: caster, spell: spell, target: target }
           - if: "!target.defeated"
@@ -1918,6 +1955,33 @@ procedures:
           - emit: attack.over
             with: { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, ranged: ranged, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: dealtMore, opportunity: false }
 
+  spellBlow:
+    doc: >-
+      What a melee spell attack deals once it has hit, for a spell that makes an attack roll of its own: one blow, with
+      all that a hit sets off.
+    params: { caster: creature, target: creature, using: string, critical: bool, edge: int, amount: int, damageType: damageType }
+    do:
+      - call: openBlow
+        with: { target: target }
+        as: { opened: opened, held: held, before: before }
+      - call: tallyHit
+        with:
+          { attacker: caster, target: target, form: "'spell'", using: using, ability: caster.ownCastingAbility, ranged: false,
+            critical: critical, edge: edge, opportunity: false, damageType: damageType, amount: amount, more: 0, moreType: damageType }
+        as: { sum: total }
+      - set: { game.critical: critical, game.melee: true }
+      - call: harm
+        with: { by: caster, target: target, amount: sum, damageType: damageType }
+        as: { dealt: dealt }
+      - if: "!target.defeated"
+        then:
+          - emit: blow.landed
+            with:
+              { attacker: caster, target: target, form: "'spell'", using: using, ranged: false, critical: critical, edge: edge,
+                weapon: false, dealt: dealt, dealtMore: 0 }
+      - call: closeBlow
+        with: { by: caster, target: target, opened: opened, held: held, before: before }
+
   strikeSave:
     doc: >-
       The saving throw part, for one creature caught from `from`, with damage already rolled. It takes half on a success
@@ -1926,7 +1990,7 @@ procedures:
     returns: { saved: bool }
     do:
       - let: { saved: "target.id in caster.castSpares" }
-      - if: "saved || target.magicType in spell.autoSaves"
+      - if: "saved || target.magicType in spell.autoSaves || (spell.slumber && target.sleepless) || (spell.tires && target.immuneToCondition['exhaustion'])"
         then:
           - let: { saved: true }
         else:
@@ -1999,8 +2063,9 @@ procedures:
       - each: caught
         in: "inside.filter(c, strikes && !c.defeated)"
         do:
-          - let: { take: true }
-          - if: "all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0"
+          # Another casting of the spell may be all that counts of it there.
+          - let: { take: "spell.lasts == 0 || !all.ongoing.exists(w, w.caster == caster && w.placed && w.spell.id == spell.id && caught.id in w.outdone)" }
+          - if: "take && (all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0)"
             then:
               - emit: spell.touching
                 with: { caster: caster, spell: spell, level: level, target: caught, blocked: false, shows: "'unseen'" }
@@ -2015,7 +2080,7 @@ procedures:
           - if: "spell.atMost > 0 && !recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
               - let: { take: false }
-          - if: "spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
+          - if: "take && spell.chooses && recallOf(caster).contact.exists(c, c.key == caught.id)"
             then:
               - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[caught.id]", distinct: true } }
               - prompt:

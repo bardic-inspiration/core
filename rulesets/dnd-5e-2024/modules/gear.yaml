@@ -425,6 +425,7 @@ reactions:
             then:
               - let: { done: true }
               - roll: { as: poison, d: venom.poisonDie }
+              - set: { game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: target, amount: poison, damageType: "'poison'" }
               - each: still
@@ -521,6 +522,7 @@ reactions:
             do:
               - if: "quiver.ammunitionBonus > 0 && !target.defeated"
                 then:
+                  - set: { game.sameHit: true }
                   - call: harm
                     with: { by: attacker, target: target, amount: quiver.ammunitionBonus, damageType: weapon.damageType }
               - each: still
@@ -540,6 +542,7 @@ reactions:
               - let: { more: "more + rolled" }
           - if: "more > 0"
             then:
+              - set: { game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: target, amount: more, damageType: weapon.damageType }
           - if: "weapon.naturalExhaustion > 0"
@@ -548,7 +551,7 @@ reactions:
                 with: { creature: target, levels: weapon.naturalExhaustion }
       - if: "weapon.onHitDc > 0 && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
         then:
-          - set: { game.saveAgainst: weapon.onHitCondition, game.saveBy: attacker.id }
+          - set: { game.saveAgainst: weapon.onHitCondition, game.saveMagic: weapon.magical, game.saveBy: attacker.id }
           - call: savingThrow
             with: { creature: target, ability: weapon.onHitSave, dc: weapon.onHitDc }
             as: { saved: saved }
@@ -573,14 +576,14 @@ reactions:
           - call: die
             with: { creature: target }
 
-  - on: wound.taken
-    doc: A creature a sentient item controls saves again when it takes damage.
+  - on: damage.landed
+    doc: A creature a sentient item controls saves again when it takes damage, once for one blow.
     when: "amount > 0 && !target.defeated"
     do:
       - each: hold
         in: "target.effects.filter(e, e.seized)"
         do:
-          - set: { game.saveAgainst: "'charmed'" }
+          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true }
           - call: savingThrow
             with: { creature: target, ability: "'cha'", dc: hold.saveDc }
             as: { saved: saved }
@@ -1286,6 +1289,7 @@ intents:
       - each: it
         in: "actor.holds.filter(i, i.id == item && i.sentient)"
         do:
+          - set: { game.saveMagic: true }
           - call: savingThrow
             with: { creature: actor, ability: "'cha'", dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
             as: { saved: saved }
@@ -1307,7 +1311,7 @@ intents:
         do:
           - let: { dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
           - set: { it.seizedSince: true }
-          - set: { game.saveAgainst: "'charmed'" }
+          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true }
           - call: savingThrow
             with: { creature: actor, ability: "'cha'", dc: dc }
             as: { saved: saved }

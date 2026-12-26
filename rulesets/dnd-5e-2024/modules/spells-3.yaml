@@ -160,7 +160,7 @@ reactions:
           - call: grantAction
             with: { who: actor, name: "'haste'", kinds: "['attack', 'dash', 'disengage', 'hide', 'utilize']", attacks: 1 }
       - each: brave
-        in: "actor.effects.filter(e, e.gives.exists(s, s.fortifies))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.fortifies))"
         do:
           - call: grantTemp
             with:

@@ -68,7 +68,7 @@ reactions:
     when: "actor.effects.size() > 0"
     do:
       - each: held
-        in: "actor.effects.filter(e, e.gives.exists(s, s.turnDice > 0))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.turnDice > 0))"
         do:
           - let: { spell: "held.gives[0]", source: held.source }
           - roll: { as: hurtBy, n: spell.turnDice, d: spell.die }

@@ -100,6 +100,7 @@ reactions:
         then:
           - if: target.headless
             then:
+              - set: { game.sameHit: true }
               - call: harm
                 with: { by: attacker, target: target, amount: "30", damageType: "'slashing'" }
             else:

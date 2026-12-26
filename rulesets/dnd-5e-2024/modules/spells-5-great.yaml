@@ -86,7 +86,7 @@ procedures:
     params: { who: creature, from: cell, feet: int }
     do:
       - let: { going: true }
-      - while: "going && who.able && who.movement >= 5 && distance(who.pos, from) < feet"
+      - while: "going && who.able && !who.halted && who.movement >= 5 && distance(who.pos, from) < feet"
         do:
           - let: { mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')" }
           - let:

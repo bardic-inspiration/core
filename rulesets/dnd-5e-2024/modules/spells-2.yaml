@@ -659,7 +659,7 @@ reactions:
     when: "actor.effects.size() > 0"
     do:
       - each: vines
-        in: "actor.effects.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
+        in: "actor.inForce.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
         do:
           - roll: { as: thorns, n: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", d: 6 }
           - call: harm
@@ -835,7 +835,7 @@ reactions:
     when: "!ranged && target.effects.size() > 0 && attacker.id != target.id && !attacker.defeated && atFeet(attacker, target, 5)"
     do:
       - each: flames
-        in: "target.effects.filter(e, e.gives.exists(s, s.id in ['fire-shield-warm', 'fire-shield-chill']))"
+        in: "target.inForce.filter(e, e.gives.exists(s, s.id in ['fire-shield-warm', 'fire-shield-chill']))"
         do:
           - roll: { as: scorch, n: 2, d: 8 }
           - call: harm
@@ -2101,19 +2101,8 @@ intents:
                       - if: landed
                         then:
                           - roll: { as: flames, n: "dice * (keen ? 2 : 1)", d: 6 }
-                          - call: openBlow
-                            with: { target: foe }
-                            as: { opened: opened, held: held, before: before }
-                          - call: tallyHit
-                            with:
-                              { attacker: actor, target: foe, form: "'spell'", using: flame, ability: actor.ownCastingAbility, ranged: false,
-                                critical: keen, edge: edge, opportunity: false, damageType: "'fire'", amount: "flames + actor.castingModifier",
-                                more: 0, moreType: "'fire'" }
-                            as: { amount: total }
-                          - call: harm
-                            with: { by: actor, target: foe, amount: amount, damageType: "'fire'" }
-                          - call: closeBlow
-                            with: { by: actor, target: foe, opened: opened, held: held, before: before }
+                          - call: spellBlow
+                            with: { caster: actor, target: foe, using: flame, critical: keen, edge: edge, amount: "flames + actor.castingModifier", damageType: "'fire'" }
                   - call: takeNumbers
                     with: { caster: actor, from: was, numbers: had }
       - call: refresh
@@ -2499,8 +2488,8 @@ intents:
             in: "actor.effects.filter(e, e.condition in ['grappled', 'restrained'] && e.gives.size() == 0)"
             do:
               - destroy: bond
-              # A grapple left it no movement to spend, so the feet come out of what its Speed gives back.
-              - set: { actor.movement: "max(0, (actor.movement > 0 ? actor.movement : actor.pace) - 5)" }
+              # One that was held as its turn started pays out of what it gets back once it is free.
+              - set: { actor.movement: "actor.heldAtStart ? actor.movement - 5 : max(0, actor.movement - 5)" }
       - call: refresh
         with: { who: actor }
   holdGlobe:
