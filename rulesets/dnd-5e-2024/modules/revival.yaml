@@ -21,6 +21,12 @@ kinds:
       curesContagion: { type: bool, default: false, public: true }
       ordeal: { type: int, default: 0, public: true, doc: "The penalty to D20 Tests the return leaves, eased by 1 each Long Rest." }
 
+  item:
+    fields:
+      regrows: { type: bool, default: false, doc: "A part its wearer loses grows back, as with a Ring of Regeneration." }
+      regrowClock: { type: int, default: 0, carry: true }
+      regrowAfter: { type: int, default: 0, carry: true, doc: "The seconds this part takes to grow back, or 0 while none is missing." }
+
   creature:
     fields:
       diedOfAge: { type: bool, default: false, carry: true }
@@ -35,6 +41,29 @@ reports:
     fields: { pos: cell, side: string, takes: int }
 
 reactions:
+  - on: time.passed
+    doc: >-
+      A lost part grows back after 1d6 + 1 days of wearing a ring that regrows it, with at least 1 Hit Point the whole
+      time.
+    do:
+      - each: bearer
+        in: "all.creature.filter(c, c.missingParts && !c.dead && c.activeItems.exists(i, i.regrows))"
+        do:
+          - each: ring
+            in: "bearer.activeItems.filter(i, i.regrows)"
+            do:
+              - if: "bearer.hp < 1"
+                then:
+                  - set: { ring.regrowAfter: "0", ring.regrowClock: "0" }
+                else:
+                  - if: "ring.regrowAfter == 0"
+                    then:
+                      - roll: { as: days, d: 6 }
+                      - set: { ring.regrowAfter: "(days + 1) * 86400" }
+                  - set: { ring.regrowClock: "ring.regrowClock + seconds" }
+                  - if: "ring.regrowClock >= ring.regrowAfter"
+                    then:
+                      - set: { bearer.missingParts: false, ring.regrowAfter: "0", ring.regrowClock: "0" }
   - on: creature.told
     doc: One who can bring back the dead is told of the bodies it sees.
     when: "who.prepared.exists(s, s.form == 'revive') || who.lent.size() > 0"

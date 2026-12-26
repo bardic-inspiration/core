@@ -20,16 +20,14 @@ A creature with `monkLevel` has its features. `monkState` tells it what they all
 | Empowered Strikes | Each Unarmed Strike asks for Force damage (`monkForce`) or its own. |
 | Acrobatic Movement | On its turn it has a Climb Speed equal to its Speed and stands on a liquid's surface, so a wall with no grip and water cost it nothing extra. When the turn ends it falls from a wall with no grip, and is in the water. A wall with a grip still holds it, as it does any climber. |
 | Heightened Step of the Wind | `windBring` asks a creature of its side within 5 feet, which then moves with it until the turn ends, with no Opportunity Attacks on it. |
-| Self-Restoration | `monkRestore` at the end of its turn. |
+| Self-Restoration | `monkRestore` at the end of its turn. Going without food or drink never exhausts it. |
 | Disciplined Survivor | One reroll of a failed save that had dice. |
 | Superior Defense | Asked at the start of its turn. |
 | Open Hand Technique | Asked on each Flurry of Blows hit: `openHand`, with `addle`, `push` or `topple`. |
-| Fleet Step | After its Bonus Action goes on something else, Step of the Wind is offered again until the turn ends. |
+| Fleet Step | Right after another Bonus Action, and the attacks it gives, Step of the Wind is offered for nothing. A step, an action or another attack is too late. |
 | Quivering Palm | Asked on an Unarmed Strike hit. `quiveringPalm` ends the vibrations in place of an attack, `quiveringStill` harmlessly. |
 
 ## Not built
 
-- **Fleet Step's "immediately".** No signal says that a Bonus Action was taken, so Step of the Wind stays open for the rest of the turn.
-- **Self-Restoration and food.** `endDay` has no hook that a feature could use to stop the Exhaustion of going unfed.
 - **The Explorer's Pack** of the starting equipment is not given: no content has it.
 - **Ending Quivering Palm with an action** is the same intent as giving up an attack, which a Monk of that level always has to give with its action.

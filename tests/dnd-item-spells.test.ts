@@ -149,3 +149,35 @@ describe('a Spell Scroll', () => {
     expect(run(10)).toEqual([[], false]);
   });
 });
+
+describe('a casting of a minute or more from a Spell Scroll', () => {
+  const long = spell('s', { castSeconds: 60 });
+  const started = () => {
+    const match = armed([scroll('page', 's')], [long], { fields: { castsAs: 5, spellLists: ['wizard'] } }, {}, { initiative: [20, 1], rolls: [3, 3, 10] });
+    act(match, 'a', 'beginCast', { spell: 's', via: 'page', rite: false });
+    return match;
+  };
+
+  it('takes the Magic action of each turn, and keeps the scroll until it is cast', () => {
+    const match = started();
+    expect(options(match, 'cast')).toEqual([]);
+    for (let i = 0; i < 9; i++) {
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'endTurn');
+      act(match, 'a', 'keepCasting');
+    }
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    expect('page' in match.state.entities).toBe(true);
+    act(match, 'a', 'cast', { spell: 's', via: 'page', target: 'b' });
+    expect(['page' in match.state.entities, lost(match, 'b')]).toEqual([false, 6]);
+  });
+
+  it('keeps the scroll when it is broken off', () => {
+    const match = started();
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'endTurn');
+    expect('page' in match.state.entities).toBe(true);
+  });
+});

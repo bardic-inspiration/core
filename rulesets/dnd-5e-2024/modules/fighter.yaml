@@ -337,7 +337,8 @@ intents:
     actor: creature
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.featureLeft.exists(r, r.key == 'secondWind' && r.fields.left > 0)"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendFeature
         with: { creature: actor, feature: "'secondWind'" }
       - roll: { as: rested, d: 10 }

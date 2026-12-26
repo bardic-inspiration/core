@@ -189,7 +189,7 @@ reactions:
     when: "who.curTruesight > 0"
     do:
       - each: other
-        in: "all.creature.filter(c, c.shaped && atFeet(who, c, who.curTruesight) && sees(who, c))"
+        in: "all.creature.filter(c, (c.shaped || c.guise.size() > 0) && atFeet(who, c, who.curTruesight) && sees(who, c))"
         do:
           - observe: { to: who, report: truth, key: other.id, with: { own: other.name } }
   - on: turn.start

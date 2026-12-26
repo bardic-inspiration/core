@@ -11,7 +11,7 @@ entries:
     fields: { name: Gauntlets of Ogre Power, category: wondrous, rarity: uncommon, slot: gloves, attunement: true, setsAbility: str, setsScore: 19 }
   ioun-stone-of-strength:
     kind: item
-    fields: { name: Ioun Stone of Strength, category: wondrous, rarity: veryRare, attunement: true, raisesAbility: str, raisesBy: 2 }
+    fields: { name: Ioun Stone of Strength, category: wondrous, rarity: veryRare, attunement: true, orbits: true, raisesAbility: str, raisesBy: 2 }
   ring-of-warmth:
     kind: item
     fields: { name: Ring of Warmth, attunement: true, reducesTypes: [cold], reducesDice: 2, reducesDie: 8, coldImmune: true }

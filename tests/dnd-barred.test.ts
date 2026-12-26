@@ -23,19 +23,23 @@ const driver = (match: Match) => {
 };
 
 /** `a` raises a hut around itself in the west, and ends its turn. `b` stands `at`. */
-function hut(at: [number, number], b: Partial<Who> = {}): Match {
+function hut(at: [number, number], b: Partial<Who> = {}, others: Who[] = [], rolls: number[] = []): Match {
   const match = table([
     { id: 'a', side: 'red', at: [3, 4], knows: ['tiny-hut'], fields: { castsAs: 5, noMaterial: true } },
     { id: 'b', side: 'blue', at, ...b },
-  ], { initiative: [20, 1], entities: spellEntities(['tiny-hut']), space });
+    ...others,
+  ], { initiative: [20, 10, ...others.map(() => 1)], rolls, entities: spellEntities(['tiny-hut']), space });
+  const rest = () => {
+    for (const one of [{ id: 'b' }, ...others]) passTurn(match, one.id);
+  };
   act(match, 'a', 'beginCast', { spell: 'tiny-hut', rite: false });
   for (let i = 0; i < 9; i++) {
     passTurn(match, 'a');
-    passTurn(match, 'b');
+    rest();
     act(match, 'a', 'keepCasting', {});
   }
   passTurn(match, 'a');
-  passTurn(match, 'b');
+  rest();
   act(match, 'a', 'raiseHut', { spell: 'tiny-hut' });
   passTurn(match, 'a');
   return match;
@@ -100,5 +104,64 @@ describe('a Wind Wall', () => {
     const match = wind({ size: 'medium' });
     driver(match);
     expect(told(match)).toEqual([]);
+  });
+});
+
+/** `c`, outside, shoves `b` west. `b` fails its save. */
+const shover = (at: Who['at']): Who => ({ id: 'c', side: 'green', at, fields: { flySpeed: 30, hold: at!.length === 3 ? 'flying' : 'ground' } });
+const horse = (at: [number, number]): Who => ({ id: 'h', side: 'blue', at, fields: { size: 'large', mountable: true } });
+const shove = (match: Match) => {
+  act(match, 'c', 'shove', { target: 'b', outcome: 'push' });
+  act(match, 'b', 'braceStr');
+  rollSaves(match);
+};
+const weak = { ability: { str: 1, dex: 1, con: 10, int: 10, wis: 10, cha: 10 } };
+
+describe('what is not a step', () => {
+  const x = (match: Match, id: string) => fields(match, id).pos.x;
+
+  it('does not jump into a Tiny Hut', () => {
+    // A jump with a price of its own crosses level ground.
+    const match = hut([7, 4], { fields: { leapFeet: 10, leapCost: 10 } });
+    driver(match);
+    act(match, 'b', 'jump', { to: cell(5) });
+    expect([x(match, 'b'), value(match, 'b', 'movement')]).toEqual([7, 30]);
+    expect(told(match).flatMap((r) => r.fields.cells)).toContainEqual(cell(5));
+  });
+
+  it('does not mount one inside a Tiny Hut from outside', () => {
+    const match = hut([6, 4], {}, [horse([4, 4])]);
+    driver(match);
+    act(match, 'b', 'mount', { steed: 'h', control: 'independent' });
+    expect([fields(match, 'b').mounted ?? false, x(match, 'b'), value(match, 'b', 'movement')]).toEqual([false, 6, 25]);
+  });
+
+  it('does not dismount into a Tiny Hut', () => {
+    const match = hut([8, 4], {}, [horse([6, 4])]);
+    driver(match);
+    act(match, 'b', 'mount', { steed: 'h', control: 'independent' });
+    act(match, 'b', 'dismount', { to: cell(5) });
+    expect([fields(match, 'b').mounted, x(match, 'b')]).toEqual([true, 6]);
+  });
+
+  it('is not pushed into a Tiny Hut', () => {
+    const match = hut([6, 4], { fields: weak }, [shover([7, 4])], [1]);
+    driver(match);
+    passTurn(match, 'b');
+    shove(match);
+    expect(x(match, 'b')).toBe(6);
+  });
+
+  it('is not pushed into a Wind Wall as a small flyer', () => {
+    const match = table([
+      { id: 'a', side: 'red', at: [1, 4], knows: ['wind-wall'], fields: { castsAs: 5, noMaterial: true } },
+      { id: 'b', side: 'blue', at: [7, 4, 1], fields: { size: 'small', flySpeed: 30, hold: 'flying', ...weak } },
+      shover([8, 4, 1]),
+    ], { initiative: [20, 1, 10], rolls: [1], entities: spellEntities(['wind-wall']), space });
+    act(match, 'a', 'castWall', { spell: 'wind-wall', at: cell(6), up: 0 });
+    act(match, 'a', 'runWall', { run: 'south' });
+    passTurn(match, 'a');
+    shove(match);
+    expect(x(match, 'b')).toBe(7);
   });
 });

@@ -167,7 +167,7 @@ reactions:
             else:
               - set: { dose.drowsy: "true" }
   - on: turn.end
-    when: "actor.effects.size() > 0"
+    when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: dose
         in: "actor.effects.filter(e, e.drowsy)"
@@ -233,7 +233,7 @@ reactions:
             then:
               - let: { spoiled: true }
   - on: turn.end
-    when: "actor.effects.size() > 0"
+    when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: boon
         in: "actor.boons.filter(b, b.resaveEnd)"
@@ -578,7 +578,9 @@ intents:
       - each: held
         in: "actor.effects.filter(e, e.gives.exists(s, s.walksWater) && e.dipped != down && submerged(actor.pos, actor.takes))"
         do:
-          - set: { actor.bonus: "actor.bonus - 1", held.dipped: down }
+          - call: takeBonus
+            with: { who: actor }
+          - set: { held.dipped: down }
       - call: refresh
         with: { who: actor }
 

@@ -31,7 +31,7 @@ entries:
     fields: { classes: [druid, sorcerer, wizard], name: Ice Knife, level: 1, school: conjuration, form: attack, range: 60, verbal: false, material: true, dice: 1, die: 10, damageType: piercing }
   ice-knife-burst:
     kind: spell
-    fields: { name: Ice Knife burst, level: 1, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
+    fields: { name: Ice Knife burst, level: 1, school: conjuration, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
   # Level 2.
   scorching-ray:
     kind: spell
@@ -66,7 +66,7 @@ entries:
   bless:
     kind: spell
     fields:
-      { classes: [cleric, paladin], name: Bless, level: 1, school: enchantment, form: bestow, range: 30, material: true, targets: 3, targetsPerLevel: 1, bonusDie: 4, bonusOn: [attack, save],
+      { classes: [cleric, paladin], name: Bless, level: 1, school: enchantment, form: bestow, range: 30, material: true, component: true, symbolWorth: 500, targets: 3, targetsPerLevel: 1, bonusDie: 4, bonusOn: [attack, save],
         concentration: true, lasts: 60 }
   detect-magic:
     kind: spell
@@ -85,7 +85,7 @@ entries:
     kind: spell
     fields:
       { classes: [cleric, wizard], name: Animate Dead, level: 3, school: necromancy, form: summon, range: 10, material: true, castSeconds: 60, variants: [skeleton-stats, raised-zombie-stats],
-        commandCosts: true, outlives: true, lasts: 86400 }
+        commandCosts: true, outlives: true, lasts: 86400, bringsPerLevel: 2, reasserts: 4 }
     links:
       - { rel: calls, to: skeleton-stats }
       - { rel: calls, to: raised-zombie-stats }

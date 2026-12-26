@@ -91,6 +91,17 @@ describe('crafting', () => {
     expect([coins(clumsy).gp, has(clumsy)]).toEqual([100, ['smiths-tools']]);
   });
 
+  it('takes any of the tools that make a thing', () => {
+    const antitoxin = item('antitoxin', 'antitoxin');
+    const match = market([], smith({ toolTraining: ['brewers'] }), {
+      entities: [antitoxin, { id: 'supplies', kind: 'item', fields: { name: 'supplies', tool: 'brewers' } }],
+      links: holds('a', 'supplies'),
+    });
+    rule(match, 'a', 'craft', { thing: 'antitoxin', base: '' });
+    match.advance();
+    expect(Object.values(match.state.entities).filter((e) => e.kind === 'work').map((e) => (e.fields as any).tool)).toEqual(['brewers']);
+  });
+
   it('takes a day of 8 hours for each 10 GP of price, rounded up, not all in a row', () => {
     const lantern = item('lantern', 'hooded-lantern', { price: 2500, craftTool: 'smiths' });
     const match = market(['smiths-tools'], smith(), { entities: [lantern] });

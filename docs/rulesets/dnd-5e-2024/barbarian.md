@@ -40,7 +40,3 @@ From level 15 it needs no extending, and only Unconsciousness ends it early.
 - Intimidating Presence takes every creature not allied to the Barbarian, in reach of the Emanation and not behind Total
   Cover, as the ones of its choice.
 - Using Intimidating Presence again spends the use of Rage that restores it.
-
-## Not covered
-
-Rage Damage is not added to an attack on an object.

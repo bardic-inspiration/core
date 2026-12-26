@@ -2,10 +2,10 @@
 // names the rule units it covers in the ledger by its title.
 
 import { describe, expect, it } from 'vitest';
-import type { Match } from '../src/index.ts';
+import type { Match, Registry } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
 import { act, at, duel, has, used } from './dnd-spells-4.ts';
-import { fields, offers, rule, table, value, type Who, type Table } from './dnd-table.ts';
+import { fields, offers, rule, signals, table, value, withModule, type Who, type Table } from './dnd-table.ts';
 
 const cell = (x: number, y = 2) => ({ x, y, z: 0 });
 const ask = (match: Match, path: string): any => read(match.registry, match.scenario, match.state, path);
@@ -35,7 +35,8 @@ describe('the Otherworldly Steed', () => {
   });
 
   it('frightens one that fails a Wisdom save, a Fiend’s Bonus Action once a Long Rest', () => {
-    const match = party(['bless'], [steed('fiend'), foe()], { rolls: [1] });
+    const symbol = { id: 'symbol', kind: 'item', fields: { name: 'symbol', holySymbol: true, price: 500 } };
+    const match = party(['bless'], [steed('fiend'), foe()], { rolls: [1], entities: [symbol], links: [{ rel: 'holds', from: 'a', to: 'symbol' }] });
     turnTo(match);
     act(match, 'a', 'fellGlare', { target: 'b' });
     expect(has(match)).toContain('frightened');
@@ -193,9 +194,9 @@ describe('Shapechange', () => {
 });
 
 describe('Prayer of Healing', () => {
-  const cast = () => {
-    const match = party(['prayer-of-healing'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()], { rolls: [3, 3] });
-    referee(match, 'c', 'hurt', { amount: 15, damageType: 'fire' });
+  const cast = (reg?: Registry, amount = 15) => {
+    const match = party(['prayer-of-healing'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()], { rolls: [3, 3], ...(reg ? { reg } : {}) });
+    referee(match, 'c', 'hurt', { amount, damageType: 'fire' });
     act(match, 'a', 'beginCast', { spell: 'prayer-of-healing' });
     referee(match, 'a', 'advanceTime', { seconds: 600 });
     act(match, 'a', 'cast', { spell: 'prayer-of-healing', target: 'c' });
@@ -207,6 +208,29 @@ describe('Prayer of Healing', () => {
     const match = cast();
     if (offers(match).includes('spendHitDie')) act(match, 'c', 'keepHitDice');
     expect(value(match, 'c', 'hp')).toBe(13);
+  });
+
+  const LIFE = {
+    requires: ['core', 'magic'],
+    kinds: { creature: { derived: { shapesSpells: { sources: { life: "self.id == 'a'" } } } } },
+    reactions: [
+      { on: 'spell.rolled', when: 'heals', do: [{ let: { dice: 'dice.map(d, spell.die)' } }] },
+      { on: 'spell.healing', do: [{ let: { amount: 'amount + 2 + level' } }] },
+    ],
+  };
+
+  it('heals by what a feature makes of a healing spell, as Supreme Healing and Disciple of Life do', () => {
+    const match = cast(withModule(LIFE), 21);
+    if (offers(match).includes('spendHitDie')) act(match, 'c', 'keepHitDice');
+    // Two 8s and 2 + 2 more, on the 1 it had.
+    expect(value(match, 'c', 'hp')).toBe(21);
+  });
+
+  it('tells a feature of what Power Word Heal restores too', () => {
+    const match = party(['power-word-heal'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()], { reg: withModule(LIFE) });
+    referee(match, 'c', 'hurt', { amount: 21, damageType: 'fire' });
+    act(match, 'a', 'cast', { spell: 'power-word-heal', target: 'c' });
+    expect([value(match, 'c', 'hp'), signals(match, 'spell.healing').map((s) => s.target)]).toEqual([22, ['c']]);
   });
 
   it('helps a creature once until a Long Rest', () => {
@@ -323,7 +347,20 @@ describe('Purify Food and Drink', () => {
       links: [{ rel: 'holds', from: 'a', to: 'stew' }],
     });
     referee(match, 'a', 'purify', { via: '', dose: 'stew' });
-    expect(fields(match, 'stew').toxin).toEqual([]);
+    expect([fields(match, 'stew').toxin, value(match, 'a', 'action')]).toEqual([[], 0]);
+  });
+});
+
+describe('a spell that reaches either side', () => {
+  const ally: Who = { id: 'c', side: 'red', at: [2, 2] };
+  const reached = (spell: string) => {
+    const match = party([spell], [ally, foe({ at: [3, 2] })]);
+    match.advance();
+    return match.request().options.filter((o) => o.intent === 'cast' && o.params.spell === spell).map((o) => o.params.target);
+  };
+
+  it.each(['message', 'seeming'])('offers %s to allies and enemies', (spell) => {
+    expect(reached(spell)).toEqual(expect.arrayContaining(['b', 'c']));
   });
 });
 
@@ -334,6 +371,10 @@ describe('Sending', () => {
     return match;
   };
   const told = (match: Match, report: string) => match.log.some((e: any) => e.t === 'observe' && e.report === report);
+
+  it('takes an action', () => {
+    expect(value(send(), 'a', 'action')).toBe(0);
+  });
 
   it('fails 5 times in 100 across planes, which the caster learns', () => {
     expect(told(send([5], 'ethereal'), 'undelivered')).toBe(true);
@@ -374,5 +415,22 @@ describe('spells with rules already shared', () => {
     act(match, 'a', 'cast', { spell: 'scorching-ray', target: 'b' });
     act(match, 'a', 'stopAiming');
     expect(match.log.filter((e: any) => e.t === 'roll' && e.d === 20 && e.override).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('Pass without Trace', () => {
+  it('is an aura whose bonus follows its caster', () => {
+    const match = party(['pass-without-trace'], [{ id: 'c', side: 'red', at: [2, 2] }, foe()]);
+    const bonus = (id: string) => value(match, id, 'skillExtra["stealth"]');
+    act(match, 'a', 'cast', { spell: 'pass-without-trace', target: 'a' });
+    expect([bonus('a'), bonus('c'), bonus('b')]).toEqual([10, 10, 0]);
+    act(match, 'a', 'dismiss');
+    expect([bonus('a'), bonus('c')]).toEqual([0, 0]);
+  });
+
+  it('leaves one more than 30 feet away', () => {
+    const match = party(['pass-without-trace'], [{ id: 'c', side: 'red', at: [9, 2] }, foe({ at: [3, 2] })]);
+    act(match, 'a', 'cast', { spell: 'pass-without-trace', target: 'a' });
+    expect(value(match, 'c', 'skillExtra["stealth"]')).toBe(0);
   });
 });

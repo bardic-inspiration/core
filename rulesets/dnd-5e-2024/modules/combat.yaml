@@ -235,12 +235,12 @@ functions:
     doc: >-
       What a step costs in feet: 5, 5 more where the mode costs extra, and 5 more where it ends squeezed or enters
       Difficult Terrain, the space of a creature neither Tiny nor an ally (`thronged`) among it.
-    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool }
+    params: { from: cell, to: cell, mode: string, squares: int, digs: bool, climber: bool, swimmer: bool, thronged: bool, sure: bool, amorphous: bool }
     type: int
     value: >-
       cel.bind(room, roomAt(to, squares, digs),
         5 + (onMap(to) ? 5 * cellAt(to).drag : 0) + (mode == 'crawl' || (mode == 'climb' && !climber) || (mode == 'swim' && !swimmer) ? 5 : 0)
-          + ((thronged && !sure) || room < squares || !sure && spaceAt(to, room).exists(c, onMap(c)
+          + ((thronged && !sure) || room < squares && !amorphous || !sure && spaceAt(to, room).exists(c, onMap(c)
               && (cellAt(c).terrain == 'difficult' || cellAt(c).terrain == 'stairs' || cellAt(c).low > 0 || cellAt(c).ice || cellAt(c).hindering)
               && !within(c, from, max(1, roomAt(from, squares, digs)))) ? 5 : 0))
   feetLeft:
@@ -268,9 +268,9 @@ functions:
       to.z == from.z ? from.offset(sign(to.x - from.x) * i, sign(to.y - from.y) * i, 0)
         : (i <= to.z - from.z ? from.offset(0, 0, i) : to)
   jumpCost:
-    params: { from: cell, to: cell, squares: int, digs: bool }
+    params: { from: cell, to: cell, squares: int, digs: bool, amorphous: bool }
     type: int
-    value: "range(jumpSteps(from, to)).map(i, roomAt(jumpPlace(from, to, i + 1), squares, digs) < squares ? 10 : 5).sum()"
+    value: "range(jumpSteps(from, to)).map(i, !amorphous && roomAt(jumpPlace(from, to, i + 1), squares, digs) < squares ? 10 : 5).sum()"
   mayJump:
     doc: >-
       Whether a jump of `long` feet along, or `high` feet up, reaches `to`. A Long Jump goes along one level in one of
@@ -473,7 +473,7 @@ functions:
         || (watcher.plane == 'ethereal' && target.plane == 'material' && feet <= 60)
         || (watcher.plane == 'material' && target.plane == 'ethereal' && (watcher.curTruesight >= feet || watcher.seesEthereal))
   inGloom:
-    doc: Whether magical darkness, which Darkvision doesn't see through, lies on the line between two creatures.
+    doc: Whether magical darkness, which Darkvision alone doesn't see through, lies on the line between two creatures.
     params: { watcher: creature, target: creature }
     type: bool
     value: >-
@@ -496,7 +496,7 @@ functions:
           && ((watcher.curBlindsight >= feet && clearLine(watcher.pos, watcher.takes, target.pos, target.takes))
             || ((!target.invisible || watcher.curTruesight >= feet || (watcher.seesInvisible && !target.hidden) || watcher.id in target.exposedTo)
               && lookAt(watcher, target, feet) && (game.illusions == 0 || watcher.curTruesight >= feet || !behindImage(watcher, target))
-              && (game.glooms == 0 || watcher.curTruesight >= feet || !inGloom(watcher, target)))
+              && (game.glooms == 0 || watcher.curTruesight >= feet || watcher.gloomSight >= feet || !inGloom(watcher, target)))
             || (game.sensing > 0 && !target.invisible
               && (watcher.watches.exists(w, w.id != watcher.id && clearLine(w.pos, w.takes, target.pos, target.takes))
                 || watcher.sensors.exists(e, clearLine(e, 1, target.pos, target.takes) && (!(e in watcher.duskSensors) || distance(e, target.pos) <= 30 || lightOn(target.pos) > 0)))))))
@@ -516,7 +516,7 @@ functions:
         && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, c, 1), (watcher.plane == 'material' || feet <= 60)
           && (watcher.curBlindsight >= feet || (!watcher.blinded && !fogged(watcher.pos, c) && (watcher.curTruesight >= feet
             || ((cellAt(c).light == 'bright' || watcher.curDarkvision >= feet || lightOn(c) > 0)
-              && (game.glooms == 0 || !([watcher.pos, c] + lineCells(watcher.pos, c)).exists(x, onMap(x) && cellAt(x).gloom))
+              && (game.glooms == 0 || watcher.gloomSight >= feet || !([watcher.pos, c] + lineCells(watcher.pos, c)).exists(x, onMap(x) && cellAt(x).gloom))
               && (game.illusions == 0 || !lineCells(watcher.pos, c).exists(x, fools(watcher, x))))))))
   knowsOf:
     doc: Whether a creature knows where another is, by sight or without it.
@@ -530,14 +530,15 @@ functions:
   located:
     doc: >-
       Whether a creature knows where another is without seeing it: by Tremorsense on a shared surface, by ear for one that
-      isn't hidden (touch alone for the Deafened), or because it is of its own side.
+      isn't hidden (touch alone for the Deafened), because it is of its own side, or by a feature that tells of its type.
     params: { watcher: creature, target: creature }
     type: bool
     value: >-
       !watcher.unconscious && cel.bind(feet, feetBetween(watcher.pos, watcher.takes, target.pos, target.takes),
         watcher.plane == target.plane && (watcher.curTremorsense >= feet && grounded(watcher) && grounded(target))
           || (watcher.plane == target.plane && clearLine(watcher.pos, watcher.takes, target.pos, target.takes)
-            && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5)))))
+            && (watcher.side == target.side || watcher.id in target.exposedTo || (!target.hidden && (!watcher.deafened || feet <= 5))))
+          || (watcher.plane == target.plane && watcher.locatesType[target.ownCreatureType] > 0 && feet <= watcher.locatesType[target.ownCreatureType]))
   openTo:
     doc: Whether a creature has a plain view of another, with less than Three-Quarters Cover, hidden or not.
     params: { watcher: creature, target: creature }
@@ -808,7 +809,7 @@ space:
       cost: >-
         stepCost(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.speeds[2] > 0 && mover.curClimb > 0,
           mover.curSwim > 0, thronged(mover, to, max(1, roomAt(to, tables.squaresBySize[mover.curSize], mover.digs)))
-            || entersAny(mover.snags, from, to, tables.squaresBySize[mover.curSize], mover.digs), mover.surefooted)
+            || entersAny(mover.snags, from, to, tables.squaresBySize[mover.curSize], mover.digs), mover.surefooted, mover.squeezesFreely)
       passable: >-
         mayStep(from, to, string(mode), tables.squaresBySize[mover.curSize], mover.digs, mover.spider)
           && (mode != 'climb' || climbGrip(from, to, tables.squaresBySize[mover.curSize], mover.digs, mover.spider) != 'none'
@@ -851,12 +852,26 @@ kinds:
       burrow: { type: int, default: 0 }
       hover: { type: bool, default: false }
       spiderClimb: { type: bool, default: false }
+      amorphous: { type: bool, default: false }
     checks:
       - { that: "self.speed >= 0 && self.speed % 5 == 0", message: speed must be a multiple of 5 feet }
       - that: "[self.climb, self.swim, self.fly, self.burrow].all(s, s >= 0 && s % 5 == 0)"
         message: speed must be a multiple of 5 feet
       - that: "self.multiattack.all(way, way.size() > 0 && way.all(part, part.size() > 0))"
         message: a way to make a Multiattack has at least one part, and each part something it may be
+
+  guise:
+    fields:
+      # A speed of -1 is the creature's own.
+      speed: { type: int, default: -1, public: true }
+      climb: { type: int, default: -1, public: true, doc: "Climb Speed, or 0 for none in this form." }
+      swim: { type: int, default: -1, public: true }
+      fly: { type: int, default: -1, public: true }
+      burrow: { type: int, default: -1, public: true }
+      hover: { type: bool, default: false, public: true, doc: "It can hover in this form, where the form has a `fly` of its own." }
+    checks:
+      - that: "[self.speed, self.climb, self.swim, self.fly, self.burrow].all(s, s == -1 || (s >= 0 && s % 5 == 0))"
+        message: speed must be a multiple of 5 feet
 
   creature:
     fields:
@@ -869,6 +884,7 @@ kinds:
       burrowSpeed: { type: int, default: 0 }
       hovers: { type: bool, default: false, doc: It can hover. }
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
+      amorphous: { type: bool, default: false, doc: "Moves through a space as narrow as 1 inch, so squeezing costs it nothing." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
       castSpace: { type: string, default: "", carry: true, doc: "The id of a creature whose space it casts its spells from, as if it were there, or '' for its own." }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
@@ -929,15 +945,32 @@ kinds:
       cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
+      bonusAt: { type: int, default: -1, carry: true, doc: "The actions it had left at the Bonus Action it has just taken, or -1. Kept for one that `followsBonus`." }
+      bonusBy: { type: string, default: "", carry: true, doc: What that Bonus Action gave it attacks as. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
-      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
-      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
-      curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
-      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
+      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
+      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
+      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
+      curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
+      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
+      quietBy:
+        type: "map<moveMode,bool>"
+        each: m
+        combine: any
+        doc: The ways of moving that provoke no Opportunity Attack from it. A module that has such a trait adds a source.
+        sources: { none: "false" }
+      locatesType:
+        type: "map<creatureType,int>"
+        each: t
+        combine: max
+        doc: >-
+          Feet within which a feature tells it where each creature of a type is, seen or not and whatever lies between. A
+          module that has such a feature adds a source.
+        sources: { none: "0" }
+      gloomSight: { type: int, combine: max, sources: { none: "0" }, doc: "Feet within which magical darkness doesn't stop its Darkvision. A module that has it so adds a source. Read only while there is any." }
       noOpportunity: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't make Opportunity Attacks. A module that stops it adds a source." }
       surfaceWalker: { type: bool, combine: any, sources: { none: "false" }, doc: "It stands on a liquid's surface and so is not in it. A module adds a source." }
       underwater: { type: bool, value: "!self.surfaceWalker && submerged(self.pos, self.takes)" }
@@ -981,6 +1014,7 @@ kinds:
       shineBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light it sheds. A module with lamps adds a source." }
       shineReach: { type: int, combine: max, sources: { none: "0" }, doc: "Feet to the far edge of the Dim Light it sheds." }
       coneBright: { type: int, combine: max, sources: { none: "0" }, doc: "Feet of Bright Light in the Cone it sheds along `beam`." }
+      squeezesFreely: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.amorphous : (self.statBlock.size() > 0 ? self.statBlock[0].amorphous : self.amorphous)" } }
       surefooted: { type: bool, combine: any, doc: "Difficult Terrain costs it nothing extra. A module adds a source.", sources: { none: "false" } }
       coneReach: { type: int, combine: max, sources: { none: "0" }, doc: Feet to the far edge of that Cone's Dim Light. }
       # What features add to attacks and movement. A module that has one adds a source.
@@ -1009,6 +1043,8 @@ kinds:
       # What features change of what it may do on its turn.
       bonusActs: { type: bool, combine: any, sources: { none: "false" }, doc: "It takes some kinds of action as a Bonus Action, those of `bonusTakes`, which are looked at only then." }
       bonusTakes: { type: "map<actionKind,bool>", each: k, combine: any, sources: { none: "false" }, doc: The kinds of action it may take as a Bonus Action. }
+      followsBonus: { type: bool, combine: any, sources: { none: "false" }, doc: "Something may come right after a Bonus Action of its own, so `bonus.taken` is emitted and `justBonus` is kept." }
+      justBonus: { type: bool, value: "self.bonusAt >= 0 && self.bonusAt == self.action", doc: "It has taken a Bonus Action and nothing since, neither movement, an action nor an attack that the Bonus Action didn't give." }
       eitherAct: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.eitherAct)" }, doc: "On its turn it takes an action or a Bonus Action, not both. Looked at only for one with an effect on it." }
       oneDeed: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.oneDeed)" }, doc: "On its turn it moves, takes an action or takes a Bonus Action, and does only one of them. Looked at only for one with an effect on it." }
       barsActions: { type: bool, combine: any, sources: { none: "false" }, doc: "It can take no action, so it is given no additional one, and having none left doesn't mean it took one." }
@@ -1062,7 +1098,7 @@ kinds:
         sources: { own: "self.attacksPerAction" }
       ownPackTactics: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].packTactics : self.packTactics" }
       ownNimbleEscape: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].nimbleEscape : self.nimbleEscape" }
-      curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : self.ownSpeed" }
+      curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : (self.guise.size() > 0 && self.guise[0].speed >= 0 ? self.guise[0].speed : self.ownSpeed)" }
       curAttacksPerAction: { type: int, value: "self.shaped ? 1 : self.ownAttacksPerAction" }
       curMultiattack: { type: "list<list<list<string>>>", value: "self.shaped ? self.wears[0].form.multiattack : self.statBlock.size() > 0 ? self.statBlock[0].multiattack : []" }
       curPackTactics: { type: bool, value: "self.shaped ? self.wears[0].form.packTactics : self.ownPackTactics" }
@@ -1216,6 +1252,7 @@ reports:
       climber: bool
       swimmer: bool
       sure: bool
+      amorphous: bool
       spider: bool
       anchor: list<cell>
       halted: bool
@@ -1299,17 +1336,18 @@ signals:
     params: { who: creature, cells: list<cell> }
     doc: A creature comes upon camouflaged ground in some cells, by entering it or being stopped short of it.
   creature.stepping:
-    params: { mover: creature, from: cell, to: cell }
+    params: { mover: creature, from: cell, to: cell, was: int, side: int }
     returns: { barred: bool, met: list<cell>, spent: int }
     doc: >-
-      A creature is about to move a step of its own, or to jump over a cell. A reaction may bar it. A barred step leaves it
-      where it is, `spent` feet of its movement are gone, and it knows its step is barred at the cells the reaction adds to
-      `met`. A barred jump costs nothing.
+      A creature of space `was` at `from` is about to pass to `to`, as one of space `side`, of its own will: by a step, a
+      jump over a cell, or getting onto or off a mount. A teleport doesn't ask, and force is `creature.shoved`. A reaction
+      may bar it. A barred step leaves it where it is, `spent` feet of its movement are gone, and it knows its way is
+      barred at the cells the reaction adds to `met`. A barred jump costs nothing.
   creature.shoved:
     params: { target: creature, from: cell, to: cell }
     returns: { barred: bool }
     doc: >-
-      A push or a pull is about to move a creature a cell, which is no movement of its own. A reaction may bar it. Told
+      Force, such as a push, a pull or a wave, is about to move a creature, which is no movement of its own. A reaction may bar it. Told
       only while a lasting spell is up.
   cover.sheltering:
     params: { from: cell, target: creature }
@@ -1341,6 +1379,7 @@ signals:
   attack.dealt:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int, edge: int }
     doc: A weapon attack has hit, and its damage has been dealt.
+  bonus.taken: { params: { who: creature }, doc: "A creature that `followsBonus` takes a Bonus Action, which it has paid for and not yet had." }
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool, edge: int } }
   blow.dealing:
     params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, critical: bool, edge: int, opportunity: bool, damageType: damageType }
@@ -1417,20 +1456,30 @@ reactions:
       A creature whose new size doesn't fit where it is moves its anchor to the first place where it fits and covers all
       it covered. With none, the change does not happen.
     do:
-      - let:
-          side: "tables.squaresBySize[form.size]"
-          burrows: "form.burrow > 0"
-      - if: "!fits(creature.pos, side, burrows) || walled(creature.pos, side)"
-        then:
-          - let:
-              spots: >-
-                cellsWithin(creature.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
-                  && spaceAt(creature.pos, creature.takes).all(c, within(c, p, side)))
-          - if: "spots.size() > 0"
-            then:
-              - set: { creature.pos: "spots[0]" }
-            else:
-              - let: { refused: true }
+      - call: makeRoom
+        with: { who: creature, side: "tables.squaresBySize[form.size]", burrows: "form.burrow > 0" }
+        as: { fit: fit }
+      - let: { refused: "refused || !fit" }
+  - on: guise.taking
+    doc: So does one that takes a form of its own.
+    when: "guise.size.size() > 0 && tables.squaresBySize[guise.size[0]] > creature.squares"
+    do:
+      - call: makeRoom
+        with: { who: creature, side: "tables.squaresBySize[guise.size[0]]", burrows: "guise.burrow > 0 || (guise.burrow < 0 && creature.digs)" }
+        as: { fit: fit }
+      - let: { refused: "refused || !fit" }
+  - on: guise.changed
+    doc: A form with no Fly Speed leaves a flyer to fall.
+    do:
+      - call: settle
+  - on: creature.growing
+    doc: One that grows keeps its anchor, or moves as taking a form does, and with no room does not grow.
+    when: "tables.squaresBySize[size] >= creature.squares && !creature.passesSolid"
+    do:
+      - call: makeRoom
+        with: { who: creature, side: "tables.squaresBySize[size]", burrows: creature.digs }
+        as: { fit: fit }
+      - let: { refused: "refused || !fit" }
   - on: condition.gained
     doc: A rider or mount knocked Prone, the rider saves or falls off.
     when: "condition == 'prone' && (target.riding || target.riders.size() > 0)"
@@ -1641,7 +1690,7 @@ reactions:
       The Frightened have Disadvantage on checks and attacks while they can see what they fear. The Grappled have it on
       attacks against anyone but the grappler, which `attackRoll` gives.
     when: >-
-      test != 'save' && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
+      test in ['check', 'attack'] && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
         && sees(roller, e.source))
     do:
       - let: { disadvantage: true }
@@ -1710,6 +1759,26 @@ procedures:
                 str: who.curAbility['str']
                 strMod: who.mod['str']
                 rank: rank
+
+  makeRoom:
+    doc: >-
+      Moves the anchor of a creature that is to be `side` squares across, where that doesn't fit where it is, to the first place
+      where it fits and covers all it covered. `fit` is false where there is none.
+    params: { who: creature, side: int, burrows: bool }
+    returns: { fit: bool }
+    do:
+      - let: { fit: true }
+      - if: "!fits(who.pos, side, burrows) || walled(who.pos, side)"
+        then:
+          - let:
+              spots: >-
+                cellsWithin(who.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
+                  && spaceAt(who.pos, who.takes).all(c, within(c, p, side)))
+          - if: "spots.size() > 0"
+            then:
+              - set: { who.pos: "spots[0]" }
+            else:
+              - let: { fit: false }
 
   settle:
     doc: >-
@@ -1869,6 +1938,36 @@ procedures:
             do:
               - set: { one.bars: "one.bars + cells.filter(c, !(c in one.bars))" }
 
+  crossing:
+    doc: Whether something bars a creature's own passage (`creature.stepping`), and the feet a step would waste on it.
+    params: { mover: creature, from: cell, to: cell, was: int, side: int }
+    returns: { stopped: bool, cost: int }
+    do:
+      - let: { stopped: false, cost: 5 }
+      - if: "game.ongoings > 0 || mover.effects.size() > 0"
+        then:
+          - emit: creature.stepping
+            with: { mover: mover, from: from, to: to, was: was, side: side, barred: "false", met: "[to].filter(c, false)", spent: "5" }
+            as: { no: barred, hit: met, feet: spent }
+          - let: { stopped: no, cost: feet }
+          - if: stopped
+            then:
+              - call: heed
+                with: { who: mover, cells: "hit" }
+
+  forced:
+    doc: Whether something bars force from moving a creature (`creature.shoved`).
+    params: { target: creature, to: cell }
+    returns: { stopped: bool }
+    do:
+      - let: { stopped: false }
+      - if: "game.ongoings > 0"
+        then:
+          - emit: creature.shoved
+            with: { target: target, from: target.pos, to: to, barred: "false" }
+            as: { no: barred }
+          - let: { stopped: no }
+
   tellBar:
     doc: >-
       Tells a creature, under `key`, where it knows that something bars its step. `cells` are those that something fills
@@ -1889,10 +1988,10 @@ procedures:
   leaveReach:
     doc: >-
       The Opportunity Attacks a creature's own movement gives, just before it takes a step to `to`: from each enemy that
-      can see it and would have it out of reach there. A mount's rider may be struck in its place.
-    params: { mover: creature, to: cell }
+      can see it and would have it out of reach there. `mode` is how it moves. A mount's rider may be struck in its place.
+    params: { mover: creature, to: cell, mode: moveMode }
     do:
-      - let: { from: mover.pos, side: "max(1, roomAt(to, mover.squares, mover.digs))", quiet: mover.disengaged }
+      - let: { from: mover.pos, side: "max(1, roomAt(to, mover.squares, mover.digs))", quiet: "mover.disengaged || mover.quietBy[mode]" }
       - each: foe
         in: >-
           all.creature.filter(c, !quiet && c.id != mover.id && !yoked(mover, c) && c.side != mover.side && c.able
@@ -1942,6 +2041,27 @@ procedures:
         then:
           - set:
               { who.deed: "''", who.still: false, who.extras: "[]", who.extraKinds: "[]", who.extraAttacks: "[]", who.routine: "[]", who.granted: "[]", who.grantedBy: "[]" }
+      - call: busy
+        with: { who: who }
+
+  takeBonus:
+    doc: Pays for a Bonus Action. Whatever takes one pays with it.
+    params: { who: creature }
+    do:
+      - set: { who.bonus: "who.bonus - 1" }
+      - if: who.followsBonus
+        then:
+          - set: { who.bonusAt: who.action, who.bonusBy: "''" }
+          - emit: bonus.taken
+            with: { who: who }
+
+  busy:
+    doc: What a creature does now is not the Bonus Action it has just taken, so nothing comes right after that any more.
+    params: { who: creature }
+    do:
+      - if: "who.bonusAt >= 0"
+        then:
+          - set: { who.bonusAt: -1 }
 
   grantAction:
     doc: >-
@@ -1975,6 +2095,9 @@ procedures:
       - if: "who.attacksLeft == 0 && who.routine.size() == 0"
         then:
           - set: { who.fired: "[]" }
+      - if: "who.justBonus"
+        then:
+          - set: { who.bonusBy: by }
       - set: { who.granted: "who.granted + range(count).map(i, parts)", who.grantedBy: "who.grantedBy + range(count).map(i, by)" }
 
   ration:
@@ -2017,6 +2140,8 @@ procedures:
     returns: { paid: bool, by: string, attacks: int }
     do:
       - let: { paid: false, by: "''", attacks: 0 }
+      - call: busy
+        with: { who: who }
       - if: "who.extras.size() == 0 && !who.bonusActs"
         then:
           - if: "who.action > 0"
@@ -2058,7 +2183,8 @@ procedures:
             else:
               - if: "by == 'bonus'"
                 then:
-                  - set: { who.bonus: "who.bonus - 1" }
+                  - call: takeBonus
+                    with: { who: who }
                 else:
                   - if: paid
                     then:
@@ -2131,6 +2257,10 @@ procedures:
         then:
           - set: { who.attacksLeft: "who.attacksLeft - 1" }
           - let: { paid: true }
+      # An attack that a Bonus Action gave is still part of it.
+      - if: "paid && who.followsBonus"
+        then:
+          - set: { who.bonusAt: "from != '' && from == who.bonusBy ? who.action : -1" }
       - if: "!paid"
         then:
           - call: takeAction
@@ -2218,7 +2348,9 @@ procedures:
             as: { opened: opened, held: held, before: before }
           - if: "n > 0"
             then:
-              - roll: { as: thrown, n: "n * (critical ? 2 : 1)", d: die }
+              - call: weaponDice
+                with: { attacker: attacker, dice: "n * (critical ? 2 : 1)", die: die, floor: 0 }
+                as: { thrown: total }
               - let: { rolled: thrown }
           - call: tallyHit
             with:
@@ -2307,6 +2439,8 @@ procedures:
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
+      - call: busy
+        with: { who: mover }
       - let:
           stop: "walledStep(from, to, max(1, roomAt(to, mover.squares, mover.digs)))"
           snagged: "snagsOn(from, to, mover.squares, mover.digs)"
@@ -2314,7 +2448,7 @@ procedures:
           price: >-
             stepCost(from, to, string(mode), mover.squares, mover.digs, mover.curClimb > 0, mover.curSwim > 0,
               snagged || thronged(mover, to, max(1, roomAt(to, mover.squares, mover.digs)))
-                || (mover.passesObjects && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted)
+                || (mover.passesObjects && spaceAt(to, mover.squares).exists(c, filled(c))), mover.surefooted, mover.squeezesFreely)
       # Force it could not see stops it. It walks up to it, and knows now where it met it.
       - if: stop
         then:
@@ -2330,13 +2464,11 @@ procedures:
           - let: { stop: true }
       - if: "!stop && (game.ongoings > 0 || mover.effects.size() > 0)"
         then:
-          - emit: creature.stepping
-            with: { mover: mover, from: from, to: to, barred: "false", met: "[to].filter(c, false)", spent: "5" }
-            as: { no: barred, hit: met, cost: spent }
+          - call: crossing
+            with: { mover: mover, from: from, to: to, was: was, side: was }
+            as: { no: stopped, cost: cost }
           - if: "no"
             then:
-              - call: heed
-                with: { who: mover, cells: "hit" }
               - set: { mover.movement: "mover.movement - cost", mover.runUp: 0 }
           - let: { stop: no }
           - if: stop
@@ -2346,7 +2478,7 @@ procedures:
       - if: "!stop"
         then:
           - call: leaveReach
-            with: { mover: mover, to: to }
+            with: { mover: mover, to: to, mode: mode }
       # One moved by the attack, as by a Push, or stopped by it is no longer where the step began.
       - if: "!stop && !mover.defeated && mover.pos == from && !mover.halted && (mode == 'crawl' || !mover.prone)"
         then:
@@ -2369,13 +2501,22 @@ procedures:
                 in: "all.creature.filter(c, c.id in caught && !atFeet(mover, c, mover.grappleReach))"
                 do:
                   - let: { left: other.pos, trail: "other.pos.offset(dx, dy, dz)" }
+                  - let: { spot: other.pos }
                   - if: "fits(trail, other.takes, other.digs) && !walled(trail, other.takes) && inRope(other.anchor, trail, other.takes) && !overlaps(trail, other.takes, mover.pos, mover.takes) && feetBetween(mover.pos, mover.takes, trail, other.takes) <= mover.grappleReach"
                     then:
-                      - set: { other.pos: trail }
+                      - let: { spot: trail }
                     else:
                       - if: "fits(from, other.takes, other.digs) && inRope(other.anchor, from, other.takes) && feetBetween(mover.pos, mover.takes, from, other.takes) <= mover.grappleReach"
                         then:
-                          - set: { other.pos: from }
+                          - let: { spot: from }
+                  - if: "spot != other.pos"
+                    then:
+                      - call: forced
+                        with: { target: other, to: spot }
+                        as: { no: stopped }
+                      - if: "!no"
+                        then:
+                          - set: { other.pos: spot }
                   - if: >-
                       tables.sizeRank[other.curSize] > 0 && tables.sizeRank[other.curSize] >= tables.sizeRank[mover.curSize] - 1
                         && !(mover.haulsFreely && tables.sizeRank[other.curSize] <= tables.sizeRank[mover.curSize])
@@ -2417,6 +2558,7 @@ procedures:
               leg: who.leg
               modesWere: who.legModes
               towardWas: who.legToward
+              bonusWas: "who.justBonus ? who.bonusAt : -1"
           - set: { who.movement: feet, who.leg: feet, who.legModes: modes, who.legToward: toward, who.disengaged: "free || !provokes" }
           - call: refresh
             with: { who: who }
@@ -2425,6 +2567,10 @@ procedures:
               offer: [readiedMove]
               repeat: true
           - set: { who.movement: had, who.leg: leg, who.legModes: modesWere, who.legToward: towardWas, who.disengaged: free }
+          # A move that a Bonus Action gives is part of it.
+          - if: "bonusWas >= 0"
+            then:
+              - set: { who.bonusAt: bonusWas }
           - call: ration
             with: { who: who, doing: "who.pos != from ? 'move' : ''" }
           - call: refresh
@@ -2552,6 +2698,7 @@ procedures:
             climber: "of.curClimb > 0"
             swimmer: "of.curSwim > 0"
             sure: of.surefooted
+            amorphous: of.squeezesFreely
             spider: of.spider
             anchor: of.anchor
             halted: of.halted
@@ -3005,13 +3152,18 @@ procedures:
     returns: { total: int }
     do:
       - let: { total: 0 }
-      - if: "floor > 0"
+      - if: "floor > 0 || attacker.inspiration"
         then:
+          - let: { faces: "range(0)" }
           - each: i
             in: range(dice)
             do:
               - roll: { as: face, d: die }
-              - let: { total: "total + max(face, floor)" }
+              - let: { faces: "faces + [face]" }
+          - call: inspireDice
+            with: { who: attacker, faces: faces, die: die }
+            as: { kept: made }
+          - let: { total: "kept.map(f, max(f, floor)).sum()" }
         else:
           - roll: { as: sum, n: dice, d: die }
           - let: { total: sum }
@@ -3390,7 +3542,7 @@ intents:
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
-                  || (reports.passing.exists(r, r.key == 'self' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure))))
+                  || (reports.passing.exists(r, r.key == 'self' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -3443,7 +3595,7 @@ intents:
               || g.left[tables.modeRank[string(mode)]] >= stepCost(g.pos, to, string(mode), g.squares, g.digs, g.climber, g.swimmer,
                 entersAny(g.snags, g.pos, to, g.squares, g.digs) || reports.contact.exists(c, c.key != kn.self && !(c.key in reports.me[0].fields.yoked) && c.fields.rank > 0
                   && c.fields.side != kn.side && !(c.key in kn.allies) && overlaps(to, room, c.fields.pos, c.fields.takes))
-                  || (reports.passing.exists(r, r.key == 'mount' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure))))
+                  || (reports.passing.exists(r, r.key == 'mount' && r.fields.objects) && spaceAt(to, g.squares).exists(c, filled(c))), g.sure, g.amorphous))))
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'mount')[0].fields, (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # Into another's space only where it may pass through, and can get out the other side.
@@ -3486,7 +3638,7 @@ intents:
       - "!reports.me[0].fields.defeated && reports.me[0].fields.riding == '' && !reports.me[0].fields.prone && !reports.me[0].fields.crowded"
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
-          !g.halted && g.left[0] >= (g.fare < 0 ? jumpCost(g.pos, to, g.squares, g.digs) : g.fare) && (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
+          !g.halted && g.left[0] >= (g.fare < 0 ? jumpCost(g.pos, to, g.squares, g.digs, g.amorphous) : g.fare) && (g.anchor.size() == 0 || inRope(g.anchor, to, max(1, roomAt(to, g.squares, g.digs)))))
       # It passes another's space only as a step would, and doesn't land in one.
       - >-
         cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields, cel.bind(kn, reports.known[0].fields,
@@ -3511,14 +3663,18 @@ intents:
           - each: i
             in: range(count)
             do:
-              - emit: creature.stepping
-                with: { mover: actor, from: from, to: "jumpPlace(from, to, i + 1)", barred: "false", met: "[to].filter(c, false)", spent: "0" }
-                as: { no: barred }
+              - call: crossing
+                with: { mover: actor, from: from, to: "jumpPlace(from, to, i + 1)", was: actor.takes, side: actor.takes }
+                as: { no: stopped }
               - let: { stopped: "stopped || no" }
           - if: stopped
             then:
               - call: balk
                 with: { mover: actor, to: to }
+      - if: "!stopped"
+        then:
+          - call: busy
+            with: { who: actor }
       - if: "fare && !stopped"
         then:
           - set: { actor.movement: "actor.movement - actor.leapCost" }
@@ -3535,7 +3691,7 @@ intents:
           - if: "!stopped && !actor.defeated && !actor.halted && !actor.prone"
             then:
               - call: leaveReach
-                with: { mover: actor, to: place }
+                with: { mover: actor, to: place, mode: "'walk'" }
               - if: "actor.pos == last && !actor.defeated && !actor.halted && !actor.prone"
                 then:
                   # A low obstacle passed over, no taller than a quarter of the jump.
@@ -3641,9 +3797,19 @@ intents:
                     do:
                       - call: feel
                         with: { who: actor, cells: "forceOn(from, to, 1)" }
+          - if: "!barred"
+            then:
+              - call: crossing
+                with: { mover: actor, from: actor.pos, to: beast.pos, was: actor.takes, side: beast.takes }
+                as: { no: stopped }
+              - let: { barred: "no" }
+          - if: barred
+            then:
               - set: { actor.movement: "actor.movement - 5", actor.runUp: 0 }
           - if: "!barred && beast.riders.size() == 0"
             then:
+              - call: busy
+                with: { who: actor }
               - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
               - link: { rel: rides, from: actor, to: beast }
               - set: { actor.pos: beast.pos, actor.mounted: true, actor.steering: "control == 'controlled'", actor.hold: "'ground'" }
@@ -3665,6 +3831,8 @@ intents:
             && !overlaps(to, side, me.pos, me.takes) && feetBetween(me.pos, me.takes, to, side) <= 5
             && !reports.contact.exists(c, c.key != kn.self && c.key != me.riding && overlaps(to, side, c.fields.pos, c.fields.takes)))))
     effects:
+      - call: busy
+        with: { who: actor }
       - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
       - if: "walled(to, actor.squares)"
         then:
@@ -3672,15 +3840,20 @@ intents:
           - call: feel
             with: { who: actor, cells: "spaceAt(to, actor.squares).filter(c, onMap(c) && cellAt(c).barrier)" }
         else:
-          - each: beast
-            in: actor.rides
-            do:
-              - unlink: { rel: rides, from: actor, to: beast }
-          - let: { from: actor.pos }
-          - set: { actor.pos: to, actor.mounted: false, actor.steering: false }
-          - emit: creature.entered
-            with: { creature: actor, from: from }
-          - call: settle
+          - call: crossing
+            with: { mover: actor, from: actor.pos, to: to, was: actor.takes, side: actor.squares }
+            as: { no: stopped }
+          - if: "!no"
+            then:
+              - each: beast
+                in: actor.rides
+                do:
+                  - unlink: { rel: rides, from: actor, to: beast }
+              - let: { from: actor.pos }
+              - set: { actor.pos: to, actor.mounted: false, actor.steering: false }
+              - emit: creature.entered
+                with: { creature: actor, from: from }
+              - call: settle
       - call: refresh
         with: { who: actor }
 
@@ -3988,7 +4161,8 @@ intents:
       - set: { actor.offHanded: true }
       - if: "!(weapon.mastery == 'nick' && weapon.id in actor.masteries)"
         then:
-          - set: { actor.bonus: "actor.bonus - 1" }
+          - call: takeBonus
+            with: { who: actor }
       - each: victim
         in: "targets(target)"
         do:
@@ -4085,7 +4259,8 @@ intents:
       !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0
         && !reports.me[0].fields.hidden && reports.me[0].fields.mayHide
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: tryHide
         with: { who: actor }
       - call: refresh
@@ -4343,7 +4518,9 @@ intents:
     actor: creature
     gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0 && !reports.me[0].fields.disengaged"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.disengaged: true }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.disengaged: true }
       - call: refresh
         with: { who: actor }
 
@@ -4358,6 +4535,8 @@ intents:
         in: "actor.effects.filter(e, e.condition == 'prone')"
         do:
           - destroy: down
+      - call: busy
+        with: { who: actor }
       - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
       - call: refresh
         with: { who: actor }

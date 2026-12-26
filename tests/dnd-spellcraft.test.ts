@@ -122,8 +122,8 @@ describe('areas that are moved, slowed and drawn on things', () => {
 
   it('costs more feet to move through', () => {
     const match = caster(orb({ drag: 2 }));
-    expect(read(match, 'stepCost(cell(6, 2, 0), cell(7, 2, 0), "walk", 1, false, false, false, false, false)')).toBe(15);
-    expect(read(match, 'stepCost(cell(1, 2, 0), cell(2, 2, 0), "walk", 1, false, false, false, false, false)')).toBe(5);
+    expect(read(match, 'stepCost(cell(6, 2, 0), cell(7, 2, 0), "walk", 1, false, false, false, false, false, false)')).toBe(15);
+    expect(read(match, 'stepCost(cell(1, 2, 0), cell(2, 2, 0), "walk", 1, false, false, false, false, false, false)')).toBe(5);
   });
 
   it('is moved at no cost once a turn, where it says so', () => {

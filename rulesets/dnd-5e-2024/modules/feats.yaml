@@ -641,7 +641,8 @@ intents:
       reports.featState.exists(r, r.fields.dim) && !reports.me[0].fields.crowded && reports.me[0].fields.able
         && reports.me[0].fields.bonus > 0
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - create:
           kind: effect
           as: cloak

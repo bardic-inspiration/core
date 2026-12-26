@@ -350,6 +350,25 @@ describe('Subtle Spell, for the Sorcerer', () => {
     expect(signals(match, 'spell.cast')[0]).toMatchObject({ heard: false, shown: false });
   });
 
+  it('needs no costly component for a spell that a feature waives it for, with a slot too, as Dragon Companion', () => {
+    const dear = (id: string) => spell(id, { material: true, component: true, consumesComponent: true, somatic: false, verbal: false });
+    const ruby = { id: 'ruby', kind: 'item', fields: { name: 'ruby', componentFor: 's' } };
+    const cast = (immaterial: string[], held: boolean) => {
+      const match = duel('spear', [dear('s'), dear('other')], { rolls: [3, 3, 1], a: { fields: { immaterial } }, entities: [ruby], links: held ? [{ rel: 'holds', from: 'a', to: 'ruby' }] : [] });
+      const found = [offered(match, 's').length > 0, offered(match, 'other').length > 0];
+      if (found[0]) {
+        choose(match, 'a', 'cast', { spell: 's', target: 'b' });
+        rollSaves(match);
+      }
+      return [...found, 'ruby' in match.state.entities, signals(match, 'spell.cast').map((s) => s.shown)];
+    };
+    expect(cast([], false)).toEqual([false, false, true, []]);
+    expect(cast(['s'], false)).toEqual([true, false, true, [false]]);
+    // It spends nothing it holds.
+    expect(cast(['s'], true)).toEqual([true, false, true, [false]]);
+    expect(cast([], true)).toEqual([true, false, false, [true]]);
+  });
+
   it('still takes a component with a cost, and it shows', () => {
     const ruby = { id: 'ruby', kind: 'item', fields: { name: 'ruby', componentFor: 's' } };
     const cast = (held: boolean) => {

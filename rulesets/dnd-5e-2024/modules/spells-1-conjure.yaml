@@ -506,7 +506,8 @@ intents:
           reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
@@ -559,7 +560,8 @@ intents:
       target: { type: string, contact: contact, in: *handAt }
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
@@ -578,7 +580,9 @@ intents:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'conjure-woodland-beings').map(r, r.key)" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.disengaged: "true" }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.disengaged: "true" }
       - call: refresh
         with: { who: actor }
 

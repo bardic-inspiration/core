@@ -244,6 +244,21 @@ describe('Reliable Talent', () => {
   it('treats a d20 of 9 or lower as 10 on a check with a proficiency', () => {
     expect([check(7, 'stealth', 2), check(6, 'stealth', 2), check(7, 'acrobatics', 2)]).toEqual([14, 6, 4]);
   });
+
+  it('counts a tool it is proficient with, with no proficiency in the skill', () => {
+    const pick = (level: number, toolTraining: string[]) => {
+      const match = table([
+        { id: 'a', at: [1, 2], fields: rogue(level, { rogueSubclass: 'none', skills: ['stealth'], toolTraining }) }, { id: 'b', at: [2, 2], has: 'grappled', by: 'a' },
+      ], { rolls: [15, 2], entities: ['manacles', 'thieves-tools'].map((id) => ({ id, from: id })), links: ['manacles', 'thieves-tools'].map((to) => ({ rel: 'holds', from: 'a', to })) });
+      act(match, 'bind', { item: 'manacles', target: 'b', legs: false });
+      act(match, 'endTurn');
+      act(match, 'endTurn', {}, 'b');
+      act(match, 'pickBond', { who: 'b' });
+      return signals(match, 'check.rolled').at(-1)!.total as number;
+    };
+    // Dexterity +2 and Proficiency +2.
+    expect([pick(7, ['thieves']), pick(6, ['thieves']), pick(7, [])]).toEqual([14, 6, 4]);
+  });
 });
 
 describe('Elusive', () => {

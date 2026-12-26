@@ -683,7 +683,8 @@ intents:
               && lineCells(s[0].fields.at, p).all(q, q == s[0].fields.at || !(cellAt(q).terrain in ['rock', 'earth']))))
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
@@ -704,7 +705,8 @@ intents:
       which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.clairvoyant)).map(r, r.key)" }
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - each: work
         in: "all.ongoing.filter(w, w.id == which && w.caster == actor && w.placed)"
         do:
