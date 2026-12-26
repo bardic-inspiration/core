@@ -22,7 +22,7 @@ kinds:
       baseAc: { type: int, default: 0, public: true, doc: "Base Armor Class before Dexterity, for a creature wearing no armor." }
       enchants: { type: int, default: 0, public: true, doc: The bonus to attack and damage it lays on a nonmagical weapon. }
       enchantsBySlot: { type: "map<string,int>", default: {}, public: true, doc: "That bonus from each slot level up." }
-      drains: { type: bool, default: false, public: true, doc: A failed save lowers the Hit Point maximum by the damage taken. }
+      withers: { type: bool, default: false, public: true, doc: A failed save lowers the Hit Point maximum by the damage taken. }
       mends: { type: string, default: "", public: true, doc: "Which one thing a restoring spell takes away." }
       heats: { type: bool, default: false, public: true, doc: It makes a metal object red-hot. }
       healPool: { type: int, default: 0, public: true, doc: Hit Points its caster divides among creatures it can see. }
@@ -259,11 +259,11 @@ reactions:
 
   # Harm.
   - on: spell.reaching
-    when: "spell.drains"
+    when: "spell.withers"
     do:
       - set: { target.drainMark: "target.hp + target.tempHp" }
   - on: spell.aimed
-    when: "hit && spell.drains && !target.dead"
+    when: "hit && spell.withers && !target.dead"
     do:
       - let: { taken: "max(0, target.drainMark - target.hp - target.tempHp)" }
       - set: { target.hpDrain: "target.hpDrain + min(taken, max(0, target.hpMax - 1))" }

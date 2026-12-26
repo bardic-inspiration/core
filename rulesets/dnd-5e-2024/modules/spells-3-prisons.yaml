@@ -15,7 +15,7 @@ kinds:
       lifts: { type: int, default: 0, public: true, doc: "Cells it raises what it affects, or changes its height by." }
       liftsObject: { type: bool, default: false, public: true, doc: It raises a loose object of 500 pounds or less. }
       immunizes: { type: string, default: "", public: true, doc: One who saves against it is immune to this spell for 24 hours. }
-      portal: { type: bool, default: false, public: true, doc: "A one-sided way off this plane for whatever enters its front." }
+      gateway: { type: bool, default: false, public: true, doc: "A one-sided way off this plane for whatever enters its front." }
 
   ongoing:
     fields:
@@ -331,7 +331,7 @@ reactions:
 
   # Gate.
   - on: spell.aimed
-    when: "spell.portal"
+    when: "spell.gateway"
     do:
       - call: ask
         with: { who: caster, about: spell.id, options: "['north', 'east', 'south', 'west']" }
@@ -364,11 +364,11 @@ reactions:
                     range(across * across).map(i, at.offset(face in ['north', 'south'] ? i % across : 0,
                       face in ['east', 'west'] ? i % across : 0, i / across)).filter(p, inBounds(p) && !solid(p))
   - on: spell.lasting
-    when: "spell.portal"
+    when: "spell.gateway"
     do:
       - set: { game.portals: "game.portals + 1" }
   - on: spell.ended
-    when: "spell.portal"
+    when: "spell.gateway"
     do:
       - set: { game.portals: "game.portals - 1" }
   - on: creature.entered
@@ -376,7 +376,7 @@ reactions:
     when: "game.portals > 0"
     do:
       - if: >-
-          all.ongoing.exists(w, w.placed && w.spell.portal && w.cells.exists(c, overlaps(creature.pos, creature.takes, c, 1))
+          all.ongoing.exists(w, w.placed && w.spell.gateway && w.cells.exists(c, overlaps(creature.pos, creature.takes, c, 1))
             && (w.face == 'north' ? from.y < w.aim.y : (w.face == 'south' ? from.y > w.aim.y
               : (w.face == 'west' ? from.x < w.aim.x : from.x > w.aim.x))))
         then:

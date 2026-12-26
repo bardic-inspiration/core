@@ -64,7 +64,7 @@ entries:
     fields: { name: Greater Restoration (mental stress), level: 5, form: special, reach: touch, friendly: true, mends: stress }
   harm:
     kind: spell
-    fields: { classes: [cleric], name: Harm, level: 6, school: necromancy, form: save, range: 60, save: con, dice: 14, die: 6, damageType: necrotic, half: true, drains: true }
+    fields: { classes: [cleric], name: Harm, level: 6, school: necromancy, form: save, range: 60, save: con, dice: 14, die: 6, damageType: necrotic, half: true, withers: true }
   haste:
     kind: spell
     fields: { classes: [sorcerer, wizard], name: Haste, level: 3, school: transmutation, form: bestow, range: 30, material: true, concentration: true, lasts: 60, acBonus: 2, advantageOn: [save], abilities: [dex], doublesSpeed: true, hastens: true }
@@ -173,7 +173,7 @@ entries:
   # Prisons and portals (modules/spells-3-prisons.yaml).
   gate:
     kind: spell
-    fields: { classes: [cleric, sorcerer, warlock, wizard], name: Gate, level: 9, school: conjuration, form: special, drawn: false, reach: self, shape: sphere, size: 5, material: true, component: true, concentration: true, lasts: 60, onAppear: false, portal: true }
+    fields: { classes: [cleric, sorcerer, warlock, wizard], name: Gate, level: 9, school: conjuration, form: special, drawn: false, reach: self, shape: sphere, size: 5, material: true, component: true, concentration: true, lasts: 60, onAppear: false, gateway: true }
   imprisonment:
     kind: spell
     fields: { classes: [warlock, wizard], name: Imprisonment, level: 9, school: abjuration, form: special, range: 30, material: true, component: true, castSeconds: 60, lasts: 1000000000, options: [imprison-burial, imprison-chaining, imprison-hedged, imprison-containment, imprison-slumber] }

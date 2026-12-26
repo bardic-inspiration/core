@@ -239,6 +239,7 @@ kinds:
       conditionImmunities: { type: list<condition>, default: [] }
       threshold: { type: int, default: 0, doc: "Its damage threshold: damage under it does nothing." }
       creatureType: { type: creatureType, default: humanoid }
+      madeOfSnow: { type: bool, default: false, carry: true, doc: "It is a double of snow and magic, a Construct whatever it copies." }
       tags: { type: list<string>, default: [] }
       allies: { type: list<string>, default: [], doc: Ids of creatures off its side that it counts as allies. }
       perDay: { type: "map<string,int>", default: {} }
@@ -290,7 +291,7 @@ kinds:
       ownVulnerable: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].vulnerable : self.vulnerable" }
       ownImmune: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].immune : self.immune" }
       ownConditionImmunities: { type: list<condition>, value: "self.statBlock.size() > 0 ? self.statBlock[0].conditionImmunities : self.conditionImmunities" }
-      ownCreatureType: { type: creatureType, value: "self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType" }
+      ownCreatureType: { type: creatureType, value: "self.madeOfSnow ? 'construct' : (self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType)" }
       ownTags: { type: list<string>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tags : self.tags" }
       ownPerDay: { type: "map<string,int>", value: "self.statBlock.size() > 0 ? self.statBlock[0].perDay : self.perDay" }
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
@@ -476,6 +477,7 @@ kinds:
       hpBoost: { type: int, combine: sum, sources: { none: "0" }, doc: "Hit Points added to its maximum for a time. A module that adds some adds a source." }
       skillExtra: { type: "map<skill,int>", each: s, combine: sum, sources: { none: "0" }, doc: "A flat bonus or penalty to checks with the skill." }
       seesInvisible: { type: bool, combine: any, sources: { none: "false" }, doc: A feature that lets it see the Invisible adds a source. }
+      beastSpeech: { type: bool, combine: any, sources: { none: "false" }, doc: "It can speak with Beasts. A module that lets it adds a source." }
       canSpeak: { type: bool, value: "!self.incapacitated && !self.polymorphed" }
       able: { type: bool, value: "!self.defeated && !self.incapacitated" }
       curDarkvision: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.darkvision : (self.statBlock.size() > 0 ? self.statBlock[0].darkvision : self.darkvision)" } }
@@ -566,6 +568,7 @@ kinds:
     doc: A form a creature is in. It holds what the form keeps and when it ends.
     fields:
       keeps: shapeKind
+      holds: { type: bool, default: false, carry: true, doc: It does not end when its Temporary Hit Points are gone. }
       form: statBlock
       timeLeft: { type: int, default: 0, carry: true }
 
@@ -596,6 +599,7 @@ kinds:
       threshold: { type: int, default: 0 }
       resists: { type: list<damageType>, default: [] }
       vulnerable: { type: list<damageType>, default: [] }
+      immune: { type: list<damageType>, default: [], doc: Damage types besides Poison and Psychic that do nothing to it. }
     derived:
       armorClass: { type: int, value: "self.statedAc > 0 ? self.statedAc : tables.materialAc[self.material]" }
       hpMax: { type: int, value: "self.toughness > 0 ? self.toughness : self.fragile ? tables.fragileHp[self.size] : tables.resilientHp[self.size]" }
@@ -1079,7 +1083,7 @@ procedures:
           - call: knockOut
             with: { target: target }
       # A form that ends at no Temporary Hit Points.
-      - if: "absorbed > 0 && target.tempHp == 0 && target.polymorphed"
+      - if: "absorbed > 0 && target.tempHp == 0 && target.polymorphed && !target.wears[0].holds"
         then:
           - call: endShape
             with: { creature: target }
@@ -1088,7 +1092,7 @@ procedures:
     doc: Damage to an object, which is Immune to Poison and Psychic damage and is destroyed at 0 Hit Points.
     params: { thing: thing, amount: int, damageType: damageType }
     do:
-      - let: { dealt: "damageType in ['poison', 'psychic'] ? 0 : max(0, amount)" }
+      - let: { dealt: "damageType in ['poison', 'psychic'] || damageType in thing.immune ? 0 : max(0, amount)" }
       - if: "damageType in thing.resists"
         then:
           - let: { dealt: "floorDiv(dealt, 2)" }
@@ -2112,7 +2116,10 @@ intents:
         do:
           - let: { hard: "max(15, monster.curAbility['int'])", key: "monster.id + '/' + string(skill)" }
           # One who can't speak can't urge with words, and the same urging can't be tried again for 24 hours.
-          - if: "(actor.canSpeak || skill == 'animalHandling' || skill == 'intimidation') && !actor.effects.exists(e, e.urged == key)"
+          # A Beast understands no words: only Animal Handling moves one, unless the actor can speak with them.
+          - if: >-
+              (actor.canSpeak || skill == 'animalHandling' || skill == 'intimidation') && !actor.effects.exists(e, e.urged == key)
+                && (monster.ownCreatureType != 'beast' || skill == 'animalHandling' || actor.beastSpeech)
             then:
               - call: abilityTest
                 with:

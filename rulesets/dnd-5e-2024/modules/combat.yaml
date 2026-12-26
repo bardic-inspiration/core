@@ -763,9 +763,12 @@ kinds:
       canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
+      noOpportunity: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't make Opportunity Attacks. A module that stops it adds a source." }
+      surfaceWalker: { type: bool, combine: any, sources: { none: "false" }, doc: "It stands on a liquid's surface and so is not in it. A module adds a source." }
+      underwater: { type: bool, value: "!self.surfaceWalker && submerged(self.pos, self.takes)" }
       speedExtra: { type: int, combine: sum, sources: { none: "0" }, doc: "Feet added to or taken from Speed by what a module above keeps." }
       digs: { type: bool, value: "self.curBurrow > 0" }
-      resisting: { sources: { underwater: "t == 'fire' && submerged(self.pos, self.takes)" } }
+      resisting: { sources: { underwater: "t == 'fire' && self.underwater" } }
       veiled: { type: bool, combine: any, sources: { none: "false" }, doc: "Weather or the like lightly obscures it. A module that does so adds a source." }
       quickToAct: { type: bool, combine: any, sources: { none: "false" }, doc: "It has Advantage on Initiative. A module that gives it adds a source." }
       coverIgnored: { type: int, combine: max, sources: { none: "0" }, doc: "The degrees of cover its attack rolls ignore: 1 for Half, 2 for Three-Quarters too. A module adds a source." }
@@ -1539,7 +1542,7 @@ procedures:
       - each: foe
         in: >-
           all.creature.filter(c, !quiet && c.id != mover.id && !yoked(mover, c) && c.side != mover.side && c.able
-            && c.reaction > 0 && c.reach > 0 && sees(c, mover)
+            && c.reaction > 0 && c.reach > 0 && !c.noOpportunity && sees(c, mover)
             && !c.effects.exists(e, e.condition == 'charmed' && 'charmed' in c.conditions && e.source == mover)
             && feetBetween(c.pos, c.takes, mover.pos, mover.takes) <= c.reach
             && feetBetween(c.pos, c.takes, to, side) > c.reach && clearLine(c.pos, c.takes, mover.pos, mover.takes))
@@ -1609,7 +1612,7 @@ procedures:
           bonus: "attacker.pb + attacker.mod[ability] + swing"
           ranged: false
           normalRange: 5
-          unwieldy: "submerged(attacker.pos, attacker.takes) && attacker.curSwim == 0"
+          unwieldy: "attacker.underwater && attacker.curSwim == 0"
           opportunity: opportunity
         as: { hit: hit, critical: critical, edge: edge, natural: natural }
       - let: { landed: hit, dealt: 0 }
@@ -2337,7 +2340,7 @@ procedures:
         do:
           - let: { victim: taker }
       # Underwater, a ranged weapon misses past its normal range.
-      - let: { hit: false, critical: false, edge: 0, natural: 0, dealt: 0, dealtMore: 0, wet: "submerged(attacker.pos, attacker.takes)" }
+      - let: { hit: false, critical: false, edge: 0, natural: 0, dealt: 0, dealtMore: 0, wet: "attacker.underwater" }
       - if: "!(wet && ranged && !atFeet(attacker, victim, weapon.range))"
         then:
           - call: rollAttack
@@ -2494,7 +2497,7 @@ procedures:
         in: "all.creature.filter(c, c.id == other)"
         do:
           - let: { victim: taker }
-      - let: { hit: false, critical: false, edge: 0, natural: 0, dealt: 0, dealtMore: 0, wet: "submerged(attacker.pos, attacker.takes)" }
+      - let: { hit: false, critical: false, edge: 0, natural: 0, dealt: 0, dealtMore: 0, wet: "attacker.underwater" }
       - if: "!(wet && ranged && !atFeet(attacker, victim, attack.range))"
         then:
           - call: rollAttack

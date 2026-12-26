@@ -1,0 +1,475 @@
+# Wish, and Simulacrum.
+format: 4
+module: { id: spells-5-wish, title: "Wish and Simulacrum" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-5]
+
+kinds:
+  creature:
+    fields:
+      stressed: { type: bool, default: false, carry: true, doc: Worn by the stress of a Wish until a Long Rest. }
+      withered: { type: int, default: 0, carry: true, doc: Seconds left until its Strength comes back. }
+      wished: { type: list<damageType>, default: [], carry: true, doc: Damage types a Wish gave it Resistance to for good. }
+      wishWard: { type: list<string>, default: [], carry: true, doc: Ids of spells a Wish has made it immune to. }
+      wishWardLeft: { type: int, default: 0, carry: true, doc: Seconds that immunity has left. }
+      doubleOf: { type: string, default: "", carry: true, doc: The id of the creature whose Simulacrum it is made from. }
+      madeBy: { type: string, default: "", carry: true, doc: "The id of the creature that made it, where a Simulacrum." }
+    derived:
+      resisting: { sources: { wished: "t in self.wished" } }
+      noRestRecovery: { sources: { snow: "self.madeOfSnow" } }
+      muted: { sources: { snow: "self.madeOfSnow" } }
+
+procedures:
+  enduresWish:
+    doc: >-
+      The stress of a Wish that did anything but copy a spell: Strength 3 for 2d4 days, pain from each spell cast until a
+      Long Rest, and a 33 percent chance of never casting it again.
+    params: { caster: creature }
+    do:
+      - set: { caster.stressed: true }
+      - roll: { as: days, n: 2, d: 4 }
+      - set:
+          caster.withered: "days * 86400"
+          "caster.abilityDrain['str']": "max(0, caster.curAbility['str'] + caster.abilityDrain['str'] - 3)"
+      - roll: { as: luck, d: 100 }
+      - if: "luck <= 33"
+        then:
+          - each: lost
+            in: "caster.knows.filter(s, s.id == 'wish')"
+            do:
+              - unlink: { rel: knows, from: caster, to: lost }
+
+  # The slot is spent before the wish is weighed, so a Wish that is countered costs no stress.
+  wishes:
+    doc: Casts Wish, and says whether it works.
+    params: { caster: creature, spell: spell, level: int, pool: slotPool, via: string }
+    returns: { works: bool }
+    do:
+      - set: { caster.action: "caster.action - 1" }
+      - call: declare
+        with: { caster: caster, spell: spell, level: level, pool: pool, via: via, heard: spell.verbal, shown: true }
+        as: { works: works }
+
+  wishFor:
+    doc: >-
+      The spell a Wish duplicates takes effect with no casting of its own, so nothing answers it as a spell being cast.
+      It begins to last, as any spell does.
+    params: { caster: creature, spell: spell }
+    do:
+      - call: takeHold
+        with: { caster: caster, spell: spell, level: spell.level, pool: "'none'" }
+
+reactions:
+  - on: spell.cast
+    doc: Each spell cast under the stress costs 1d10 Necrotic damage a level, which nothing lessens.
+    when: "caster.stressed && level > 0 && spell.id != 'wish'"
+    do:
+      - roll: { as: toll, n: level, d: 10 }
+      - emit: hp.lose
+        with: { target: caster, amount: "toll" }
+  - on: rest.finished
+    when: "long && creature.stressed"
+    do:
+      - set: { creature.stressed: false }
+  - on: time.passed
+    doc: Each day of the loss that is spent resting takes 2 days off it.
+    do:
+      - each: weak
+        in: "all.creature.filter(c, c.withered > 0)"
+        do:
+          - set: { weak.withered: "max(0, weak.withered - seconds * (weak.resting != 'none' ? 2 : 1))" }
+          - if: "weak.withered == 0"
+            then:
+              - set: { "weak.abilityDrain['str']": "0" }
+      - each: warded
+        in: "all.creature.filter(c, c.wishWardLeft > 0)"
+        do:
+          - set: { warded.wishWardLeft: "max(0, warded.wishWardLeft - seconds)" }
+          - if: "warded.wishWardLeft == 0"
+            then:
+              - set: { warded.wishWard: "warded.wishWard.filter(x, false)", game.spellWards: "max(0, game.spellWards - 1)" }
+  - on: spell.reaching
+    when: "game.spellWards > 0 && target.wishWardLeft > 0"
+    do:
+      - if: "spell.id in target.wishWard"
+        then:
+          - let: { stopped: true }
+  - on: spell.touching
+    when: "game.spellWards > 0 && target.wishWardLeft > 0"
+    do:
+      - if: "spell.id in target.wishWard"
+        then:
+          - let: { blocked: true }
+
+  - on: hp.empty
+    doc: A Simulacrum at 0 Hit Points is snow again.
+    when: "target.madeOfSnow"
+    do:
+      - set: { target.dead: true, target.defeated: true }
+
+intents:
+  wishSpell:
+    doc: >-
+      Wish's basic use: the effect of any other spell of level 8 or lower, with none of its requirements, at a creature
+      it can see. It lasts, and takes Concentration, as that spell does. `variant` is the shape, for a spell that gives one.
+    actor: creature
+    params:
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
+      spell:
+        type: spell
+        in: >-
+          all.spell.filter(s, s.level <= 8 && s.id != 'wish'
+            && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape'])
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+      variant: { type: string, in: "spell.form == 'shape' ? spell.variants : ['']" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, spell.reach == 'self' && spell.form != 'area' ? c.key == reports.known[0].fields.self
+            : c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: wish }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: wishes
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        as: { works: works }
+      - if: works
+        then:
+          - call: wishFor
+            with: { caster: actor, spell: spell }
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: choose
+                with: { caster: actor, spell: spell }
+                as: { form: picked }
+              - if: "form.form == 'area'"
+                then:
+                  - call: chooseType
+                    with: { caster: actor, spell: form }
+                    as: { damageType: chosen }
+                  - call: spellArea
+                    with:
+                      caster: actor
+                      spell: form
+                      level: form.level
+                      from: "form.reach == 'self' ? actor.pos : originAt(actor.pos, victim.pos)"
+                      aim: "form.reach == 'self' ? victim.pos : originAt(actor.pos, victim.pos)"
+                      damageType: damageType
+              - if: "form.form == 'shape'"
+                then:
+                  - call: reshape
+                    with: { caster: actor, spell: form, variant: variant, target: victim }
+              - if: "!(form.form in ['area', 'shape'])"
+                then:
+                  - call: resolveSpell
+                    with: { caster: actor, spell: form, level: form.level, target: victim }
+          - call: lapse
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  wishPlace:
+    doc: >-
+      Wish's basic use for a spell aimed at a place: what it brings, the wall it raises, the ground it changes or the
+      space it takes the caster to. `variant` names what it brings and `up` how high a wall starts.
+    actor: creature
+    params:
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
+      spell:
+        type: spell
+        in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'ground', 'step'])"
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+      variant: { type: string, in: "spell.form == 'summon' ? spell.variants : ['']" }
+      at:
+        type: cell
+        in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(q, inBounds(q) && !solid(q) && lineOfSight(reports.me[0].fields.pos, q))"
+      up: { type: int, range: { min: 0, max: 100, step: 5 } }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: wish }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: wishes
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        as: { works: works }
+      - if: works
+        then:
+          - call: wishFor
+            with: { caster: actor, spell: spell }
+          - if: "spell.form == 'summon'"
+            then:
+              - call: summon
+                with: { caster: actor, spell: spell, variant: variant, to: at }
+          - if: "spell.form == 'wall'"
+            then:
+              - call: putUpWall
+                with: { caster: actor, spell: spell, at: at, up: up }
+          - if: "spell.form == 'ground'"
+            then:
+              - each: square
+                in: "cellsWithin(at, spell.size).filter(p, cellAt(p).terrain == 'open')"
+                do:
+                  - at: square
+                    set: { terrain: spell.leaves }
+          - if: "spell.form == 'step' && fits(at, actor.squares, actor.digs)"
+            then:
+              - call: arrive
+                with: { who: actor, to: at }
+          - call: lapse
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  wishHealth:
+    doc: >-
+      Wish for Instant Health: the caster and up to twenty creatures it can see regain all their Hit Points, and what
+      Greater Restoration ends is ended.
+    actor: creature
+    params:
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: wish }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: wishes
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        as: { works: works }
+      - if: works
+        then:
+          - let:
+              chosen: >-
+                all.creature.filter(c, !c.dead && (c.id == actor.id || c.side == actor.side && actor.sees.exists(s, s.id == c.id)))
+          - each: who
+            in: "range(min(chosen.size(), 21))"
+            do:
+              - let: { one: "chosen[who]" }
+              - set: { one.hpDrain: 0, one.exhaustion: 0 }
+              - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
+              - each: ill
+                in: "one.effects.filter(e, e.condition == 'charmed' || e.condition == 'petrified')"
+                do:
+                  - destroy: ill
+              - call: liftCurse
+                with: { target: one }
+              - call: healBySpell
+                with: { caster: actor, spell: wish, level: slot, target: one, amount: one.hpMax }
+          - call: enduresWish
+            with: { caster: actor }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  wishResist:
+    doc: "Wish for Resistance: up to ten creatures it can see gain Resistance to a damage type for good."
+    actor: creature
+    params:
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+      harm: { type: damageType, in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: wish }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: wishes
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        as: { works: works }
+      - if: works
+        then:
+          - let:
+              chosen: >-
+                all.creature.filter(c, !c.dead && (c.id == actor.id || c.side == actor.side && actor.sees.exists(s, s.id == c.id)))
+          - each: who
+            in: "range(min(chosen.size(), 10))"
+            do:
+              - let: { one: "chosen[who]" }
+              - set: { one.wished: "one.wished + [harm]" }
+          - call: enduresWish
+            with: { caster: actor }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  wishImmunity:
+    doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell for 8 hours."
+    actor: creature
+    params:
+      wish: { type: spell, in: "reports.spellbook.exists(b, 'wish' in b.fields.spells) ? all.spell.filter(s, s.id == 'wish') : []" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, wish.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? wish.id : castKey(via, wish.id), wish.level, slot))
+      against: { type: spell, in: "all.spell.filter(s, s.id != 'wish')" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: wish }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - call: wishes
+        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via }
+        as: { works: works }
+      - if: works
+        then:
+          - let:
+              chosen: >-
+                all.creature.filter(c, !c.dead && (c.id == actor.id || c.side == actor.side && actor.sees.exists(s, s.id == c.id)))
+          - each: who
+            in: "range(min(chosen.size(), 10))"
+            do:
+              - let: { one: "chosen[who]" }
+              - if: "one.wishWardLeft == 0"
+                then:
+                  - set: { game.spellWards: "game.spellWards + 1" }
+              - set: { one.wishWard: "one.wishWard + [against.id]", one.wishWardLeft: 28800 }
+          - call: enduresWish
+            with: { caster: actor }
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  makeSimulacrum:
+    doc: >-
+      Ruled by the GM. Cast Simulacrum on a Beast or Humanoid with a stat block within 10 feet: a double of it, a
+      Construct with half its Hit Point maximum that can't cast spells or rest, is made of the snow at the caster's side.
+      Any the caster made before is destroyed.
+    actor: creature
+    params:
+      spell: { type: spell, in: "reports.spellbook.exists(b, 'simulacrum' in b.fields.spells) ? all.spell.filter(s, s.id == 'simulacrum') : []" }
+      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+      slot:
+        type: int
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+      pool:
+        type: slotPool
+        in: >-
+          cel.bind(m, reports.magicState[0].fields,
+            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+      original: { type: string, in: "['']" }
+      x: { type: int, range: { min: 0, max: 1000 } }
+      y: { type: int, range: { min: 0, max: 1000 } }
+    effects:
+      - call: source
+        with: { caster: actor, via: via, spell: spell }
+        as: { time: time, heard: heard, shown: shown, was: was, had: had }
+      - each: model
+        in: >-
+          all.creature.filter(c, c.id == original && c.statBlock.size() > 0 && c.ownCreatureType in ['beast', 'humanoid']
+            && atFeet(actor, c, 10))
+        do:
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+            as: { works: works }
+          - if: "works && onMap(cell(x, y, actor.pos.z))"
+            then:
+              - each: old
+                in: "all.creature.filter(c, c.madeBy == actor.id && !c.dead)"
+                do:
+                  - set: { old.hp: 0, old.tempHp: 0, old.dead: true, old.defeated: true }
+              - create:
+                  kind: creature
+                  as: copy
+                  fields:
+                    name: model.name
+                    seat: actor.seat
+                    side: actor.side
+                    statBlock: model.statBlock
+                    pos: "cell(x, y, actor.pos.z)"
+                    madeOfSnow: true
+                    madeBy: actor.id
+                    doubleOf: model.id
+                    initiative: actor.initiative
+                    tieRank: actor.tieRank - 1
+                    rolled: true
+                    fresh: true
+                    movement: 0
+                    action: 0
+                    bonus: 0
+                    reaction: 1
+              - set: { copy.hpDrain: "copy.hpMax - floorDiv(copy.hpMax, 2)" }
+              - set: { copy.hp: copy.hpMax }
+              - call: introduce
+                with: { who: copy }
+              - call: settle
+      - call: finish
+        with: { caster: actor, via: via, was: was, had: had }
+      - call: refresh
+        with: { who: actor }
+
+  repairSimulacrum:
+    doc: >-
+      Ruled by the GM. Restore a Simulacrum's Hit Points during a Long Rest beside it, at 100 GP of components for each.
+    actor: creature
+    params:
+      twin: { type: string, in: "['']" }
+      points: { type: int, range: { min: 1, max: 1000 } }
+    effects:
+      - each: it
+        in: "all.creature.filter(c, c.id == twin && c.madeBy == actor.id && atFeet(actor, c, 5))"
+        do:
+          - if: "actor.resting == 'long'"
+            then:
+              - call: heal
+                with: { target: it, amount: points }
+
+menus:
+  turn: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]
