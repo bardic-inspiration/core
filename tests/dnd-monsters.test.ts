@@ -1541,6 +1541,9 @@ describe('what curses and wounds, and what guards against death', () => {
     expect([value(match, 'b', 'noRestRecovery'), value(match, 'b', 'unhealable') > 0]).toEqual([true, true]);
     rule(match, 'b', 'advanceTime', { seconds: 172800 });
     expect(before - full(match, 'b')).toBeGreaterThanOrEqual(6);
+    const withered = full(match, 'b');
+    rule(match, 'b', 'longRest');
+    expect(full(match, 'b')).toBeLessThanOrEqual(withered);
   });
 
   it('frees it with Remove Curse', () => {
