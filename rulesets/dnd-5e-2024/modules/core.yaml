@@ -296,6 +296,7 @@ kinds:
       ownImmune: { type: list<damageType>, value: "self.statBlock.size() > 0 ? self.statBlock[0].immune : self.immune" }
       ownConditionImmunities: { type: list<condition>, value: "self.statBlock.size() > 0 ? self.statBlock[0].conditionImmunities : self.conditionImmunities" }
       ownCreatureType: { type: creatureType, value: "self.madeOfSnow ? 'construct' : (self.turned.size() > 0 ? self.turned[0] : (self.statBlock.size() > 0 ? self.statBlock[0].creatureType : self.creatureType))" }
+      magicType: { type: creatureType, doc: "The creature type spells and magical effects take it for.", value: "self.effects.size() > 0 && self.effects.exists(e, e.poses.size() > 0) ? self.effects.filter(e, e.poses.size() > 0)[0].poses[0] : self.ownCreatureType" }
       ownTags: { type: list<string>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tags : self.tags" }
       ownPerDay: { type: "map<string,int>", value: "self.statBlock.size() > 0 ? self.statBlock[0].perDay : self.perDay" }
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
@@ -505,7 +506,8 @@ kinds:
       canSpeak: { type: bool, value: "!self.incapacitated && !self.polymorphed" }
       able: { type: bool, value: "!self.defeated && !self.incapacitated" }
       ownDarkvision: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.darkvision : (self.statBlock.size() > 0 ? self.statBlock[0].darkvision : self.darkvision)" }, doc: "What it has of itself, which is what one gazing through it gets. A module that gives it more adds a source here." }
-      curDarkvision: { type: int, combine: max, sources: { own: "self.ownDarkvision" } }
+      moreDarkvision: { type: int, combine: sum, sources: { none: "0" }, doc: "Feet added to its Darkvision. A module that lengthens it adds a source." }
+      curDarkvision: { type: int, combine: max, sources: { own: "self.ownDarkvision + self.moreDarkvision" } }
       ownBlindsight: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.blindsight : (self.statBlock.size() > 0 ? self.statBlock[0].blindsight : self.blindsight)" } }
       curBlindsight: { type: int, combine: max, sources: { own: "self.ownBlindsight" } }
       ownTremorsense: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.tremorsense : (self.statBlock.size() > 0 ? self.statBlock[0].tremorsense : self.tremorsense)" } }
@@ -576,6 +578,7 @@ kinds:
   effect:
     doc: Something lasting on a creature - a condition, a bonus, or both.
     fields:
+      poses: { type: list<creatureType>, default: [], doc: "The creature type magic takes what it is on for, or none." }
       condition: { type: condition, default: none, carry: true }
       also: { type: condition, default: none, carry: true, doc: A second condition it gives while it lasts. }
       suppressedFor: { type: int, default: 0, carry: true, doc: Seconds during which it has no effect. }

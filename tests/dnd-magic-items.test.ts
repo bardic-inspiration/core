@@ -55,6 +55,15 @@ describe('identifying', () => {
   });
 });
 
+describe('how many items a creature is attuned to', () => {
+  const rings = ['one', 'two', 'three'];
+  it.each([['three', {}, 3], ['four for a Thief of level 13', { rogueLevel: 13, rogueSubclass: 'thief' }, 4]])('is at most %s, a weapon among them', (_, more, most) => {
+    const match = bearer(rings.map((id) => thing(id, { attunement: true })), { wields: ['fang'], fields: { attuned: rings, ...more } }, {}, { entities: [blade('fang', { attunement: true })] });
+    attune(match, 'fang');
+    expect(fields(match, 'a').attuned).toHaveLength(most);
+  });
+});
+
 describe('Attunement prerequisites', () => {
   const wizards = withModule({ requires: ['core', 'equipment'], kinds: { creature: { derived: { classed: { sources: { wizard: "c == 'wizard' && 'wizard' in self.tags" } } } } } });
 

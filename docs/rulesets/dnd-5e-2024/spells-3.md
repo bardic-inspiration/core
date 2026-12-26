@@ -1,8 +1,9 @@
 # Spells, Gate to Meld into Stone
 
-Part of [D&D 5e](../dnd-5e-2024.md). Their entries are in
-[`content/spells-3.yaml`](../../../rulesets/dnd-5e-2024/content/spells-3.yaml), and Light on a creature, Magic Missile and
-Ice Knife in `content/spells.yaml`. The ledger says of each rule whether it is modelled or the GM's.
+Part of [D&D 5e](../dnd-5e-2024.md). The spells of this range, but for those in [`spells-plain-b`](spells-plain-b.md),
+most of them content alone, and those in [`content/spells.yaml`](../../../rulesets/dnd-5e-2024/content/spells.yaml).
+Their entries are in [`content/spells-3.yaml`](../../../rulesets/dnd-5e-2024/content/spells-3.yaml), their rules in
+the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
 
 | Module | Requires | Holds |
 |---|---|---|
@@ -55,7 +56,7 @@ Haste gives its action with `grantAction` at the start of each turn: one attack,
 container) and `leadBetween` (lead between a Locate spell and what it seeks). Heat Metal takes a weapon or armor whose
 `metal` is true, which it is by default.
 
-## Where a spell is simpler than at a table
+## Where play is simpler than at a table
 
 - Magic Jar: the body possessed has the caster's Intelligence, Wisdom, Charisma, spells and slots; one with a stat block
   keeps its own spellcasting ability. The host's trapped soul has no seat and is not given the Incapacitated condition,

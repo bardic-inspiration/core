@@ -40,7 +40,7 @@ repository's MIT license. The notice and the attribution are in
 - **Other actions.** Trip, which needs a free hand; Demoralize, once against
   each creature; Raise a Shield.
 - **Reactions.** Reactive Strike at a creature that moves out of a square in
-  reach, shoots or casts, where a critical hit loses a spell. Shield Block.
+  reach, stands up, shoots or casts, where a critical hit loses a spell. Shield Block.
 - **Conditions.** Frightened lowers every check and DC by its value and drops by
   1 at the end of each turn. A hero brought to 0 Hit Points falls prone and
   dying, checks each turn to recover, dies at dying 4, and is wounded once it
@@ -58,7 +58,7 @@ and its effects are private.
 A creature is told its own sheet (`known`), its position, Hit Points, actions,
 reaction and conditions (`me`), and its spells and slots left (`book`). Of each
 creature it can see, its own side's included, it is told what anyone at the
-table can see (`contact`): side, square, whether it can act, whether it is hurt,
+table can see (`contact`, which the kit's [`contacts`](../format.md#patterns) keeps): side, square, whether it can act, whether it is hurt,
 and whether it is prone, frightened, dying or behind a raised shield. It is told
 no other creature's Hit Points, Armor Class, modifiers, weapons, reaction or
 whether it has Reactive Strike. A shield holder is told the damage it can block,

@@ -156,18 +156,28 @@ describe('Frightened', () => {
 describe('Grappled', () => {
   it('has Speed 0, which nothing raises', () => {
     const match = table([{ id: 'a', has: 'grappled', by: 'b' }, { id: 'b', at: [4, 2] }]);
-    expect([value(match, 'a', 'halted'), offers(match).includes('move')]).toEqual([true, false]);
+    expect([value(match, 'a', 'halted'), fields(match, 'a').movement, offers(match).includes('move')]).toEqual([true, 0, false]);
     choose(match, 'a', 'dash');
     match.advance();
-    // The Dash gave a Speed of 0 more.
-    expect([fields(match, 'a').movement, offers(match).includes('move')]).toEqual([30, false]);
+    expect([fields(match, 'a').movement, offers(match).includes('move')]).toEqual([0, false]);
   });
 
   it('gives back the turn\'s movement to one that gets free', () => {
     const match = table([{ id: 'a', has: 'grappled', by: 'b' }, { id: 'b', at: [2, 2] }], { rolls: [20] });
     choose(match, 'a', 'breakGrapple');
     match.advance();
-    expect([value(match, 'a', 'halted'), offers(match).includes('move')]).toEqual([false, true]);
+    expect([value(match, 'a', 'halted'), fields(match, 'a').movement, offers(match).includes('move')]).toEqual([false, 30, true]);
+  });
+
+  it('gives it back once, to one held and freed again', () => {
+    const match = table([{ id: 'a', has: 'grappled', by: 'b' }, { id: 'b', at: [2, 2] }], { rolls: [20] });
+    choose(match, 'a', 'breakGrapple');
+    match.advance();
+    choose(match, 'a', 'move', { to: { x: 1, y: 1, z: 0 } });
+    match.advance();
+    inflict(match, 'a', 'restrained');
+    rule(match, 'a', 'cure', { condition: 'restrained' });
+    expect(fields(match, 'a').movement).toBe(25);
   });
 
   it('has Disadvantage attacking anyone but the grappler', () => {

@@ -1,5 +1,4 @@
-# Scores for the Cleric's intents, laid over the default set. Turn Undead scores below ending the turn: a creature is
-# not told what type another is, so an AI seat can't tell whether there is Undead to turn.
+# Scores for the Cleric's intents, laid over the default set.
 format: 4
 behaviorSet: { id: cleric }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
