@@ -636,7 +636,7 @@ reactions:
 
   - on: creature.summoned
     doc: Investment of the Chain Master gives a familiar a Fly or a Swim Speed.
-    when: "work.spell.id == 'find-familiar' && warlockHas(work.caster, 'investmentOfTheChainMaster')"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-familiar' && warlockHas(work.caster, 'investmentOfTheChainMaster')"
     do:
       - prompt: { agent: work.caster, offer: [aerialFamiliar, aquaticFamiliar], as: { chose: speed }, default: { speed: "'fly'" } }
       - set: { creature.chainSpeed: chose }

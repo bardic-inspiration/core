@@ -250,7 +250,7 @@ reactions:
 
   # ---- Unseen Servant ----
   - on: creature.summoned
-    when: "work.spell.servant"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.servant"
     do:
       - set: { creature.hpDrain: "max(0, creature.hpMax - 1)" }
       - set: { creature.hp: creature.hpMax }

@@ -1026,7 +1026,7 @@ reactions:
 
   # ---- Servants: familiar, steed and dragon -----------------------------------------------------------------
   - on: creature.summoned
-    when: "work.spell.id == 'find-familiar'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-familiar'"
     do:
       - set: { creature.turned: "[work.kindred]" }
       - create: { kind: effect, as: bond, fields: { source: work.caster } }
@@ -1040,7 +1040,7 @@ reactions:
       - observe: { to: creature, report: mindlink, key: work.caster.id, with: { with: work.caster.id, starter: "true" } }
       - observe: { to: work.caster, report: mindlink, key: creature.id, with: { with: creature.id, starter: "false" } }
   - on: creature.summoned
-    when: "work.spell.id == 'find-steed'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'find-steed'"
     do:
       - create: { kind: effect, as: bond, fields: { source: work.caster, levelled: work.level } }
       - link: { rel: gives, from: bond, to: work.spell }
@@ -1048,7 +1048,7 @@ reactions:
       - set: { creature.mountable: true, creature.trained: true }
   - on: creature.summoned
     doc: Its caster chooses the damage its Breath Weapon deals, and the Resistance they share.
-    when: "work.spell.id == 'summon-dragon'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'summon-dragon'"
     do:
       - create: { kind: effect, as: bond, fields: { source: work.caster, levelled: work.level } }
       - link: { rel: gives, from: bond, to: work.spell }
@@ -1184,7 +1184,7 @@ reactions:
       - observe: { to: who, report: corpses, key: "'corpses'", with: { ids: "all.creature.filter(c, corpseFor(who, c)).map(c, c.id)" } }
   - on: creature.summoned
     doc: A raised undead's blows deal Necrotic damage besides.
-    when: "work.spell.id == 'create-undead'"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'create-undead'"
     do:
       - create: { kind: effect, as: taint, fields: { source: work.caster, rot: "{'Ghoul': 1, 'Ghast': 2, 'Wight': 1, 'Mummy': 3}[creature.name]", rotDie: "{'Ghoul': 6, 'Ghast': 8, 'Wight': 8, 'Mummy': 6}[creature.name]" } }
       - link: { rel: gives, from: taint, to: work.spell }

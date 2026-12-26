@@ -45,7 +45,7 @@ reports:
 reactions:
   # Otherworldly Steed.
   - on: creature.summoned
-    when: "creature.steed && work.level >= 4"
+    when: "all.ongoing.exists(w, w.id == work.id) && creature.steed && work.level >= 4"
     do:
       - create:
           kind: effect
