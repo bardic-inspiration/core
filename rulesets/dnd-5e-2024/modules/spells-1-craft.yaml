@@ -328,6 +328,7 @@ reactions:
         then:
           - set: { creature.cloneReady: "-1", creature.dead: "false", creature.defeated: "false", creature.pos: "creature.cloneAt[0]" }
           - set: { creature.hp: creature.hpMax, creature.exhaustion: "0", creature.successes: "0", creature.failures: "0" }
+          - set: { creature.stowed: "creature.stowed.filter(i, false)", creature.extra: "creature.extra.filter(i, false)" }
           - each: thing
             in: creature.wields
             do:
@@ -761,18 +762,6 @@ intents:
             && all.creature.exists(c, c.holds.exists(h, h.id == i.id) && atFeet(actor, c, 5)))
         do:
           - set: { box.arcaneLocked: "false", box.unlockedFor: "60" }
-
-  openLocked:
-    doc: "Ruled by the GM. Open a locked object: one the spell lets open it, or anyone once it is unlocked."
-    actor: creature
-    returns: { opened: bool }
-    params:
-      thing: { type: string, in: "['']" }
-    effects:
-      - let:
-          opened: >-
-            all.thing.exists(t, t.id == thing && (!t.arcaneLocked || actor.id in t.opensFor))
-              || all.item.exists(i, i.id == thing && (!i.arcaneLocked || actor.id in i.opensFor))
 
   coverFlame:
     doc: Cover or uncover a flame, which nothing quenches.
