@@ -128,6 +128,32 @@ functions:
     params: { one: creature, other: creature }
     type: bool
     value: "one.id != other.id && !allied(one, other)"
+  afterCut:
+    doc: What is left of a hit's damage once `cut` is taken off it and what remains is halved, rounded down.
+    params: { damage: int, halved: bool, cut: int }
+    type: int
+    value: "floorDiv(max(0, damage - cut), halved ? 2 : 1)"
+  counted:
+    doc: >-
+      The die that counts on a D20 Test: the higher with Advantage (`mode` 1), the lower with Disadvantage (-1), or the
+      only one.
+    params: { mode: int, first: int, second: int }
+    type: int
+    value: "mode > 0 ? max(first, second) : (mode < 0 ? min(first, second) : first)"
+  standing:
+    doc: What a D20 Test comes to as its dice and bonus stand.
+    params: { mode: int, first: int, second: int, bonus: int }
+    type: int
+    value: "counted(mode, first, second) + bonus"
+  passes:
+    doc: >-
+      Whether a D20 Test succeeds as its dice and bonus stand. An attack roll always does on a natural 20, and never on a
+      natural 1.
+    params: { test: d20Kind, mode: int, first: int, second: int, bonus: int, dc: int }
+    type: bool
+    value: >-
+      cel.bind(natural, counted(mode, first, second),
+        test == 'attack' && (natural == 20 || natural == 1) ? natural == 20 : natural + bonus >= dc)
   savesAgainst:
     doc: Whether the saving throw being made is to avoid or end a condition.
     params: { condition: condition }
@@ -177,6 +203,9 @@ kinds:
     fields:
       blow: { type: int, default: 0, carry: true, doc: What the hit on it under way has dealt so far. }
       blowHeld: { type: bool, default: false, carry: true, doc: The total of a hit on it is held open. }
+      blowHalved: { type: bool, default: false, carry: true, doc: It takes half of the hit under way. }
+      blowCut: { type: int, default: 0, carry: true, doc: "What comes off the hit under way, before it is halved." }
+      blowSum: { type: int, default: 0, carry: true, doc: "What that hit has come to so far, before it is halved or cut." }
       darkvision: { type: int, default: 0 }
       blindsight: { type: int, default: 0 }
       tremorsense: { type: int, default: 0 }
@@ -629,11 +658,12 @@ signals:
       A D20 Test is about to be rolled. A reaction may add to the bonus, give Advantage or Disadvantage, or fail it
       without a roll.
   d20.rolled:
-    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, dc: int, total: int }
+    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, dc: int, mode: int, total: int }
     returns: { first: int, second: int, bonus: int }
     doc: >-
-      The dice are down and the result is not yet read. `second` is 0 when one die was rolled. A reaction may replace
-      one die, never both, or change the bonus. `total` is what the dice made as first rolled.
+      The dice are down and the result is not yet read. `mode` is 1 with Advantage, -1 with Disadvantage and 0 with
+      neither, when `second` is 0. A reaction may replace one die, never both, or change the bonus. `total` is what the
+      dice made as first rolled: `standing` gives what they make now, and `passes` whether that succeeds.
   check.rolled: { params: { creature: creature, total: int, dc: int, success: bool } }
   save.failing:
     params: { creature: creature, by: string, ability: ability, dc: int, total: int }
@@ -655,6 +685,11 @@ signals:
   wound.taken:
     params: { target: creature, amount: int, damageType: damageType }
     doc: Damage has come off a creature's hit points.
+  blow.braced:
+    params: { by: creature, target: creature, left: int }
+    doc: >-
+      A hit whose damage its target reduced has dealt all it does. `left` is what the reduction left of it, before
+      Immunity, Resistance and Vulnerability.
   damage.landed:
     params: { by: creature, target: creature, amount: int }
     doc: >-
@@ -782,6 +817,12 @@ procedures:
     doc: Ends a hit on a creature, and says what it dealt altogether.
     params: { by: creature, target: creature, opened: bool, held: bool, before: int }
     do:
+      - if: "target.blowHalved || target.blowCut > 0"
+        then:
+          - let: { left: "afterCut(target.blowSum, target.blowHalved, target.blowCut)" }
+          - set: { target.blowHalved: false, target.blowCut: 0, target.blowSum: 0 }
+          - emit: blow.braced
+            with: { by: by, target: target, left: left }
       - if: opened
         then:
           - let: { amount: target.blow }
@@ -810,39 +851,58 @@ procedures:
       d20, or two where it has Advantage or Disadvantage and not both, plus the
       bonus, against `dc` (an Armor Class for an attack). It succeeds when the
       total meets or beats it. An attack reads its natural 20 and 1 itself.
+      `weighTest` and `rollTest` are its two halves.
     params:
       { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, bonus: int, advantage: bool,
         disadvantage: bool, dc: int }
     returns: { natural: int, total: int, success: bool }
     do:
       - let: { natural: 0, total: 0, success: false }
+      - call: weighTest
+        with: { roller: roller, test: test, ability: ability, skills: skills, bonus: bonus, advantage: advantage, disadvantage: disadvantage, dc: dc }
+        as: { added: added, more: favored, less: hindered, fails: fails }
+      - if: "!fails"
+        then:
+          - call: rollTest
+            with: { roller: roller, test: test, ability: ability, skills: skills, bonus: added, mode: "(more ? 1 : 0) - (less ? 1 : 0)", dc: dc }
+            as: { natural: natural, total: total, success: success }
+
+  weighTest:
+    doc: What a D20 Test about to be rolled has in all, once everything that changes one before the die has had its say.
+    params:
+      { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, bonus: int, advantage: bool,
+        disadvantage: bool, dc: int }
+    returns: { added: int, favored: bool, hindered: bool, fails: bool }
+    do:
       - emit: d20.prepare
         with:
           { roller: roller, test: test, ability: ability, skills: skills, dc: dc, bonus: bonus, advantage: advantage,
             disadvantage: disadvantage, fails: false }
-        as: { added: bonus, more: advantage, less: disadvantage, fails: fails }
-      - if: "!fails"
+        as: { added: bonus, favored: advantage, hindered: disadvantage, fails: fails }
+
+  rollTest:
+    doc: Rolls a D20 Test that has been weighed. `mode` is 1 with Advantage, -1 with Disadvantage and 0 with neither.
+    params: { roller: creature, test: d20Kind, ability: ability, skills: list<skill>, bonus: int, mode: int, dc: int }
+    returns: { natural: int, total: int, success: bool }
+    do:
+      - roll: { as: first, d: 20 }
+      - let: { second: 0 }
+      - if: "mode != 0"
         then:
-          - let: { mode: "(more ? 1 : 0) - (less ? 1 : 0)" }
-          - roll: { as: first, d: 20 }
-          - let: { second: 0 }
-          - if: "mode != 0"
-            then:
-              - roll: { as: other, d: 20 }
-              - let: { second: other }
-          - emit: d20.rolled
-            with:
-              { roller: roller, test: test, ability: ability, skills: skills, dc: dc,
-                total: "(mode > 0 ? max(first, second) : mode < 0 ? min(first, second) : first) + added",
-                first: first, second: second, bonus: added }
-            as: { one: first, two: second, added: bonus }
-          - let: { natural: "mode > 0 ? max(one, two) : mode < 0 ? min(one, two) : one" }
-          - let: { total: "natural + added" }
-          - let: { success: "total >= dc" }
-          - if: roller.watchesNatural
-            then:
-              - emit: d20.settled
-                with: { roller: roller, natural: natural }
+          - roll: { as: other, d: 20 }
+          - let: { second: other }
+      - emit: d20.rolled
+        with:
+          { roller: roller, test: test, ability: ability, skills: skills, dc: dc, mode: mode,
+            total: "standing(mode, first, second, bonus)", first: first, second: second, bonus: bonus }
+        as: { one: first, two: second, added: bonus }
+      - let: { natural: "counted(mode, one, two)" }
+      - let: { total: "natural + added" }
+      - let: { success: "total >= dc" }
+      - if: roller.watchesNatural
+        then:
+          - emit: d20.settled
+            with: { roller: roller, natural: natural }
 
   abilityTest:
     doc: >-
@@ -901,8 +961,10 @@ procedures:
       order, then the damage threshold, then Temporary Hit Points take what
       they can, and the rest comes off Hit Points. The creature that dealt it
       learns that the target resists the damage type when it is halved. A melee
-      attacker that would drop the target to 0 may knock it out instead.
+      attacker that would drop the target to 0 may knock it out instead. `dealt` is
+      what the target took, before Temporary Hit Points.
     params: { by: creature, target: creature, amount: int, damageType: damageType }
+    returns: { dealt: int }
     do:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
@@ -911,6 +973,12 @@ procedures:
       - emit: wound.incoming
         with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
+      # What the target takes off a hit comes off its whole, so each part is dealt what it adds to what is left.
+      - if: "target.blowHalved || target.blowCut > 0"
+        then:
+          - let: { sum: "target.blowSum + max(0, adjusted)" }
+          - let: { adjusted: "afterCut(sum, target.blowHalved, target.blowCut) - afterCut(target.blowSum, target.blowHalved, target.blowCut)" }
+          - set: { target.blowSum: sum }
       - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
       - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
