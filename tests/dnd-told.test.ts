@@ -321,7 +321,7 @@ describe('camouflaged ground', () => {
   });
 
   it('may be jumped over by one that knows of it, and by no other', () => {
-    const over = (seen: boolean) => offered(thorns(7, { seen }), 'jump').some((o) => (o.params.to as any).y === 2 && (o.params.to as any).x === 5);
+    const over = (seen: boolean) => offered(thorns(7, { seen, b: { fields: { ability: { str: 20, dex: 14, con: 12, int: 10, wis: 13, cha: 8 } } } }), 'jump').some((o) => (o.params.to as any).y === 2 && (o.params.to as any).x === 5);
     expect([over(true), over(false)]).toEqual([true, false]);
   });
 

@@ -94,7 +94,7 @@ reactions:
   - on: spell.ended
     when: "spell.hidden"
     do:
-      - set: { caster.snags: "caster.snags.filter(c, !(c in work.laid))" }
+      - set: { caster.snags: "caster.snags.filter(c, onMap(c) && cellAt(c).snag)" }
       - withdraw: { to: caster, report: glyphs, key: work.id }
       - if: "recallOf(caster).glyphs.exists(r, r.key == work.id)"
         then:
