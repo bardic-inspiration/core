@@ -322,7 +322,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, c.key)"
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self).map(c, c.key)"
     gate: "reports.looseMark.size() > 0 && reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"
     effects:
       - each: mark

@@ -7,7 +7,8 @@ Part of [D&D 5e](../dnd-5e-2024.md). `modules/bard.yaml` is the Bard from level 
 ## Bardic Inspiration
 
 `inspireAlly` is a Bonus Action that gives a die to a creature within 60 feet. To one that can neither see nor hear the
-Bard, or that holds a die, nothing is given and nothing is spent. The die is the holder's: when a D20 Test fails as it
+Bard, or that holds a die, nothing is given and nothing is spent. The Bard sees as much: `uninspired` names those it has
+tried in vain, and they aren't offered again until its next turn. The die is the holder's: when a D20 Test fails as it
 stands, the holder is asked whether to add it, and it is gone an hour after it was given.
 
 `regainInspiration` (Font of Inspiration) spends a slot for a use. It is offered on the Bard's own turn.

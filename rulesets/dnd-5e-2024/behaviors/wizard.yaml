@@ -1,0 +1,11 @@
+# Scores for the Wizard's intents, laid over the default set.
+format: 4
+behaviorSet: { id: wizard }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      # The first is free of hurt to the caster, and a later one isn't, so only one with Hit Points to spare does it.
+      overchannelSpell: "hurt() ? -1 : 5"
+      holdBack: 1

@@ -650,7 +650,7 @@ entries:
     kind: statBlock
     fields: 
       { darkvision: 60, name: Mummy, creatureType: undead, size: medium, cr: "3", hitDice: 9, ac: 11, speed: 20, ability: { str: 16, dex: 8, con: 15, int: 6, wis: 12, cha: 12 },
-        saves: [wis], vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned], auras: [black-cloud-of-insects, mummy-glare] }
+        saves: [wis], vulnerable: [fire], immune: [necrotic, poison], conditionImmunities: [charmed, exhaustion, frightened, paralyzed, poisoned], auras: [mummy-glare] }
     links:
       - { rel: strikes, to: mummy-fist }
   mummy:

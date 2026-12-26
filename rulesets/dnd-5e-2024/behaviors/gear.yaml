@@ -1,0 +1,41 @@
+# Scores for the use of gear and magic items in a fight, laid over the default set. A creature uses what it can judge, which is a potion
+# for one who is Bloodied, and what is thrown, and leaves the rest to people.
+format: 4
+behaviorSet: { id: gear }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      # What can be given to another is a potion or the like.
+      use: >-
+        !friend(target) ? -5 : !reports.gear.exists(g, g.key == item && g.fields.administer) ? -1 : down(target) ? 860 : bloodied(target) ? 90 : -1
+      throwItem: "friend(target) ? -5 : 60"
+      escape: "who == reports.known[0].fields.self ? 90 : -1"
+      burst: 80
+      pickBond: "who == reports.known[0].fields.self ? 90 : -1"
+      endEffect: -1
+      tossStone: -1
+      seizeStones: -1
+      spread: -1
+      bind: -1
+      utilize: -1
+      light: -1
+      putOut: -1
+      commandWeapon: "weapon.id in reports.me[0].fields.held && seen().size() > 0 ? 200 : -1"
+      tuneBlade: -1
+      coat: -1
+      anchor: -1
+      unanchor: -1
+      raiseLadder: -1
+      throwGrapple: -1
+      takeShot: 0
+      letShot: 1
+      succeedSave: 5
+      absorbSpell: 5
+      turnSpell: 5
+      storeSpell: -1
+      breakStaff: -1
+      openFissure: "friend(target) ? -5 : 100"
+      swearEnemy: "friend(target) ? -5 : 1100 - gap(reports.me[0].fields.pos, target)"
+      drawPearl: -1

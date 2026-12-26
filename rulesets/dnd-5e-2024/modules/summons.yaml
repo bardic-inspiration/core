@@ -127,8 +127,8 @@ reactions:
 intents:
   castSummon:
     doc: >-
-      Cast a spell that brings a creature, into a free space beside one the caster knows of. It is on the caster's side,
-      plays from the caster's seat and takes its turn right after the caster's.
+      Cast a spell that brings a creature, into a free space beside one the caster knows of, which is asked for next. It is on
+      the caster's side, plays from the caster's seat and takes its turn right after the caster's.
     actor: creature
     params:
       spell:
@@ -145,33 +145,33 @@ intents:
         type: slotPool
         in: "castPools(spell, via, slot)"
       variant: { type: string, in: "spell.variants" }
-      to:
-        type: cell
-        in: >-
-          cellsWithin(castPos(), castFeet(spell, via)).filter(p, !solid(p)
-            && reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
-            && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes)))
-    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), to)"
+    gate: >-
+      !reports.me[0].fields.crowded && somewhere(castPos(), castFeet(spell, via), ['sight', 'open', 'free', 'beside'])
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
+      - call: askSpellPlace
+        with: { caster: actor, spell: spell, via: via, needs: "['sight', 'open', 'free', 'beside']" }
+        as: { to: where, went: went }
+      - if: went
         then:
-          - each: i
-            in: "range(1 + spell.bringsPerLevel * max(0, slot - spell.level))"
-            do:
-              - call: summon
-                with: { caster: actor, spell: spell, variant: variant, to: to }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works }
+          - if: works
+            then:
+              - each: i
+                in: "range(1 + spell.bringsPerLevel * max(0, slot - spell.level))"
+                do:
+                  - call: summon
+                    with: { caster: actor, spell: spell, variant: variant, to: to }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
 
   reassertSummon:
     doc: >-

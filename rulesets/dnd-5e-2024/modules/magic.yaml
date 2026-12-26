@@ -24,6 +24,11 @@ enums:
   # What a creature has its spells from. Each class, feat and species that gives spells adds its name. `own` is nothing in
   # particular, as for a monster, whose stat block gives one ability for all it casts.
   spellSource: [own]
+  # What a place asked for (`placing`) has to be: in `sight`, `open` and not solid, on ground that `rests` a cell there,
+  # where the creature itself `fits`, `free` of every creature it knows of, `beside` one it knows of, within 30 feet of
+  # itself (`near`), or where nothing but `rock` and earth would stop a thing on its way. A place that may `rise` has a
+  # height above it, up to 100 feet.
+  placeNeed: [sight, open, rests, fits, free, beside, near, rock, rise]
 
 tables:
   # The Multiclass Spellcaster table: the slots of levels 1 to 9 at each caster level.
@@ -304,6 +309,46 @@ functions:
     type: int
     value: "reports.fitted.size() > 0 && reports.fitted[0].fields.from.size() > 0 ? reports.fitted[0].fields.takes : reports.me[0].fields.takes"
 
+  areaShots:
+    doc: >-
+      One aim for each different set of the creatures it recalls that an area it casts would catch, of those `mark` is the
+      first of. Many spells and slots share an area, so this is worked out once for each.
+    params: { shape: areaShape, reach: int, size: int, extra: int, mark: string }
+    type: list<cell>
+    value: >-
+      cel.bind(seen, recall.contact,
+        areaAims(shape, castPos(), castTakes(), shape in ['cone', 'line', 'block', 'emanation'] ? 0 : reach, size, extra,
+          seen.map(c, c.fields.pos), seen.map(c, c.fields.takes), range(seen.size()).filter(i, seen[i].key == mark)[0]))
+  # Where a creature may point (`placeAt`), by what it was told and the map alone.
+  ownSquares:
+    doc: The squares across that it takes up where it arrives, or 0 when it hasn't been told.
+    type: int
+    value: "cel.bind(g, reports.gait.filter(g, g.key == 'self'), g.size() == 0 ? 0 : g[0].fields.squares)"
+  suits:
+    doc: Whether a cell within `feet` of `from` is a place that has what it `needs`.
+    params: { p: cell, from: cell, feet: int, needs: list<placeNeed> }
+    type: bool
+    value: >-
+      onMap(p) && inBounds(p) && distance(from, p) <= feet
+        && (!('open' in needs) || !solid(p))
+        && (!('rests' in needs) || rests(p, 1))
+        && (!('fits' in needs) || (ownSquares() > 0 && fits(p, ownSquares(), reports.gait.exists(g, g.key == 'self' && g.fields.digs))))
+        && (!('free' in needs) || !reports.contact.exists(c, overlaps(p, 'fits' in needs ? ownSquares() : 1, c.fields.pos, c.fields.takes)))
+        && (!('beside' in needs) || reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5))
+        && (!('near' in needs) || feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, p, 1) <= 30)
+        && (!('rock' in needs) || (p != from && lineCells(from, p).all(q, q == from || !(cellAt(q).terrain in ['rock', 'earth']))))
+        && (!('sight' in needs) || lineOfSight(from, p))
+  somewhere:
+    doc: Whether there is any such place, so that what needs one is offered only where it can be done.
+    params: { from: cell, feet: int, needs: list<placeNeed> }
+    type: bool
+    value: "cellsWithin(from, feet).exists(p, suits(p, from, feet, needs))"
+  suitsAsked:
+    doc: Whether a cell is a place it is now asked for.
+    params: { p: cell }
+    type: bool
+    value: "cel.bind(r, reports.placing[0].fields, suits(p, r.from, r.feet, r.needs))"
+
   nearEnough:
     doc: Whether a space is within 10 feet of the creature the next target is to be near, where a feature gives one.
     params: { at: cell, takes: int }
@@ -356,6 +401,7 @@ kinds:
       castRaise: { type: int, default: 0, carry: true, doc: "How many levels higher than its slot the casting under way counts as." }
       castSpared: { type: bool, default: false, carry: true, doc: "The casting under way takes no Material component, so it consumes none." }
       castsOnly: { type: string, default: "", carry: true, doc: "What alone it is asked to cast from now (`castNow`), or ''." }
+      tookBack: { type: bool, default: false, carry: true, doc: "It took back what it had begun to cast, so `castNow` asks again." }
       lent: { type: list<string>, default: [], carry: true, doc: "The keys of the spells it was last told are lent to it (`itemSpell`)." }
       immaterial: { type: list<string>, default: [], doc: "Ids of the spells it casts with no Material component, one with a cost or consumed included." }
       farther: { type: "map<string,int>", default: {}, doc: "Feet a feature has added to the range of a spell, by the spell's id." }
@@ -593,8 +639,9 @@ kinds:
       autoSaves: { type: list<creatureType>, default: [], public: true }
       autoFails: { type: list<creatureType>, default: [], public: true }
       disadvantaged: { type: list<creatureType>, default: [], public: true, doc: Creature types that save with Disadvantage. }
-      friendly: { type: bool, default: false, public: true, doc: "It is aimed at the caster's own side, as healing is." }
-      anyone: { type: bool, default: false, public: true, doc: "It reaches a creature of either side, as a whisper does." }
+      friendly: { type: bool, default: false, public: true, doc: "It helps whom it is cast on, as healing does, so one that is charmed may cast it on its charmer." }
+      willing: { type: bool, default: false, public: true, doc: "It is cast only on a willing creature: one of the caster's side, or the caster." }
+      anyone: { type: bool, default: false, public: true, doc: "It does no harm and no good, as a whisper does, so it may be cast on its caster and on one that charms it." }
       slumber: { type: bool, default: false, public: true, doc: "It puts a creature to sleep by magic, so it passes over one that is `sleepless`." }
       unwillingSave: { type: bool, default: false, public: true, doc: "A `special` spell's unwilling target may make its save, and is left unaffected on a success." }
       advantageInFight: { type: bool, default: false, public: true, doc: The target saves with Advantage while the caster's side fights it. }
@@ -784,6 +831,11 @@ reports:
   aiming:
     recall: false
     fields: { spell: string, chosen: "list<string>", distinct: bool }
+  # A place it is asked for, by `placeAt`, before anything is paid: for `what`, a spell's id or the name of an intent that is
+  # no spell, within `feet` of `from`.
+  placing:
+    recall: false
+    fields: { what: string, from: cell, feet: int, needs: list<placeNeed> }
   # The creatures a feature lets it pick some of for a spell, told before each is asked for. `why` is `spare` or `hinder`.
   naming:
     recall: false
@@ -1134,6 +1186,8 @@ procedures:
       - if: slotted
         then:
           - set: { caster.slotSpent: true }
+      - call: tellDeed
+        with: { by: caster, did: "'cast'" }
       - emit: spell.cast
         with: { caster: caster, spell: spell, level: cast, pool: pool, heard: heard, shown: shown, countered: false, spoiled: false }
         as: { stopped: countered, botched: spoiled }
@@ -1309,16 +1363,49 @@ procedures:
       - set: { who.castsOnly: via }
       - call: refresh
         with: { who: who }
-      - let: { cast: false }
-      - if: "who.lent.size() > 0"
-        then:
+      - let: { cast: false, asks: "who.lent.size() > 0" }
+      - while: asks
+        do:
+          - set: { who.tookBack: false }
           - prompt:
               agent: who
               offer: [casting, holdCasting]
-          - let: { cast: "who.castsOnly == ''" }
+          - let: { cast: "who.castsOnly == ''", asks: who.tookBack }
+      - set: { who.tookBack: false }
       - set: { who.castsOnly: "''" }
       - call: refresh
         with: { who: who }
+
+  askPlace:
+    doc: >-
+      Asks a creature for a place within `feet` of `from` for `what`, a spell's id or an intent's name. `went` is false where
+      it took back what it had begun, which then has cost it nothing.
+    params: { who: creature, what: string, from: cell, feet: int, needs: list<placeNeed> }
+    returns: { where: cell, went: bool }
+    do:
+      - observe: { to: who, report: placing, key: "'placing'", with: { what: what, from: from, feet: feet, needs: needs } }
+      - prompt:
+          agent: who
+          offer: [placeAt, takeBack]
+          as: { spot: where, on: went }
+          default: { where: from, went: "false" }
+      - withdraw: { to: who, report: placing, key: "'placing'" }
+      - let: { where: spot, went: on }
+
+  askSpellPlace:
+    doc: Asks for a place in range of a spell about to be cast `via` one of its ways.
+    params: { caster: creature, spell: spell, via: string, needs: list<placeNeed> }
+    returns: { where: cell, went: bool }
+    do:
+      - let: { lent: "via != '' && !(via in caster.castingAs)" }
+      - let:
+          feet: >-
+            lent ? recallOf(caster).itemSpell.filter(k, k.key == via + '/' + spell.id)[0].fields.range
+              : caster.fitsSpells ? rangeFor(caster, castSource(caster, spell, via), spell) : ownFeet(spell, caster.cantripTier)
+      - call: askPlace
+        with: { who: caster, what: spell.id, from: spotOf(caster), feet: feet, needs: needs }
+        as: { spot: where, on: went }
+      - let: { where: spot, went: on }
 
   source:
     doc: >-
@@ -2383,7 +2470,7 @@ intents:
   cast:
     doc: >-
       Cast a spell at one creature it can see: a spell attack, a spell it must save
-      against, darts that cannot miss, or healing for an ally. A slot above
+      against, darts that cannot miss, or healing. A creature of any side may be its target. A slot above
       the spell's level makes it stronger, and more targets are asked for as they are due.
     actor: creature
     params:
@@ -2406,8 +2493,8 @@ intents:
         contact: contact
         in: >-
           reports.contact.filter(c, onlySelf(spell, via) ? c.key == reports.known[0].fields.self
-            : (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-              && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
+            : (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || c.fields.side == reports.known[0].fields.side
+              : spell.anyone || c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers))
               && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)).map(c, c.key)
     gate: >-
       cel.bind(me, reports.me[0].fields,
@@ -2466,11 +2553,8 @@ intents:
       at:
         type: cell
         in: >-
-          cel.bind(seen, recall.contact,
-              cel.bind(places, seen.map(c, c.fields.pos),
-                areaAims(spell.shape, castPos(), castTakes(), castFeet(spell, via), spell.size + spell.sizePerLevel * max(0, slot - spell.level),
-                  spell.shape == 'cylinder' ? spell.height : (spell.shape == 'line' ? spell.width : castTakes()),
-                  places, seen.map(c, c.fields.takes), range(seen.size()).filter(i, seen[i].key == mark)[0])))
+          areaShots(spell.shape, castFeet(spell, via), spell.size + spell.sizePerLevel * max(0, slot - spell.level),
+            spell.shape == 'cylinder' ? spell.height : (spell.shape == 'line' ? spell.width : castTakes()), mark)
     gate: "!reports.me[0].fields.crowded"
     effects: &areaCast
       - call: source
@@ -2530,7 +2614,9 @@ intents:
     effects: *areaCast
 
   castStep:
-    doc: Cast a spell that teleports the caster to an empty square it can see, such as Misty Step. It takes the lowest slot that will do.
+    doc: >-
+      Cast a spell that teleports the caster to an empty square it can see, such as Misty Step. It takes the lowest slot that
+      will do, and where to is asked next.
     actor: creature
     params:
       spell:
@@ -2546,39 +2632,72 @@ intents:
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
-      # Its whole space fits where it arrives, and no creature is there.
-      to:
+    gate: >-
+      !reports.me[0].fields.crowded && somewhere(castPos(), castFeet(spell, via), ['sight', 'fits', 'free'])
+    effects:
+      - call: askSpellPlace
+        with: { caster: actor, spell: spell, via: via, needs: "['sight', 'fits', 'free']" }
+        as: { to: where, went: went }
+      - if: went
+        then:
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: payCasting
+            with: { caster: actor, spell: spell, via: via, time: time }
+          - call: declare
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
+            as: { works: works, level: cast }
+          - if: works
+            then:
+              - emit: spell.stepping
+                with: { caster: actor, spell: spell, took: "['']" }
+                as: { along: took }
+              - call: arrive
+                with: { who: actor, to: to }
+              - each: friend
+                in: "all.creature.filter(c, c.id in along && !c.defeated)"
+                do:
+                  - call: arrive
+                    with: { who: friend, to: actor.pos }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
+
+  placeAt:
+    doc: >-
+      Point at the place asked for. `at` is the lowest cell of each upright run of cells that would do, on the ground as a
+      rule, and `up` the feet above it.
+    actor: creature
+    returns: { where: cell, went: bool }
+    params:
+      at:
         type: cell
         in: >-
-          reports.gait.filter(g, g.key == 'self').size() == 0 ? [] : cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
-            cellsWithin(castPos(), castFeet(spell, via)).filter(p, fits(p, g.squares, g.digs)
-              && !reports.contact.exists(c, overlaps(p, g.squares, c.fields.pos, c.fields.takes))))
-    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), to)"
+          cel.bind(r, reports.placing[0].fields,
+            cellsWithin(r.from, r.feet).filter(p, suitsAsked(p) && ('rise' in r.needs || !suitsAsked(p.offset(0, 0, -1)))))
+      up:
+        type: int
+        range:
+          min: 0
+          max: >-
+            cel.bind(over, space.levels - 1 - at.z,
+              5 * ('rise' in reports.placing[0].fields.needs ? min(20, over)
+                : (range(over).filter(k, !suitsAsked(at.offset(0, 0, k + 1))) + [over])[0]))
+          step: 5
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works, level: cast }
-      - if: works
+      - let: { where: "at.offset(0, 0, floorDiv(up, 5))", went: true }
+
+  takeBack:
+    doc: Think better of it. Nothing has been paid, and it chooses again what to do.
+    actor: creature
+    returns: { where: cell, went: bool }
+    effects:
+      - let: { where: actor.pos, went: false }
+      - if: "actor.castsOnly != ''"
         then:
-          - emit: spell.stepping
-            with: { caster: actor, spell: spell, took: "['']" }
-            as: { along: took }
-          - call: arrive
-            with: { who: actor, to: to }
-          - each: friend
-            in: "all.creature.filter(c, c.id in along && !c.defeated)"
-            do:
-              - call: arrive
-                with: { who: friend, to: actor.pos }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+          - set: { actor.tookBack: true }
 
   castWard:
     doc: >-
@@ -2684,8 +2803,8 @@ intents:
         in: >-
           cel.bind(a, reports.aiming[0].fields,
             cel.bind(spell, all.spell.filter(s, s.id == a.spell)[0],
-              reports.contact.filter(c, (spell.anyone || (c.fields.side == reports.known[0].fields.side) == ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']))
-                && ((spell.friendly || spell.form in ['heal', 'temporary', 'bestow']) || !(c.key in reports.me[0].fields.charmers)))
+              reports.contact.filter(c, (spell.friendly || spell.form in ['heal', 'temporary', 'bestow'] ? !spell.willing || c.fields.side == reports.known[0].fields.side
+                  : spell.anyone || c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers))
                 && (spell.form == 'attack' || c.fields.seen || c.key == reports.known[0].fields.self)
                 && (!a.distinct || !(c.key in a.chosen))
                 && nearEnough(c.fields.pos, c.fields.takes)

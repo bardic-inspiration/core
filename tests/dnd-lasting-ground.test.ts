@@ -127,9 +127,10 @@ describe('walls', () => {
 
   it('offers no height above the map', () => {
     const match = duel([stone], { space: { width: 16, height: 5, levels: 4 } });
+    choose(match, 'a', 'castWall');
     match.advance();
-    const ups = match.request().options.filter((o) => o.intent === 'castWall').map((o) => o.params.up as number);
-    expect(Math.max(...ups)).toBe(15);
+    const ups = match.request().options.filter((o) => o.intent === 'placeAt').map((o) => o.ranges!.up.max);
+    expect(new Set(ups)).toEqual(new Set([15]));
   });
 
   const breakPart = (match: Match, at: string) => {

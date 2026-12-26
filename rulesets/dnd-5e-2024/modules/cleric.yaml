@@ -42,6 +42,7 @@ kinds:
       cantripCast: { type: bool, default: false, carry: true, doc: "A Cleric cantrip is dealing its damage." }
       cantripHurt: { type: bool, default: false, carry: true, doc: "The casting under way has damaged a creature with a Cleric cantrip." }
       preserveLeft: { type: int, default: 0, carry: true, doc: Hit Points of Preserve Life not yet given out. }
+      preserved: { type: list<string>, default: [], carry: true, doc: Ids of those it has given some of them. }
       interventionRests: { type: int, default: 0, carry: true, doc: "Long Rests still to finish before Divine Intervention returns, after Wish." }
     derived:
       classLevels: { sources: { cleric: "c == 'cleric' ? self.clericLevel : 0" } }
@@ -76,7 +77,7 @@ reports:
   # What is left of Preserve Life to divide, while it is being divided.
   preserving:
     recall: false
-    fields: { left: int }
+    fields: { left: int, given: "list<string>" }
 
 reactions:
   - on: class.gained
@@ -460,18 +461,18 @@ intents:
       reports.me[0].fields.able && reports.me[0].fields.action > 0
         && reports.featureLeft.exists(f, f.key == 'channelDivinity' && f.fields.left > 0)
         && reports.lifeDomain.size() > 0
-        && reports.contact.exists(c, c.fields.seen && c.fields.hp < floorDiv(c.fields.hpMax, 2)
+        && reports.contact.exists(c, c.fields.seen && c.fields.bloodied
           && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 30)
     effects:
       - call: channel
         with: { who: actor }
-      - set: { actor.preserveLeft: "5 * actor.clericLevel" }
+      - set: { actor.preserveLeft: "5 * actor.clericLevel", actor.preserved: "[]" }
       - let: { more: true }
       - while: "more && actor.preserveLeft > 0"
         do:
           - call: refresh
             with: { who: actor }
-          - observe: { to: actor, report: preserving, key: "'preserving'", with: { left: actor.preserveLeft } }
+          - observe: { to: actor, report: preserving, key: "'preserving'", with: { left: actor.preserveLeft, given: actor.preserved } }
           - prompt:
               agent: actor
               offer: [restoreLife, stopPreserving]
@@ -484,6 +485,7 @@ intents:
         with: { who: actor }
 
   restoreLife:
+    doc: Give a Bloodied creature this many of the Hit Points. What it gives past half of the creature's maximum is lost.
     actor: creature
     returns: { again: bool }
     params:
@@ -491,22 +493,19 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.fields.seen && c.fields.hp < floorDiv(c.fields.hpMax, 2)
+          reports.contact.filter(c, c.fields.seen && c.fields.bloodied
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 30).map(c, c.key)
       amount:
         type: int
         in: >-
-          reports.preserving.size() == 0 || !reports.contact.exists(c, c.key == target) ? []
-            : range(min(reports.preserving[0].fields.left,
-              floorDiv(reports.contact.filter(c, c.key == target)[0].fields.hpMax, 2) - reports.contact.filter(c, c.key == target)[0].fields.hp)).map(i, i + 1)
+          reports.preserving.size() == 0 ? [] : range(reports.preserving[0].fields.left).map(i, i + 1)
     effects:
       - each: hurt
         in: "targets(target)"
         do:
-          - let: { given: "max(0, min(amount, min(actor.preserveLeft, floorDiv(hurt.hpMax, 2) - hurt.hp)))" }
-          - set: { actor.preserveLeft: "actor.preserveLeft - given" }
+          - set: { actor.preserveLeft: "max(0, actor.preserveLeft - amount)", actor.preserved: "actor.preserved + [hurt.id]" }
           - call: heal
-            with: { target: hurt, amount: given }
+            with: { target: hurt, amount: "max(0, min(amount, floorDiv(hurt.hpMax, 2) - hurt.hp))" }
       - let: { again: true }
   stopPreserving:
     actor: creature

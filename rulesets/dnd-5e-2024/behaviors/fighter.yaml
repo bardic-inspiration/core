@@ -4,19 +4,13 @@ behaviorSet: { id: fighter }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
 behaviors:
-  hunter:
-    scores:
-      fighterSecondWind: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax ? 150 : -1"
-      actionSurge: "reports.me[0].fields.action == 0 ? 120 : -1"
-      tacticalMind: 100
-      indomitable: 100
-      tacticalMaster: -1
-      keepStyle: 1
-      changeStyle: -1
-  skirmisher:
-    scores:
-      fighterSecondWind: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax ? 150 : -1"
-      actionSurge: "reports.me[0].fields.action == 0 ? 120 : -1"
+  company:
+    intents:
+      fighterSecondWind: "hurt() ? 1200 : -1"
+      # A second action, once the first is spent and there is somebody to spend it on.
+      actionSurge: >-
+        cel.bind(me, reports.me[0].fields, me.action == 0 && me.attacksLeft == 0 && me.left.size() == 0
+          && near(me.pos) <= reports.known[0].fields.reach ? 120 : -1)
       tacticalMind: 100
       indomitable: 100
       tacticalMaster: -1

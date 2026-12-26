@@ -1,20 +1,18 @@
-# Scores for the Monk's intents, laid over the default set's. A Bonus Action is worth less than an attack, which comes first.
+# Scores for the Monk's intents, laid over the default set's.
 format: 4
 behaviorSet: { id: monk }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
 behaviors:
-  hunter:
-    scores: &monk
-      flurryOfBlows: >-
-        reports.contact.exists(c, c.fields.side != reports.known[0].fields.side
-          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5) ? 4 : -1
-      bonusStrike: >-
-        reports.contact.exists(c, c.fields.side != reports.known[0].fields.side
-          && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5) ? 3 : -1
-      wholenessOfBody: "reports.me[0].fields.hp * 2 < reports.known[0].fields.hpMax ? 120 : -1"
-      patientDefense: -1
-      windDash: -1
+  company:
+    intents:
+      # The Bonus Action's blows come after the action's.
+      flurryOfBlows: "beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.action == 0 ? 65 : -1"
+      bonusStrike: "beset(reports.me[0].fields.pos) > 0 ? 55 : -1"
+      wholenessOfBody: "hurt() ? 1200 : -1"
+      # Guards itself only when it is badly hurt and has more than one enemy on it.
+      patientDefense: "hurt() && beset(reports.me[0].fields.pos) >= 2 ? 68 : -1"
+      windDash: "seen().size() > 0 && near(reports.me[0].fields.pos) > reports.known[0].fields.reach + reports.me[0].fields.movement ? 1010 : -1"
       stepOfTheWind: -1
       quiveringPalm: 110
       quiveringStill: -1
@@ -24,12 +22,6 @@ behaviors:
       monkStun: 1
       monkPalm: 1
       openHand: "technique == 'topple' ? 3 : 2"
-      monkRedirect: "reports.contact.filter(c, c.key == target)[0].fields.side != reports.known[0].fields.side ? 10 : -1"
+      monkRedirect: "friend(target) ? -1 : 10"
       monkRestore: 1
       windBring: -1
-  skirmisher: { scores: *monk }
-  sniper: { scores: *monk }
-  defender: { scores: *monk }
-  medic: { scores: *monk }
-  artillery: { scores: *monk }
-  controller: { scores: *monk }

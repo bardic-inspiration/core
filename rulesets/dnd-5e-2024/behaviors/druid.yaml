@@ -1,0 +1,26 @@
+# Scores for the Druid's intents, laid over the default set. A Circle of the Land druid fights better as itself than as a
+# Beast, so it keeps its shape.
+format: 4
+behaviorSet: { id: druid }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      wildShape: -1
+      leaveShape: -1
+      wildResurgence: -1
+      resurgenceSlot: -1
+      natureMagician: -1
+      primalStrike: "damage == 'none' ? 0 : 5"
+      # Hurts the enemies about a creature and heals one friend there.
+      landsAid: >-
+        cel.bind(there, recall.contact.filter(c, c.key == mark).map(c, c.fields.pos),
+          there.size() == 0 ? -1 : cel.bind(about, reports.contact.filter(c, distance(c.fields.pos, there[0]) <= 10),
+            cel.bind(some, about.filter(c, c.key in seen()).size() * 40 + (about.exists(c, friend(c.key) && c.fields.down) ? 800
+                : about.exists(c, friend(c.key) && c.fields.bloodied) ? 60 : 0), some < 80 ? -1 : 20 + some)))
+      aidHarm: "friend(target) ? -5 : 10"
+      aidHeal: "!friend(target) ? -5 : down(target) ? 30 : bloodied(target) ? 20 : 5"
+      aidNoMore: 0
+      natureSanctuary: -1
+      moveSanctuary: -1

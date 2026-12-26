@@ -73,12 +73,12 @@ describe('readYaml, readProject, and loadProject', () => {
     // dnd-5e-2024 has behaviors/rally.yaml requiring extension `rally`.
     const baseDnd = loadProject(rulesetDir('dnd-5e-2024'));
     expect(baseDnd.registry.id).toBe('dnd-5e-2024');
-    expect(unplaced(baseDnd.behaviors.sets)).toEqual(['default']);
+    expect(unplaced(baseDnd.behaviors.sets)).toEqual(['default', 'feats', 'gear', 'spells']);
     expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['devils-court', 'gatehouse', 'mage-duel', 'pack-ambush', 'ravine-bridge', 'sunken-crypt', 'worg-vs-scout']);
 
     const withExt = loadProject(rulesetDir('dnd-5e-2024'), { extensions: ['rally'] });
     expect(withExt.registry.intents.has('rally')).toBe(true);
-    expect(unplaced(withExt.behaviors.sets)).toEqual(['default', 'rally']);
+    expect(unplaced(withExt.behaviors.sets)).toEqual(['default', 'feats', 'gear', 'rally', 'spells']);
   });
 
   it('loadProject merges behaviorSets with default first, supports explicit options, and passes host', () => {

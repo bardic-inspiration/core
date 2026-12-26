@@ -4,6 +4,9 @@ module: { id: spells-5-wish, title: "Wish and Simulacrum" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-5]
 
+enums:
+  wishUse: [none, spell, place, health, resistance, immunity]
+
 kinds:
   creature:
     fields:
@@ -18,6 +21,12 @@ kinds:
       resisting: { sources: { wished: "t in self.wished" } }
       noRestRecovery: { sources: { snow: "self.madeOfSnow" } }
       muted: { sources: { snow: "self.madeOfSnow" } }
+
+reports:
+  # The spell a Wish is to duplicate, told while it is asked whom at.
+  wishing:
+    recall: false
+    fields: { spell: string }
 
 procedures:
   enduresWish:
@@ -63,6 +72,128 @@ procedures:
       - if: "caster.castRange >= 0"
         then:
           - set: { caster.castRange: "rangeFor(caster, caster.castFrom, spell)" }
+
+  wishAtOne:
+    doc: >-
+      The effect of a spell a Wish duplicates, with none of its requirements, on the creature aimed at. `variant` is the
+      shape, for a spell that gives one.
+    params: { caster: creature, spell: spell, variant: string, target: string }
+    do:
+      - call: wishFor
+        with: { caster: caster, spell: spell }
+      - each: victim
+        in: "all.creature.filter(c, c.id == target)"
+        do:
+          - call: choose
+            with: { caster: caster, spell: spell }
+            as: { form: picked }
+          - if: "form.form == 'area'"
+            then:
+              - call: chooseType
+                with: { caster: caster, spell: form }
+                as: { damageType: chosen }
+              - call: feel
+                with: { who: caster, cells: "form.reach == 'self' ? [victim.pos].filter(c, false) : firstForce(caster.pos, victim.pos)" }
+              - call: spellArea
+                with:
+                  caster: caster
+                  spell: form
+                  level: form.level
+                  from: "form.reach == 'self' ? caster.pos : originAt(caster.pos, victim.pos)"
+                  aim: "form.reach == 'self' ? victim.pos : originAt(caster.pos, victim.pos)"
+                  damageType: damageType
+          - if: "form.form == 'shape'"
+            then:
+              - call: reshape
+                with: { caster: caster, spell: form, variant: variant, target: victim }
+          - if: "!(form.form in ['area', 'shape'])"
+            then:
+              - call: resolveSpell
+                with: { caster: caster, spell: form, level: form.level, target: victim }
+      - call: lapse
+
+  wishAtPlace:
+    doc: >-
+      The effect of a spell a Wish duplicates that is aimed at a place: what it brings, the wall it raises or the space it
+      takes the caster to.
+    params: { caster: creature, spell: spell, variant: string, at: cell }
+    do:
+      - call: wishFor
+        with: { caster: caster, spell: spell }
+      - if: "spell.form == 'summon'"
+        then:
+          - call: summon
+            with: { caster: caster, spell: spell, variant: variant, to: at }
+      - if: "spell.form == 'wall'"
+        then:
+          - call: putUpWall
+            with: { caster: caster, spell: spell, at: at }
+      - if: "spell.form == 'step' && fits(at, caster.squares, caster.digs)"
+        then:
+          - call: arrive
+            with: { who: caster, to: at }
+      - call: lapse
+
+  wishForHealth:
+    doc: >-
+      The caster and up to twenty creatures it can see regain all their Hit Points, and what Greater Restoration ends is
+      ended.
+    params: { caster: creature, wish: spell, slot: int }
+    do:
+      - let:
+          chosen: >-
+            all.creature.filter(c, !c.dead && (c.id == caster.id || c.side == caster.side && caster.sees.exists(s, s.id == c.id)))
+      - each: who
+        in: "range(min(chosen.size(), 21))"
+        do:
+          - let: { one: "chosen[who]" }
+          - set: { one.hpDrain: 0, one.exhaustion: 0 }
+          - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
+          - each: ill
+            in: "one.effects.filter(e, e.condition == 'charmed' || e.condition == 'petrified')"
+            do:
+              - destroy: ill
+          - call: liftCurse
+            with: { target: one }
+          - call: healBySpell
+            with: { caster: caster, spell: wish, level: slot, target: one, amount: one.hpMax }
+      - call: enduresWish
+        with: { caster: caster }
+
+  wishForResistance:
+    doc: >-
+      Up to ten creatures it can see gain Resistance to a damage type for good.
+    params: { caster: creature, harm: damageType }
+    do:
+      - let:
+          chosen: >-
+            all.creature.filter(c, !c.dead && (c.id == caster.id || c.side == caster.side && caster.sees.exists(s, s.id == c.id)))
+      - each: who
+        in: "range(min(chosen.size(), 10))"
+        do:
+          - let: { one: "chosen[who]" }
+          - set: { one.wished: "one.wished + [harm]" }
+      - call: enduresWish
+        with: { caster: caster }
+
+  wishForImmunity:
+    doc: >-
+      Up to ten creatures it can see are immune to one spell for 8 hours.
+    params: { caster: creature, against: spell }
+    do:
+      - let:
+          chosen: >-
+            all.creature.filter(c, !c.dead && (c.id == caster.id || c.side == caster.side && caster.sees.exists(s, s.id == c.id)))
+      - each: who
+        in: "range(min(chosen.size(), 10))"
+        do:
+          - let: { one: "chosen[who]" }
+          - if: "one.wishWardLeft == 0"
+            then:
+              - set: { game.spellWards: "game.spellWards + 1" }
+          - set: { one.wishWard: "one.wishWard + [against.id]", one.wishWardLeft: 28800 }
+      - call: enduresWish
+        with: { caster: caster }
 
 reactions:
   - on: spell.cast
@@ -113,252 +244,167 @@ reactions:
       - set: { target.dead: true, target.defeated: true }
 
 intents:
+  castWish:
+    doc: >-
+      Cast Wish. What for is asked next, by one of the intents of `wishes`, and then at whom or where, if it copies a spell.
+      It can be taken back at each step.
+    actor: creature
+    params:
+      spell: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
+      via: { type: string, in: "castWays(spell)" }
+      slot:
+        type: int
+        in: "castLevels(spell, via)"
+      pool:
+        type: slotPool
+        in: "castPools(spell, via, slot)"
+    effects:
+      - prompt:
+          agent: actor
+          offer: [wishes, takeBack]
+          as: { use: use, copied: copied, form: form, kind: kind }
+          default: { use: "'none'", copied: "spell", form: "''", kind: "'force'" }
+      - let: { went: "use != 'none'", target: "''", at: actor.pos }
+      - if: "use == 'spell'"
+        then:
+          - observe: { to: actor, report: wishing, key: "'wishing'", with: { spell: copied.id } }
+          - prompt:
+              agent: actor
+              offer: [wishAt, takeBack]
+              as: { target: whom, went: went }
+              default: { whom: "''", went: "false" }
+          - withdraw: { to: actor, report: wishing, key: "'wishing'" }
+      - if: "use == 'immunity'"
+        then:
+          - prompt:
+              agent: actor
+              offer: [wishAgainst, takeBack]
+              as: { copied: copied, went: went }
+              default: { copied: copied, went: "false" }
+      - if: "use == 'place'"
+        then:
+          - call: askPlace
+            with:
+              who: actor
+              what: copied.id
+              from: actor.pos
+              feet: copied.range
+              needs: >-
+                copied.form == 'wall' ? ['sight', 'open', 'rests', 'rise'] : copied.form == 'step' ? ['sight', 'fits', 'free']
+                  : ['sight', 'open', 'free']
+            as: { at: where, went: went }
+      - if: went
+        then:
+          - call: source
+            with: { caster: actor, via: via, spell: spell }
+            as: { time: time, heard: heard, shown: shown, was: was, had: had }
+          - call: wishes
+            with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
+            as: { works: works }
+          - if: "works && use == 'spell'"
+            then:
+              - call: wishAtOne
+                with: { caster: actor, spell: copied, variant: form, target: target }
+          - if: "works && use == 'place'"
+            then:
+              - call: wishAtPlace
+                with: { caster: actor, spell: copied, variant: form, at: at }
+          - if: "works && use == 'health'"
+            then:
+              - call: wishForHealth
+                with: { caster: actor, wish: spell, slot: slot }
+          - if: "works && use == 'resistance'"
+            then:
+              - call: wishForResistance
+                with: { caster: actor, harm: kind }
+          - if: "works && use == 'immunity'"
+            then:
+              - call: wishForImmunity
+                with: { caster: actor, against: copied }
+          - call: finish
+            with: { caster: actor, via: via, was: was, had: had }
+          - call: refresh
+            with: { who: actor }
+
   wishSpell:
     doc: >-
       Wish's basic use: the effect of any other spell of level 8 or lower, with none of its requirements, at a creature
-      it can see. It lasts, and takes Concentration, as that spell does. `variant` is the shape, for a spell that gives one.
+      it can see, which is asked for next. It lasts, and takes Concentration, as that spell does. `variant` is the shape,
+      for a spell that gives one.
     actor: creature
+    returns: { use: wishUse, copied: spell, form: string }
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       spell:
         type: spell
         in: >-
           all.spell.filter(s, s.level <= 8 && s.id != 'wish'
             && s.form in ['attack', 'save', 'darts', 'heal', 'temporary', 'bestow', 'special', 'area', 'shape'])
-      via: { type: string, in: "castWays(wish)" }
-      slot:
-        type: int
-        in: "castLevels(wish, via)"
-      pool:
-        type: slotPool
-        in: "castPools(wish, via, slot)"
       variant: { type: string, in: "spell.form == 'shape' ? spell.variants : ['']" }
+    effects:
+      - let: { use: "'spell'", copied: spell, form: variant }
+
+  wishAt:
+    doc: The creature a spell that Wish duplicates is aimed at.
+    actor: creature
+    returns: { whom: string, went: bool }
+    params:
       target:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, spell.reach == 'self' && spell.form != 'area' ? c.key == reports.known[0].fields.self
-            : c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key)
+          cel.bind(spell, all.spell.filter(s, s.id == reports.wishing[0].fields.spell)[0],
+            reports.contact.filter(c, spell.reach == 'self' && spell.form != 'area' ? c.key == reports.known[0].fields.self
+              : c.fields.seen || c.key == reports.known[0].fields.self).map(c, c.key))
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: wish }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
-        then:
-          - call: wishFor
-            with: { caster: actor, spell: spell }
-          - each: victim
-            in: "targets(target)"
-            do:
-              - call: choose
-                with: { caster: actor, spell: spell }
-                as: { form: picked }
-              - if: "form.form == 'area'"
-                then:
-                  - call: chooseType
-                    with: { caster: actor, spell: form }
-                    as: { damageType: chosen }
-                  - call: feel
-                    with: { who: actor, cells: "form.reach == 'self' ? [victim.pos].filter(c, false) : firstForce(actor.pos, victim.pos)" }
-                  - call: spellArea
-                    with:
-                      caster: actor
-                      spell: form
-                      level: form.level
-                      from: "form.reach == 'self' ? actor.pos : originAt(actor.pos, victim.pos)"
-                      aim: "form.reach == 'self' ? victim.pos : originAt(actor.pos, victim.pos)"
-                      damageType: damageType
-              - if: "form.form == 'shape'"
-                then:
-                  - call: reshape
-                    with: { caster: actor, spell: form, variant: variant, target: victim }
-              - if: "!(form.form in ['area', 'shape'])"
-                then:
-                  - call: resolveSpell
-                    with: { caster: actor, spell: form, level: form.level, target: victim }
-          - call: lapse
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+      - let: { whom: "(targets(target).map(c, c.id) + [''])[0]", went: true }
 
   wishPlace:
     doc: >-
-      Wish's basic use for a spell aimed at a place: what it brings, the wall it raises or the
-      space it takes the caster to. `variant` names what it brings and `up` how high a wall starts.
+      Wish's basic use for a spell aimed at a place, which is asked for next: what it brings, named by `variant`, the wall
+      it raises or the space it takes the caster to.
     actor: creature
+    returns: { use: wishUse, copied: spell, form: string }
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
       spell:
         type: spell
         in: "all.spell.filter(s, s.level <= 8 && s.form in ['summon', 'wall', 'step'])"
-      via: { type: string, in: "castWays(wish)" }
-      slot:
-        type: int
-        in: "castLevels(wish, via)"
-      pool:
-        type: slotPool
-        in: "castPools(wish, via, slot)"
       variant: { type: string, in: "spell.form == 'summon' ? spell.variants : ['']" }
-      at:
-        type: cell
-        in: "cellsWithin(reports.me[0].fields.pos, spell.range).filter(q, inBounds(q) && !solid(q) && lineOfSight(reports.me[0].fields.pos, q))"
-      up: { type: int, range: { min: 0, max: 100, step: 5 } }
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: wish }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
-        then:
-          - call: wishFor
-            with: { caster: actor, spell: spell }
-          - if: "spell.form == 'summon'"
-            then:
-              - call: summon
-                with: { caster: actor, spell: spell, variant: variant, to: at }
-          - if: "spell.form == 'wall'"
-            then:
-              - call: putUpWall
-                with: { caster: actor, spell: spell, at: at, up: up }
-          - if: "spell.form == 'step' && fits(at, actor.squares, actor.digs)"
-            then:
-              - call: arrive
-                with: { who: actor, to: at }
-          - call: lapse
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+      - let: { use: "'place'", copied: spell, form: variant }
 
   wishHealth:
     doc: >-
       Wish for Instant Health: the caster and up to twenty creatures it can see regain all their Hit Points, and what
       Greater Restoration ends is ended.
     actor: creature
-    params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
-      via: { type: string, in: "castWays(wish)" }
-      slot:
-        type: int
-        in: "castLevels(wish, via)"
-      pool:
-        type: slotPool
-        in: "castPools(wish, via, slot)"
+    returns: { use: wishUse }
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: wish }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
-        then:
-          - let:
-              chosen: >-
-                all.creature.filter(c, !c.dead && (c.id == actor.id || c.side == actor.side && actor.sees.exists(s, s.id == c.id)))
-          - each: who
-            in: "range(min(chosen.size(), 21))"
-            do:
-              - let: { one: "chosen[who]" }
-              - set: { one.hpDrain: 0, one.exhaustion: 0 }
-              - set: { "one.abilityDrain['str']": "one.withered > 0 ? one.abilityDrain['str'] : 0", "one.abilityDrain['dex']": "0", "one.abilityDrain['con']": "0", "one.abilityDrain['int']": "0", "one.abilityDrain['wis']": "0", "one.abilityDrain['cha']": "0" }
-              - each: ill
-                in: "one.effects.filter(e, e.condition == 'charmed' || e.condition == 'petrified')"
-                do:
-                  - destroy: ill
-              - call: liftCurse
-                with: { target: one }
-              - call: healBySpell
-                with: { caster: actor, spell: wish, level: slot, target: one, amount: one.hpMax }
-          - call: enduresWish
-            with: { caster: actor }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+      - let: { use: "'health'" }
 
   wishResist:
     doc: "Wish for Resistance: up to ten creatures it can see gain Resistance to a damage type for good."
     actor: creature
+    returns: { use: wishUse, kind: damageType }
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
-      via: { type: string, in: "castWays(wish)" }
-      slot:
-        type: int
-        in: "castLevels(wish, via)"
-      pool:
-        type: slotPool
-        in: "castPools(wish, via, slot)"
       harm: { type: damageType, in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']" }
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: wish }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
-        then:
-          - let:
-              chosen: >-
-                all.creature.filter(c, !c.dead && (c.id == actor.id || c.side == actor.side && actor.sees.exists(s, s.id == c.id)))
-          - each: who
-            in: "range(min(chosen.size(), 10))"
-            do:
-              - let: { one: "chosen[who]" }
-              - set: { one.wished: "one.wished + [harm]" }
-          - call: enduresWish
-            with: { caster: actor }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+      - let: { use: "'resistance'", kind: harm }
 
   wishImmunity:
-    doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell for 8 hours."
+    doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell, asked for next, for 8 hours."
     actor: creature
+    returns: { use: wishUse }
+    effects:
+      - let: { use: "'immunity'" }
+
+  wishAgainst:
+    doc: The spell a Wish makes them immune to.
+    actor: creature
+    returns: { copied: spell, went: bool }
     params:
-      wish: { type: spell, in: "!hasSpell('wish') ? [] : all.spell.filter(s, s.id == 'wish' && mayCast(s))" }
-      via: { type: string, in: "castWays(wish)" }
-      slot:
-        type: int
-        in: "castLevels(wish, via)"
-      pool:
-        type: slotPool
-        in: "castPools(wish, via, slot)"
       against: { type: spell, in: "all.spell.filter(s, s.id != 'wish')" }
     effects:
-      - call: source
-        with: { caster: actor, via: via, spell: wish }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: wishes
-        with: { caster: actor, spell: wish, level: slot, pool: pool, via: via, time: time, heard: heard, shown: shown }
-        as: { works: works }
-      - if: works
-        then:
-          - let:
-              chosen: >-
-                all.creature.filter(c, !c.dead && (c.id == actor.id || c.side == actor.side && actor.sees.exists(s, s.id == c.id)))
-          - each: who
-            in: "range(min(chosen.size(), 10))"
-            do:
-              - let: { one: "chosen[who]" }
-              - if: "one.wishWardLeft == 0"
-                then:
-                  - set: { game.spellWards: "game.spellWards + 1" }
-              - set: { one.wishWard: "one.wishWard + [against.id]", one.wishWardLeft: 28800 }
-          - call: enduresWish
-            with: { caster: actor }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
+      - let: { copied: against, went: true }
 
   makeSimulacrum:
     doc: >-
@@ -443,5 +489,7 @@ intents:
                 with: { target: it, amount: points }
 
 menus:
-  turn: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]
-  casting: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]
+  turn: [castWish]
+  casting: [castWish]
+  # What a Wish is for.
+  wishes: [wishSpell, wishPlace, wishHealth, wishResist, wishImmunity]

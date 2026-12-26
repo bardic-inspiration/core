@@ -65,6 +65,7 @@ kinds:
       discoveries: { type: "list<string>", default: [], doc: Ids of its Magical Discoveries. }
       bardicDie: { type: int, default: 0, carry: true, doc: "The sides of the Bardic Inspiration die it holds, or 0." }
       bardicUntil: { type: int, default: 0, carry: true, doc: The time at which that die is gone. }
+      uninspired: { type: "list<string>", default: [], carry: true, doc: Ids of those it has tried to inspire this turn in vain. }
     derived:
       classLevels: { sources: { bard: "c == 'bard' ? self.bardLevel : 0" } }
       classHitDie: { sources: { bard: "c == 'bard' ? 8 : 0" } }
@@ -93,6 +94,10 @@ reports:
   bardicHeld:
     recall: false
     fields: { die: int }
+  # Those it has tried to inspire this turn and seen take nothing from it.
+  uninspired:
+    recall: false
+    fields: { who: "list<string>" }
   # A roll it may add a die to or take one from, and whose it is.
   bardicChance:
     recall: false
@@ -234,8 +239,13 @@ reactions:
 
   - on: creature.told
     doc: It is told of a die it holds, and a Bard of the slots it may turn into one.
-    when: "who.bardicDie > 0 || who.bardLevel >= 5"
+    when: "who.bardicDie > 0 || who.bardLevel > 0"
     do:
+      - if: "who.uninspired.size() > 0"
+        then:
+          - observe: { to: who, report: uninspired, key: "'uninspired'", with: { who: who.uninspired } }
+        else:
+          - withdraw: { to: who, report: uninspired, key: "'uninspired'" }
       - if: "who.bardicDie > 0 && game.time < who.bardicUntil"
         then:
           - observe: { to: who, report: bardicHeld, key: "'die'", with: { die: who.bardicDie } }
@@ -251,6 +261,11 @@ reactions:
               - observe: { to: who, report: bardFont, key: "'font'", with: { levels: levels } }
             else:
               - withdraw: { to: who, report: bardFont, key: "'font'" }
+
+  - on: turn.start
+    when: "actor.uninspired.size() > 0"
+    do:
+      - set: { actor.uninspired: "[]" }
 
   # A die held is offered first, then the Bard's own, then what another takes away.
   - on: d20.rolled
@@ -577,14 +592,16 @@ intents:
   inspireAlly:
     doc: >-
       Bardic Inspiration, a Bonus Action. It gives a die to another creature within 60 feet that can see or hear it and
-      holds none. To one that can't, nothing is given and nothing is spent.
+      holds none. To one that can't, nothing is given and nothing is spent, and the Bard, who sees as much, is
+      offered it no more this turn.
     actor: creature
     params:
       target:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.key != reports.known[0].fields.self && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 60).map(c, c.key)
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && !reports.uninspired.exists(u, c.key in u.fields.who)
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 60).map(c, c.key)
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.featureLeft.exists(r, r.key == 'bardicInspiration' && r.fields.left > 0)
@@ -604,6 +621,8 @@ intents:
                 with: { creature: actor, feature: "'bardicInspiration'" }
               - call: refresh
                 with: { who: ally }
+            else:
+              - set: { actor.uninspired: "actor.uninspired + [ally.id]" }
       - call: refresh
         with: { who: actor }
 

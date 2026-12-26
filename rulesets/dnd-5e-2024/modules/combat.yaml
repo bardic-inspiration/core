@@ -15,6 +15,8 @@ uses:
   - { pattern: budget, with: { kind: creature, name: action, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: bonus, amount: 1, signal: turn.start, who: actor } }
   - { pattern: budget, with: { kind: creature, name: reaction, amount: 1, signal: turn.start, who: actor } }
+  # What a creature has seen others spend their actions on, for a behavior to learn from.
+  - { pattern: witness, with: { kind: creature, report: acted, intent: deed, slots: "16" } }
   - pattern: duration
     with: { name: exposure, target: creature, owner: creature, inverse: exposures, signal: turn.start, who: actor }
   # Speed is a stat-block number plus whatever lasting effects add or take away.
@@ -678,42 +680,70 @@ functions:
             i % 6 == 0 ? side : (i % 6 == 1 ? 0 - n : a),
             i % 6 == 2 ? side : (i % 6 == 3 ? 0 - n : (i % 6 < 2 ? a : b)),
             i % 6 == 4 ? side : (i % 6 == 5 ? 0 - n : b))))))
-  aimsFor:
+  aimsFrom:
     doc: >-
-      The aims that would catch one space, of those an area may be given. A Cone or a Line may be turned toward any cell
-      within its length of the space it comes from.
-    params: { shape: areaShape, from: cell, side: int, reach: int, size: int, extra: int, at: cell, takes: int }
+      The aims an area may be given. A Cone or a Line may be turned toward any cell within its length of the space it comes
+      from, and an area put at a point goes where the caster has a line to.
+    params: { shape: areaShape, from: cell, side: int, reach: int, size: int }
     type: list<cell>
     value: >-
-      (shape == 'emanation' ? [from]
+      shape == 'emanation' ? [from]
         : shape == 'cone' || shape == 'line' ? cellsWithin(from, size + 5 * (side - 1))
         : shape == 'block' ? blocksAbout(from, side, floorDiv(size, 5))
-        : cellsWithin(at, size + 5 * (takes - 1)).filter(p, inBounds(p) && distance(from, p) <= reach && lineOfSight(from, p)))
-      .filter(p, shape == 'sphere' && takes == 1 ? distance(p, at) <= size && lineOfSight(p, at)
-        : shape == 'cone' && takes == 1 && side == 1
-          ? p != from && inBeam(from, p.x - from.x, p.y - from.y, p.z - from.z, at) && distance(from, at) <= size && lineOfSight(from, at)
-        : catches(shape, beamFrom(shape, from, side, p), p, size, extra, at, takes))
-  areaAims:
+        : cellsWithin(from, reach).filter(p, lineOfSight(from, p))
+  nearLine:
     doc: >-
-      One aim for each different set of the spaces an area would catch, among those whose first catch is space `mark`. It
-      is the one whose farthest catch is nearest, then the first in the space's order.
+      Whether a Line from `o` toward `aim` may come near a space, which rules most aims out at once. It is never false for a
+      space the Line catches.
+    params: { o: cell, aim: cell, extra: int, at: cell, takes: int }
+    type: bool
+    # The middle of the space is put against the Line, in half cells, with room for the corners and for the Line's width.
+    value: >-
+      cel.bind(u, aim.x - o.x, cel.bind(v, aim.y - o.y, cel.bind(w, aim.z - o.z,
+        cel.bind(x, 2 * (at.x - o.x) + takes - 1, cel.bind(y, 2 * (at.y - o.y) + takes - 1, cel.bind(z, 2 * (at.z - o.z) + takes - 1,
+          cel.bind(s, x * u + y * v + z * w, cel.bind(l, u * u + v * v + w * w, cel.bind(r, 2 * takes + 2 * floorDiv(extra, 5),
+            (x * x + y * y + z * z) * l - s * s <= r * r * l)))))))))
+  areaSets:
+    doc: >-
+      One aim for each different set of the spaces an area would catch, the empty one aside. It is the one whose farthest
+      catch is nearest, then the first in the space's order.
+    params: { shape: areaShape, from: cell, side: int, reach: int, size: int, extra: int, at: "list<cell>", takes: "list<int>" }
+    type: list<cell>
+    # Every aim is put against every space, so the test is written out, as a call costs more. For an area put at a point it
+    # tries the cell of the space nearest that point, `q`, before the others.
+    value: >-
+      cel.bind(aims, aimsFrom(shape, from, side, reach, size), cel.bind(n, floorDiv(size, 5), cel.bind(h, floorDiv(n - 1, 2),
+        cel.bind(every, aims.map(p, range(at.size()).filter(j, cel.bind(a, at[j], cel.bind(t, takes[j] - 1,
+            shape == 'sphere'
+              ? cel.bind(q, cell(clamp(p.x, a.x, a.x + t), clamp(p.y, a.y, a.y + t), clamp(p.z, a.z, a.z + t)),
+                  distance(p, q) <= size && (lineOfSight(p, q) || (t > 0 && catches(shape, from, p, size, extra, a, t + 1))))
+              : shape == 'cube'
+                ? p.x - h <= a.x + t && a.x < p.x - h + n && p.y - h <= a.y + t && a.y < p.y - h + n && p.z <= a.z + t && a.z < p.z + n
+                    && (lineOfSight(p, cell(clamp(p.x, a.x, a.x + t), clamp(p.y, a.y, a.y + t), max(p.z, a.z)))
+                      || catches(shape, from, p, size, extra, a, t + 1))
+              : shape == 'cylinder'
+                ? p.z <= a.z + t && a.z < p.z + floorDiv(extra, 5)
+                    && cel.bind(q, cell(clamp(p.x, a.x, a.x + t), clamp(p.y, a.y, a.y + t), max(p.z, a.z)),
+                      distance(p, cell(q.x, q.y, p.z)) <= size && (lineOfSight(p, q) || (t > 0 && catches(shape, from, p, size, extra, a, t + 1))))
+              : shape == 'square'
+                ? p.z >= a.z && p.z <= a.z + t && p.x - h <= a.x + t && a.x < p.x - h + n && p.y - h <= a.y + t && a.y < p.y - h + n
+                    && catches(shape, from, p, size, extra, a, t + 1)
+              : shape == 'cone' || shape == 'line'
+                ? distance(from, a) <= size + 5 * (takes[j] + side - 2)
+                    && cel.bind(o, beamFrom(shape, from, side, p), (shape == 'cone' || nearLine(o, p, extra, a, t + 1)) && catches(shape, o, p, size, extra, a, t + 1))
+                : catches(shape, from, p, size, extra, a, t + 1)))).map(j, string(j)).join(',')),
+          every.distinct().filter(k, k != '').map(k,
+            cel.bind(same, range(aims.size()).filter(i, every[i] == k).map(i, aims[i]),
+              same.size() == 1 ? same[0]
+                : cel.bind(caught, range(at.size()).filter(j, catches(shape, beamFrom(shape, from, side, same[0]), same[0], size, extra, at[j], takes[j])).map(j, at[j]),
+                  sortBy(same, same.map(p, caught.map(q, distance(p, q)).max())).first())))))))
+  areaAims:
+    doc: The aims of `areaSets` whose first catch is space `mark`.
     params: { shape: areaShape, from: cell, side: int, reach: int, size: int, extra: int, at: "list<cell>", takes: "list<int>", mark: int }
     type: list<cell>
-    # A Sphere's catch of a one-cell creature is written out, and what is too far is passed over, as a call costs more.
     value: >-
-      cel.bind(points, aimsFor(shape, from, side, reach, size, extra, at[mark], takes[mark]).filter(p, !range(mark).exists(j,
-            shape == 'sphere' && takes[j] == 1 ? distance(p, at[j]) <= size && lineOfSight(p, at[j])
-              : (!(shape in ['sphere', 'cone', 'line']) || distance(shape == 'sphere' ? p : from, at[j]) <= size + 5 * (takes[j] + side - 2))
-                && catches(shape, beamFrom(shape, from, side, p), p, size, extra, at[j], takes[j]))),
-        cel.bind(hits, points.map(p, range(at.size()).filter(j, j >= mark && (
-            shape == 'sphere' && takes[j] == 1 ? distance(p, at[j]) <= size && lineOfSight(p, at[j])
-              : (!(shape in ['sphere', 'cone', 'line']) || distance(shape == 'sphere' ? p : from, at[j]) <= size + 5 * (takes[j] + side - 2))
-                && catches(shape, beamFrom(shape, from, side, p), p, size, extra, at[j], takes[j])))),
-          cel.bind(keys, hits.map(t, t.map(j, string(j)).join(',')),
-            keys.distinct().map(k,
-              cel.bind(same, range(points.size()).filter(i, keys[i] == k),
-                cel.bind(caught, hits[same[0]].map(j, at[j]),
-                  sortBy(same.map(i, points[i]), same.map(i, caught.map(q, distance(points[i], q)).max())).first()))))))
+      areaSets(shape, from, side, reach, size, extra, at, takes).filter(p, cel.bind(o, beamFrom(shape, from, side, p),
+        catches(shape, o, p, size, extra, at[mark], takes[mark]) && !range(mark).exists(j, catches(shape, o, p, size, extra, at[j], takes[j]))))
 
   mayAct:
     doc: >-
@@ -729,6 +759,8 @@ enums:
   # and `other` one that the rules give no name.
   actionKind:
     [attack, dash, disengage, dodge, help, hide, influence, magic, magicItem, ready, search, study, utilize, other]
+  # What an action looks like to those who see it taken, each the name of an intent.
+  deed: [attack, cast, dash, disengage, dodge]
   areaShape: [none, sphere, emanation, cylinder, cube, block, cone, line, square]
   # What a 5-foot cube holds. Rock stands for anything that fills its cell: a wall, a floor, a large tree.
   terrain: [open, difficult, stairs, ladder, water, bars, earth, rock]
@@ -830,7 +862,7 @@ globals:
   opportunity: { type: bool, default: false, doc: The attack about to be made is an Opportunity Attack. }
   glooms: { type: int, default: 0, doc: How many areas of magical darkness are on the map. }
   illusions: { type: int, default: 0, doc: How many illusions are on the map. }
-  round: { type: int, default: 0 }
+  round: { type: int, default: 0, public: true, doc: "Rounds begun: the clock a deed is dated by." }
   staying: { type: string, default: "", doc: The rider saving to stay on its mount. }
   saveCover: { type: int, default: 0, doc: What cover adds to the Dexterity saving throw being rolled. }
   savedFirst: { type: bool, default: false, doc: The Death Saving Throw of this turn came before what else happens as it starts. }
@@ -889,6 +921,7 @@ kinds:
       spiderClimb: { type: bool, default: false, doc: "Climbs without a check, on ceilings too." }
       amorphous: { type: bool, default: false, doc: "Moves through a space as narrow as 1 inch, so squeezing costs it nothing." }
       hold: { type: hold, default: ground, carry: true, doc: What its last step held it up by. }
+      actedCount: { type: int, default: 0, carry: true, doc: How many deeds of others it has been told of. }
       castSpace: { type: string, default: "", carry: true, doc: "The id of a creature whose space it casts its spells from, as if it were there, or '' for its own." }
       sensors: { type: list<cell>, default: [], doc: The places it has a sensor it sees from. }
       duskSensors: { type: list<cell>, default: [], doc: "Those of them that make out nothing in Darkness past 30 feet." }
@@ -1289,10 +1322,11 @@ reports:
   # A creature it can see, itself included: what shows from outside. Its key is the creature's id, so seeing the same one
   # again is recognised as the same one. A creature out of sight, or defeated, is not told, and the report it held is
   # withdrawn. What was last seen is recalled, until the creature is seen defeated or its last place is reached with
-  # nothing there. `marked` says that the next attack roll against it has Advantage.
+  # nothing there. `marked` says that the next attack roll against it has Advantage. Of its Hit Points it shows whether it is
+  # `bloodied`, and `down` at 0. `creatureType` is what it looks to be, which is that of the form it wears.
   contact:
     subject: creature
-    fields: { seen: bool, side: string, pos: cell, hp: int, hpMax: int, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool }
+    fields: { seen: bool, side: string, pos: cell, bloodied: bool, down: bool, able: bool, prone: bool, paralyzed: bool, marked: bool, invisible: bool, unconscious: bool, stable: bool, takes: int, hold: hold, rank: int, rideable: bool, trained: bool, creatureType: string }
   # The contact that is leaving its reach, told before the creature is asked for an Opportunity Attack.
   leaving:
     recall: false
@@ -2133,6 +2167,16 @@ procedures:
                 then:
                   - set: { who.action: 0, who.extras: "[]", who.extraKinds: "[]", who.extraAttacks: "[]" }
 
+  tellDeed:
+    doc: Tells each creature that sees another, or knows where it is, what it does with its action.
+    params: { by: creature, did: deed }
+    do:
+      - each: watcher
+        in: "all.creature.filter(w, w.id != by.id && w.able && (by.seenBy.exists(s, s.id == w.id) || sees(w, by)))"
+        do:
+          - call: actedTo
+            with: { to: watcher, who: by.id, did: did, at: game.round }
+
   takeAction:
     doc: >-
       Pays for an action of a kind. An additional action that allows the kind goes before one that may be anything. Where two
@@ -2202,6 +2246,18 @@ procedures:
         then:
           - call: ration
             with: { who: who, doing: "by == 'bonus' ? 'bonus' : 'action'" }
+      - if: "paid && kind == 'dash'"
+        then:
+          - call: tellDeed
+            with: { by: who, did: "'dash'" }
+      - if: "paid && kind == 'disengage'"
+        then:
+          - call: tellDeed
+            with: { by: who, did: "'disengage'" }
+      - if: "paid && kind == 'dodge'"
+        then:
+          - call: tellDeed
+            with: { by: who, did: "'dodge'" }
 
   follow:
     doc: >-
@@ -2300,6 +2356,10 @@ procedures:
                   - set: { who.routine: both, who.fired: "[]" }
                 else:
                   - set: { who.attacksLeft: "who.attacksLeft + (plain ? n - 1 : 0)", who.fired: "[]" }
+              - if: told
+                then:
+                  - call: tellDeed
+                    with: { by: who, did: "'attack'" }
               - if: "told && who.actsTold"
                 then:
                   - emit: action.taken
@@ -2824,8 +2884,8 @@ procedures:
           - if: "!c.defeated && (seen || located(who, c))"
             then:
               - let:
-                  health: "seen ? c.hp : 1"
-                  most: "seen ? c.hpMax : 1"
+                  hurt: "seen && c.bloodied"
+                  fallen: "seen && c.hp == 0"
                   ready: "seen ? c.able : true"
                   down: "seen && c.prone"
                   stiff: "seen && c.paralyzed"
@@ -2837,13 +2897,14 @@ procedures:
                     seen && c.mountable && c.riders.size() == 0 && !c.riding && !c.incapacitated
                       && ((c.curSwim == 0 && c.curFly == 0) || c.saddle == 'exotic')
                   trained: "seen && c.trained"
+                  looks: "!seen ? '' : c.shaped ? string(c.wears[0].form.creatureType) : string(c.ownCreatureType)"
               # Told only when it is new to the creature's notice, or says something new.
               - if: >-
                   !who.sees.exists(s, s.id == c.id) || !recallOf(who).contact.exists(r, r.key == c.id
-                    && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.hp == health && r.fields.hpMax == most && r.fields.side == c.side
+                    && r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
                     && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
                     && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
-                    && r.fields.rideable == rideable && r.fields.trained == trained)
+                    && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks)
                 then:
                   - observe:
                       to: who
@@ -2854,8 +2915,8 @@ procedures:
                         seen: seen
                         side: c.side
                         pos: c.pos
-                        hp: health
-                        hpMax: most
+                        bloodied: hurt
+                        down: fallen
                         able: ready
                         prone: down
                         paralyzed: stiff
@@ -2868,6 +2929,7 @@ procedures:
                         rank: tables.sizeRank[c.curSize]
                         rideable: rideable
                         trained: trained
+                        creatureType: looks
                   - link: { rel: sees, from: who, to: c }
             else:
               - withdraw: { to: who, report: contact, key: c.id }
@@ -3353,7 +3415,7 @@ procedures:
             then:
               - let:
                   second: >-
-                    all.creature.filter(c, c.id != victim.id && c.side != attacker.side && !c.defeated
+                    all.creature.filter(c, c.id != victim.id && c.id != attacker.id && !c.defeated
                       && atFeet(c, victim, 5) && atFeet(attacker, c, weapon.meleeReach)
                       && attacker.sees.exists(s, s.id == c.id) && clearLine(attacker.pos, attacker.takes, c.pos, c.takes)
                       && !attacker.effects.exists(e, e.condition == 'charmed' && 'charmed' in attacker.conditions && e.source == c)).map(c, c.id)
@@ -3894,7 +3956,7 @@ intents:
         type: string
         contact: contact
         in: &near >-
-          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5
             && clearLine(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)).map(c, c.key)
     gate: &unarmed "reports.me[0].fields.able && !reports.me[0].fields.crowded && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'unarmed' in reports.me[0].fields.left)"
@@ -4043,7 +4105,7 @@ intents:
 
   helpAttack:
     doc: >-
-      The Help action on an attack: the next attack roll an ally makes against an enemy within 5 feet of the helper has
+      The Help action on an attack: the next attack roll an ally makes against a creature within 5 feet of the helper has
       Advantage, until the helper's next turn.
     actor: creature
     params:
@@ -4068,7 +4130,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
@@ -4109,7 +4171,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
@@ -4147,7 +4209,7 @@ intents:
       target:
         type: string
         contact: contact
-        in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
+        in: "reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)).map(c, c.key)"
     gate: >-
       cel.bind(me, reports.me[0].fields,
         cel.bind(there, reports.contact.filter(c, c.key == target)[0].fields,
@@ -4662,7 +4724,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.fields.unconscious && !c.fields.stable
+          reports.contact.filter(c, c.fields.unconscious && !c.fields.stable
             && c.key != reports.known[0].fields.self && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
     gate: "reports.me[0].fields.able && !reports.me[0].fields.crowded && (reports.me[0].fields.action > 0 || 'help' in reports.me[0].fields.may)"
     effects:

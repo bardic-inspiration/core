@@ -4,28 +4,24 @@ behaviorSet: { id: paladin }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 
 behaviors:
-  hunter:
-    scores: { layOnHands: &lay "reports.contact.exists(c, c.key == target && c.fields.side == reports.known[0].fields.side && c.fields.hp * 2 <= c.fields.hpMax) ? 120 : -1",
-        liftNext: -1, liftNoMore: 1, pour: &pour "amount <= reports.cleansing[0].fields.need ? amount : -1", divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
-  skirmisher:
-    scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
-  packHunter:
-    scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
-  sniper:
-    scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
-  defender:
-    scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
-  medic:
-    scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
-  artillery:
-    scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
-  controller:
-    scores: { layOnHands: *lay, liftNext: -1, liftNoMore: 1, pour: *pour, divineSense: -1, abjureFoes: 60, abjure: 10, abjureNoMore: 0, sacredWeapon: 50,
-        sacredRadiance: -1, endSacredWeapon: -1, holyNimbus: 120, restoreHolyNimbus: -1, endHolyNimbus: -1, chooseAura: -1 }
+  company:
+    intents:
+      layOnHands: "!friend(target) ? -5 : down(target) ? 880 : bloodied(target) ? 100 : -1"
+      liftNext: -1
+      liftNoMore: 1
+      # Itself, what it lacks. One that is down, enough to stand. Another, half of what is left, since it isn't told how much that one lacks.
+      pour: >-
+        cel.bind(c, reports.cleansing[0].fields,
+          amount == (c.who == reports.known[0].fields.self ? min(c.left, reports.known[0].fields.hpMax - reports.me[0].fields.hp) : max(1, ceilDiv(c.left, 2))) ? 10 : 0)
+      divineSense: -1
+      abjureFoes: "seen().filter(f, gap(reports.me[0].fields.pos, f) <= 60).size() >= 2 ? 100 : -1"
+      abjure: 10
+      abjureNoMore: 0
+      # For the weapon it fights with, as it closes in.
+      sacredWeapon: "seen().size() > 0 && near(reports.me[0].fields.pos) <= 30 && weapon.id in reports.me[0].fields.held ? 200 : -1"
+      sacredRadiance: -1
+      endSacredWeapon: -1
+      holyNimbus: "seen().size() > 0 ? 1100 : -1"
+      restoreHolyNimbus: -1
+      endHolyNimbus: -1
+      chooseAura: -1

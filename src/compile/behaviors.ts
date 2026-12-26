@@ -12,6 +12,7 @@ import { refuse, type Issue } from '../validate.ts';
 import { RESERVED_PARAMS, callFrames } from './calls.ts';
 import { findCycles } from './checks.ts';
 import { versionSatisfies } from './layers.ts';
+import { keepable, textKey } from './memo.ts';
 import { PREDICTIONS, PREDICTOR, type Predictor } from '../runtime/predict.ts';
 import {
   CompileError, type BehaviorSpec, type CompileErrorCode, type Compiled, type Registry, type ScopeFunction,
@@ -214,7 +215,8 @@ const READING = /^(precedents\.|actors\.|behaviors\.[^.]+\.memory\.)/;
 
 /**
  * The scope a behavior set's expressions are compiled in: evidence scope with its helpers, each called by name. A
- * helper's body sees what its caller sees of the evidence, and its own params.
+ * helper's body sees what its caller sees of the evidence, and its own params, so while one decision is scored it
+ * gives one answer for one list of arguments, and that is worked out once.
  */
 function helperScope(
   registry: Registry, helpers: ReadonlyMap<string, HelperDoc>, issues: Issue[], report: Report,
@@ -235,10 +237,27 @@ function helperScope(
     if (params && type) declared.push({ name, doc, params, type });
   }
 
-  const functions = declared.map(({ name, params, type }): ScopeFunction => ({
-    name, type, params: [...params.values()],
-    call: (args) => frames.call(bodies.get(name)!, params.keys(), args),
-  }));
+  // Each decision has a predictor of its own, made as it is scored.
+  const answers = new WeakMap<object, Map<string, Map<string, unknown>>>();
+  const functions = declared.map(({ name, params, type }): ScopeFunction => {
+    const types = [...params.values()];
+    const work = (args: readonly unknown[]) => frames.call(bodies.get(name)!, params.keys(), args);
+    if (!types.every(keepable)) return { name, type, params: types, call: work };
+    return {
+      name, type, params: types,
+      call: (args) => {
+        const decision = frames.current()[PREDICTOR] as object | undefined;
+        if (!decision) return work(args);
+        let named = answers.get(decision);
+        if (!named) answers.set(decision, named = new Map());
+        let given = named.get(name);
+        if (!given) named.set(name, given = new Map());
+        const key = textKey(types, args);
+        if (!given.has(key)) given.set(key, work(args));
+        return given.get(key);
+      },
+    };
+  });
   // A behavior's scoring carries its predictor beside its evidence.
   const predicted = (target: unknown, intent?: unknown) =>
     (frames.current()[PREDICTOR] as Predictor)(frames.current(), String(target), intent === undefined ? undefined : String(intent));

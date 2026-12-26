@@ -556,7 +556,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && !(c.key in reports.me[0].fields.charmers)
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && !(c.key in reports.me[0].fields.charmers)
             && clearLine(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
             && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
               <= (weapon.ranged ? weapon.longRange : weapon.meleeReach)).map(c, c.key)
@@ -637,34 +637,39 @@ intents:
       into Difficult Terrain.
     actor: creature
     params:
-      at: { type: cell, in: "reports.sustained.exists(r, r.fields.spell == 'speak-with-plants') ? cellsWithin(reports.me[0].fields.pos, 30) : []" }
       grow: { type: bool, in: "[true, false]" }
-    gate: "reports.sustained.exists(r, r.fields.spell == 'speak-with-plants')"
+    gate: >-
+      reports.sustained.exists(r, r.fields.spell == 'speak-with-plants')
     effects:
-      - each: work
-        in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'speak-with-plants')"
-        do:
-          - if: "onMap(at) && cellAt(at).terrain == (grow ? 'open' : 'difficult')"
-            then:
-              - at: at
-                set: { terrain: "grow ? 'difficult' : 'open'" }
-              - if: grow
+      - call: askPlace
+        with: { who: actor, what: "'tendPlants'", from: actor.pos, feet: 30, needs: "[]" }
+        as: { at: where, went: went }
+      - if: went
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'speak-with-plants')"
+            do:
+              - if: "onMap(at) && cellAt(at).terrain == (grow ? 'open' : 'difficult')"
                 then:
-                  - set: { work.grown: "work.grown + [at]" }
-                else:
-                  - set: { work.cleared: "work.cleared + [at]" }
+                  - at: at
+                    set: { terrain: "grow ? 'difficult' : 'open'" }
+                  - if: grow
+                    then:
+                      - set: { work.grown: "work.grown + [at]" }
+                    else:
+                      - set: { work.cleared: "work.cleared + [at]" }
 
   shapeStone:
     doc: >-
       Cast Stone Shape on 5 feet of stone it touches, to make a passage through it or to seal an opening beside it with
-      stone.
+      stone. It takes the lowest slot that will do.
     actor: creature
     params:
       spell: { type: spell, in: "!hasSpell('stone-shape') ? [] : all.spell.filter(s, s.id == 'stone-shape' && mayCast(s))" }
       via: { type: string, in: "castWays(spell)" }
       slot:
         type: int
-        in: "castLevels(spell, via)"
+        in: "lowestOf(castLevels(spell, via))"
       pool:
         type: slotPool
         in: "castPools(spell, via, slot)"
