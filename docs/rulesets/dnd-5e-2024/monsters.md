@@ -11,7 +11,7 @@ its published numbers, its attacks and a creature that uses it.
 
 | Field | What it does |
 |---|---|
-| `traits` | `magicResistance`, `undeadFortitude`, `incorporeal`, `earthGlide`, `swarm`, `fireForm` (shares spaces), `bloodiedFury`, `sunlightSensitivity`, `diesOnlyUnregenerated`, and `amphibious`, which nothing reads yet |
+| `traits` | `magicResistance`, `undeadFortitude`, `incorporeal`, `earthGlide`, `swarm`, `fireForm` (shares spaces), `bloodiedFury`, `sunlightSensitivity`, `diesOnlyUnregenerated`, `flyby` (flying provokes no Opportunity Attack), `agile` (no movement does), and `amphibious`, which nothing reads yet |
 | `initiative` | Its Initiative modifier, where that is not its Dexterity modifier alone |
 | `regenerates`, `regenerationStops` | Hit Points it regains as its turn starts, and the damage types that stop the next one |
 | `auras` | [Auras and bursts](#auras-and-bursts) |
@@ -19,6 +19,8 @@ its published numbers, its attacks and a creature that uses it.
 | `legendaryUses`, `legendary` | [Legendary Actions](#legendary-actions) |
 | `lends`, `lendsKnown`, `lentDc` | [What it casts with no slot](#what-it-casts) |
 | `recharge`, `daily`, `dailyAs` | When each of those is spent |
+| `parry` | Its Reaction adds this to its AC against a melee hit while it holds a melee weapon |
+| `forms`, `shiftsQuick` | [Shape-Shift](#shape-shift) |
 | `charger` | It can move up to half its Speed straight toward an enemy it can see, as a Bonus Action |
 | `teleports` | Feet it teleports, as a Bonus Action, to an unoccupied space it can see. It is spent as its `recharge` of `teleport` says |
 | `absorbs`, `immutable` | Damage of these types heals it, and it can't be shape-shifted |
@@ -43,7 +45,23 @@ An `attack` says what a hit does beside its damage. `upTo`, `spares` and `spares
 | `ignites` | It starts burning |
 | `saps` | It has Disadvantage on its next attack roll before the end of its next turn |
 | `chargeFeet`, `chargeDice`, `chargeDie`, `chargeProne` | After that many feet walked straight and closer to the target, more damage and Prone |
+| `leaves` | [Afflictions](#afflictions), which wait on `saveDc` too |
+| `onlyIn` | It works only in these [forms](#shape-shift) |
 | `bloodiedDice` | The attack rolls this many dice while its monster is Bloodied |
+
+## Afflictions
+
+A `monsterAffliction` is what a hit leaves until its `ends` or `lasts`: a condition (and nothing where the target is
+immune to it), no regaining of Hit Points (`noHealing`), no Reactions or Bonus Action, feet off its Speed, moving or
+acting but not both (`oneDeed`), or a wound. A wound takes Hit Points as its bearer's turn starts, isn't given to one
+that has one, and is closed by time, by a spell that restores Hit Points, or by a Medicine check of the bearer or of
+one within 5 feet, as an action (`monsterStanch`).
+
+## Shape-Shift
+
+A stat block's `forms` are [`guise`](../dnd-5e-2024.md#changed-forms) entries. It takes one, or returns to its own
+form, as an action, or as a Bonus Action with `shiftsQuick`. An attack with `onlyIn` is offered only in the forms
+listed, where `true` is its own.
 
 ## Auras and bursts
 
@@ -80,6 +98,3 @@ The ledger's `unbuilt` monster units. Beside them:
 - The Adult Black Dragon has no Spellcasting and no Frightful Presence, since no module has built Acid Arrow, Fear or
   Vitriolic Sphere. Its Cloud of Insects doesn't give Disadvantage on Concentration.
 - A Giant Spider's Web can be escaped but not destroyed.
-- A Swarm regains no Hit Points, but can gain Temporary Hit Points.
-- A shape-shifter can't take its other forms: a form can't change a creature's size alone or take away a speed.
-- Flying out of reach provokes an Opportunity Attack all the same (Flyby).
