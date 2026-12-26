@@ -65,6 +65,18 @@ kinds:
         value: >-
           self.sorcererLevel < 2 ? 0
             : max(0, self.sorcererLevel - ('sorceryPoints' in self.usesSpent ? self.usesSpent['sorceryPoints'] : 0))
+      metaHeld:
+        type: list<metamagic>
+        doc: "The options picked that its next spell may take: one, or two while Sorcery Incarnate lets them."
+        value: >-
+          self.metaPick.size() > 1 && !(self.sorcererLevel >= 7 && self.sorcererInnate) ? [self.metaPick[0]] : self.metaPick
+      sorceryFree:
+        type: int
+        doc: "Its points no picked option is waiting on. Arcane Apotheosis waits on the dearest."
+        value: >-
+          self.sorceryPoints - max(0, self.metaPick.map(o, tables.metamagicCost[string(o)]).sum()
+            - (self.sorcererLevel >= 20 && self.sorcererInnate && self.onTurn && !self.turnFree
+              ? ([0] + self.metaPick.map(o, tables.metamagicCost[string(o)])).max() : 0))
       sorcererInnate:
         type: bool
         value: "self.sorcererLevel > 0 && self.effects.exists(e, e.innate)"
@@ -76,12 +88,12 @@ kinds:
       resisting: { sources: { sorcerer: "self.sorcererLevel >= 6 && t == string(self.sorcererElement)" } }
       swaysAttacks: { sources: { sorcerer: "self.sorcererLevel > 0 && (self.sorcererInnate || 'seeking' in self.sorcererMetamagic)" } }
       shapesSpells: { sources: { sorcerer: "self.sorcererLevel >= 2" } }
-      fitsSpells: { sources: { sorcerer: "self.metaPick.exists(o, o in ['distant', 'quickened', 'twinned'])" } }
-      castsFar: { sources: { sorcerer: "'distant' in self.metaPick" } }
-      castsQuick: { sources: { sorcerer: "'quickened' in self.metaPick && !self.leveledCast" } }
+      fitsSpells: { sources: { sorcerer: "self.metaHeld.exists(o, o in ['distant', 'quickened', 'twinned'])" } }
+      castsFar: { sources: { sorcerer: "'distant' in self.metaHeld" } }
+      castsQuick: { sources: { sorcerer: "'quickened' in self.metaHeld && !self.leveledCast" } }
       barsLeveled: { sources: { sorcerer: "self.quickenedTurn" } }
-      castsBare: { sources: { sorcerer: "'subtle' in self.metaPick" } }
-      castsHigher: { sources: { sorcerer: "'twinned' in self.metaPick ? 1 : 0" } }
+      castsBare: { sources: { sorcerer: "'subtle' in self.metaHeld" } }
+      castsHigher: { sources: { sorcerer: "'twinned' in self.metaHeld ? 1 : 0" } }
       isLent:
         sources:
           sorcerer: "self.sorcererLevel >= 18 && !('dragonCompanion' in self.usesSpent && self.usesSpent['dragonCompanion'] > 0)"
@@ -101,6 +113,7 @@ reports:
     recall: false
     fields:
       points: int
+      loose: int
       known: "list<metamagic>"
       options: "list<metamagic>"
       picks: "list<metamagic>"
@@ -139,13 +152,14 @@ procedures:
           key: "'sorcery'"
           with:
             points: points
+            loose: who.sorceryFree
             known: who.sorcererMetamagic
             options: options
             picks: who.metaPick
             convert: "spent > 0 ? range(10).filter(l, l > 0 && who.slotsLeft[l] > 0) : []"
             pact: "spent > 0 && who.pactLeft > 0 ? who.pactAt : 0"
             create: >-
-              range(6).filter(l, l > 0 && who.sorcererLevel >= tables.sorcererSlotFrom[string(l)] && points >= tables.sorcererSlotCost[string(l)])
+              range(6).filter(l, l > 0 && who.sorcererLevel >= tables.sorcererSlotFrom[string(l)] && who.sorceryFree >= tables.sorcererSlotCost[string(l)])
             innate: who.sorcererInnate
             incarnate: who.sorcererLevel >= 7
             winged: "who.effects.exists(e, e.dragonWinged)"
@@ -321,7 +335,7 @@ reactions:
           forces: "spell.form in ['save', 'area', 'wall'] || spell.unwillingSave"
       - let:
           used: >-
-            caster.metaPick.filter(o,
+            caster.metaHeld.filter(o,
               o == 'careful' || o == 'heightened' ? forces
               : o == 'distant' ? spell.reach == 'touch' || (spell.reach == 'feet' && spell.range >= 5)
               : o == 'quickened' ? spell.time == 'action' && spell.castSeconds == 0 && !caster.leveledCast
@@ -393,11 +407,12 @@ reactions:
     doc: Empowered Spell rolls some of the lowest dice again.
     when: >-
       caster.sorcererLevel >= 2 && !heals && 'empowered' in caster.sorcererMetamagic && dice.size() + moreDice.size() > 0
-        && (caster.sorceryPoints > 0 || (caster.sorcererLevel >= 20 && caster.sorcererInnate && caster.onTurn && !caster.turnFree))
+        && (caster.sorceryFree > 0
+          || (caster.sorcererLevel >= 20 && caster.sorcererInnate && caster.onTurn && !caster.turnFree && caster.metaPick.size() == 0))
     do:
       - let:
           pool: "dice + moreDice"
-          faces: "dice.map(d, spell.die) + moreDice.map(d, spell.moreDie)"
+          faces: "dice.map(d, sides) + moreDice.map(d, moreSides)"
           first: dice.size()
       - observe:
           to: caster
@@ -442,7 +457,8 @@ reactions:
     doc: Seeking Spell rolls a spell's missed attack again.
     when: >-
       test == 'attack' && roller.spellAiming && 'seeking' in roller.sorcererMetamagic && !passes(test, mode, first, second, bonus, dc)
-        && (roller.sorceryPoints > 0 || (roller.sorcererLevel >= 20 && roller.sorcererInnate && roller.onTurn && !roller.turnFree))
+        && (roller.sorceryFree > 0
+          || (roller.sorcererLevel >= 20 && roller.sorcererInnate && roller.onTurn && !roller.turnFree && roller.metaPick.size() == 0))
     do:
       - prompt:
           agent: roller
@@ -541,7 +557,7 @@ intents:
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.sorcery.exists(s, !s.fields.innate
         && (reports.featureLeft.exists(r, r.key == 'innateSorcery' && r.fields.left > 0)
-          || (s.fields.points >= 2 && s.fields.incarnate)))
+          || (s.fields.loose >= 2 && s.fields.incarnate)))
     effects:
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: ration
@@ -667,7 +683,7 @@ intents:
     actor: creature
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.featureLeft.exists(r, r.key == 'dragonWings'
-        && (r.fields.left > 0 || reports.sorcery.exists(s, s.fields.points >= 3)))
+        && (r.fields.left > 0 || reports.sorcery.exists(s, s.fields.loose >= 3)))
     effects:
       - set: { actor.bonus: "actor.bonus - 1" }
       - call: ration

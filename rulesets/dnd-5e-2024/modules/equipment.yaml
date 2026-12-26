@@ -72,6 +72,13 @@ functions:
     params: { who: creature, it: item }
     type: bool
     value: "(it.classes.size() == 0 || it.classes.exists(c, who.classed[c])) && (!it.spellcasters || who.spellcaster)"
+  proficientWith:
+    doc: Whether an attack with the weapon adds its Proficiency Bonus.
+    params: { who: creature, weapon: weapon }
+    type: bool
+    value: >-
+      weapon.category != 'improvised' && (who.weaponTrained[weapon.category]
+        || (weapon.category == 'martial' && weapon.properties.exists(p, who.martialWith[p])))
   masterable:
     doc: >-
       Whether a class's feature may unlock the mastery of a weapon's kind: one its training makes it proficient with, and

@@ -357,6 +357,13 @@ describe('Pact of the Blade', () => {
     expect(pending(match).filter((one) => one.intent === 'conjurePact').map((one) => one.params.weapon)).not.toContain('keen');
   });
 
+  it('conjures no magic weapon, though it has no bonus', () => {
+    const wounding = { id: 'wounding', kind: 'weapon', fields: { name: 'wounding', category: 'martial', dice: 1, die: 8, damageType: 'slashing', magical: true } };
+    const offered = (a: Partial<Who>) => pending(duel(3, ['pactOfTheBlade'], [], { a, more: { entities: [wounding] } })).filter((one) => one.intent === 'conjurePact').map((one) => one.params.weapon);
+    // One it holds it can bond.
+    expect([offered({}).includes('wounding'), offered({ wields: ['wounding'] }).includes('wounding')]).toEqual([false, true]);
+  });
+
   it('conjures one only into a free hand, the old one it conjured making room', () => {
     const offered = (match: Match) => pending(match).filter((one) => one.intent === 'conjurePact').map((one) => one.params.weapon).sort();
     const dirk = { id: 'dirk', kind: 'weapon', fields: { name: 'dirk', dice: 1, die: 4, damageType: 'piercing' } };
@@ -381,6 +388,15 @@ describe('Pact of the Blade', () => {
     const match = armed(17, [], [10, 4], {}, { fields: { statedAc: 15 } });
     act(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
     expect(lost(match, 'b')).toBe(7);
+  });
+
+  it('adds the Proficiency Bonus to it once, for one whose other class is proficient with it', () => {
+    const finesse = { id: 'sword', kind: 'weapon', fields: { ...blade.fields, properties: ['finesse'] } };
+    const match = duel(3, ['pactOfTheBlade'], [10, 4], { a: { fields: { classOrder: ['rogue', 'warlock'], ownRogueLevel: 1, weaponTraining: ['simple'] } }, b: { fields: { statedAc: 16 } }, more: { entities: [finesse] } });
+    act(match, 'a', 'conjurePact', { weapon: 'sword' });
+    act(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
+    // Level 4 in all: +2. Charisma +3, once. 15 misses Armor Class 16.
+    expect(signals(match, 'attack.rolled')[0].hit).toBe(false);
   });
 
   it('deals Necrotic, Psychic or Radiant damage, or its own', () => {
@@ -498,6 +514,22 @@ describe('the Fiend', () => {
       expect(fields(match, 'a').usesSpent.hurlThroughHell).toBe(1);
     });
 
+    it('breaks its Concentration and leaves it nowhere to walk while it is gone', () => {
+      // A Fiend takes no damage from it, so nothing but its being held can break its Concentration.
+      const match = duel(14, [], [15, 1, 2], { a: { wields: ['club'] }, b: { knows: ['ward'], fields: { creatureType: 'fiend' } }, more: { entities: [own('ward', { level: 0, concentration: true, lasts: 60 })] } });
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'cast', { spell: 'ward' });
+      act(match, 'b', 'endTurn');
+      act(match, 'a', 'attack', { weapon: 'club', target: 'b' });
+      const held = () => Object.values(match.state.entities).filter((one) => one.kind === 'ongoing').length;
+      expect(held()).toBe(1);
+      act(match, 'a', 'hurl');
+      expect(held()).toBe(0);
+      act(match, 'a', 'endTurn');
+      // With nothing it can do while it is gone, its turn passes.
+      expect(match.advance()!.seat).toBe('a');
+    });
+
     it('does no damage to a Fiend', () => {
       const match = hurled([15, 1, 2], { fields: { creatureType: 'fiend', hitDice: 20 } });
       act(match, 'a', 'hurl');
@@ -508,8 +540,8 @@ describe('the Fiend', () => {
       const match = hurled([15, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1]);
       act(match, 'a', 'hurl');
       act(match, 'a', 'endTurn');
-      act(match, 'b', 'endTurn');
       expect(fields(match, 'b').plane).toBe('away');
+      // It has nothing to do on its own turn, which passes.
       act(match, 'a', 'endTurn');
       expect([fields(match, 'b').plane, fields(match, 'b').pos, conditions(match, 'b')]).toEqual(['material', { x: 2, y: 2, z: 0 }, []]);
     });
@@ -585,14 +617,14 @@ describe('Gift of the Protectors', () => {
 });
 
 describe('Pact of the Chain', () => {
-  const pet = (block: string, rolls: number[], invocations: string[] = [], level = 5, b: Partial<Who> = {}) => {
+  const pet = (block: string, rolls: number[], invocations: string[] = [], level = 5, b: Partial<Who> = {}, entities: Record<string, unknown>[] = []) => {
     const { blocks, links: wires } = stock(block);
     const match = duel(level, ['pactOfTheChain', ...invocations], rolls, {
       b: { at: [3, 2], ...b },
       others: [{ id: 'p', at: [2, 3], side: 'a', fields: { statBlock: [block] } }],
       more: {
         blocks, links: [...wires, { rel: 'gives', from: 'bond', to: 'find-familiar' }, { rel: 'affects', from: 'bond', to: 'p' }],
-        entities: [spell('find-familiar', { form: 'summon', dice: 0 }), { id: 'bond', kind: 'effect', fields: { source: 'a' } }],
+        entities: [spell('find-familiar', { form: 'summon', dice: 0 }), { id: 'bond', kind: 'effect', fields: { source: 'a' } }, ...entities],
       },
     });
     return match;
@@ -627,11 +659,45 @@ describe('Pact of the Chain', () => {
     expect(lost(rend, 'b')).toBe(7);
   });
 
+  it('stings with a poison of an hour, and sleep for one who fails by 5 or more', () => {
+    const sting = (roll: number) => {
+      const match = pet('pact-pseudodragon', [roll, 1, 1], [], 5, { fields: { hitDice: 20 } });
+      act(match, 'a', 'pactStrike', { familiar: 'p', attack: 1, target: 'b' });
+      return match;
+    };
+    const given = (match: Match) => conditions(match, 'b').filter((one) => one !== 'prone' && one !== 'incapacitated').sort();
+    expect([given(sting(2)), given(sting(9))]).toEqual([['poisoned', 'unconscious'], ['poisoned']]);
+    const match = sting(9);
+    // Past the familiar's next turn, when a poison that lasted only so long would end.
+    for (let turns = 0; turns < 4; turns++) act(match, match.advance()!.seat, 'endTurn');
+    expect(conditions(match, 'b')).toEqual(['poisoned']);
+    rule(match, 'b', 'advanceTime', { seconds: 3600 });
+    expect(conditions(match, 'b')).toEqual([]);
+  });
+
+  it('wakes one its sting put to sleep when damage reaches it', () => {
+    const match = pet('pact-pseudodragon', [2, 1, 1], [], 5, { fields: { hitDice: 20 } });
+    act(match, 'a', 'pactStrike', { familiar: 'p', attack: 1, target: 'b' });
+    rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
+    expect(conditions(match, 'b')).not.toContain('unconscious');
+    expect(conditions(match, 'b')).toContain('poisoned');
+  });
+
   it('lets a Reaction halve what the familiar takes', () => {
     const match = pet('pact-imp', [], ['investmentOfTheChainMaster']);
     rule(match, 'p', 'hurt', { amount: 10, damageType: 'slashing' });
     act(match, 'a', 'shelter');
     expect([lost(match, 'p'), fields(match, 'a').reaction]).toEqual([5, 0]);
+  });
+
+  it('halves all of a blow of two damage types that reaches its familiar', () => {
+    const brand = { id: 'brand', kind: 'weapon', fields: { name: 'brand', dice: 1, die: 8, damageType: 'slashing', extraDice: 1, extraDie: 6, extraType: 'force' } };
+    const match = pet('pact-imp', [15, 6, 4], ['investmentOfTheChainMaster'], 5, { at: [3, 3], wields: ['brand'], fields: { ability: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } }, [brand]);
+    while (match.advance()!.seat !== 'b') act(match, match.advance()!.seat, 'endTurn');
+    act(match, 'b', 'attack', { weapon: 'brand', target: 'p' });
+    act(match, 'a', 'shelter');
+    // 6 Slashing is 3, and 4 Force 2.
+    expect(lost(match, 'p')).toBe(3 + 2);
   });
 });
 

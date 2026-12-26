@@ -4,7 +4,7 @@
 format: 4
 module: { id: warlock, title: Warlock }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, characters, spell-move, senses, item-powers, summons, spells-2, feats]
+requires: [core, equipment, combat, magic, characters, spell-move, senses, item-powers, summons, spells-2, feats, toolbox]
 
 enums:
   className: [warlock]
@@ -69,6 +69,8 @@ kinds:
       pactDc: { type: int, default: 0 }
       pactApplies: { type: string, default: "", doc: The condition a familiar's attack gives. }
       pactSaveOnly: { type: bool, default: false, doc: It takes no attack roll. }
+      pactLasts: { type: int, default: 0, doc: "Seconds the condition lasts, or 0 until the familiar's next turn starts." }
+      pactSleeps: { type: bool, default: false, doc: "Failing by 5 or more, one is Unconscious as long, until damage or a shake wakes it." }
 
   effect:
     fields:
@@ -91,6 +93,7 @@ kinds:
       drank: { type: bool, default: false, carry: true, doc: Lifedrinker has been used this turn. }
       hurlUsed: { type: bool, default: false, carry: true, doc: Hurl Through Hell has been tried this turn. }
       hurledBy: { type: string, default: "", carry: true, doc: Who has hurled it through Hell. }
+      sheltered: { type: bool, default: false, carry: true, doc: Its master's Reaction halves the blow under way. }
       hurlFresh: { type: bool, default: false, carry: true, doc: The turn that hurled it has not ended. }
       wasStanding: { type: bool, default: false, carry: true }
       struckBy: { type: string, default: "", carry: true }
@@ -336,7 +339,7 @@ reactions:
     doc: Fiendish Vigor takes the most its dice could.
     when: "caster.lendVia == 'fiendishVigor'"
     do:
-      - let: { dice: "dice.map(d, spell.die)", moreDice: "moreDice.map(d, spell.moreDie)" }
+      - let: { dice: "dice.map(d, sides)", moreDice: "moreDice.map(d, moreSides)" }
 
   - on: spell.rolled
     doc: Agonizing Blast.
@@ -422,12 +425,12 @@ reactions:
       - each: blade
         in: "all.weapon.filter(w, w.id == weapon)"
         do:
-          - if: "!attacker.weaponTrained[blade.category]"
+          - if: "!proficientWith(attacker, blade)"
             then:
               - let: { toHit: "toHit + attacker.pb" }
       - if: "attacker.mod['cha'] > attacker.mod[ability]"
         then:
-          - let: { toHit: "toHit + attacker.mod['cha'] - attacker.mod[ability]", ability: "'cha'" }
+          - let: { ability: "'cha'" }
       - if: "attacker.pactDamage != 'normal'"
         then:
           - let: { damageType: "string(attacker.pactDamage)" }
@@ -547,7 +550,7 @@ reactions:
                     with: { by: attacker, target: target, amount: agony, damageType: "'psychic'" }
               - if: "!target.defeated && !target.dead"
                 then:
-                  - create: { kind: effect, as: hold, fields: { source: attacker, condition: "'incapacitated'", ends: "'never'", hurled: true } }
+                  - create: { kind: effect, as: hold, fields: { source: attacker, condition: "'incapacitated'", ends: "'never'", hurled: true, stops: true } }
                   - link: { rel: affects, from: hold, to: target }
                   - set: { target.hurledBy: attacker.id, target.hurlFresh: attacker.acting }
                   - call: shiftPlane
@@ -642,6 +645,16 @@ reactions:
       - let: { lost: false }
 
   - on: wound.incoming
+    doc: "What a familiar was sheltered from is halved in all its parts."
+    when: "target.sheltered"
+    do:
+      - if: same
+        then:
+          - let: { amount: "floorDiv(amount, 2)" }
+        else:
+          - set: { target.sheltered: false }
+
+  - on: wound.incoming
     doc: "Investment of the Chain Master: a Reaction halves what its familiar takes."
     when: "target.statBlock.size() > 0 && target.effects.size() > 0"
     do:
@@ -653,7 +666,7 @@ reactions:
               - prompt: { agent: w, offer: [shelter, holdReaction], as: { chose: yes }, default: { yes: false } }
               - if: chose
                 then:
-                  - set: { w.reaction: "w.reaction - 1" }
+                  - set: { w.reaction: "w.reaction - 1", target.sheltered: true }
                   - let: { amount: "floorDiv(amount, 2)" }
 
   - on: turn.end
@@ -913,7 +926,7 @@ procedures:
       - each: attack
         in: "[pet.attacks[min(n, pet.attacks.size() - 1)]]"
         do:
-          - let: { modifier: "pet.mod[attack.ability]", ranged: "attack.ranged && !atFeet(pet, target, attack.reach)", hit: attack.pactSaveOnly, critical: false, edge: 0 }
+          - let: { modifier: "pet.mod[attack.ability]", ranged: "attack.ranged && !atFeet(pet, target, attack.reach)", hit: attack.pactSaveOnly, critical: false, edge: 0, short: 0 }
           - let: { dc: "warlockHas(master, 'investmentOfTheChainMaster') ? dcOf(master, 'warlock') : attack.pactDc" }
           - let:
               dealsAs: "kind != 'normal' && string(attack.damageType) in ['bludgeoning', 'piercing', 'slashing'] ? string(kind) : string(attack.damageType)"
@@ -929,8 +942,8 @@ procedures:
               - set: { game.saveBy: pet.id }
               - call: savingThrow
                 with: { creature: target, ability: attack.pactSave, dc: dc }
-                as: { held: saved }
-              - let: { hit: "!held" }
+                as: { held: saved, missed: margin }
+              - let: { hit: "!held", short: missed }
           - if: hit
             then:
               - let: { damage: attack.flat, second: 0 }
@@ -955,7 +968,28 @@ procedures:
                     with: { by: pet, target: target, amount: second, damageType: attack.moreType }
               - call: closeBlow
                 with: { by: pet, target: target, opened: opened, held: kept, before: before }
-              - if: "attack.pactApplies != '' && !target.defeated"
+              - if: "attack.pactApplies != '' && !target.defeated && attack.pactLasts > 0 && !target.immuneToCondition[attack.pactApplies]"
+                then:
+                  - let: { sleeps: "attack.pactSleeps && short >= 5 && !target.immuneToCondition['unconscious']" }
+                  - create:
+                      kind: effect
+                      as: given
+                      fields:
+                        condition: attack.pactApplies
+                        also: "sleeps ? 'unconscious' : 'none'"
+                        source: pet
+                        ends: "'never'"
+                        left: attack.pactLasts
+                        wakeful: sleeps
+                        shakable: sleeps
+                  - link: { rel: affects, from: given, to: target }
+                  - emit: condition.gained
+                    with: { target: target, condition: attack.pactApplies }
+                  - if: sleeps
+                    then:
+                      - emit: condition.gained
+                        with: { target: target, condition: "'unconscious'" }
+              - if: "attack.pactApplies != '' && !target.defeated && attack.pactLasts == 0"
                 then:
                   - call: impose
                     with: { target: target, condition: attack.pactApplies, source: pet, ends: "'sourceTurnStart'", lasts: 0, knockedOut: false, asleep: false }
@@ -1082,7 +1116,7 @@ intents:
     doc: A Bonus Action bonds a Melee weapon, conjured into its hand or already there.
     actor: creature
     params:
-      weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && (w.bonus == 0 || w.id in reports.known[0].fields.weapons)) : []" }
+      weapon: { type: weapon, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? all.weapon.filter(w, !w.ranged && ((w.bonus == 0 && !w.magical) || w.id in reports.known[0].fields.weapons)) : []" }
     # A weapon not already in hand needs a free one, which a conjured weapon it replaces leaves.
     gate: >-
       reports.me[0].fields.able && reports.me[0].fields.bonus > 0
@@ -1091,7 +1125,7 @@ intents:
             reports.me[0].fields.hands - (reports.pact.exists(r, r.fields.conjured in reports.me[0].fields.held) ? 1 : 0),
             reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 1)
     effects:
-      - if: "weapon.bonus == 0 || !all.creature.exists(c, c.id != actor.id && (c.pactWeapon == weapon.id || c.wields.exists(w, w.id == weapon.id)))"
+      - if: "(weapon.bonus == 0 && !weapon.magical) || !all.creature.exists(c, c.id != actor.id && (c.pactWeapon == weapon.id || c.wields.exists(w, w.id == weapon.id)))"
         then:
           - set: { actor.bonus: "actor.bonus - 1" }
           - call: warlockUnbond

@@ -816,9 +816,9 @@ signals:
     params: { creature: creature, ability: ability, dc: int, saved: bool, by: string }
     doc: "A saving throw is settled. `by` is the id of the creature that forced it, or ''."
   wound.incoming:
-    params: { by: creature, target: creature, damageType: damageType }
+    params: { by: creature, target: creature, damageType: damageType, same: bool }
     returns: { amount: int }
-    doc: Damage is about to land. A reaction may change its amount.
+    doc: "Damage is about to land. A reaction may change its amount. `same` for a later part of the blow before it."
   condition.lifting:
     params: { target: creature, held: effect, condition: condition }
     returns: { stays: bool }
@@ -1208,7 +1208,7 @@ procedures:
       - let: { close: "close || (same && target.hitMelee)", crit: "crit || (same && target.hitCritical)", held: "same && target.hitSpared", stays: game.leftBehind }
       - set: { game.leftBehind: false, game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
       - emit: wound.incoming
-        with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
+        with: { by: by, target: target, damageType: damageType, same: same, amount: "max(0, amount)" }
         as: { adjusted: amount }
       # What the target takes off a hit comes off its whole, so each part is dealt what it adds to what is left.
       - if: "target.blowHalved || target.blowCut > 0"

@@ -55,11 +55,16 @@ reactions:
   - on: blow.landed
     when: "form == 'weapon' && !target.defeated && attacker.effects.exists(e, e.gives.exists(b, b.id == 'divine-favor') && lends(e, target))"
     do:
-      - roll: { as: extra, n: "critical ? 2 : 1", d: 4 }
-      - set: { game.sameHit: "true" }
-      - call: harm
-        with: { by: attacker, target: target, amount: extra, damageType: "'radiant'" }
-      - set: { game.sameHit: "false" }
+      - each: favor
+        in: "attacker.boons.filter(b, b.id == 'divine-favor')"
+        do:
+          - call: rollSpell
+            with: { caster: attacker, spell: favor, level: favor.level, n: "critical ? 2 : 1", die: 4, damageType: "'radiant'", heals: false }
+            as: { extra: total }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: extra, damageType: "'radiant'" }
+          - set: { game.sameHit: "false" }
 
   # Conjure Minor Elementals: more damage on a hit against a creature in the Emanation, of a type chosen then.
   - on: blow.landed
@@ -70,6 +75,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, !w.casting && !w.quelled && !keptOff(w, target.pos, target.takes) && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')"
         do:
+          - let: { wielded: work.spell, slotLevel: work.level }
           - let: { dice: "(work.spell.dice + work.spell.dicePerLevel * max(0, work.level - work.spell.level)) * (critical ? 2 : 1)", die: work.spell.die }
           - call: refresh
             with: { who: attacker }
@@ -78,7 +84,9 @@ reactions:
               offer: [pickElement]
               as: { element: element }
               default: { element: "'fire'" }
-          - roll: { as: extra, n: dice, d: die }
+          - call: rollSpell
+            with: { caster: attacker, spell: wielded, level: slotLevel, n: dice, die: die, damageType: element, heals: false }
+            as: { extra: total }
           - set: { game.sameHit: "true" }
           - call: harm
             with: { by: attacker, target: target, amount: extra, damageType: element }

@@ -113,6 +113,7 @@ kinds:
       ownSpecies: { type: species, default: none, doc: The species it was born. }
       lineage: { type: lineage, default: none }
       background: { type: background, default: none }
+      stoneLeft: { type: int, default: 0, carry: true, doc: "What Stone's Endurance has still to take off the hit under way." }
     derived:
       species: { type: species, value: "self.shaped ? 'none' : self.ownSpecies", doc: "The species whose traits it has: none in another creature's form, which replaces them." }
       cantripMax: { sources: { highElf: "s == 'highElfCantrip' && self.lineage == 'highElf' ? 1 : 0" } }
@@ -276,7 +277,7 @@ reactions:
   - on: blow.landed
     doc: "A Goliath's Fire's Burn, Frost's Chill or Hill's Tumble, on a hit that damages."
     when: >-
-      attacker.lineage in ['fire', 'frost', 'hill'] && !target.defeated
+      attacker.lineage in ['fire', 'frost', 'hill'] && !target.defeated && dealt > 0
         && !('giant' in attacker.usesSpent && attacker.usesSpent['giant'] >= attacker.pb)
         && (attacker.lineage != 'hill' || (tables.sizeRank[target.curSize] <= tables.sizeRank['large'] && !target.prone))
     do:
@@ -304,6 +305,14 @@ reactions:
                 with: { by: attacker, target: target, amount: boon, damageType: "attacker.lineage == 'fire' ? 'fire' : 'cold'" }
 
   - on: wound.incoming
+    doc: "What Stone's Endurance had left over comes off the rest of the same hit."
+    when: "target.stoneLeft > 0"
+    do:
+      - let: { off: "same ? min(target.stoneLeft, amount) : 0" }
+      - set: { target.stoneLeft: "same ? target.stoneLeft - off : 0" }
+      - let: { amount: "amount - off" }
+
+  - on: wound.incoming
     doc: "Stone's Endurance takes 1d12 and the Constitution modifier off damage, as a Reaction."
     when: >-
       target.lineage == 'stone' && amount > 0 && target.reaction > 0 && !target.incapacitated
@@ -320,7 +329,9 @@ reactions:
           - call: spendTrait
             with: { creature: target, trait: "'giant'" }
           - roll: { as: endure, d: 12 }
-          - let: { amount: "max(0, amount - max(0, endure + target.mod['con']))" }
+          - let: { total: "max(0, endure + target.mod['con'])" }
+          - set: { target.stoneLeft: "max(0, total - amount)" }
+          - let: { amount: "max(0, amount - total)" }
 
   - on: damage.landed
     doc: "Storm's Thunder answers damage from a creature within 60 feet, as a Reaction."
@@ -854,9 +865,12 @@ intents:
         in: "all.creature.filter(c, c.id != actor.id && !c.defeated && catches(shape, origin, at, size, extra, c.pos, c.takes))"
         do:
           - set: { game.saveMagic: true, game.saveBy: actor.id }
+          - call: shelter
+            with: { from: actor.pos, side: actor.takes, target: caught }
           - call: savingThrow
             with: { creature: caught, ability: "'dex'", dc: "8 + actor.mod['con'] + actor.pb" }
             as: { saved: saved }
+          - set: { game.saveCover: 0 }
           - call: harm
             with: { by: actor, target: caught, amount: "afterSave(caught, 'dex', saved, true, breath)", damageType: damage }
       - call: refresh

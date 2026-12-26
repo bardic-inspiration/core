@@ -160,6 +160,17 @@ describe('the Paladin spellcaster', () => {
   });
 });
 
+describe('a smite on a thrown weapon', () => {
+  it('follows a Melee weapon thrown, as it follows one swung', () => {
+    const javelin = { id: 'javelin', kind: 'weapon', fields: { name: 'javelin', dice: 1, die: 6, damageType: 'piercing', properties: ['thrown'], range: 30, longRange: 120 } };
+    const match = pair(2, [15, 3, 4, 4], { a: { wields: ['javelin'] }, b: { at: [5, 2] }, entities: [javelin] });
+    act(match, 'a', 'attack', { weapon: 'javelin', target: 'b' });
+    while (offers(match).includes('holdReaction') && !offers(match).includes('castRider')) act(match, 'a', 'holdReaction');
+    act(match, 'a', 'castRider', { spell: 'divine-smite', pool: 'free' });
+    expect(lost(match)).toBe(3 + 3 + 8);
+  });
+});
+
 describe('Extra Attack', () => {
   it('attacks twice from level 5', () => {
     expect([4, 5].map((level) => value(pair(level), 'a', 'curAttacksPerAction'))).toEqual([1, 2]);

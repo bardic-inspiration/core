@@ -71,7 +71,9 @@ reactions:
         in: "actor.inForce.filter(e, e.gives.exists(s, s.turnDice > 0))"
         do:
           - let: { spell: "held.gives[0]", source: held.source }
-          - roll: { as: hurtBy, n: spell.turnDice, d: spell.die }
+          - call: rollSpell
+            with: { caster: source, spell: spell, level: spell.level, n: spell.turnDice, die: spell.die, damageType: "turned(held.turns, spell.damageType)", heals: false }
+            as: { hurtBy: total }
           - call: harm
             with: { by: source, target: actor, amount: hurtBy, damageType: "turned(held.turns, spell.damageType)" }
       - each: waiting
@@ -86,7 +88,9 @@ reactions:
         do:
           - let: { spell: "held.gives[0]", source: held.source, kind: "turned(held.turns, held.gives[0].damageType)" }
           - set: { held.due: "false" }
-          - roll: { as: hurtBy, n: spell.laterDice, d: spell.die }
+          - call: rollSpell
+            with: { caster: source, spell: spell, level: spell.level, n: spell.laterDice, die: spell.die, damageType: kind, heals: false }
+            as: { hurtBy: total }
           - call: harm
             with: { by: source, target: actor, amount: hurtBy, damageType: kind }
           - destroy: held

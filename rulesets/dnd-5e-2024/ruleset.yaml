@@ -120,4 +120,4 @@ open:
 # listed above adds its intents in its own file, not here.
 menus:
   turn: [attack, useAttack, attackSpot, offHandAttack, punch, grapple, shove, helpAttack, cast, castAt, castAtPoint, castWall, castStep, beginCast, keepCasting, readySpell, dismiss, shake, throwOff, moveSpell, useAgain, switchOption, order, commandReaction, castSummon, castShape, reassertSummon, command, move, jump, ride, rideDash, rideDisengage, mount, dismount, dash, specialDash, disengage, dodge, rideDodge, ready, hide, seek, nimbleEscape, nimbleHide, standUp, dropProne, breakGrapple, release, draw, stow, pickUp, extinguish, firstAid, donShield, doffShield, use, endEffect, tossStone, seizeStones, throwItem, spread, bind, escape, burst, pickBond, utilize, light, hood, aimLantern, putOut, setDown, commandWeapon, tuneBlade, takeUp, coat, anchor, unanchor, raiseLadder, throwGrapple, endTurn]
-  readied: [readyAttack, readyStrike, readyDodge, readyMove, releaseSpell, holdReaction]
+  readied: [readyAttack, readyUnarmed, readyGrapple, readyShove, readyStrike, readyDodge, readyMove, releaseSpell, holdReaction]

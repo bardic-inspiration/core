@@ -369,7 +369,9 @@ reactions:
           - call: takeNumbers
             with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
             as: { was: was, had: had }
-          - roll: { as: total, n: "12 + max(0, work.level - 7) + work.beadDice", d: burst.die }
+          - call: rollSpell
+            with: { caster: caster, spell: burst, level: work.level, n: "12 + max(0, work.level - 7) + work.beadDice", die: burst.die, damageType: burst.damageType, heals: false }
+            as: { total: total }
           - set: { game.leftBehind: true }
           - each: caught
             in: "all.creature.filter(c, !c.defeated && c.plane == areaPlane(work) && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
@@ -484,7 +486,9 @@ reactions:
   - on: spell.riding
     when: "spell.id == 'divine-smite' && target.magicType in ['fiend', 'undead'] && !target.defeated"
     do:
-      - roll: { as: extra, n: "critical ? 2 : 1", d: 8 }
+      - call: rollSpell
+        with: { caster: caster, spell: spell, level: level, n: "critical ? 2 : 1", die: 8, damageType: "'radiant'", heals: false }
+        as: { extra: total }
       - set: { game.sameHit: "true" }
       - call: harm
         with: { by: caster, target: target, amount: extra, damageType: "'radiant'" }
@@ -669,7 +673,9 @@ reactions:
       - each: vines
         in: "actor.inForce.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
         do:
-          - roll: { as: thorns, n: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", d: 6 }
+          - call: rollSpell
+            with: { caster: vines.source, spell: "vines.gives[0]", level: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", n: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", die: 6, damageType: "'piercing'", heals: false }
+            as: { thorns: total }
           - call: harmStill
             with: { by: vines.source, target: actor, amount: thorns, damageType: "'piercing'" }
   - on: turn.end
@@ -772,6 +778,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'faithful-hound' && w.caster == actor && !nulledAt(w, w.aim))"
         do:
+          - let: { wielded: work.spell, slotLevel: work.level }
           - let: { near: "all.creature.filter(c, !c.defeated && c.side != actor.side && c.plane == areaPlane(work) && feetBetween(work.aim, 1, c.pos, c.takes) <= 5 && !keptOff(work, c.pos, c.takes) && !cutOff(work.aim, 1, c.pos, c.takes) && !parted(actor, c))" }
           - if: "near.size() > 0"
             then:
@@ -783,7 +790,9 @@ reactions:
                     as: { dodged: saved }
                   - if: "!dodged"
                     then:
-                      - roll: { as: bite, n: 4, d: 8 }
+                      - call: rollSpell
+                        with: { caster: actor, spell: wielded, level: slotLevel, n: 4, die: 8, damageType: "'force'", heals: false }
+                        as: { bite: total }
                       - call: harmStill
                         with: { by: actor, target: prey, amount: bite, damageType: "'force'" }
   - on: creature.entered
@@ -845,7 +854,9 @@ reactions:
       - each: flames
         in: "target.inForce.filter(e, e.gives.exists(s, s.id in ['fire-shield-warm', 'fire-shield-chill']) && lends(e, attacker))"
         do:
-          - roll: { as: scorch, n: 2, d: 8 }
+          - call: rollSpell
+            with: { caster: target, spell: "flames.gives[0]", level: "flames.gives[0].level", n: 2, die: 8, damageType: "flames.gives.exists(s, s.id == 'fire-shield-warm') ? 'fire' : 'cold'", heals: false }
+            as: { scorch: total }
           - call: harm
             with: { by: target, target: attacker, amount: scorch, damageType: "flames.gives.exists(s, s.id == 'fire-shield-warm') ? 'fire' : 'cold'" }
 
@@ -920,7 +931,9 @@ reactions:
   - on: spell.area
     when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'forbiddance' && string(target.magicType) in work.choices"
     do:
-      - roll: { as: burn, n: 5, d: 10 }
+      - call: rollSpell
+        with: { caster: work.caster, spell: work.spell, level: work.level, n: 5, die: 10, damageType: work.damageType, heals: false }
+        as: { burn: total }
       - call: harm
         with: { by: work.caster, target: target, amount: burn, damageType: work.damageType }
 
@@ -1200,7 +1213,9 @@ reactions:
       - each: taint
         in: "attacker.effects.filter(e, e.rot > 0)"
         do:
-          - roll: { as: rotting, n: "taint.rot * (critical ? 2 : 1)", d: taint.rotDie }
+          - call: rollSpell
+            with: { caster: taint.source, spell: "taint.gives[0]", level: "taint.gives[0].level", n: "taint.rot * (critical ? 2 : 1)", die: taint.rotDie, damageType: "'necrotic'", heals: false }
+            as: { rotting: total }
           - set: { game.sameHit: "true" }
           - call: harm
             with: { by: attacker, target: target, amount: rotting, damageType: "'necrotic'" }
@@ -1655,7 +1670,9 @@ intents:
                   - if: "!slept"
                     then:
                       - set: { sleeper.resting: "'none'" }
-                      - roll: { as: terror, n: 3, d: 6 }
+                      - call: rollSpell
+                        with: { caster: actor, spell: spell, level: slot, n: 3, die: 6, damageType: "'psychic'", heals: false }
+                        as: { terror: total }
                       - call: harm
                         with: { by: actor, target: sleeper, amount: terror, damageType: "'psychic'" }
       - call: finish
@@ -1727,9 +1744,14 @@ intents:
           - call: savingThrow
             with: { creature: under, ability: "'dex'", dc: actor.spellDc }
             as: { clear: saved }
-          - roll: { as: rubble, n: 12, d: 6 }
-          - call: harm
-            with: { by: actor, target: under, amount: "afterSave(under, 'dex', clear, true, rubble)", damageType: "'bludgeoning'" }
+          - each: quake
+            in: "all.spell.filter(s, s.id == 'earthquake')"
+            do:
+              - call: rollSpell
+                with: { caster: actor, spell: quake, level: quake.level, n: 12, die: 6, damageType: "'bludgeoning'", heals: false }
+                as: { rubble: total }
+              - call: harm
+                with: { by: actor, target: under, amount: "afterSave(under, 'dex', clear, true, rubble)", damageType: "'bludgeoning'" }
           - if: "!clear && !under.defeated"
             then:
               - call: impose
@@ -2125,6 +2147,7 @@ intents:
               - each: work
                 in: blade.upheldBy
                 do:
+                  - let: { wielded: work.spell, slotLevel: work.level }
                   - call: takeNumbers
                     with: { caster: actor, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
                     as: { was: was, had: had }
@@ -2144,7 +2167,9 @@ intents:
                           - set: { game.spellRoll: "false" }
                           - if: landed
                             then:
-                              - roll: { as: flames, n: "dice * (keen ? 2 : 1)", d: 6 }
+                              - call: rollSpell
+                                with: { caster: actor, spell: wielded, level: slotLevel, n: "dice * (keen ? 2 : 1)", die: 6, damageType: "'fire'", heals: false }
+                                as: { flames: total }
                               - call: spellBlow
                                 with: { caster: actor, target: foe, using: flame, critical: keen, edge: edge, amount: "flames + actor.castingModifier", damageType: "'fire'" }
                   - call: takeNumbers

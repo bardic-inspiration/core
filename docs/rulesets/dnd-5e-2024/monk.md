@@ -6,6 +6,10 @@ Monk, levels 1 to 20, with the Warrior of the Open Hand.
 [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickMonk` is its
 [preset](../dnd-5e-2024.md#presets).
 
+It starts with the tool it chose, where the match has it: the artisan's tools from `monk-supplies` in
+[`content/monk.yaml`](../../../rulesets/dnd-5e-2024/content/monk.yaml) and `content/gear.yaml`, an instrument from
+`content/bard.yaml`.
+
 A creature with `monkLevel` has its features. `monkState` tells it what they allow now.
 
 ## In play

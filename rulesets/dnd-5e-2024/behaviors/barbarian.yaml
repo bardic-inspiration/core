@@ -13,6 +13,8 @@ behaviors:
       intimidatingPresence: "seen().filter(f, gap(reports.me[0].fields.pos, f) <= 30).size() >= 2 ? 130 : -1"
       # Advantage is worth the blows it invites, until there is little left to take them.
       recklessly: "hurt() ? -1 : 50"
+      # Strength brings the Rage Damage, or the Advantage it is about to take.
+      strongly: "reports.fury.exists(f, f.fields.raging) || !hurt() ? 40 : -1"
       brutally: 20
       brutalStrike: 10
       primally: 5

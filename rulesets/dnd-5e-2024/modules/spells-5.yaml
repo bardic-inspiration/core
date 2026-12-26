@@ -33,7 +33,6 @@ kinds:
       dispelsGloom: { type: bool, default: false, public: true, doc: It ends the Darkness of spells in its area. }
       shovesObjects: { type: int, default: 0, public: true, doc: Feet it pushes the objects wholly in its area. }
       atOnce: { type: int, default: 0, public: true, doc: "How many castings of it may be active at once, or 0 for any number." }
-      strikesWith: { type: bool, default: false, public: true, doc: Its caster makes one attack with a weapon using its spellcasting ability. }
       drains: { type: bool, default: false, public: true, doc: Its caster regains half the damage it deals. }
       bond: { type: bool, default: false, public: true, doc: Its caster takes what the creature takes. }
       breathesWater: { type: bool, default: false, public: true }
@@ -254,7 +253,9 @@ reactions:
             else:
               - if: "boon.resaveDice > 0"
                 then:
-                  - roll: { as: hurtBy, n: boon.resaveDice, d: boon.die }
+                  - call: rollSpell
+                    with: { caster: source, spell: boon, level: boon.level, n: boon.resaveDice, die: boon.die, damageType: boon.damageType, heals: false }
+                    as: { hurtBy: total }
                   - call: harm
                     with: { by: source, target: actor, amount: hurtBy, damageType: boon.damageType }
 
@@ -348,7 +349,9 @@ reactions:
           cel.bind(over, all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5 && takesIn(w, creature)),
             over.size() > 1 ? [over[over.size() - 1]] : over)
         do:
-          - roll: { as: thorns, n: work.spell.stepDice, d: work.spell.die }
+          - call: rollSpell
+            with: { caster: work.caster, spell: work.spell, level: work.level, n: work.spell.stepDice, die: work.spell.die, damageType: work.spell.damageType, heals: false }
+            as: { thorns: total }
           - call: harmStill
             with: { by: work.caster, target: creature, amount: thorns, damageType: work.spell.damageType }
 
@@ -420,11 +423,16 @@ reactions:
     do:
       - if: "attacker.cantripTier > 1 && !target.defeated && attacker.effects.exists(e, e.gives.exists(s, s.strikesWith) && lends(e, target))"
         then:
-          - roll: { as: bright, n: "(attacker.cantripTier - 1) * (critical ? 2 : 1)", d: 6 }
-          - set: { game.sameHit: "true" }
-          - call: harm
-            with: { by: attacker, target: target, amount: bright, damageType: "'radiant'" }
-          - set: { game.sameHit: "false" }
+          - each: guide
+            in: "attacker.effects.filter(e, e.gives.exists(s, s.strikesWith) && lends(e, target)).map(e, e.gives[0])"
+            do:
+              - call: rollSpell
+                with: { caster: attacker, spell: guide, level: guide.level, n: "(attacker.cantripTier - 1) * (critical ? 2 : 1)", die: 6, damageType: "'radiant'", heals: false }
+                as: { bright: total }
+              - set: { game.sameHit: "true" }
+              - call: harm
+                with: { by: attacker, target: target, amount: bright, damageType: "'radiant'" }
+              - set: { game.sameHit: "false" }
 
   # ---- Water Walk ----
   - on: creature.falling
@@ -455,7 +463,9 @@ reactions:
         do:
           - if: "actor.plane == areaPlane(work) && !keptOff(work, actor.pos, actor.takes) && work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
             then:
-              - roll: { as: flames, n: 2, d: 4 }
+              - call: rollSpell
+                with: { caster: work.caster, spell: work.spell, level: work.level, n: 2, die: 4, damageType: "'fire'", heals: false }
+                as: { flames: total }
               - call: harmStill
                 with: { by: work.caster, target: actor, amount: flames, damageType: "'fire'" }
           # The flames may have ended it, by breaking its caster's Concentration.

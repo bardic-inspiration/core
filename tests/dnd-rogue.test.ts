@@ -73,6 +73,33 @@ describe('Sneak Attack', () => {
   });
 });
 
+describe('Cunning Strike through cover', () => {
+  it('gives the target its bonus to a Dexterity save', () => {
+    const tripped = (cover: number) => {
+      const walled = { legend: { '.': {}, h: { cover } }, rows: [['........', '........', '..h.....']], levels: 1 };
+      const match = table([{ id: 'a', at: [1, 2], wields: ['bow'], fields: rogue(5) }, { id: 'b', at: [4, 2], has: 'restrained', fields: { hitDice: 40 } }],
+        { rolls: [19, 19, 2, 2, 2, 8, 8], space: walled });
+      swing(match, 'bow');
+      act(match, 'cunningStrike', { effect: 'trip' });
+      return signals(match, 'save.rolled').at(-1)!.saved;
+    };
+    expect([tripped(0), tripped(2)]).toEqual([false, true]);
+  });
+});
+
+describe('a Rogue’s weapons', () => {
+  it('is proficient with Finesse and Light Martial weapons only if it began as a Rogue', () => {
+    const attack = (classOrder: string[]) => {
+      const martial = weapon('rapier', { category: 'martial', properties: ['finesse'], damageType: 'piercing' });
+      const match = table([{ id: 'a', wields: ['rapier'], fields: rogue(1, { classOrder, weaponTraining: ['simple'] }) }, { id: 'b', fields: { statedAc: 15 } }], { rolls: [10, 1], entities: [martial] });
+      swing(match);
+      return signals(match, 'attack.rolled')[0].hit;
+    };
+    // 10 + Dexterity 3, and 2 with proficiency, against Armor Class 15.
+    expect([attack(['rogue']), attack(['wizard', 'rogue'])]).toEqual([true, false]);
+  });
+});
+
 describe('Cunning Strike', () => {
   const poisoner = { entities: [kit('kit', 'poisoners')], links: [{ rel: 'holds', from: 'a', to: 'kit' }] };
 
@@ -155,8 +182,11 @@ describe('Cunning Strike', () => {
 
     it('Knocks Out until the target takes damage', () => {
       // Seven dice less six for Knock Out leave one.
-      const match = strike('knockOut', [15, 15, 2, 2, 1, 15, 15, 1]);
+      const match = strike('knockOut', [15, 15, 2, 2, 1, 15, 15, 1], { fields: { immune: ['poison'] } });
       expect([conditions(match).includes('unconscious'), dice(match, 6).at(-1)]).toEqual([true, 1]);
+      // None of it gets through, so it is no damage.
+      rule(match, 'b', 'hurt', { amount: 5, damageType: 'poison' });
+      expect(conditions(match)).toContain('unconscious');
       rule(match, 'b', 'hurt', { amount: 1, damageType: 'fire' });
       expect(conditions(match)).not.toContain('unconscious');
     });
@@ -427,6 +457,11 @@ describe('what a Rogue starts with', () => {
     entities: [{ id: 'armory', from: 'armory' }, { id: 'kit', from: 'rogue-kit' },
       { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } }],
   } as never, { content: library });
+
+  it('has as many languages built by the preset as built by hand', () => {
+    const count = (pick: Pick) => (hero(build(new Match(reg, scene, 1), [pick])).languages as string[]).length;
+    expect(count(['quickRogue'])).toBe(count(['takeClass', { cls: 'rogue' }]));
+  });
 
   it('is Leather Armor, two Daggers, a Shortsword, a Shortbow with 20 Arrows, Thieves’ Tools, a pack and 8 GP', () => {
     const match = build(new Match(reg, scene, 1), [['quickRogue']]);

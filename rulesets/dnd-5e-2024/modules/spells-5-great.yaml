@@ -116,7 +116,7 @@ procedures:
     params: { work: ongoing }
     do:
       - set: { work.stormTurn: "work.stormTurn + 1" }
-      - let: { spell: work.spell, caster: work.caster, turn: work.stormTurn }
+      - let: { spell: work.spell, slotLevel: work.level, caster: work.caster, turn: work.stormTurn }
       - let: { below: "all.creature.filter(c, !c.defeated && c.plane == areaPlane(work) && under(work, c.pos) && !keptOff(work, c.pos, c.takes) && !parted(work.caster, c))" }
       - if: "turn == 2"
         then:
@@ -124,13 +124,17 @@ procedures:
           - each: who
             in: below
             do:
-              - roll: { as: acid, n: 4, d: 6 }
+              - call: rollSpell
+                with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
+                as: { acid: total }
               - call: harmStill
                 with: { by: caster, target: who, amount: acid, damageType: "'acid'" }
           - each: thing
             in: "all.thing.filter(t, t.id in things)"
             do:
-              - roll: { as: melt, n: 4, d: 6 }
+              - call: rollSpell
+                with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
+                as: { melt: total }
               - call: harmThing
                 with: { thing: thing, amount: melt, damageType: "'acid'" }
       - if: "turn == 3"
@@ -156,7 +160,9 @@ procedures:
                   - call: savingThrow
                     with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
-                  - roll: { as: bolt, n: 10, d: 6 }
+                  - call: rollSpell
+                    with: { caster: caster, spell: spell, level: slotLevel, n: 10, die: 6, damageType: "'lightning'", heals: false }
+                    as: { bolt: total }
                   - call: harmStill
                     with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
       - if: "turn == 4"
@@ -164,7 +170,9 @@ procedures:
           - each: who
             in: below
             do:
-              - roll: { as: hail, n: 2, d: 6 }
+              - call: rollSpell
+                with: { caster: caster, spell: spell, level: slotLevel, n: 2, die: 6, damageType: "'bludgeoning'", heals: false }
+                as: { hail: total }
               - call: harmStill
                 with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
       - if: "all.ongoing.exists(w, w.id == work.id) && turn == 5"
@@ -176,7 +184,9 @@ procedures:
           - each: who
             in: below
             do:
-              - roll: { as: chill, d: 6 }
+              - call: rollSpell
+                with: { caster: caster, spell: spell, level: slotLevel, n: 1, die: 6, damageType: "'cold'", heals: false }
+                as: { chill: total }
               - call: harmStill
                 with: { by: caster, target: who, amount: chill, damageType: "'cold'" }
 
@@ -196,6 +206,7 @@ procedures:
     doc: The wall of water moves 50 feet out, striking once each creature in it or in its way, then drops.
     params: { work: ongoing }
     do:
+      - let: { wielded: work.spell, slotLevel: work.level }
       - let: { caster: work.caster, origin: work.origin, way: work.heading, height: work.surge }
       - let: { from: work.front }
       - let: { carried: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, from, height) && !keptOff(work, c.pos, c.takes) && !c.sealedIn).map(c, c.id)" }
@@ -228,7 +239,9 @@ procedures:
             as: { saved: saved }
           - if: "!saved"
             then:
-              - roll: { as: crush, n: 5, d: 10 }
+              - call: rollSpell
+                with: { caster: caster, spell: wielded, level: slotLevel, n: 5, die: 10, damageType: "'bludgeoning'", heals: false }
+                as: { crush: total }
               - call: harm
                 with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
       # Its own wave may have struck its caster hard enough to end it.
@@ -609,6 +622,7 @@ intents:
           - each: work
             in: "all.ongoing.filter(w, !w.casting && w.caster == actor && w.spell.id == 'tsunami')"
             do:
+              - let: { wielded: work.spell, slotLevel: work.level }
               - set:
                   work.origin: actor.pos
                   work.aim: actor.pos
@@ -623,7 +637,9 @@ intents:
                   - call: savingThrow
                     with: { creature: who, ability: "'str'", dc: actor.spellDc }
                     as: { saved: saved }
-                  - roll: { as: crash, n: 6, d: 10 }
+                  - call: rollSpell
+                    with: { caster: actor, spell: wielded, level: slotLevel, n: 6, die: 10, damageType: "'bludgeoning'", heals: false }
+                    as: { crash: total }
                   - call: harm
                     with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
               - call: soak

@@ -32,7 +32,7 @@ kinds:
       classLevels: { sources: { rogue: "c == 'rogue' ? self.ownRogueLevel : 0" } }
       classHitDie: { sources: { rogue: "c == 'rogue' ? 8 : 0" } }
       classPrimary: { sources: { rogue: "c == 'rogue' && self.ability['dex'] >= 13" } }
-      martialWith: { sources: { rogue: "self.rogueLevel > 0 && p in ['finesse', 'light']" } }
+      martialWith: { sources: { rogue: "self.rogueLevel > 0 && p in ['finesse', 'light'] && !(self.classOrder.size() > 0 && self.classOrder[0] != 'rogue')" } }
       masteryMax: { sources: { rogue: "c == 'rogue' && self.ownRogueLevel > 0 ? 2 : 0" } }
       masterySwaps: { sources: { rogue: "c == 'rogue' ? 99 : 0" } }
       # Sneak Attack, and what comes after an attack: Cunning Strike.
@@ -119,6 +119,10 @@ reactions:
             then:
               - call: chooseLanguages
                 with: { creature: creature, count: 1, rare: true }
+            else:
+              # The preset's is a rare one, so it takes none that its player would choose.
+              - call: grantLanguage
+                with: { creature: creature, language: "'abyssal'" }
       - if: "level == 1 && first"
         then:
           - if: "creature.rogueQuick"
@@ -272,6 +276,7 @@ reactions:
 
   - on: wound.taken
     doc: A Knock Out ends with any damage.
+    when: "amount > 0"
     do:
       - each: blackout
         in: "target.effects.filter(e, e.rogueKnockOut)"
@@ -326,9 +331,14 @@ procedures:
         then:
           - set: { game.saveAgainst: "'blinded'" }
       - set: { game.saveBy: attacker.id }
+      - if: "strike in ['trip', 'obscure']"
+        then:
+          - call: shelter
+            with: { from: attacker.pos, side: attacker.takes, target: target }
       - call: savingThrow
         with: { creature: target, ability: "strike in ['trip', 'obscure'] ? 'dex' : 'con'", dc: dc }
         as: { saved: saved }
+      - set: { game.saveCover: 0 }
       - if: "!saved"
         then:
           - if: "strike == 'trip'"

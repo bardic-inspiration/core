@@ -245,6 +245,62 @@ describe('Reckless Attack', () => {
   });
 });
 
+describe('Strength or Dexterity, where the choice matters', () => {
+  const RAPIER = weapon('rapier', { die: 8, damageType: 'piercing', properties: ['finesse'] });
+  const BOW = weapon('arc', { die: 8, damageType: 'piercing', ranged: true, range: 80, longRange: 320, ammunition: 'none' });
+  const NIMBLE = { str: 12, dex: 18, con: 12, int: 10, wis: 10, cha: 8 };
+  const nimble = (level: number, rolls: number[], wields = 'rapier', at: [number, number] = [2, 2]) =>
+    pair(level, rolls, { a: { wields: [wields], fields: { ability: NIMBLE } }, b: { at }, entities: [RAPIER, BOW] });
+  const stab = (match: Match, using = 'rapier') => act(match, 'a', 'attack', { weapon: using, target: 'b' });
+
+  it('asks a raging Barbarian with a Finesse weapon, and Strength adds its Rage Damage', () => {
+    const match = nimble(1, [15, 5]);
+    act(match, 'a', 'rage');
+    stab(match);
+    expect(offers(match)).toContain('strongly');
+    answer(match, 'strongly');
+    // 1d8 of 5, +1 Strength, +2 Rage.
+    expect(lost(match)).toBe(8);
+  });
+
+  it('keeps the higher when the Barbarian declines', () => {
+    const match = nimble(1, [15, 5]);
+    act(match, 'a', 'rage');
+    stab(match);
+    answer(match, 'holdReaction');
+    expect(lost(match)).toBe(9);
+  });
+
+  it('asks one that can still attack recklessly, before it decides to', () => {
+    const match = nimble(2, [3, 15, 5]);
+    stab(match);
+    answer(match, 'strongly');
+    wild(match);
+    expect([edge(match), lost(match)]).toEqual([1, 6]);
+  });
+
+  it('asks a raging Monk too, of a strike that Martial Arts would make with Dexterity', () => {
+    const match = pair(1, [15, 3], { a: { wields: [], fields: { ability: NIMBLE, ownMonkLevel: 1 } } });
+    act(match, 'a', 'rage');
+    act(match, 'a', 'punch', { target: 'b' });
+    expect(offers(match)).toContain('strongly');
+  });
+
+  it('takes the higher unasked where the choice cannot matter', () => {
+    const calm = nimble(1, [15, 5]);
+    stab(calm);
+    expect([offers(calm).includes('strongly'), lost(calm)]).toEqual([false, 9]);
+    const shot = nimble(1, [15, 5], 'arc', [8, 2]);
+    act(shot, 'a', 'rage');
+    stab(shot, 'arc');
+    expect([offers(shot).includes('strongly'), lost(shot)]).toEqual([false, 9]);
+    const strong = pair(1, [15, 5], { a: { wields: ['rapier'] }, entities: [RAPIER] });
+    act(strong, 'a', 'rage');
+    stab(strong);
+    expect([offers(strong).includes('strongly'), lost(strong)]).toEqual([false, 10]);
+  });
+});
+
 describe('Brutal Strike', () => {
   const brutal = (level: number, rolls: number[], more: Parameters<typeof pair>[2] = {}) => {
     const match = pair(level, rolls, { ...more, a: { ...more.a, fields: { attackedYet: false, ...more.a?.fields } } });
@@ -471,6 +527,15 @@ describe('Indomitable Might', () => {
     rule(match, 'a', 'askSave', { ability: 'str', dc: 20 });
     rollSaves(match);
     expect(signals(match, 'save.rolled')[0].saved).toBe(true);
+  });
+
+  it('counts a check that Primal Knowledge made a Strength check', () => {
+    const match = pair(18, [1, 1], { a: { fields: { ability: { str: 20, dex: 14, con: 12, int: 10, wis: 8, cha: 8 } } } });
+    // Dice of 1 come to less than the score.
+    act(match, 'a', 'rage');
+    rule(match, 'a', 'skillCheck', { skill: 'perception', ability: 'wis' });
+    rollSaves(match);
+    expect(signals(match, 'check.rolled')[0].total).toBe(20);
   });
 });
 
