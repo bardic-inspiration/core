@@ -711,7 +711,7 @@ ones. It replaces a helper or a consideration of the same name, and
 `precedents` and `actors` whole. That is how a
 variant overlays the default without editing it, and how an extension's intents
 get scored: a set lists the `extensions` it needs
-([example](../rulesets/dnd-5e-2024/behaviors/second-wind.yaml)).
+([example](../rulesets/dnd-5e-2024/behaviors/rally.yaml)).
 `extends` is read after the sets merge, so a child inherits what a later set
 changed in its parent.
 
@@ -1321,7 +1321,7 @@ open:
 under x: a new key, or a new item when x is a list. `*` is any one key.
 Everything else is closed. An extension names the base and version it
 extends, and holds the same sections as a ruleset
-([example](../rulesets/dnd-5e-2024/extensions/second-wind.yaml)).
+([example](../rulesets/dnd-5e-2024/extensions/rally.yaml)).
 Adding a source to a [composed derived value](#composed-derived-values) is an
 addition under its `sources`, which `kinds.creature.derived.ac.sources` opens.
 

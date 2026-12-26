@@ -44,6 +44,10 @@ reports:
   lost:
     recall: false
     fields: { dc: int }
+  # That a Levitate holds it up.
+  afloat:
+    recall: false
+    fields: { levitated: bool }
   # The stone it is merged with.
   merged:
     recall: false
@@ -383,7 +387,7 @@ reactions:
           - set: { creature.plane: "'away'", creature.departed: true, creature.defeated: true, creature.movement: "0" }
 
   - on: creature.told
-    when: "who.effects.size() > 0"
+    when: "who.effects.size() > 0 || who.hold == 'flying'"
     do:
       - let: { held: "who.effects.filter(e, e.prison != '')" }
       - if: "held.exists(e, e.prison == 'maze')"
@@ -391,6 +395,11 @@ reactions:
           - observe: { to: who, report: lost, key: "'lost'", with: { dc: 20 } }
         else:
           - withdraw: { to: who, report: lost, key: "'lost'" }
+      - if: "held.exists(e, e.prison == 'levitate')"
+        then:
+          - observe: { to: who, report: afloat, key: "'afloat'", with: { levitated: true } }
+        else:
+          - withdraw: { to: who, report: afloat, key: "'afloat'" }
       - if: "held.exists(e, e.prison == 'stone' && e.upheldBy.size() > 0)"
         then:
           - observe: { to: who, report: merged, key: "'merged'", with: { work: "held.filter(e, e.prison == 'stone')[0].upheldBy[0].id" } }
@@ -525,7 +534,7 @@ intents:
             me.hold != 'flying' ? [] : cellsWithin(me.pos, 5).filter(p, p != me.pos && p.z == me.pos.z && inBounds(p) && fits(p, me.takes, false)
               && beside(p).exists(c, filled(c))
               && !reports.contact.exists(c, c.key != reports.known[0].fields.self && overlaps(p, me.takes, c.fields.pos, c.fields.takes))))
-    gate: "reports.me[0].fields.able && reports.me[0].fields.movement >= 10"
+    gate: "reports.afloat.size() > 0 && reports.me[0].fields.able && reports.me[0].fields.movement >= 10"
     effects:
       - if: "actor.effects.exists(e, e.prison == 'levitate')"
         then:

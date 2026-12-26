@@ -52,7 +52,7 @@ describe('the modules of dnd-5e-2024', () => {
   });
 
   it.each(Object.keys(docs.scenarios))('carry every field and relation that play writes: %s', (scenario) => {
-    const registry = loadRuleset(NAME, ['second-wind']);
+    const registry = loadRuleset(NAME, ['rally']);
     const written = new Set<string>();
     const linked = new Set<string>();
     const loaded = loadScenarioFile(registry, NAME, scenario);

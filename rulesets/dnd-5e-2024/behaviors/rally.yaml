@@ -1,0 +1,9 @@
+# Scores for the rally extension's intent, laid over the default set.
+format: 4
+behaviorSet: { id: rally }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+extensions: [rally]
+
+behaviors:
+  hunter: { scores: { rally: 150 } }
+  skirmisher: { scores: { rally: 150 } }

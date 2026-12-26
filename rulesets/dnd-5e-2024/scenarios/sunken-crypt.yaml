@@ -1,0 +1,45 @@
+# A Barbarian, a Cleric, a Rogue and a Wizard of level 5 break into a crypt where the dead stand watch, two of them
+# with bows drawn on a gallery above: maps/sunken-crypt.yaml.
+format: 4
+scenario: { id: sunken-crypt, title: The sunken crypt }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+seats:
+  brakka: { behavior: hunter }
+  oda: { behavior: medic }
+  pim: { behavior: skirmisher }
+  ilvane: { behavior: artillery }
+  dead: { behavior: packHunter }
+  archers: { behavior: sniper }
+  referee: { referee: true }
+
+map: sunken-crypt
+
+entities:
+  - { id: brakka, from: hero-barbarian, fields: { seat: brakka, side: adventurers, pos: [2, 4, 1] } }
+  - { id: oda, from: hero-cleric, fields: { seat: oda, side: adventurers, pos: [1, 3, 1] } }
+  - { id: pim, from: hero-rogue, fields: { seat: pim, side: adventurers, pos: [1, 6, 1] } }
+  - { id: ilvane, from: hero-wizard, fields: { seat: ilvane, side: adventurers, pos: [0, 5, 1] } }
+
+  - { id: mummy, from: mummy, fields: { seat: dead, side: undead, pos: [9, 4, 1] } }
+  - { id: ghast, from: ghast, fields: { seat: dead, side: undead, pos: [8, 2, 1] } }
+  - { id: ghoul, from: ghoul, fields: { seat: dead, side: undead, pos: [8, 7, 1] } }
+  - { id: skeleton-a, from: skeleton, fields: { seat: archers, side: undead, pos: [12, 2, 3] } }
+  - { id: skeleton-b, from: skeleton, fields: { seat: archers, side: undead, pos: [12, 6, 3] } }
+  - { id: specter, from: specter, fields: { seat: dead, side: undead, pos: [10, 8, 1] } }
+  - { id: zombie, from: zombie, fields: { seat: dead, side: undead, pos: [7, 5, 1] } }
+
+end:
+  - when: game.truce
+    outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
+    outcome:
+      result: "'win'"
+      winner: "all.creature.filter(c, c.fighting).map(c, c.side).first()"
+      rounds: game.round
+      standing: "all.creature.filter(c, c.fighting).size()"
+  - at: round
+    when: "game.round > 20"
+    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, c.fighting).size()" }
+
+limits: { maxDecisions: 6000 }
