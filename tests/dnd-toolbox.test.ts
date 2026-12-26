@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { choose, rollSaves } from './helpers.ts';
-import { fields, inflict, offers, rule, signals, table, time, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { d20s, fields, inflict, offers, rule, signals, table, time, value, withModule, type Table, type Who } from './dnd-table.ts';
 
 const from = (...ids: string[]) => ids.map((id) => ({ id, from: id }));
 const holds = (who: string, ...to: string[]) => to.map((id) => ({ rel: 'holds', from: who, to: id }));
@@ -947,5 +947,33 @@ describe('on a character that is down', () => {
     act(match, 'a', 'endTurn');
     step(match, 'b', 3, 2);
     expect([signals(match, 'save.rolled').slice(saves).map((save) => save.saved), fields(match, 'a').failures]).toEqual([[false], 1]);
+  });
+});
+
+describe('what a rest and a day do not cover', () => {
+  it('gives recuperation’s Advantage against the contagion alone', () => {
+    const match = pair([18, 10]);
+    gm(match, 'a', 'recuperate');
+    const before = d20s(match);
+    gm(match, 'a', 'askSave', { ability: 'con', dc: 10 });
+    expect(d20s(match) - before).toBe(1);
+  });
+
+  it('asks a save for each day of a daily poison that passes at once', () => {
+    const match = tox('pale-tincture', [2, 4, 18, 18, 18]);
+    const before = d20s(match);
+    pass(match, 3 * 86400);
+    expect(d20s(match) - before).toBe(3);
+  });
+
+  it('does not hurt on spikes one who flies down into the pit', () => {
+    // The lid is already open.
+    const open = { ...PIT, rows: [['.. ..'], ['.. ..'], ['-----']] };
+    const spikes = trap('spiked-pit', { cells: [[2, 0, 2]], bottom: [[2, 0, 0]], armed: false });
+    const match = pair([], { space: open, entities: [spikes] }, { at: [1, 0, 2], fields: { flySpeed: 30 } }, { at: [4, 0, 2] });
+    act(match, 'a', 'move', { mode: 'fly', to: { x: 2, y: 0, z: 2 } });
+    act(match, 'a', 'move', { mode: 'fly', to: { x: 2, y: 0, z: 1 } });
+    act(match, 'a', 'move', { mode: 'fly', to: { x: 2, y: 0, z: 0 } });
+    expect(lost(match)).toBe(0);
   });
 });

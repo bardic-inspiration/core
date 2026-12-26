@@ -25,6 +25,7 @@ kinds:
     fields:
       morals: { type: string, default: neutral, doc: "`good`, `neutral` or `evil`, which a talisman reads." }
       departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
+      ethics: { type: string, default: neutral, doc: "`lawful`, `neutral` or `chaotic`, the other half of an alignment." }
     derived:
       breathesWater: { type: bool, combine: any, sources: { items: "self.activeItems.exists(i, i.waterBreathing)" } }
       magicResistant: { sources: { item: "self.holds.size() > 0 && self.activeItems.exists(i, i.magicResistance || i.turnsSpells)" } }
@@ -230,6 +231,17 @@ procedures:
       - set: { who.departed: true, who.defeated: true }
 
 intents:
+  setAlignment:
+    doc: >-
+      Choose an alignment, which a creature without one, as an unthinking one is, keeps at neutral. A talisman reads its
+      morals.
+    actor: creature
+    params:
+      ethics: { type: string, in: "['lawful', 'neutral', 'chaotic']" }
+      morals: { type: string, in: "['good', 'neutral', 'evil']" }
+    effects:
+      - set: { actor.ethics: ethics, actor.morals: morals }
+
   succeedSave:
     doc: Use a Reaction and a charge to succeed on the save it failed.
     actor: creature

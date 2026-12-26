@@ -1162,6 +1162,9 @@ reports:
       held: "list<string>"
       hands: int
       stowed: "list<string>"
+      commandable: "list<string>"
+      lit: "list<string>"
+      spread: int
       room: int
       hindered: bool
       emptied: "list<string>"
@@ -1381,6 +1384,15 @@ signals:
     doc: A creature has been told what it can know now. A module with more to tell tells it here.
 
 reactions:
+  - on: wound.taken
+    doc: Damage ends what a displacing item does until its bearer's next turn starts.
+    when: "amount > 0 && target.activeItems.exists(i, i.hampersAttacks)"
+    do:
+      - set: { target.displacementLost: "true" }
+  - on: turn.start
+    when: "actor.displacementLost"
+    do:
+      - set: { actor.displacementLost: "false" }
   - on: form.taking
     doc: >-
       A creature whose new size doesn't fit where it is moves its anchor to the first place where it fits and covers all
@@ -1640,7 +1652,7 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.map(w, w.id)", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
+      - let: { weapons: "who.wields.map(w, w.id).filter(id, !(id in who.hilts))", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
             && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
@@ -1714,7 +1726,7 @@ procedures:
         do:
           - if: >-
               hider.effects.exists(h, h.hiding && all.creature.exists(e, e.side != hider.side && e.able
-                && openTo(e, hider) && e.passive['perception'] - (dimTo(e, hider) ? 5 : 0) >= h.dc))
+                && openTo(e, hider) && e.passive['perception'] - (dimTo(e, hider) || hider.elusive ? 5 : 0) >= h.dc))
             then:
               - call: reveal
                 with: { who: hider }
@@ -2543,6 +2555,9 @@ procedures:
             held: who.held.map(w, w.id)
             hands: who.handsBusy
             stowed: who.stowed
+            commandable: "who.held.filter(w, w.command && w.id in who.attuned).map(w, w.id)"
+            lit: "who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
+            spread: who.sunSpread
             room: who.carryCapacity - who.carried
             hindered: who.untrainedArmor
             emptied: "['arrow', 'bolt', 'bullet', 'needle'].filter(k, who.ammo[k] <= 0)"
@@ -2727,7 +2742,7 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
+            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || (!target.displacementLost && !target.halted && target.speedNow > 0 && target.activeItems.exists(i, i.hampersAttacks)) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
               : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(spot, across, c.pos, c.takes) <= 5))))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
@@ -2865,6 +2880,7 @@ procedures:
           - set: { from.extra: kept }
         else:
           - unlink: { rel: wields, from: from, to: weapon }
+      - set: { from.ablaze: "from.ablaze.filter(i, i != weapon.id)" }
       - let: { floor: at }
       - while: "!rests(floor, 1) && !waterUnder(floor, 1)"
         do:
@@ -3035,7 +3051,7 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
-          - let: { laden: "weapon.extraDice > 0 && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
+          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
@@ -3984,7 +4000,7 @@ intents:
           skills: "['perception']"
           dc: 0
           advantage: false
-          disadvantage: "hiders.size() > 0 && hiders.all(c, dimTo(actor, c))"
+          disadvantage: "hiders.size() > 0 && hiders.all(c, dimTo(actor, c) || c.elusive)"
         as: { rolled: total }
       - each: hider
         in: hiders
@@ -4262,7 +4278,7 @@ intents:
     effects:
       - call: interact
         with: { who: actor }
-      - set: { actor.stowed: "actor.stowed + [weapon.id]" }
+      - set: { actor.stowed: "actor.stowed + [weapon.id]", actor.ablaze: "actor.ablaze.filter(i, i != weapon.id)" }
       - call: refresh
         with: { who: actor }
 

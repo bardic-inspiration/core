@@ -391,3 +391,40 @@ describe('containers', () => {
     expect([made(pierced, 'bag'), made(pierced, 'one')]).toEqual([undefined, undefined]);
   });
 });
+
+describe('what a container holds, and what waits on materials', () => {
+  it('weighs a full bag inside a bag with all that is in it', () => {
+    const bag = (id: string) => ({ id, kind: 'item', fields: { name: id, weight: 5, holdsWeight: 30 } });
+    const stone = { id: 'stone', kind: 'item', fields: { name: 'stone', weight: 10 } };
+    const match = market([], {}, { entities: [bag('outer'), bag('inner'), stone], links: holds('a', 'outer', 'inner', 'stone') });
+    rule(match, 'a', 'stash', { item: 'stone', container: 'inner' });
+    rule(match, 'a', 'stash', { item: 'inner', container: 'outer' });
+    expect(value(match, 'a', 'carried')).toBe(20);
+  });
+
+  it('ends what a worn item does when it is stashed', () => {
+    const hat = { id: 'hat', kind: 'item', fields: { name: 'hat', useCost: 'free', imposes: 'invisible', endsOnRemoval: true } };
+    const bag = { id: 'bag', kind: 'item', fields: { name: 'bag', holdsWeight: 30 } };
+    const match = market([], {}, { entities: [hat, bag], links: holds('a', 'hat', 'bag') });
+    rule(match, 'a', 'use', { item: 'hat', target: 'a' });
+    expect(value(match, 'a', 'conditions')).toEqual(['invisible']);
+    rule(match, 'a', 'stash', { item: 'hat', container: 'bag' });
+    expect(value(match, 'a', 'conditions')).toEqual([]);
+  });
+
+  it('waits for materials to make a magic weapon', () => {
+    const sword = { id: 'sword', kind: 'weapon', fields: { name: 'Sword', die: 8, damageType: 'slashing', rarity: 'common', price: 1500, craftTool: 'smiths' } };
+    const match = market(['smiths-tools'], { toolTraining: ['smiths'], skills: ['arcana'], purse: purse(1000), materialsIn: 100 }, { entities: [sword] });
+    rule(match, 'a', 'craft', { thing: 'sword', base: '' });
+    expect(coins(match).gp).toBe(1000);
+  });
+
+  it('asks for the spells of an item that casts them before taking any coin', () => {
+    const wand = { id: 'wand', kind: 'item', fields: { name: 'wand', category: 'wand', rarity: 'common', spells: ['bolt'] } };
+    const match = market([], { toolTraining: ['woodcarvers'], skills: ['arcana'], purse: purse(1000) }, {
+      entities: [wand, { id: 'knife', kind: 'item', fields: { name: 'knife', tool: 'woodcarvers' } }], links: holds('a', 'knife'),
+    });
+    rule(match, 'a', 'craft', { thing: 'wand', base: '' });
+    expect(coins(match).gp).toBe(1000);
+  });
+});
