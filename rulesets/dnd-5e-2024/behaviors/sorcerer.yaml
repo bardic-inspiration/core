@@ -1,0 +1,22 @@
+# Scores for the Sorcerer's intents, laid over the default set.
+format: 4
+behaviorSet: { id: sorcerer }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  hunter:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
+  skirmisher:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
+  packHunter:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
+  sniper:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
+  defender:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
+  medic:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
+  artillery:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
+  controller:
+    scores: { innateSorcery: 140, metamagic: -10, transmute: -10, dropMetamagic: -20, convertSlot: -10, convertPact: -10, createSlot: -10, dragonWings: -10, foldWings: -20, unbindDragon: -20, empowerSpell: 20, keepRolled: 10, seekSpell: 30, holdSeek: 0, restoreSorcery: 30, holdRestore: 0 }
