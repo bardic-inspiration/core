@@ -391,3 +391,17 @@ describe('the shipped scenarios', () => {
     }
   });
 });
+
+describe('placing a fleet', () => {
+  const placed = (cells: Square[]) => refusal(() => sea().scenario({ 'blue-patrol-a': cells }));
+
+  it('refuses a ship that is bent, in two pieces or folded on itself', () => {
+    for (const cells of [[[0, 0], [5, 5]], [[2, 2], [3, 3]], [[2, 2], [4, 2]], [[2, 2], [3, 2], [3, 3]], [[2, 2], [2, 2]]] as Square[][]) {
+      expect(placed(cells), JSON.stringify(cells)).toContain('a ship is straight and in one piece');
+    }
+  });
+
+  it('takes a straight one, whatever order its squares are given in', () => {
+    expect(() => sea().scenario({ 'blue-patrol-a': [[3, 3], [1, 3], [2, 3]] })).not.toThrow();
+  });
+});

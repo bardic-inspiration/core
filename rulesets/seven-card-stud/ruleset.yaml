@@ -13,7 +13,7 @@
 # recall (`dead`), never in what they are told now. What the table knows about
 # the betting (the street's limit, the raises made) is in public globals.
 format: 4
-ruleset: { id: seven-card-stud, version: 0.1.1, title: Seven-card stud (fixed-limit) }
+ruleset: { id: seven-card-stud, version: 0.2.0, title: Seven-card stud (fixed-limit) }
 
 uses:
   - { pattern: deck }

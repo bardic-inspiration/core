@@ -1,7 +1,7 @@
 # Hold 'em
 
 What the shipped ruleset at [`rulesets/holdem/`](../../rulesets/holdem/) models and tells its
-agents (`holdem@0.6.0`). Its behavior set, maps and scenarios carry the ruleset's
+agents (`holdem@0.7.0`). Its behavior set, maps and scenarios carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
 The deck, the chairs, the record of what others did, the betting round, the hand

@@ -3,7 +3,7 @@
 # on time.
 format: 4
 scenario: { id: partnership, title: Partnership game to 500 }
-ruleset: { id: spades, version: 0.1.1 }
+ruleset: { id: spades, version: 0.2.0 }
 
 seats:
   north: { behavior: counter }

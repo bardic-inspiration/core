@@ -1,7 +1,7 @@
 # Battleship
 
 What the shipped ruleset at [`rulesets/battleship/`](../../rulesets/battleship/) models and tells its
-agents (`battleship@0.2.1`). Its behavior set, maps and scenarios carry the ruleset's
+agents (`battleship@0.3.0`). Its behavior set, maps and scenarios carry the ruleset's
 version. The format is [`format.md`](../format.md).
 
 The ships are the secret, and a shooter
@@ -33,3 +33,16 @@ beside a hit on a ship it has not sunk, and on a checkerboard otherwise, from
 those two reports alone.
 [`tests/battleship.test.ts`](../../tests/battleship.test.ts) plays the pairs
 ([Paired runs](../testing.md#paired-runs)).
+
+A ship is straight and in one piece, across or down, and ships of a fleet don't
+share a square. They may touch.
+
+## What it leaves out
+
+- The full game's sea of 10 by 10 and its fleet of five. This one is 6 by 6, and
+  its scenarios give each side a cruiser of three squares and two patrol boats
+  of two.
+- Players placing their own ships: the scenario places them.
+- Telling the defender where a shot fell.
+- Variants: another shot after a hit, a salvo of shots a turn, and naming the
+  kind of ship that was hit.

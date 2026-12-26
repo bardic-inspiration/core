@@ -8,7 +8,7 @@
 # the `trick` report, and what a player remembers of the cards gone is what
 # they recall of it.
 format: 4
-ruleset: { id: spades, version: 0.1.1, title: Spades (partnership) }
+ruleset: { id: spades, version: 0.2.0, title: Spades (partnership) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.
 space:

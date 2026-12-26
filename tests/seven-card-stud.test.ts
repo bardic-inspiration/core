@@ -237,7 +237,7 @@ describe('who knows what', () => {
 
   it('will not compile a behavior that reads another player\'s whole hand, and compiles one that reads what it shows', () => {
     const set = (score: string) => ({
-      format: 4, behaviorSet: { id: 'x' }, ruleset: { id: 'seven-card-stud', version: '0.1.0' }, behaviors: { x: { scores: { call: score } } },
+      format: 4, behaviorSet: { id: 'x' }, ruleset: { id: 'seven-card-stud', version: '0.2.0' }, behaviors: { x: { scores: { call: score } } },
     });
     expect(() => compileBehaviors(registry, [set('all.player.map(p, p.hand).max()')])).toThrow(/the field player\.down is private/);
     expect(() => compileBehaviors(registry, [set('all.player.map(p, p.handUp).max()')])).not.toThrow();

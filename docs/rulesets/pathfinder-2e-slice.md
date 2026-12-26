@@ -1,7 +1,7 @@
 # Pathfinder 2e slice
 
 What the ruleset at [`rulesets/pathfinder-2e-slice/`](../../rulesets/pathfinder-2e-slice/) models and tells
-its agents (`pathfinder-2e-slice@0.1.0`). Its behavior set and scenario carry the
+its agents (`pathfinder-2e-slice@0.2.0`). Its behavior set and scenario carry the
 ruleset's version. The format is [`format.md`](../format.md).
 
 It is a small encounter slice of Pathfinder Second Edition (Remaster), there to
@@ -39,7 +39,8 @@ repository's MIT license. The [notice](#orc-notice) is below.
 - **Other actions.** Trip, which needs a free hand; Demoralize, once against
   each creature; Raise a Shield.
 - **Reactions.** Reactive Strike at a creature that moves out of a square in
-  reach, shoots or casts, where a critical hit loses a spell. Shield Block.
+  reach, shoots, casts or Stands, where a critical hit loses a spell. It hits a
+  creature that Stands once it is up, so no longer off-guard. Shield Block.
 - **Conditions.** Frightened lowers every check and DC by its value and drops by
   1 at the end of each turn. A hero brought to 0 Hit Points falls prone and
   dying, checks each turn to recover, dies at dying 4, and is wounded once it
@@ -62,6 +63,11 @@ and whether it is prone, frightened, dying or behind a raised shield. It is told
 no other creature's Hit Points, Armor Class, modifiers, weapons, reaction or
 whether it has Reactive Strike. A shield holder is told the damage it can block,
 and a creature with Reactive Strike is told who drew it.
+
+An engine's [view](../format.md#visibility) follows the same lines: a creature
+sees its own numbers, and of those in its line of sight the name, side, square
+and conditions, without how often each has been wounded. The view does still
+link a creature in sight to its weapons and spells, which `contact` doesn't.
 
 ## Behaviors
 
