@@ -1,8 +1,9 @@
 # Spells, Acid Arrow to Create Food and Water
 
-Part of [D&D 5e](../dnd-5e-2024.md). The rules that belong to one spell, for the spells in this range. The entries are in
-[`content/spells-1.yaml`](../../../rulesets/dnd-5e-2024/content/spells-1.yaml), and the
-[ledger](../../../rulesets/dnd-5e-2024/ledger.yaml) names each rule's test or why it has none.
+Part of [D&D 5e](../dnd-5e-2024.md). The spells of this range, but for those in [`spells-plain-a`](spells-plain-a.md),
+most of them content alone, and those in [`content/spells.yaml`](../../../rulesets/dnd-5e-2024/content/spells.yaml).
+Their entries are in [`content/spells-1.yaml`](../../../rulesets/dnd-5e-2024/content/spells-1.yaml), their rules in
+the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
 
 | Module | Its spells |
 |---|---|
@@ -14,7 +15,9 @@ Part of [D&D 5e](../dnd-5e-2024.md). The rules that belong to one spell, for the
 ## Creature types
 
 Spells read a creature's type as `magicType`: its stat block's type, or the one a Mask (Arcanist's Magic Aura) has it
-taken for. A rule of magic that depends on a type reads that field, not `creatureType`.
+taken for. A rule of magic that depends on a type reads that field, not `creatureType`. That is every spell, and what
+else is magical: a magic item's power, a magic weapon's extra dice against a type, Turn Undead and Divine Sense. What
+isn't, such as Holy Water, a disease, Persuasion or a monster's own attack, reads `ownCreatureType`, what it truly is.
 
 ## Spirits and hands
 
@@ -34,7 +37,7 @@ It locks an object in reach or a container the caster holds. Nothing goes into o
 (`stash`, `retrieve`) but by one it lets through, or for the minute after its password is spoken. Whether a door or chest
 on the map opens is the GM's to run, from its `arcaneLocked` and `opensFor`. A trap's lid is held with `holdShut`.
 
-## What is simpler here
+## Where play is simpler than at a table
 
 - **Call Lightning:** a later bolt strikes only the space of a creature its caster knows of.
 - **Antipathy/Sympathy:** it goes on a creature, not an object, and the kinds offered are those of creatures in the match.

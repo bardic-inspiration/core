@@ -43,7 +43,7 @@ kinds:
       grantsTruesight: { type: int, default: 0, public: true }
       grantsSeeInvisible: { type: bool, default: false, public: true }
       grantsSpiderClimb: { type: bool, default: false, public: true }
-      addsDarkvision: { type: int, default: 0, public: true, doc: Feet added to Darkvision. }
+      addsDarkvision: { type: int, default: 0, public: true, doc: "Feet added to the Darkvision a creature has without it. One with none has what `grantsDarkvision` gives." }
       ignoresDifficult: { type: bool, default: false, public: true, doc: Difficult Terrain costs nothing extra. }
       sheds: { type: int, default: 0, public: true, doc: "Feet of Bright Light the creature it is on sheds." }
       shedsDim: { type: int, default: 0, public: true, doc: "Feet of Dim Light beyond that." }
@@ -80,7 +80,13 @@ kinds:
       seesInvisible: { sources: { spells: "self.boons.exists(b, b.grantsSeeInvisible)" } }
       barsActions: { sources: { spells: "self.boons.exists(b, b.noActions)" } }
       barsBonus: { sources: { spells: "self.boons.exists(b, b.noBonus)" } }
-      ownDarkvision: { sources: { spells: "([0] + self.boons.map(b, b.grantsDarkvision)).max()" } }
+      ownDarkvision: { sources: { spells: "([0] + self.boons.filter(b, b.addsDarkvision == 0).map(b, b.grantsDarkvision)).max()" } }
+      moreDarkvision:
+        sources:
+          # What adds to Darkvision gives its own to a creature that has none.
+          spells: >-
+            cel.bind(more, self.boons.filter(b, b.addsDarkvision > 0), more.size() == 0 ? 0
+              : self.ownDarkvision > 0 ? more.map(b, b.addsDarkvision).sum() : more.map(b, b.grantsDarkvision).max())
       surefooted: { sources: { spells: "self.boons.exists(b, b.ignoresDifficult)" } }
       ownBlindsight: { sources: { spells: "([0] + self.boons.map(b, b.grantsBlindsight)).max()" } }
       ownTruesight: { sources: { spells: "([0] + self.boons.map(b, b.grantsTruesight)).max()" } }

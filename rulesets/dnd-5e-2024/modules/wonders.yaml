@@ -63,7 +63,7 @@ reactions:
     doc: A ring against Elementals, and a shield that draws arrows.
     when: "attacker.holds.size() > 0 || target.holds.size() > 0"
     do:
-      - if: "target.ownCreatureType == 'elemental' && attacker.holds.size() > 0 && attacker.activeItems.exists(i, 'elementalBane' in i.wonders)"
+      - if: "target.magicType == 'elemental' && attacker.holds.size() > 0 && attacker.activeItems.exists(i, 'elementalBane' in i.wonders)"
         then:
           - let: { advantage: true }
       - if: "ranged && target.holds.size() > 0 && target.activeItems.exists(i, 'arrowCatching' in i.wonders)"

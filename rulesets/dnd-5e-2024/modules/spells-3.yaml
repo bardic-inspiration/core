@@ -439,7 +439,7 @@ reactions:
       - if: "target.guarded"
         then:
           - each: work
-            in: "all.ongoing.filter(w, attacker.creatureType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
+            in: "all.ongoing.filter(w, attacker.magicType in w.spell.blinds && allied(w.caster, target) && atFeet(w.caster, target, w.spell.aura) && clearLine(w.caster.pos, w.caster.takes, target.pos, target.takes))"
             do:
               - let: { by: work.caster, spell: work.spell }
               - set: { game.saveMagic: true }
@@ -595,7 +595,7 @@ intents:
   leap:
     doc: >-
       The jump of the Jump spell, once a turn: a jump of up to its feet for 10 feet of movement, which `jump` then makes,
-      or `endReadied` lets pass.
+      or `holdJump` lets pass.
     actor: creature
     gate: >-
       reports.leaper.size() > 0 && reports.me[0].fields.able && !reports.me[0].fields.prone

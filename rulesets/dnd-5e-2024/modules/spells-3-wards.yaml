@@ -58,12 +58,12 @@ kinds:
         sources:
           hallowed: >-
             game.wardings > 0 && all.ongoing.exists(w, w.placed && w.spell.inside == 'resistance' && w.damageType == t
-              && self.creatureType in w.favoured && takesIn(w, self))
+              && self.magicType in w.favoured && takesIn(w, self))
       immuneToCondition:
         sources:
           courage: >-
             c == 'frightened' && game.wardings > 0 && all.ongoing.exists(w, w.placed && w.spell.inside == 'courage'
-              && self.creatureType in w.favoured && takesIn(w, self))
+              && self.magicType in w.favoured && takesIn(w, self))
 
 functions:
   crosses:
@@ -71,7 +71,7 @@ functions:
     params: { work: ongoing, who: creature, from: cell, to: cell }
     type: bool
     value: >-
-      who.creatureType in work.warded && !keptOff(work, work.spell.reversed ? from : to, who.takes) && (work.spell.reversed
+      who.magicType in work.warded && !keptOff(work, work.spell.reversed ? from : to, who.takes) && (work.spell.reversed
         ? zoneHolds(work, work.origin, work.aim, from, who.takes) && !zoneHolds(work, work.origin, work.aim, to, who.takes)
         : !zoneHolds(work, work.origin, work.aim, from, who.takes) && zoneHolds(work, work.origin, work.aim, to, who.takes))
   sheltered:
@@ -108,7 +108,7 @@ procedures:
       - each: held
         in: >-
           who.effects.filter(e, (e.condition in ['charmed', 'frightened'] || e.also in ['charmed', 'frightened'])
-            && e.laidOn == '' && e.source.creatureType in work.warded)
+            && e.laidOn == '' && e.source.magicType in work.warded)
         do:
           - if: "sheltered(work, who)"
             then:
@@ -123,7 +123,7 @@ procedures:
         then:
           - let:
               mine: "who.effects.filter(e, e.laidOn == work.id)"
-              takes: "inside && (work.spell.inside == 'silence' || who.creatureType in work.favoured)"
+              takes: "inside && (work.spell.inside == 'silence' || who.magicType in work.favoured)"
           - if: "takes && mine.size() == 0"
             then:
               - let: { given: "work.spell.inside == 'fear' ? 'frightened' : 'silenced'" }
@@ -313,7 +313,7 @@ reactions:
     doc: A warded creature has Disadvantage attacking one a Magic Circle protects.
     when: "game.wardings > 0"
     do:
-      - if: "all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && attacker.creatureType in w.warded && sheltered(w, target))"
+      - if: "all.ongoing.exists(w, w.placed && w.spell.wardsTeleport && attacker.magicType in w.warded && sheltered(w, target))"
         then:
           - let: { disadvantage: true }
   - on: wound.incoming
@@ -321,7 +321,7 @@ reactions:
     do:
       - if: >-
           all.ongoing.exists(w, w.placed && w.spell.inside == 'vulnerability' && w.damageType == damageType
-            && target.creatureType in w.favoured && takesIn(w, target))
+            && target.magicType in w.favoured && takesIn(w, target))
             && !(damageType in target.curVulnerable)
         then:
           - let: { amount: "amount * 2" }
