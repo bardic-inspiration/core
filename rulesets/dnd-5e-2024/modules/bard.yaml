@@ -1,5 +1,674 @@
-# Empty: #234 fills it.
+# The Bard and its College of Lore (SRD 5.2.1, pages 31 to 35).
 format: 4
 module: { id: bard, title: Bard }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, characters]
+
+enums:
+  className: [bard]
+  spellSource: [bard]
+  classFeature: [bardicInspiration]
+  bardPath: [none, lore]
+  bardKit: [pack, coins]
+  bardRoll: [check, save, attack, death, damage]
+
+functions:
+  bardSides:
+    doc: The sides of a Bard's Bardic Inspiration die.
+    params: { level: int }
+    type: int
+    value: "level >= 15 ? 12 : level >= 10 ? 10 : level >= 5 ? 8 : 6"
+  bardUsesLeft:
+    doc: The uses of Bardic Inspiration it has not spent.
+    params: { who: creature }
+    type: int
+    value: >-
+      max(0, who.featureUses['bardicInspiration']
+        - ('bardicInspiration' in who.usesSpent ? who.usesSpent['bardicInspiration'] : 0))
+  bardLore:
+    doc: Whether it has Cutting Words.
+    params: { who: creature }
+    type: bool
+    value: "who.bardPath == 'lore' && who.bardLevel >= 3"
+  bardCuts:
+    doc: >-
+      Whether a Bard may now use Cutting Words on a roll of another: one it can see within 60 feet, of no ally of its own.
+    params: { who: creature, roller: creature }
+    type: bool
+    value: >-
+      bardLore(who) && who.id != roller.id && who.able && who.reaction > 0 && bardUsesLeft(who) > 0
+        && !allied(who, roller) && atFeet(who, roller, 60) && sees(who, roller)
+
+tables:
+  bardCantrips: { "0": 0, "1": 2, "2": 2, "3": 2, "4": 3, "5": 3, "6": 3, "7": 3, "8": 3, "9": 3, "10": 4, "11": 4, "12": 4, "13": 4, "14": 4, "15": 4, "16": 4, "17": 4, "18": 4, "19": 4, "20": 4 }
+  bardPrepared: { "0": 0, "1": 4, "2": 5, "3": 6, "4": 7, "5": 9, "6": 10, "7": 11, "8": 12, "9": 14, "10": 15, "11": 16, "12": 16, "13": 17, "14": 17, "15": 18, "16": 18, "17": 19, "18": 20, "19": 21, "20": 22 }
+  bardSkills: { all: [acrobatics, animalHandling, arcana, athletics, deception, history, insight, intimidation, investigation, medicine, nature, perception, performance, persuasion, religion, sleightOfHand, stealth, survival] }
+  bardInstruments: { all: [bagpipes, drum, dulcimer, flute, horn, lute, lyre, panFlute, shawm, viol] }
+  bardInstrumentItems: { bagpipes: bard-bagpipes, drum: bard-drum, dulcimer: bard-dulcimer, flute: bard-flute, horn: bard-horn, lute: bard-lute, lyre: bard-lyre, panFlute: bard-pan-flute, shawm: bard-shawm, viol: bard-viol }
+  # Entries of the catalogue that are a second form of a spell, not a spell to learn.
+  bardForms: { all: [ray-of-enfeeblement-weak, mirage-arcane-hinder, mirage-arcane-smooth, true-polymorph-object, true-polymorph-statue] }
+  # What the preset takes, the first it finds at each step.
+  bardPreset:
+    skills: [performance, persuasion, perception, insight]
+    lore: [arcana, stealth, investigation, history]
+    expertise: [performance, persuasion, perception, insight]
+    instruments: [lute, drum, flute]
+    cantrips: [vicious-mockery, dancing-lights, light, mage-hand, prestidigitation, true-strike]
+    spells: [healing-word, dissonant-whispers, faerie-fire, thunderwave, sleep, feather-fall, detect-magic, hold-person, invisibility, slow, fear, polymorph, mass-healing-word]
+
+kinds:
+  creature:
+    fields:
+      bardLevel: { type: int, default: 0 }
+      bardPath: { type: bardPath, default: none }
+      bardPreset: { type: bool, default: false, doc: The level being gained is taken with the preset. }
+      discoveries: { type: "list<string>", default: [], doc: Ids of its Magical Discoveries. }
+      bardicDie: { type: int, default: 0, carry: true, doc: "The sides of the Bardic Inspiration die it holds, or 0." }
+      bardicUntil: { type: int, default: 0, carry: true, doc: The time at which that die is gone. }
+    derived:
+      classLevels: { sources: { bard: "c == 'bard' ? self.bardLevel : 0" } }
+      classHitDie: { sources: { bard: "c == 'bard' ? 8 : 0" } }
+      classPrimary: { sources: { bard: "c == 'bard' && self.ability['cha'] >= 13" } }
+      casterLevel: { sources: { bard: self.bardLevel } }
+      prepareLevel: { sources: { bard: "s == 'bard' ? min(9, ceilDiv(self.bardLevel, 2)) : 0" } }
+      prepareMax: { sources: { bard: "s == 'bard' ? tables.bardPrepared[string(self.bardLevel)] : 0" } }
+      cantripMax: { sources: { bard: "s == 'bard' ? tables.bardCantrips[string(self.bardLevel)] : 0" } }
+      featureUses:
+        sources:
+          bard: "f == 'bardicInspiration' && self.bardLevel > 0 ? max(1, self.mod['cha']) : 0"
+      # Font of Inspiration.
+      shortRestUses:
+        sources:
+          bard: "f == 'bardicInspiration' && self.bardLevel >= 5 ? max(1, self.mod['cha']) : 0"
+      # Jack of All Trades. The largest share counts alone, so proficiency is never added to it.
+      proficiencyHalves: { sources: { bard: "self.bardLevel >= 2 ? 1 : 0" } }
+      # Countercharm.
+      swaysSaves: { sources: { countercharm: "self.bardLevel >= 7 && self.reaction > 0" } }
+      # Cutting Words is another's: on a weapon's damage it is heard at the blow, and on a spell's at the roll.
+      bracesHits: { sources: { cuttingWords: "all.creature.exists(c, bardLore(c) && c.reaction > 0)" } }
+      shapesSpells: { sources: { cuttingWords: "all.creature.exists(c, bardLore(c) && c.id != self.id)" } }
+
+reports:
+  # The Bardic Inspiration die it holds.
+  bardicHeld:
+    recall: false
+    fields: { die: int }
+  # A roll it may add a die to or take one from, and whose it is.
+  bardicChance:
+    recall: false
+    fields: { roll: bardRoll, who: string }
+  # The slot levels Font of Inspiration may spend now.
+  bardFont:
+    recall: false
+    fields: { levels: "list<int>" }
+  bardChoice:
+    recall: false
+    fields: { from: "list<toolKind>" }
+
+reactions:
+  - on: class.gained
+    doc: A level of Bard.
+    when: "cls == 'bard'"
+    do:
+      - set: { creature.bardLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantCasting
+            with: { creature: creature, source: "'bard'", ability: "'cha'", cls: "'bard'" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light']" }
+          - if: "!first"
+            then:
+              - call: chooseSkills
+                with: { creature: creature, from: "tables.bardSkills['all']", count: 1 }
+              - call: bardInstrument
+                with: { creature: creature }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['dex', 'cha']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - call: bardTake
+            with: { creature: creature, from: "tables.bardPreset['skills']", count: 3, open: "tables.bardSkills['all']" }
+          - each: n
+            in: range(3)
+            do:
+              - call: bardInstrument
+                with: { creature: creature }
+          - if: creature.bardPreset
+            then:
+              - call: bardOutfit
+                with: { creature: creature, kit: "'pack'" }
+            else:
+              - prompt: { agent: creature, offer: [bardKit] }
+          - call: shop
+            with: { creature: creature }
+      # Expertise.
+      - if: "level == 2 || level == 9"
+        then:
+          - if: creature.bardPreset
+            then:
+              - let: { taken: 0 }
+              - each: skill
+                in: "tables.bardPreset['expertise'] + creature.skills"
+                do:
+                  - if: "taken < 2 && skill in creature.skills && !(skill in creature.expertise)"
+                    then:
+                      - set: { creature.expertise: "creature.expertise + [skill]" }
+                      - let: { taken: "taken + 1" }
+            else:
+              - call: chooseExpertise
+                with: { creature: creature, from: "tables.bardSkills['all']", count: 2 }
+      # The College of Lore.
+      - if: "level == 3"
+        then:
+          - if: creature.bardPreset
+            then:
+              - set: { creature.bardPath: "'lore'" }
+            else:
+              - prompt: { agent: creature, offer: [bardPath] }
+          - if: "creature.bardPath == 'lore'"
+            then:
+              - call: bardTake
+                with: { creature: creature, from: "tables.bardPreset['lore']", count: 3, open: "tables.bardSkills['all']" }
+      # A cantrip and a prepared spell may be replaced. Magical Secrets widens the second list.
+      - let:
+          cantrips: "all.spell.filter(s, s.level == 0 && 'bard' in s.classes).map(s, s.id)"
+          listed: >-
+            all.spell.filter(s, s.level > 0 && s.level <= creature.prepareLevel['bard'] && !(s.id in tables.bardForms['all'])
+              && ('bard' in s.classes || (level >= 10
+                && ('cleric' in s.classes || 'druid' in s.classes || 'wizard' in s.classes)))).map(s, s.id)
+      # A preset keeps what it has.
+      - if: "level > 1 && !creature.bardPreset"
+        then:
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'bard'"
+              out: "idsOf(creature.preparedBy, 'bard').filter(i, i in cantrips && !(i in idsOf(creature.alwaysBy, 'bard')))"
+              into: cantrips
+              how: "'known'"
+              sameLevel: false
+          - call: swapSpell
+            with:
+              creature: creature
+              source: "'bard'"
+              out: "idsOf(creature.preparedBy, 'bard').filter(i, !(i in cantrips) && !(i in idsOf(creature.alwaysBy, 'bard')))"
+              into: listed
+              how: "'known'"
+              sameLevel: false
+      # Magical Discoveries.
+      - if: "creature.bardPath == 'lore' && level >= 6"
+        then:
+          - let:
+              secrets: >-
+                all.spell.filter(s, ('cleric' in s.classes || 'druid' in s.classes || 'wizard' in s.classes)
+                  && s.level <= creature.prepareLevel['bard'] && !(s.id in tables.bardForms['all'])).map(s, s.id)
+          - if: "level == 6"
+            then:
+              - call: bardDiscover
+                with: { creature: creature, from: secrets, count: 2 }
+            else:
+              - if: "!creature.bardPreset"
+                then:
+                  - call: bardRediscover
+                    with: { creature: creature, from: secrets }
+      # Words of Creation.
+      - if: "level == 20"
+        then:
+          - call: learnSpells
+            with: { creature: creature, source: "'bard'", ids: "['power-word-heal', 'power-word-kill']", how: "'always'" }
+          - set: { creature.twoTargets: "creature.twoTargets + ['power-word-heal', 'power-word-kill']" }
+      - if: creature.bardPreset
+        then:
+          - call: bardPrefer
+            with: { creature: creature }
+      - call: fillSpells
+        with: { creature: creature, source: "'bard'", from: "cantrips + listed" }
+      - set: { creature.bardPreset: false }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+
+  - on: creature.told
+    doc: It is told of a die it holds, and a Bard of the slots it may turn into one.
+    when: "who.bardicDie > 0 || who.bardLevel >= 5"
+    do:
+      - if: "who.bardicDie > 0 && game.time < who.bardicUntil"
+        then:
+          - observe: { to: who, report: bardicHeld, key: "'die'", with: { die: who.bardicDie } }
+        else:
+          - withdraw: { to: who, report: bardicHeld, key: "'die'" }
+      - if: "who.bardLevel >= 5"
+        then:
+          - let:
+              levels: >-
+                bardUsesLeft(who) < who.featureUses['bardicInspiration'] ? who.slotLevels : []
+          - if: "levels.size() > 0"
+            then:
+              - observe: { to: who, report: bardFont, key: "'font'", with: { levels: levels } }
+            else:
+              - withdraw: { to: who, report: bardFont, key: "'font'" }
+
+  # A die held is offered first, then the Bard's own, then what another takes away.
+  - on: d20.rolled
+    doc: Bardic Inspiration, on a D20 Test that fails as it stands.
+    when: >-
+      roller.bardicDie > 0 && !passes(test, mode, first, second, bonus, dc)
+        && !(test == 'attack' && counted(mode, first, second) == 1)
+    do:
+      - if: "game.time < roller.bardicUntil"
+        then:
+          - observe: { to: roller, report: bardicChance, key: "'chance'", with: { roll: string(test), who: roller.name } }
+          - prompt:
+              agent: roller
+              offer: [useBardic, keepBardic]
+              as: { chose: used }
+              default: { used: false }
+          - let: { yes: chose }
+          - withdraw: { to: roller, report: bardicChance, key: "'chance'" }
+          - if: yes
+            then:
+              - roll: { as: inspired, d: roller.bardicDie }
+              - let: { bonus: "bonus + inspired" }
+              - set: { roller.bardicDie: 0 }
+              - call: refresh
+                with: { who: roller }
+        else:
+          - set: { roller.bardicDie: 0 }
+
+  - on: d20.rolled
+    doc: Peerless Skill. A use is spent only if the die turns the failure.
+    when: >-
+      roller.bardLevel >= 14 && roller.bardPath == 'lore' && (test == 'check' || test == 'attack')
+        && !passes(test, mode, first, second, bonus, dc) && bardUsesLeft(roller) > 0
+        && !(test == 'attack' && counted(mode, first, second) == 1)
+    do:
+      - observe: { to: roller, report: bardicChance, key: "'chance'", with: { roll: string(test), who: roller.name } }
+      - prompt:
+          agent: roller
+          offer: [peerlessSkill, forgoPeerless]
+          as: { chose: used }
+          default: { used: false }
+      - let: { yes: chose }
+      - withdraw: { to: roller, report: bardicChance, key: "'chance'" }
+      - if: yes
+        then:
+          - roll: { as: peerless, d: bardSides(roller.bardLevel) }
+          - let: { bonus: "bonus + peerless" }
+          - if: "passes(test, mode, first, second, bonus, dc)"
+            then:
+              - call: spendFeature
+                with: { creature: roller, feature: "'bardicInspiration'" }
+
+  - on: d20.rolled
+    doc: Cutting Words, on an ability check or attack roll that succeeds as it stands.
+    when: >-
+      (test == 'check' || test == 'attack') && dc > 0 && passes(test, mode, first, second, bonus, dc)
+        && !(test == 'attack' && counted(mode, first, second) == 20)
+        && all.creature.exists(c, bardCuts(c, roller))
+    do:
+      - each: bard
+        in: "all.creature.filter(c, bardCuts(c, roller))"
+        do:
+          - if: "passes(test, mode, first, second, bonus, dc)"
+            then:
+              - call: bardCut
+                with: { bard: bard, roller: roller, roll: string(test) }
+                as: { taken: cut }
+              - let: { bonus: "bonus - taken" }
+
+  - on: blow.bracing
+    doc: Cutting Words, on the damage of a weapon or a stat block's attack. A spell's is cut where it is rolled.
+    when: "form != 'spell' && amount > 0 && all.creature.exists(c, bardCuts(c, attacker))"
+    do:
+      - each: bard
+        in: "all.creature.filter(c, bardCuts(c, attacker))"
+        do:
+          - if: "amount - less > 0"
+            then:
+              - call: bardCut
+                with: { bard: bard, roller: attacker, roll: "'damage'" }
+                as: { taken: cut }
+              - let: { less: "less + taken" }
+
+  - on: spell.rolled
+    doc: Cutting Words, on a spell's damage.
+    when: "!heals && all.creature.exists(c, bardCuts(c, caster))"
+    do:
+      - each: bard
+        in: "all.creature.filter(c, bardCuts(c, caster))"
+        do:
+          - let: { total: "dice.sum() + moreDice.sum() + bonus + moreBonus" }
+          - if: "total > 0"
+            then:
+              - call: bardCut
+                with: { bard: bard, roller: caster, roll: "'damage'" }
+                as: { taken: cut }
+              # No more than the roll, taken from the first type before the second.
+              - let: { off: "min(taken, max(0, dice.sum() + bonus))" }
+              - let: { bonus: "bonus - off", moreBonus: "moreBonus - min(taken - off, max(0, moreDice.sum() + moreBonus))" }
+
+  - on: save.failing
+    doc: Countercharm. A save against being Charmed or Frightened is rolled again with Advantage.
+    when: "!again && !saved && (savesAgainst('charmed') || savesAgainst('frightened'))"
+    do:
+      - each: bard
+        in: >-
+          all.creature.filter(c, c.bardLevel >= 7 && c.able && c.reaction > 0 && atFeet(c, creature, 30)
+            && (c.id == creature.id || allied(c, creature) || sees(c, creature)))
+        do:
+          - if: "!again"
+            then:
+              - observe: { to: bard, report: bardicChance, key: "'chance'", with: { roll: "'save'", who: creature.name } }
+              - prompt:
+                  agent: bard
+                  offer: [singCountercharm, forgoCountercharm]
+                  as: { chose: used }
+                  default: { used: false }
+              - let: { yes: chose }
+              - withdraw: { to: bard, report: bardicChance, key: "'chance'" }
+              - if: yes
+                then:
+                  - set: { bard.reaction: "bard.reaction - 1" }
+                  - let: { again: true, edge: 1 }
+
+  - on: initiative.set
+    doc: Superior Inspiration.
+    when: "all.creature.exists(c, c.bardLevel >= 18)"
+    do:
+      - each: bard
+        in: "all.creature.filter(c, c.bardLevel >= 18 && bardUsesLeft(c) < 2 && 'bardicInspiration' in c.usesSpent)"
+        do:
+          - set:
+              "bard.usesSpent['bardicInspiration']": "min(bard.usesSpent['bardicInspiration'], max(0, bard.featureUses['bardicInspiration'] - 2))"
+          - call: tellUses
+            with: { creature: bard }
+
+procedures:
+  bardCut:
+    doc: Asks a Bard whether it spends a use to take its die from a roll. `cut` is what the die came to, or 0.
+    params: { bard: creature, roller: creature, roll: bardRoll }
+    returns: { cut: int }
+    do:
+      - let: { cut: 0 }
+      - observe: { to: bard, report: bardicChance, key: "'chance'", with: { roll: roll, who: roller.name } }
+      - prompt:
+          agent: bard
+          offer: [cuttingWords, forgoCuttingWords]
+          as: { chose: used }
+          default: { used: false }
+      - let: { yes: chose }
+      - withdraw: { to: bard, report: bardicChance, key: "'chance'" }
+      - if: yes
+        then:
+          - set: { bard.reaction: "bard.reaction - 1" }
+          - call: spendFeature
+            with: { creature: bard, feature: "'bardicInspiration'" }
+          - roll: { as: jibe, d: bardSides(bard.bardLevel) }
+          - let: { cut: jibe }
+
+  bardTake:
+    doc: "Proficiency in `count` skills: the preset's `from` where it is taken, or a choice among `open`."
+    params: { creature: creature, from: list<skill>, count: int, open: list<skill> }
+    do:
+      - if: creature.bardPreset
+        then:
+          - let: { taken: 0 }
+          - each: skill
+            in: "from + open"
+            do:
+              - if: "taken < count && !(skill in creature.skills)"
+                then:
+                  - set: { creature.skills: "creature.skills + [skill]" }
+                  - let: { taken: "taken + 1" }
+        else:
+          - call: chooseSkills
+            with: { creature: creature, from: open, count: count }
+
+  bardInstrument:
+    doc: Proficiency with one more Musical Instrument.
+    params: { creature: creature }
+    do:
+      - let: { open: "tables.bardInstruments['all'].filter(t, !(t in creature.toolTraining))", picked: "'none'" }
+      - if: creature.bardPreset
+        then:
+          - let: { picked: "tables.bardPreset['instruments'].filter(t, t in open)[0]" }
+        else:
+          - call: bardAsk
+            with: { creature: creature, from: open }
+            as: { picked: tool }
+      - if: "picked != 'none'"
+        then:
+          - call: grantTools
+            with: { creature: creature, tools: "[picked]" }
+
+  bardAsk:
+    params: { creature: creature, from: list<toolKind> }
+    returns: { tool: toolKind }
+    do:
+      - let: { tool: "'none'" }
+      - if: "from.size() > 0"
+        then:
+          - observe: { to: creature, report: bardChoice, key: "'instrument'", with: { from: from } }
+          - prompt:
+              agent: creature
+              offer: [pickInstrument]
+              as: { chose: picked }
+              default: { picked: "'none'" }
+          - let: { tool: chose }
+          - withdraw: { to: creature, report: bardChoice, key: "'instrument'" }
+
+  bardOutfit:
+    doc: Starting equipment, with a Musical Instrument of its choice, or coins.
+    params: { creature: creature, kit: bardKit }
+    do:
+      - if: "kit == 'pack'"
+        then:
+          - call: grantGear
+            with: { creature: creature, weapons: "['dagger', 'dagger']", armor: "['leather']", gold: 19 }
+          - let: { tool: "'lute'" }
+          - if: "!creature.bardPreset"
+            then:
+              - call: bardAsk
+                with: { creature: creature, from: "tables.bardInstruments['all']" }
+                as: { picked: tool }
+              - let: { tool: picked }
+          - if: "tool != 'none'"
+            then:
+              - call: grantItems
+                with: { creature: creature, items: "[tables.bardInstrumentItems[string(tool)]]" }
+        else:
+          - call: grantGear
+            with: { creature: creature, weapons: "[]", armor: "[]", gold: 90 }
+
+  bardDiscover:
+    doc: "`count` spells `from`, always prepared, and remembered as Magical Discoveries."
+    params: { creature: creature, from: list<string>, count: int }
+    do:
+      - let: { had: "idsOf(creature.alwaysBy, 'bard')" }
+      - call: chooseSpells
+        with: { creature: creature, source: "'bard'", from: from, count: count, how: "'always'" }
+      - set: { creature.discoveries: "creature.discoveries + idsOf(creature.alwaysBy, 'bard').filter(i, !(i in had))" }
+
+  bardRediscover:
+    doc: One Magical Discovery may be replaced, by a cantrip or a spell of a level it has slots for.
+    params: { creature: creature, from: list<string> }
+    do:
+      - if: "creature.discoveries.size() > 0"
+        then:
+          - observe: { to: creature, report: spellPick, key: "'spell'", with: { source: "'bard'", from: creature.discoveries, leaving: true } }
+          - prompt:
+              agent: creature
+              offer: [keepSpells, forgetSpell]
+              as: { chosePick: picked }
+              default: { picked: "''" }
+          - let: { gone: chosePick }
+          - withdraw: { to: creature, report: spellPick, key: "'spell'" }
+          - if: "gone != ''"
+            then:
+              - call: forgetSpell
+                with: { creature: creature, source: "'bard'", id: gone }
+              - set: { creature.discoveries: "creature.discoveries.filter(i, i != gone)" }
+              - call: bardDiscover
+                with: { creature: creature, from: "from.filter(i, i != gone)", count: 1 }
+
+  bardPrefer:
+    doc: Prepares what the preset prefers, while there is room.
+    params: { creature: creature }
+    do:
+      - each: id
+        in: "tables.bardPreset['cantrips']"
+        do:
+          - if: >-
+              creature.knows.filter(s, s.level == 0 && s.id in idsOf(creature.preparedBy, 'bard')).size() < creature.cantripMax['bard']
+                && all.spell.exists(s, s.id == id && s.level == 0 && 'bard' in s.classes)
+            then:
+              - call: learnSpell
+                with: { creature: creature, source: "'bard'", id: id, how: "'known'" }
+      - each: id
+        in: "tables.bardPreset['spells']"
+        do:
+          - if: >-
+              creature.knows.filter(s, s.level > 0 && s.id in idsOf(creature.preparedBy, 'bard')).size() < creature.prepareMax['bard']
+                && !(id in idsOf(creature.alwaysBy, 'bard'))
+                && all.spell.exists(s, s.id == id && 'bard' in s.classes && s.level <= creature.prepareLevel['bard'])
+            then:
+              - call: learnSpell
+                with: { creature: creature, source: "'bard'", id: id, how: "'known'" }
+
+intents:
+  quickLore:
+    doc: The next Bard level with its choices made, for a Bard of the College of Lore in a hurry.
+    actor: creature
+    params: {}
+    gate: "reports.classOption.exists(r, r.fields.cls == 'bard')"
+    effects:
+      - set: { actor.bardPreset: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'bard'" }
+
+  bardKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: bardKit, in: "['pack', 'coins']" }
+    effects:
+      - call: bardOutfit
+        with: { creature: actor, kit: kit }
+
+  pickInstrument:
+    actor: creature
+    returns: { picked: toolKind }
+    params:
+      tool: { type: toolKind, in: "reports.bardChoice[0].fields.from" }
+    effects:
+      - let: { picked: tool }
+
+  bardPath:
+    actor: creature
+    params:
+      path: { type: bardPath, in: "['lore']" }
+    effects:
+      - set: { actor.bardPath: path }
+
+  inspireAlly:
+    doc: >-
+      Bardic Inspiration, a Bonus Action. It gives a die to another creature within 60 feet that can see or hear it and
+      holds none. To one that can't, nothing is given and nothing is spent.
+    actor: creature
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 60).map(c, c.key)
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'bardicInspiration' && r.fields.left > 0)
+    effects:
+      - each: ally
+        in: "targets(target)"
+        do:
+          - if: >-
+              ally.id != actor.id && !ally.dead && (!ally.deafened || (!ally.blinded && sees(ally, actor)))
+                && (ally.bardicDie == 0 || game.time >= ally.bardicUntil)
+            then:
+              - set:
+                  actor.bonus: "actor.bonus - 1"
+                  ally.bardicDie: bardSides(actor.bardLevel)
+                  ally.bardicUntil: "game.time + 3600"
+              - call: spendFeature
+                with: { creature: actor, feature: "'bardicInspiration'" }
+              - call: refresh
+                with: { who: ally }
+      - call: refresh
+        with: { who: actor }
+
+  regainInspiration:
+    doc: Font of Inspiration. A spell slot for one use of Bardic Inspiration, with no action.
+    actor: creature
+    params:
+      level: { type: int, in: "reports.bardFont.size() > 0 ? reports.bardFont[0].fields.levels : []" }
+    gate: "reports.me[0].fields.able && reports.bardFont.size() > 0"
+    effects:
+      - if: "actor.slotsLeft[level] > 0"
+        then:
+          - call: spendSlot
+            with: { who: actor, pool: "'slot'", level: level }
+        else:
+          - call: spendSlot
+            with: { who: actor, pool: "'pact'", level: level }
+      - set:
+          "actor.usesSpent['bardicInspiration']": "actor.usesSpent['bardicInspiration'] - 1"
+      - call: tellUses
+        with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+
+  useBardic:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: true }
+  keepBardic:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: false }
+  peerlessSkill:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: true }
+  forgoPeerless:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: false }
+  cuttingWords:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: true }
+  forgoCuttingWords:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: false }
+  singCountercharm:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: true }
+  forgoCountercharm:
+    actor: creature
+    returns: { used: bool }
+    effects:
+      - let: { used: false }
+
+menus:
+  turn: [inspireAlly, regainInspiration]
+  levelStart: [quickLore]
