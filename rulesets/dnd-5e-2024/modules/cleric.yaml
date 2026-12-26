@@ -412,7 +412,7 @@ intents:
           - let: { sear: burnt }
       - each: undead
         in: >-
-          all.creature.filter(c, c.ownCreatureType == 'undead' && !allied(actor, c) && !c.defeated && atFeet(c, actor, 30)
+          all.creature.filter(c, c.magicType == 'undead' && !allied(actor, c) && !c.defeated && atFeet(c, actor, 30)
             && clearLine(actor.pos, actor.takes, c.pos, c.takes))
         do:
           - set: { game.saveAgainst: "'frightened'", game.saveAlso: "'incapacitated'", game.saveMagic: true, game.saveBy: actor.id }
