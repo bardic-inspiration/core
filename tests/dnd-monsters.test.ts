@@ -1103,6 +1103,14 @@ describe('a grapple that does more', () => {
     expect(hp(match, 'b')).toBe(before);
   });
 
+  it("lets go of a Giant Crocodile's Restraint the moment its grapple is broken", () => {
+    const match = beside('giant-crocodile', 'troll', [15, 1, 1, 1, 20], 3);
+    act(match, 'a', 'useAttack', { attack: 'croc-bite', target: 'b' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'breakGrapple', { grappler: 'a', skill: 'athletics' });
+    expect([has(match, 'b').includes('grappled'), has(match, 'b').includes('restrained')]).toEqual([false, false]);
+  });
+
   it('gags, restrains, drowns and crushes in a Water Elemental, until one beside it pulls the creature out', () => {
     const match = battle([{ id: 'a', from: 'water-elemental', at: [3, 4] }, { id: 'b', from: 'guard', at: [3, 4] }, { id: 'c', from: 'guard', at: [5, 4], side: 'b' }],
       { rolls: [1, 1, 1, 1, 20] });

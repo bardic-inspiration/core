@@ -944,6 +944,18 @@ describe('Levitate', () => {
     act(match, 'b', 'haulAlong', { to: cell(4, 1, 4) });
     expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([cell(4, 1, 4), 20]);
   });
+  it('does not let it pull itself closer to what it fears', () => {
+    const rows = Array(5).fill(['.....W......', '............', '.....W......', '............', '............']);
+    const dread = { entities: [{ id: 'dread', kind: 'effect', fields: { condition: 'frightened', source: 'a' } }], links: [{ rel: 'affects', from: 'dread', to: 'b' }] };
+    const match = duel(['levitate'], { fields: { flySpeed: 30 } }, { at: [4, 2] }, { space: { legend: { '.': { terrain: 'open' }, W: { terrain: 'rock' } }, rows }, rolls: [1], ...dread });
+    act(match, 'a', 'cast', { spell: 'levitate', target: 'b' });
+    // Its source now flies beside it, at its height.
+    match.author('referee', [{ set: { id: 'a', field: 'hold', value: 'flying' } }, { set: { id: 'a', field: 'pos', value: cell(4, 0, 4) } }] as never);
+    endTurn(match, 'a');
+    match.advance();
+    const steps = match.request().options.filter((o) => o.intent === 'haulAlong').map((o) => (o.params as { to: unknown }).to);
+    expect([steps.length > 0, steps.some((to) => JSON.stringify(to) === JSON.stringify(cell(4, 1, 4)))]).toEqual([true, false]);
+  });
   it('has the caster change its height by 20 feet on its turn, with a Magic action for another', () => {
     const match = lift();
     endTurn(match, 'a');

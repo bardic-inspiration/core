@@ -327,6 +327,17 @@ describe('Resilient Sphere', () => {
     expect(value(match, 'b', 'pos').x).toBe(9);
   });
 
+  it('is not rolled closer to what the one inside fears', () => {
+    const match = cast();
+    match.author('referee', [{ create: { id: 'dread', kind: 'effect', fields: { condition: 'frightened', source: 'a' } } }, { link: { rel: 'affects', from: 'dread', to: 'b' } }] as never);
+    act(match, 'a', 'endTurn');
+    match.advance();
+    const gap = (to: { x: number; y: number }) => Math.max(Math.abs(to.x - (value(match, 'a', 'pos') as { x: number }).x), Math.abs(to.y - (value(match, 'a', 'pos') as { y: number }).y));
+    const now = gap(value(match, 'b', 'pos') as { x: number; y: number });
+    const rolls = match.request().options.filter((o) => o.intent === 'rollSphere').map((o) => gap((o.params as { to: { x: number; y: number } }).to));
+    expect([rolls.length > 0, rolls.every((feet) => feet >= now)]).toEqual([true, true]);
+  });
+
   it('is destroyed by Disintegrate without harm to what is inside', () => {
     const match = party(['resilient-sphere', 'disintegrate'], [foe()], {
       rolls: [1], entities: [{ id: 'disintegrate', kind: 'spell', fields: { name: 'disintegrate', level: 6, form: 'save', range: 60, save: 'dex', dice: 10, die: 6, damageType: 'force' } }],
