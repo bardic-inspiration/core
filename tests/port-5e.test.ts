@@ -178,7 +178,7 @@ describe('a ward', () => {
   it('asks the creature that was hit, and tells it the roll that hit before it chooses', () => {
     const match = play();
     expect(agent(match)).toBe('w');
-    expect(reportsOf(match, 'incoming')).toEqual([{ key: 'hit', fields: { total: 17 } }]);
+    expect(reportsOf(match, 'incoming')).toEqual([{ key: 'hit', fields: { total: 17, sure: false } }]);
     expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['s', 'w']);
     expect(reportsOf(match, 'me')[0].fields).toMatchObject({ armorClass: 10, reaction: 1 });
     expect(reportsOf(match, 'magicState')[0].fields).toMatchObject({ wardReady: true, slotLevels: [1] });
