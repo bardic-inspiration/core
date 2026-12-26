@@ -66,7 +66,8 @@ describe('Wish', () => {
   it('grants up to ten creatures immunity to one spell for 8 hours', () => {
     const zap = { id: 'zap', kind: 'spell', fields: { name: 'zap', level: 1, form: 'darts', range: 60, dice: 1, die: 4, count: 1, damageType: 'force' } };
     const match = wisher([], STRESS, {}, {}, { entities: [zap] });
-    act9(match, 'wishImmunity', { against: 'zap' });
+    act9(match, 'wishImmunity');
+    act(match, 'a', 'wishAgainst', { against: 'zap' });
     expect(fields(match, 'b').wishWard).toEqual(['zap']);
     rule(match, 'b', 'advanceTime', { seconds: 28800 });
     expect(fields(match, 'b').wishWard).toEqual([]);

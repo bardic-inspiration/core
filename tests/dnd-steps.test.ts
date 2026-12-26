@@ -57,9 +57,10 @@ describe('the first step', () => {
 
   it('can be taken back once a Wish has a use, too', () => {
     const match = duel(['wish', 'fire-bolt', 'wall-of-force']);
-    for (const [use, params] of [['wishSpell', { spell: 'fire-bolt' }], ['wishPlace', { spell: 'wall-of-force' }]] as const) {
+    for (const [use, params] of [['wishSpell', { spell: 'fire-bolt' }], ['wishPlace', { spell: 'wall-of-force' }], ['wishImmunity', {}]] as const) {
       begin(match, 'castWish');
       begin(match, use, params);
+      expect(options(match, 'takeBack')).toHaveLength(1);
       begin(match, 'takeBack');
       expect([fields(match, 'a').action, fields(match, 'a').slotsSpent]).toEqual([1, {}]);
     }

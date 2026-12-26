@@ -274,6 +274,13 @@ intents:
               as: { target: whom, went: went }
               default: { whom: "''", went: "false" }
           - withdraw: { to: actor, report: wishing, key: "'wishing'" }
+      - if: "use == 'immunity'"
+        then:
+          - prompt:
+              agent: actor
+              offer: [wishAgainst, takeBack]
+              as: { copied: copied, went: went }
+              default: { copied: copied, went: "false" }
       - if: "use == 'place'"
         then:
           - call: askPlace
@@ -384,13 +391,20 @@ intents:
       - let: { use: "'resistance'", kind: harm }
 
   wishImmunity:
-    doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell for 8 hours."
+    doc: "Wish for Spell Immunity: up to ten creatures it can see are immune to one spell, asked for next, for 8 hours."
     actor: creature
-    returns: { use: wishUse, copied: spell }
+    returns: { use: wishUse }
+    effects:
+      - let: { use: "'immunity'" }
+
+  wishAgainst:
+    doc: The spell a Wish makes them immune to.
+    actor: creature
+    returns: { copied: spell, went: bool }
     params:
       against: { type: spell, in: "all.spell.filter(s, s.id != 'wish')" }
     effects:
-      - let: { use: "'immunity'", copied: against }
+      - let: { copied: against, went: true }
 
   makeSimulacrum:
     doc: >-
