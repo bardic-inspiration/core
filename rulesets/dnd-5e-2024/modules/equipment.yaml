@@ -55,6 +55,15 @@ functions:
     params: { who: creature, it: item }
     type: bool
     value: "(it.classes.size() == 0 || it.classes.exists(c, who.classed[c])) && (!it.spellcasters || who.spellcaster)"
+  masterable:
+    doc: >-
+      Whether a class's feature may unlock the mastery of a weapon's kind: one its training makes it proficient with, and
+      for some classes a Melee one. What an item grants for a time isn't counted.
+    params: { who: creature, cls: string, weapon: weapon }
+    type: bool
+    value: >-
+      weapon.mastery != 'none' && weapon.category != 'improvised' && !(who.masteryMelee[cls] && weapon.ranged)
+        && (weapon.category in who.weaponTraining || (weapon.category == 'martial' && weapon.properties.exists(p, who.martialWith[p])))
 
 kinds:
   statBlock:
@@ -63,6 +72,7 @@ kinds:
       capacity: { type: int, default: 0, doc: "The pounds a mount carries, when its stat block or the Mounts table lists it." }
       price: { type: int, default: 0, doc: What one is sold for in Copper Pieces. }
       tools: { type: list<toolKind>, default: [] }
+      canWear: { type: list<slot>, default: [], doc: "What a form of it can wear of what its wearer had on, `armor` among it, as the GM decides." }
     checks:
       - { that: "self.ac >= 1", message: a stat block gives its Armor Class }
 
@@ -85,7 +95,8 @@ kinds:
       doffed: { type: "list<string>", default: [], carry: true, doc: "Ids of its armor and Shields that are off." }
       weaponTraining: { type: list<weaponCategory>, default: [simple, martial], doc: Weapon categories it is proficient with. }
       armorTraining: { type: list<armorCategory>, default: [], doc: Armor categories it has training with. }
-      mastered: { type: "list<string>", default: [], doc: Ids of the weapons whose mastery property a feature unlocks for it. }
+      mastered: { type: "list<string>", default: [], doc: "Ids of the weapons whose mastery property it can use, for one written without a class that chooses them." }
+      masteredBy: { type: "map<string,list<string>>", default: {}, carry: true, doc: "The kinds of weapon each class has unlocked the mastery of, by their `sort`. A Long Rest changes them." }
       ammo: { type: "map<ammunition,int>", default: { none: 0, arrow: 0, bolt: 0, bullet: 0, needle: 0 }, carry: true }
       ammoSpent: { type: "map<ammunition,int>", default: { none: 0, arrow: 0, bolt: 0, bullet: 0, needle: 0 }, carry: true, doc: Used since it last recovered any. }
       load: { type: int, default: 0, carry: true, doc: "Pounds it carries besides its weapons, armor and coins." }
@@ -105,7 +116,14 @@ kinds:
       - { that: "self.hands + (self.shieldHeld ? 1 : 0) <= 2", message: "two hands hold at most two things, a Shield among them" }
       - that: "self.holds.all(i, i.doubles.all(w, w in self.wields))"
         message: a creature that holds something that is also a weapon carries that weapon
-      - { that: "self.attuned.size() <= 3", message: a creature is attuned to at most three items }
+      - { that: "self.attuned.size() <= self.attuneMax", message: "a creature is attuned to at most three items, unless a feature says otherwise" }
+      # What a class has unlocked changes in play, so an import holds it to what the build lets it choose. A kind that no
+      # weapon here is of can't be judged, nor used.
+      - that: >-
+          self.masteredBy.size() == 0 || self.masteredBy.all(k, k in self.masteryMax && cel.bind(kinds, self.masteredBy[k],
+            kinds.size() <= self.masteryMax[k] && kinds.size() == kinds.distinct().size()
+              && all.weapon.all(w, !(w.sort in kinds) || masterable(self, k, w))))
+        message: "a class unlocks the mastery of no more kinds of weapon than its level allows, each one it may choose"
       - { that: "self.load >= 0 && self.hauling >= 0 && self.purse.all(c, self.purse[c] >= 0)", message: weights and coins are never negative }
       - that: "['footwear', 'gloves', 'bracers', 'armor', 'headwear', 'cloak'].all(s, self.holds.filter(i, string(i.slot) == s && !(i.id in self.doffed)).size() <= 1)"
         message: "one each of footwear, gloves, bracers, armor, headwear and cloak is worn"
@@ -115,8 +133,42 @@ kinds:
       wealth: { type: int, doc: "What its coins are worth in Copper Pieces.", value: "self.purse['cp'] + 10 * self.purse['sp'] + 50 * self.purse['ep'] + 100 * self.purse['gp'] + 1000 * self.purse['pp']" }
       ownTools: { type: list<toolKind>, value: "self.statBlock.size() > 0 ? self.statBlock[0].tools : self.toolTraining" }
       ownAc: { type: int, value: "self.statBlock.size() > 0 ? self.statBlock[0].ac : self.statedAc" }
-      suit: { type: list<armor>, value: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed))" }
-      shieldHeld: { type: bool, value: "self.dons.exists(a, a.category == 'shield' && !(a.id in self.doffed))" }
+      # A form merges what is worn, except for what it wears itself.
+      suit: { type: list<armor>, value: "self.dons.filter(a, a.category != 'shield' && !(a.id in self.doffed) && (!self.shaped || a.id in self.wears[0].worn))" }
+      shieldHeld: { type: bool, value: "!self.shaped && self.dons.exists(a, a.category == 'shield' && !(a.id in self.doffed))" }
+      bare:
+        type: bool
+        doc: >-
+          It wears no armor and has the use of its class features, as an Unarmored Defense asks. One Polymorphed has not,
+          and one with a published Armor Class has no use for it.
+        value: "self.ownAc == 0 && !self.polymorphed && self.suit.size() == 0"
+      attuneMax: { type: int, combine: max, sources: { everyone: "3" }, doc: "How many items it can be attuned to. A module that raises it adds a source." }
+      savesCharges: { type: bool, combine: any, sources: { none: "false" }, doc: "It may use an item without spending the charges. A module that lets it adds a source, and reacts to `charges.spending`." }
+      masteryMax:
+        type: "map<className,int>"
+        each: c
+        combine: sum
+        doc: How many kinds of weapon each class unlocks the mastery of. A class module adds its own.
+        sources: { none: "0" }
+      masterySwaps:
+        type: "map<className,int>"
+        each: c
+        combine: sum
+        doc: "How many of a class's choices a Long Rest lets it change. 99 is any number."
+        sources: { none: "0" }
+      masteryMelee:
+        type: "map<className,bool>"
+        each: c
+        combine: any
+        doc: The class chooses among Melee weapons alone.
+        sources: { none: "false" }
+      masteries:
+        type: list<string>
+        doc: "The ids of the weapons whose mastery property it can use: every one of a kind it has mastered, a magic one among them."
+        value: >-
+          self.masteredBy.size() == 0 && self.mastered.size() == 0 ? []
+            : all.weapon.filter(w, w.id in self.mastered || w.sort in self.mastered
+              || self.masteredBy.exists(k, w.sort in self.masteredBy[k])).map(w, w.id)
       hands: { type: int, value: "self.wields.size() + self.extra.size() - self.stowed.size()", doc: How many weapons its hands hold. }
       held:
         type: list<weapon>
@@ -149,8 +201,9 @@ kinds:
         combine: max
         doc: Its base Armor Class. One calculation counts, the best it has; a module that gives another adds a source.
         sources:
-          stated: self.ownAc
-          unarmored: "self.ownAc == 0 && self.suit.size() == 0 ? 10 + self.mod['dex'] : 0"
+          # In a form, the form's stat block states it.
+          stated: "self.shaped ? self.wears[0].form.ac : self.ownAc"
+          unarmored: "self.ownAc == 0 && !self.shaped && self.suit.size() == 0 ? 10 + self.mod['dex'] : 0"
           armor: >-
             self.suit.size() == 0 ? 0 : self.suit[0].ac + self.suit[0].bonus
               + (self.suit[0].category == 'light' ? self.mod['dex'] : self.suit[0].category == 'medium' ? min(self.mod['dex'], 2) : 0)
@@ -161,14 +214,12 @@ kinds:
             ? 2 + self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed))[0].bonus : 0
       curAc:
         type: int
-        value: >-
-          self.shaped ? self.wears[0].form.ac : self.ac + self.shieldBonus + ([0] + self.activeItems.map(i, i.acBonus)).sum()
-      # What it wears does nothing to a form it is in.
-      untrainedArmor: { type: bool, value: "!self.shaped && self.suit.exists(a, !self.armorTrained[a.category])" }
-      armorSlow: { type: int, value: "!self.shaped && self.suit.exists(a, a.strength > self.curAbility['str']) ? 10 : 0" }
+        value: "self.ac + self.shieldBonus + ([0] + self.activeItems.map(i, i.acBonus)).sum()"
+      untrainedArmor: { type: bool, value: "self.suit.exists(a, !self.armorTrained[a.category])" }
+      armorSlow: { type: int, value: "self.suit.exists(a, a.strength > self.curAbility['str']) ? 10 : 0" }
       checkDisadvantage:
         sources:
-          armor: "s == 'stealth' && !self.shaped && self.suit.exists(a, a.stealthDisadvantage)"
+          armor: "s == 'stealth' && self.suit.exists(a, a.stealthDisadvantage)"
       carryCapacity:
         type: int
         doc: "A mount's listed capacity, or what its Strength and size give."
@@ -197,9 +248,9 @@ kinds:
       spellcaster: { type: bool, combine: any, sources: { none: "false" }, doc: "It casts at least one spell by its traits or features." }
       activeItems:
         type: list<item>
-        doc: The items that work for it. One that needs Attunement works only once attuned, and a form merges them all.
+        doc: "The items that work for it. One that needs Attunement works only once attuned, and in a form only those the form wears."
         value: >-
-          self.shaped ? [] : self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned)
+          self.shaped && self.wears[0].worn.size() == 0 ? [] : self.holds.filter(i, (!self.shaped || i.id in self.wears[0].worn) && !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned)
             && (i.pair == '' || self.holds.filter(j, j.pair == i.pair && !(j.id in self.doffed)).size() >= 2))
       abilityScore:
         sources:
@@ -235,6 +286,7 @@ kinds:
       category: { type: weaponCategory, default: simple, public: true }
       properties: { type: list<weaponProperty>, default: [], public: true }
       mastery: { type: mastery, default: none, public: true }
+      base: { type: string, default: "", public: true, doc: "The id of the plain weapon it is one of, as a Longsword +1 is a `longsword`." }
       ammunition: { type: ammunition, default: none, public: true, doc: What an Ammunition weapon fires. }
       dice: { type: int, default: 1, public: true, doc: "0 for a weapon whose damage is `flat`, with no roll and no ability modifier." }
       die: { type: int, default: 4, public: true }
@@ -272,6 +324,7 @@ kinds:
       price: { type: int, default: 0, public: true, doc: Its price in Copper Pieces. }
       craftTool: { type: toolKind, default: none, public: true }
     derived:
+      sort: { type: string, doc: "The kind of weapon it is, by the id of the plain one.", value: "self.base == '' ? self.id : self.base" }
       meleeReach: { type: int, value: "self.reach + ('reach' in self.properties ? 5 : 0)" }
       thrown: { type: bool, value: "'thrown' in self.properties" }
       maxRange: { type: int, value: "self.ranged || self.thrown ? self.longRange : self.meleeReach" }
@@ -388,6 +441,10 @@ kinds:
       - { that: "self.extradimensional || self.holdsWeight == 0 || ([0] + self.contains.map(i, i.weight)).sum() <= self.holdsWeight", message: a container holds no more than its weight }
       - { that: "self.holdsVolume == 0 || ([0] + self.contains.map(i, i.volume)).sum() <= self.holdsVolume", message: a container holds no more than its volume }
 
+  shape:
+    fields:
+      worn: { type: "list<string>", default: [], carry: true, doc: Ids of the armor and items that the form wears. They work as they do for its wearer. What isn't here has merged into it. }
+
   effect:
     fields:
       acBonus: { type: int, default: 0 }
@@ -438,8 +495,8 @@ reactions:
                 then:
                   - set: { creature.attuned: "creature.attuned.filter(i, i != thing.id)" }
             else:
-              # A fourth item, or a second copy of one, fails.
-              - if: "meetsAttunement(creature, thing) && creature.attuned.size() < 3 && !creature.holds.exists(i, i.id in creature.attuned && i.name == thing.name)"
+              # One item too many, or a second copy of one, fails.
+              - if: "meetsAttunement(creature, thing) && creature.attuned.size() < creature.attuneMax && !creature.holds.exists(i, i.id in creature.attuned && i.name == thing.name)"
                 then:
                   - each: other
                     in: "all.creature.filter(c, thing.id in c.attuned)"
@@ -456,7 +513,67 @@ reactions:
     do:
       - set: { creature.attuned: "[]", creature.focus: "''" }
 
+reports:
+  # What a creature had on that the form it has just taken can wear, told before it is asked.
+  fitting:
+    recall: false
+    fields: { things: "list<string>" }
+
+signals:
+  charges.spending:
+    params: { who: creature, item: item }
+    returns: { count: int }
+    doc: One who may keep them (`savesCharges`) is about to spend an item's charges, `count` of them. A reaction may lower that.
+
+procedures:
+  dressForm:
+    doc: >-
+      Asks a creature that has just taken a form which of its armor and worn items the form wears, one at a time. It is
+      offered what the form's stat block can wear (`canWear`), and armor only for a form of its own size. The rest stays
+      merged. Wild Shape gives this choice, and Polymorph doesn't.
+    params: { creature: creature }
+    do:
+      - each: form
+        in: "creature.wears.filter(f, f.form.canWear.size() > 0)"
+        do:
+          - let:
+              open: >-
+                creature.dons.filter(a, a.category != 'shield' && !(a.id in creature.doffed) && 'armor' in form.form.canWear
+                    && form.form.size == creature.ownSize).map(a, a.id)
+                  + creature.holds.filter(i, i.slot != 'none' && i.slot in form.form.canWear && !(i.id in creature.doffed)).map(i, i.id)
+          - while: "open.size() > 0"
+            do:
+              - observe: { to: creature, report: fitting, key: "'fitting'", with: { things: open } }
+              - prompt:
+                  agent: creature
+                  offer: [dressing]
+                  as: { choseThing: thing }
+                  default: { thing: "''" }
+              - if: "choseThing == ''"
+                then:
+                  - let: { open: "[]" }
+                else:
+                  - set: { form.worn: "form.worn + [choseThing]" }
+                  - let: { open: "open.filter(i, i != choseThing)" }
+          - withdraw: { to: creature, report: fitting, key: "'fitting'" }
+
 intents:
+  wearInForm:
+    doc: The form wears a thing its wearer had on, which goes on working.
+    actor: creature
+    returns: { thing: string }
+    params:
+      which: { type: string, in: "reports.fitting[0].fields.things" }
+    effects:
+      - let: { thing: which }
+
+  mergeRest:
+    doc: Whatever else it had on merges into the form.
+    actor: creature
+    returns: { thing: string }
+    effects:
+      - let: { thing: "''" }
+
   # What the GM has a creature do outside a battle. Nothing schedules them.
   donArmor:
     doc: Put on a suit of armor it has, which takes a time set by its category.
@@ -525,3 +642,6 @@ intents:
           - if: "idle && actor.resting == 'short'"
             then:
               - set: { actor.focus: item }
+
+menus:
+  dressing: [mergeRest, wearInForm]

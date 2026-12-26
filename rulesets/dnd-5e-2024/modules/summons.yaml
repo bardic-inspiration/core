@@ -104,8 +104,8 @@ reactions:
         in: "all.creature.filter(c, c.fresh && !c.defeated && c.raisedBy.exists(w, w.caster == actor))"
         do:
           - set: { beast.fresh: false }
-          - emit: turn.start
-            with: { actor: beast }
+          - call: startTurn
+            with: { creature: beast }
           - if: "beast.able || (!beast.halted && beast.movement > 0)"
             then:
               - call: refresh

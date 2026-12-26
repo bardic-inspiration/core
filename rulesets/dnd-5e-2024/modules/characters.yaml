@@ -26,7 +26,16 @@ tables:
       "19": 305000, "20": 355000 }
   # The Ability Score Point Costs table, out of 27 points.
   pointCost: { "8": 0, "9": 1, "10": 2, "11": 3, "12": 4, "13": 5, "14": 7, "15": 9 }
+  rareLanguages: { all: [abyssal, celestial, deepSpeech, druidic, infernal, primordial, sylvan, thievesCant, undercommon] }
   standardLanguages: { all: [commonSign, draconic, dwarvish, elvish, giant, gnomish, goblin, halfling, orc] }
+
+functions:
+  masterKinds:
+    doc: The kinds of weapon in the match that a class lets a creature master and that it hasn't.
+    params: { who: creature, cls: string }
+    type: list<string>
+    value: >-
+      all.weapon.filter(w, masterable(who, cls, w) && !who.masteredBy.exists(k, w.sort in who.masteredBy[k])).map(w, w.sort).distinct()
 
 kinds:
   creature:
@@ -127,6 +136,10 @@ reports:
   languagePick:
     recall: false
     fields: { from: "list<language>" }
+  # The kinds of weapon it may unlock the mastery of for a class, and those of the class's it may change for one.
+  masteryPick:
+    recall: false
+    fields: { cls: string, from: "list<string>", loose: "list<string>" }
   # Spells to choose one of, for what it has them from: to have, or to give up where they are `leaving`.
   spellPick:
     recall: false
@@ -179,6 +192,15 @@ reactions:
         in: "creature.shortRestUses.filter(f, creature.shortRestUses[f] > 0 && string(f) in creature.usesSpent)"
         do:
           - set: { "creature.usesSpent[string(feature)]": "max(0, creature.usesSpent[string(feature)] - creature.shortRestUses[feature])" }
+  - on: rest.finished
+    doc: A Long Rest is time for weapon drills, which change kinds of weapon a class has mastered.
+    when: "long && creature.masteredBy.size() > 0"
+    do:
+      - each: cls
+        in: "creature.masterySwaps.filter(c, creature.masterySwaps[c] > 0 && idsOf(creature.masteredBy, string(c)).size() > 0)"
+        do:
+          - call: drill
+            with: { creature: creature, cls: cls }
   - on: creature.told
     when: "who.classOrder.size() > 0"
     do:
@@ -218,7 +240,7 @@ procedures:
                   - call: grantLanguage
                     with: { creature: creature, language: "'common'" }
                   - call: chooseLanguages
-                    with: { creature: creature, count: 2 }
+                    with: { creature: creature, count: 2, rare: false }
                   - call: chooseScores
                     with: { creature: creature }
                   # The background adjusts the scores once they are assigned.
@@ -348,18 +370,71 @@ procedures:
               - withdraw: { to: creature, report: expertisePick, key: "'expertise'" }
 
   chooseLanguages:
-    doc: "`count` standard languages it lacks, chosen one at a time. A rare one comes only from a feature that grants it."
-    params: { creature: creature, count: int }
+    doc: "`count` languages it lacks, chosen one at a time: standard ones, and with `rare` those of the Rare Languages table too."
+    params: { creature: creature, count: int, rare: bool }
     do:
       - each: pick
         in: range(count)
         do:
-          - let: { open: "tables.standardLanguages['all'].filter(l, !(string(l) in creature.languages.map(k, string(k))))" }
+          - let:
+              open: >-
+                (tables.standardLanguages['all'] + (rare ? tables.rareLanguages['all'] : []))
+                  .filter(l, !(string(l) in creature.languages.map(k, string(k))))
           - if: "open.size() > 0"
             then:
               - observe: { to: creature, report: languagePick, key: "'language'", with: { from: open } }
               - prompt: { agent: creature, offer: [pickLanguage] }
               - withdraw: { to: creature, report: languagePick, key: "'language'" }
+
+  chooseMasteries:
+    doc: >-
+      Kinds of weapon to unlock the mastery property of for a class, chosen one at a time until there are as many as
+      `masteryMax` says: of those in the match, any the class allows and the creature hasn't mastered.
+    params: { creature: creature, cls: className }
+    do:
+      - let: { key: string(cls), more: true }
+      - while: "more && idsOf(creature.masteredBy, key).size() < creature.masteryMax[key]"
+        do:
+          - let: { open: "masterKinds(creature, key)" }
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - observe: { to: creature, report: masteryPick, key: "'mastery'", with: { cls: key, from: open, loose: "[]" } }
+              - prompt:
+                  agent: creature
+                  offer: [pickMastery]
+                  as: { chosePick: picked }
+                  default: { picked: "''" }
+              - withdraw: { to: creature, report: masteryPick, key: "'mastery'" }
+              - let: { more: "chosePick != ''" }
+              - if: more
+                then:
+                  - set: { "creature.masteredBy[key]": "idsOf(creature.masteredBy, key) + [chosePick]" }
+
+  drill:
+    doc: Lets a creature change as many of a class's kinds of weapon as `masterySwaps` says, each choice once.
+    params: { creature: creature, cls: className }
+    do:
+      - let: { key: string(cls), more: true, left: "creature.masterySwaps[cls]" }
+      - let: { loose: "idsOf(creature.masteredBy, key)" }
+      - while: "more && left > 0 && loose.size() > 0"
+        do:
+          - let: { open: "masterKinds(creature, key)" }
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - observe: { to: creature, report: masteryPick, key: "'mastery'", with: { cls: key, from: open, loose: loose } }
+              - prompt:
+                  agent: creature
+                  offer: [drilling]
+                  as: { choseOut: out, chosePick: picked }
+                  default: { out: "''", picked: "''" }
+              - withdraw: { to: creature, report: masteryPick, key: "'mastery'" }
+              - let: { more: "chosePick != ''", left: "left - 1" }
+              - if: more
+                then:
+                  - set: { "creature.masteredBy[key]": "creature.masteredBy[key].map(k, k == choseOut ? chosePick : k)" }
+                  - let: { loose: "loose.filter(k, k != choseOut)" }
 
   grantItems:
     doc: Gear by the ids of its items, which a catalogue brings in. Each is one nothing else holds.
@@ -747,6 +822,32 @@ intents:
     effects:
       - set: { actor.languages: "actor.languages + [language]" }
 
+  pickMastery:
+    doc: Unlock the mastery property of a kind of weapon.
+    actor: creature
+    returns: { picked: string }
+    params:
+      weapon: { type: string, in: "reports.masteryPick[0].fields.from" }
+    effects:
+      - let: { picked: weapon }
+
+  keepMasteries:
+    doc: Change none of the kinds of weapon it has mastered.
+    actor: creature
+    returns: { out: string, picked: string }
+    effects:
+      - let: { out: "''", picked: "''" }
+
+  changeMastery:
+    doc: Change one kind of weapon it has mastered for another.
+    actor: creature
+    returns: { out: string, picked: string }
+    params:
+      from: { type: string, in: "reports.masteryPick[0].fields.loose" }
+      to: { type: string, in: "reports.masteryPick[0].fields.from" }
+    effects:
+      - let: { out: from, picked: to }
+
   pickSpell:
     actor: creature
     returns: { picked: string }
@@ -848,3 +949,4 @@ intents:
 menus:
   levelStart: [takeClass]
   originStart: [buildOrigin]
+  drilling: [keepMasteries, changeMastery]

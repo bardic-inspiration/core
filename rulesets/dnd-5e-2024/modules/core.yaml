@@ -116,6 +116,7 @@ globals:
   # Whether it ignores Resistance and Immunity.
   unresisted: { type: bool, default: false }
   blow: { type: int, default: 0 }
+  spared: { type: string, default: "", doc: The creature that something kept from dropping to the hit under way. The rest of that hit takes no more from it. }
 
 functions:
   allied:
@@ -301,7 +302,14 @@ kinds:
       curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.enlarged ? 'large' : self.ownSize" }
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
       sleepless: { type: bool, combine: any, sources: { none: "false" }, doc: "It doesn't sleep, so its Long Rest is 4 hours awake. A module adds a source." }
-      dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "It can drop to 1 Hit Point in place of 0. A module adds a source, and hears `drop.warded`." }
+      dropWard: { type: bool, combine: any, sources: { none: "false" }, doc: "Something of its own may keep it from dropping to 0 Hit Points. A module that has such a thing adds a source, and reacts to `hp.dropping`." }
+      waitsAtZero:
+        type: bool
+        combine: any
+        sources: { none: "false" }
+        doc: >-
+          A monster that doesn't die on dropping to 0 Hit Points. It lies there Unconscious, no damage kills it, and it dies
+          if it has none once its turn has started. A module that has such a trait adds a source, and heals on `turn.start`.
       overcomes: { type: bool, combine: any, sources: { none: "false" }, doc: "The Bludgeoning, Piercing and Slashing damage it deals ignores Resistance." }
       naturalAbility:
         type: "map<ability,int>"
@@ -374,14 +382,16 @@ kinds:
         each: s
         doc: >-
           What a check with the skill adds to the ability modifier. In a form, the stat block's own total counts in place
-          of it (Polymorph) or where it is higher (Wild Shape).
+          of it (Polymorph) or where it is higher (Wild Shape, which also gives the form's proficiencies, at the
+          creature's own Proficiency Bonus).
         value: >-
           !self.shaped ? floorDiv(self.pb * self.proficiencyHalves[s], 2)
             : cel.bind(f, self.wears[0].form,
               cel.bind(there, floorDiv(f.ability[tables.skillAbility[s]] - 10, 2)
                   + tables.proficiencyByCr[f.cr] * (s in f.expertise ? 2 : s in f.skills ? 1 : 0)
                   - self.mod[tables.skillAbility[s]],
-                self.polymorphed ? there : max(there, floorDiv(self.pb * self.proficiencyHalves[s], 2))))
+                self.polymorphed ? there
+                  : max(there, floorDiv(self.pb * max(self.proficiencyHalves[s], s in f.skills || s in f.expertise ? 2 : 0), 2))))
       skillBonus:
         type: "map<skill,int>"
         each: s
@@ -414,12 +424,12 @@ kinds:
       save:
         type: "map<ability,int>"
         each: a
-        doc: Saving throw bonuses.
+        doc: "Saving throw bonuses. A form counts as it does for skills."
         value: >-
           !self.shaped ? self.mod[a] + (a in self.ownSaves ? self.pb : 0)
             : cel.bind(f, self.wears[0].form,
               cel.bind(there, floorDiv(f.ability[a] - 10, 2) + (a in f.saves ? tables.proficiencyByCr[f.cr] : 0),
-                self.polymorphed ? there : max(there, self.mod[a] + (a in self.ownSaves ? self.pb : 0))))
+                self.polymorphed ? there : max(there, self.mod[a] + (a in self.ownSaves || a in f.saves ? self.pb : 0))))
       evades:
         type: "map<ability,bool>"
         each: a
@@ -634,8 +644,14 @@ signals:
   thing.destroyed:
     params: { thing: thing }
     doc: An object is about to be destroyed by damage.
+  hp.dropping:
+    params: { by: creature, target: creature, amount: int, taken: int, damageType: damageType, critical: bool, outright: bool }
+    returns: { keeps: int }
+    doc: >-
+      A blow is about to take a creature from the Hit Points it has to 0, by the `amount` it loses of the `taken` damage.
+      `outright` says that enough is left over to kill it at once. A reaction may name the Hit Points it has instead, and
+      leaves them be where another has (`keeps` above 0).
   creature.died: { params: { creature: creature } }
-  drop.warded: { params: { target: creature }, doc: A creature has dropped to 1 Hit Point in place of 0. }
   build.requested: { doc: "A match has a creature that is being built, so it builds and does not fight." }
   form.taking:
     params: { creature: creature, form: statBlock }
@@ -697,9 +713,9 @@ reactions:
   - on: hp.empty
     doc: >-
       A monster dies the instant it drops to 0 Hit Points. A character falls Unconscious instead, and stays so until it
-      regains Hit Points.
+      regains Hit Points, and so does a monster that waits there.
     do:
-      - if: "!target.character"
+      - if: "!target.character && !target.waitsAtZero"
         then:
           - call: die
             with: { creature: target }
@@ -966,7 +982,11 @@ procedures:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
       - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
+      - let: { held: "same && game.spared == target.id" }
       - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
+      - if: "game.spared != '' && !held"
+        then:
+          - set: { game.spared: "''" }
       - emit: wound.incoming
         with: { by: by, target: target, damageType: damageType, amount: "max(0, amount)" }
         as: { adjusted: amount }
@@ -992,9 +1012,7 @@ procedures:
       - if: "absorbed > 0"
         then:
           - set: { target.tempHp: "target.tempHp - absorbed" }
-      # One that would drop it, and doesn't kill it outright, may leave it at 1 Hit Point.
-      - let: { warded: "target.hp > 0 && dealt - absorbed >= target.hp && target.dropWard && dealt - absorbed - target.hp < target.hpMax" }
-      - if: "!warded && close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
+      - if: "!held && close && by.able && target.hp > 0 && dealt - absorbed >= target.hp"
         then:
           - prompt:
               agent: by
@@ -1002,12 +1020,25 @@ procedures:
               as: { chose: spare }
               default: { spare: false }
           - let: { spare: chose }
-      - emit: hp.lose
-        with: { target: target, amount: "spare || warded ? target.hp - 1 : dealt - absorbed" }
-      - if: warded
+      - let: { loses: "held ? 0 : spare ? target.hp - 1 : dealt - absorbed", kept: 0 }
+      # What the creature or an effect on it has may keep it from dropping.
+      - if: "loses >= target.hp && target.hp > 0 && (target.dropWard || target.effects.size() > 0)"
         then:
-          - emit: drop.warded
-            with: { target: target }
+          - emit: hp.dropping
+            with:
+              { by: by, target: target, amount: loses, taken: "(target.blowHeld ? target.blow : before) + dealt", damageType: damageType, critical: crit,
+                outright: "loses - target.hp >= target.hpMax", keeps: 0 }
+            as: { left: keeps }
+          - let: { kept: "min(left, target.hpMax)" }
+          - if: "kept > 0"
+            then:
+              - let: { loses: "max(0, target.hp - kept)" }
+              - set: { game.spared: target.id }
+      - emit: hp.lose
+        with: { target: target, amount: loses }
+      - if: "kept > target.hp"
+        then:
+          - set: { target.hp: kept }
       - emit: wound.taken
         with: { target: target, amount: dealt, damageType: damageType }
       # An attack's hit holds its total open until everything the hit sets off has dealt its damage.
@@ -1025,7 +1056,7 @@ procedures:
                     with: { by: by, target: target, amount: "before + dealt" }
       # A character at 0 Hit Points fails a Death Saving Throw, two for a Critical Hit, and dies outright of damage
       # equal to its Hit Point maximum, as it does when that much is left over from the blow that dropped it.
-      - if: "target.character && !target.dead && dealt > 0 && !spare && !warded"
+      - if: "target.character && !target.dead && dealt > 0 && !spare && kept == 0"
         then:
           - if: "was == 0"
             then:

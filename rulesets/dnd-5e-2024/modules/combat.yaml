@@ -830,8 +830,8 @@ kinds:
       dodgeActive: { type: bool, value: "self.dodging && !self.incapacitated && self.speeds[0] > 0" }
       fighting:
         type: bool
-        doc: "It can still carry on the fight: not killed, knocked out, surrendered or fled."
-        value: "!self.defeated && !self.unconscious && !self.surrendered && !self.fled"
+        doc: "It can still carry on the fight: not killed, knocked out, surrendered or fled. One that waits at 0 Hit Points may."
+        value: "!self.defeated && (!self.unconscious || (self.hp == 0 && self.waitsAtZero && !self.character)) && !self.surrendered && !self.fled"
       heldUp:
         type: bool
         combine: any
@@ -1328,6 +1328,17 @@ reactions:
               - destroy: lasting
 
 procedures:
+  startTurn:
+    doc: A creature's turn starts. One that waits at 0 Hit Points dies if nothing the start of it set off gave it any.
+    params: { creature: creature }
+    do:
+      - emit: turn.start
+        with: { actor: creature }
+      - if: "creature.hp == 0 && creature.waitsAtZero && !creature.character && !creature.dead"
+        then:
+          - call: die
+            with: { creature: creature }
+
   introduce:
     doc: >-
       Tells a creature what it knows of itself that its own turns do not
@@ -1339,7 +1350,7 @@ procedures:
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
             && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
-            && k.fields.mastered == who.mastered && k.fields.attacks == attacks && k.fields.allies == who.allies
+            && k.fields.mastered == who.masteries && k.fields.attacks == attacks && k.fields.allies == who.allies
             && k.fields.str == who.curAbility['str'] && k.fields.strMod == who.mod['str'] && k.fields.rank == rank)
         then:
           - each: other
@@ -1362,7 +1373,7 @@ procedures:
                 reach: who.carriedReach
                 nimbleEscape: who.curNimbleEscape
                 weapons: weapons
-                mastered: who.mastered
+                mastered: who.masteries
                 attacks: attacks
                 allies: who.allies
                 str: who.curAbility['str']
@@ -2263,7 +2274,7 @@ procedures:
           ability: >-
             'finesse' in weapon.properties ? (attacker.mod['dex'] > attacker.mod['str'] ? 'dex' : 'str')
               : (weapon.ranged ? 'dex' : 'str')
-          unlocked: "weapon.id in attacker.mastered"
+          unlocked: "weapon.id in attacker.masteries"
       - let:
           modifier: "attacker.mod[ability]"
           proficiency: "weapon.category != 'improvised' && (attacker.weaponTrained[weapon.category] || (weapon.category == 'martial' && weapon.properties.exists(p, attacker.martialWith[p]))) ? attacker.pb : 0"
@@ -3114,11 +3125,11 @@ intents:
             && !((weapon.ranged || far > weapon.meleeReach) && string(weapon.ammunition) in me.emptied))))
     effects:
       # A Nick attack is part of the Attack action, so it allows a draw or stow as the others do.
-      - set: { actor.grabs: "actor.grabs + (weapon.mastery == 'nick' && weapon.id in actor.mastered ? 1 : 0) - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
+      - set: { actor.grabs: "actor.grabs + (weapon.mastery == 'nick' && weapon.id in actor.masteries ? 1 : 0) - handCost(weapon, actor.held.map(w, w.id), actor.handsBusy, actor.shieldHeld, actor.mounted, actor.shaped)" }
       - call: ready
         with: { who: actor, weapon: weapon }
       - set: { actor.offHanded: true }
-      - if: "!(weapon.mastery == 'nick' && weapon.id in actor.mastered)"
+      - if: "!(weapon.mastery == 'nick' && weapon.id in actor.masteries)"
         then:
           - set: { actor.bonus: "actor.bonus - 1" }
       - each: victim
@@ -3754,13 +3765,13 @@ flow:
                 # A controlled mount has no turn of its own: it moves on its rider's, which starts and ends its too.
                 - if: "!actor.defeated && !actor.led"
                   then:
-                    - emit: turn.start
-                      with: { actor: actor }
+                    - call: startTurn
+                      with: { creature: actor }
                     - each: beast
                       in: "actor.steering ? actor.rides : []"
                       do:
-                        - emit: turn.start
-                          with: { actor: beast }
+                        - call: startTurn
+                          with: { creature: beast }
                     # An incapacitated creature has a turn, and can still move if nothing holds it.
                     - if: "!actor.defeated && (actor.able || (!actor.halted && actor.movement > 0))"
                       then:
