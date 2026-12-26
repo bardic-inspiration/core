@@ -373,3 +373,114 @@ describe('a monster in another form', () => {
     expect([lion, special(match)]).toEqual([['monsterTarget'], []]);
   });
 });
+
+describe('a rider whose mount is no longer the larger', () => {
+  const HORSE = 'riding-horse-stats', RAT = 'familiar-rat';
+  /** `a` rides `h`, each of the size said, or in a form of its own; `c` can change either. */
+  const riding = ({ a = {}, h = {}, forms = {} }: { a?: Who['fields']; h?: Who['fields']; forms?: Partial<Record<'a' | 'h', string>> } = {}) => {
+    const match = field([
+      { id: 'a', side: 'red', at: [3, 2], fields: { hitDice: 20, ...a } },
+      mage('c', [7, 2], 'red', ['polymorph', 'enlarge-reduce', 'enlarge-reduce-enlarge', 'enlarge-reduce-reduce']),
+      mage('f', [12, 4], 'red', ['antimagic-field']),
+      { id: 'h', side: 'red', at: [4, 2], fields: { size: 'large', hitDice: 20, speed: 60, mountable: true, trained: true, ...h } },
+      { id: 'b', side: 'blue', at: [14, 1] },
+    ], { also: [HORSE, RAT, 'lion-stats', 'wolf-stats'], rolls: Array(60).fill(1) });
+    for (const [who, form] of Object.entries(forms)) rule(match, who, 'assumeShape', { form, keeps: 'wildShape', temporary: 0, lasts: 600 });
+    end(match, 'a', 'c');
+    while (match.advance()!.seat !== 'a') end(match, match.advance()!.seat);
+    deed(match, 'a', 'mount', { steed: 'h', control: 'controlled' });
+    expect(value(match, 'a', 'riding')).toBe(true);
+    return match;
+  };
+  const resize = (match: Match, target: string, way: string) => {
+    end(match, 'a');
+    deed(match, 'c', 'castResize', { spell: 'enlarge-reduce', option: `enlarge-reduce-${way}`, target });
+  };
+  const polymorph = (match: Match, target: string, form: string) => {
+    end(match, 'a');
+    deed(match, 'c', 'castShape', { spell: 'polymorph', slot: 4, target }, false);
+    deed(match, 'c', 'pickShape', { form });
+  };
+  const dismiss = (match: Match) => rule(match, 'c', 'dismiss', { which: read(match.registry, match.scenario, match.state, 'all.ongoing[0].id') });
+  /** Whether it rides, and where not, whether it lies Prone beside its mount and was asked for no save. */
+  const seat = (match: Match) => {
+    const [a, h] = ['a', 'h'].map((id) => ({ ...fields(match, id).pos, side: value(match, id, 'takes') as number }));
+    const gap = (one: number, side: number, other: number, its: number) => Math.max(one - (other + its), other - (one + side)) + 1;
+    const apart = Math.max(gap(a.x, a.side, h.x, h.side), gap(a.y, a.side, h.y, h.side));
+    if (value(match, 'a', 'riding')) return 'rides';
+    const saves = match.log.some((e) => e.t === 'signal' && (e as any).signal === 'save.rolled' && (e as any).params?.creature === 'a');
+    return [value(match, 'a', 'conditions'), apart, saves];
+  };
+  const FELL = [['prone'], 1, false];
+
+  it('falls off, Prone within 5 feet and with no save, when the mount shrinks', () => {
+    const reduced = riding();
+    resize(reduced, 'h', 'reduce');
+    const wolf = riding();
+    polymorph(wolf, 'h', 'wolf-stats');
+    const own = riding();
+    rule(own, 'h', 'assumeShape', { form: 'wolf-stats', keeps: 'wildShape', temporary: 0, lasts: 0 });
+    expect([reduced, wolf, own].map(seat)).toEqual([FELL, FELL, FELL]);
+  });
+
+  it('falls off when it grows itself', () => {
+    const grown = riding();
+    resize(grown, 'a', 'enlarge');
+    const lion = riding();
+    polymorph(lion, 'a', 'lion-stats');
+    const own = riding();
+    rule(own, 'a', 'assumeShape', { form: 'lion-stats', keeps: 'wildShape', temporary: 0, lasts: 0 });
+    expect([grown, lion, own].map(seat)).toEqual([FELL, FELL, FELL]);
+  });
+
+  it('falls off when what made the mount the larger ends', () => {
+    const left = riding({ h: { size: 'medium' }, forms: { h: HORSE } });
+    rule(left, 'h', 'revertShape');
+    const timed = riding({ h: { size: 'medium' }, forms: { h: HORSE } });
+    rule(timed, 'h', 'advanceTime', { seconds: 600 });
+    const small = riding({ h: { size: 'medium' }, forms: { a: RAT } });
+    rule(small, 'a', 'revertShape');
+    // From Medium to Small, which take the same space.
+    const enlarged = riding({ a: { size: 'small' } });
+    resize(enlarged, 'h', 'reduce');
+    expect(seat(enlarged)).toBe('rides');
+    const spell = riding({ a: { size: 'small' }, h: { size: 'medium' } });
+    resize(spell, 'h', 'reduce');
+    const back = riding({ a: { size: 'small' }, h: { size: 'large' } });
+    resize(back, 'a', 'enlarge');
+    expect(seat(back)).toBe('rides');
+    dismiss(back);
+    expect(seat(back)).toBe('rides');
+    expect([left, timed, small, spell].map(seat)).toEqual([FELL, FELL, FELL, FELL]);
+  });
+
+  it('falls off when a spell that kept it small enough ends, or a field stops it', () => {
+    const shrunk = () => {
+      const match = riding({ h: { size: 'large' } });
+      resize(match, 'a', 'reduce');
+      end(match, 'c');
+      rule(match, 'h', 'assumeShape', { form: 'wolf-stats', keeps: 'wildShape', temporary: 0, lasts: 0 });
+      expect(seat(match)).toBe('rides');
+      return match;
+    };
+    const ended = shrunk();
+    dismiss(ended);
+    const nulled = shrunk();
+    while (nulled.advance()!.seat !== 'f') end(nulled, nulled.advance()!.seat);
+    nulled.author('referee', [{ set: { id: 'f', field: 'pos', value: { x: 5, y: 3, z: 0 } } }]);
+    deed(nulled, 'f', 'cast', { spell: 'antimagic-field', slot: 8, target: 'f' }, false);
+    if (offers(nulled).includes('answer')) deed(nulled, 'f', 'answer', { one: 'here' });
+    expect([ended, nulled].map(seat)).toEqual([FELL, FELL]);
+  });
+
+  it('keeps its seat on a mount that changes and stays large enough', () => {
+    const lion = riding();
+    polymorph(lion, 'h', 'lion-stats');
+    const huge = riding();
+    resize(huge, 'h', 'enlarge');
+    const less = riding();
+    resize(less, 'a', 'reduce');
+    expect([value(lion, 'h', 'shaped'), value(huge, 'h', 'curSize'), value(less, 'a', 'curSize')]).toEqual([true, 'huge', 'small']);
+    expect([lion, huge, less].map(seat)).toEqual(['rides', 'rides', 'rides']);
+  });
+});

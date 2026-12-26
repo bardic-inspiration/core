@@ -2133,6 +2133,7 @@ intents:
                           - set: { work.spell: form }
                       - call: afflict
                         with: { caster: actor, spell: form, target: victim }
+                      - emit: size.changed
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

@@ -822,6 +822,7 @@ signals:
     returns: { refused: bool }
     doc: A creature is about to take a form of its own. A module that says where it stands refuses one that doesn't fit.
   guise.changed: { params: { creature: creature }, doc: A creature has taken a form of its own or left it. }
+  size.changed: { doc: A form or a spell that may have made some creature another size has come or gone. }
   condition.gained: { params: { target: creature, condition: condition } }
   effects.faded: { doc: Time has ended something that lasted. }
   rest.finished: { params: { creature: creature, long: bool } }
@@ -1617,6 +1618,7 @@ procedures:
         then:
           - call: shedShape
             with: { creature: creature }
+          - emit: size.changed
 
   shedShape:
     doc: Takes a creature's form off it.

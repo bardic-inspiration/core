@@ -1917,6 +1917,9 @@ procedures:
             do:
               - emit: creature.growing
                 with: { creature: grown, size: grown.curSize, refused: false }
+          - if: "touched.exists(t, t.size() > 0)"
+            then:
+              - emit: size.changed
           # What it held aloft falls.
           - if: "all.creature.exists(c, !c.heldUp && touched.exists(t, t.exists(o, o.id == c.id)))"
             then:
