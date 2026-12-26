@@ -1,0 +1,259 @@
+# A test module above `combat`, with the hooks of an attack used as each class's feature would use them. A creature has the
+# features its `gifts` name. tests/dnd-attack-hooks.test.ts plays it.
+requires: [core, equipment, combat, magic]
+
+globals:
+  smites: { type: int, default: 0, doc: How many smites now give Half Cover. }
+
+kinds:
+  creature:
+    fields:
+      gifts: { type: "list<string>", default: [] }
+      sneakSpent: { type: bool, default: false, carry: true }
+      brutalOn: { type: string, default: "", carry: true, doc: Whom it gave its Advantage up against. }
+      caught: { type: string, default: "", carry: true, doc: The damage type of the attack it is deflecting. }
+      returned: { type: int, default: 0, carry: true, doc: Times its spear has come back to it. }
+      drained: { type: int, default: 0, carry: true }
+      overs: { type: "list<string>", default: [], carry: true }
+      dice: { type: int, default: 0, carry: true, doc: Dice of inspiration it holds. }
+    derived:
+      # Rogue
+      addsToHits: { sources: { gifts: "['sneak', 'brutal'].exists(g, g in self.gifts)" } }
+      foilsAdvantage: { sources: { elusive: "'elusive' in self.gifts && !self.incapacitated" } }
+      followsAttacks: { sources: { own: "['withdraw', 'spear'].exists(g, g in self.gifts)" } }
+      # Rogue, Monk, and a Bard near whoever is hit
+      bracesHits:
+        sources:
+          gifts: "self.reaction > 0 && ['dodge', 'deflect'].exists(g, g in self.gifts)"
+          cutting: "all.creature.exists(c, 'cutting' in c.gifts && c.reaction > 0 && c.side == self.side)"
+      # Ranger and Barbarian, and a Paladin's allies
+      swaysAttacks:
+        sources:
+          own: "['horde', 'brutal'].exists(g, g in self.gifts)"
+          smite: "game.smites > 0 && all.creature.exists(c, 'smite' in c.gifts && allied(c, self) && atFeet(c, self, 10))"
+      # Sorcerer
+      shapesSpells: { sources: { transmuted: "'transmuted' in self.gifts" } }
+      # Barbarian
+      weighsAttacks: { sources: { brutal: "'brutal' in self.gifts && self.acting" } }
+      # Monk, and Fighter
+      adaptsStrikes: { sources: { gifts: "['martial', 'tactical'].exists(g, g in self.gifts)" } }
+      unarmedDc: { sources: { martial: "'martial' in self.gifts ? 8 + self.mod['dex'] + self.pb : 0" } }
+      critFrom: { sources: { improved: "'improved' in self.gifts ? 19 : 20", superior: "'superior' in self.gifts ? 18 : 20" } }
+  effect:
+    fields:
+      sundered: { type: bool, default: false }
+
+intents:
+  useGift:
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  raiseSmite:
+    actor: creature
+    effects:
+      - set: { game.smites: "game.smites + 1" }
+  # A spell that makes an attack roll of its own.
+  spark:
+    actor: creature
+    params: { target: { type: string, in: "['']" } }
+    effects:
+      - each: victim
+        in: "all.creature.filter(c, c.id == target)"
+        do:
+          - set: { game.spellRoll: true }
+          - call: attackRoll
+            with: { attacker: actor, target: victim, ability: "'int'", bonus: 0, ranged: false, normalRange: 5, unwieldy: false }
+            as: { landed: hit, critical: critical, edge: edge }
+          - set: { game.spellRoll: false }
+          - if: landed
+            then:
+              - roll: { as: rolled, n: "critical ? 2 : 1", d: 6 }
+              - call: openBlow
+                with: { target: victim }
+                as: { opened: opened, held: held, before: before }
+              - call: tallyHit
+                with:
+                  { attacker: actor, target: victim, form: "'spell'", using: "''", ability: "'int'", ranged: false, critical: critical,
+                    edge: edge, opportunity: false, damageType: "'lightning'", amount: rolled, more: 0, moreType: "'lightning'" }
+                as: { amount: total }
+              - call: harm
+                with: { by: actor, target: victim, amount: amount, damageType: "'lightning'" }
+              - call: closeBlow
+                with: { by: actor, target: victim, opened: opened, held: held, before: before }
+  chooseTactic:
+    actor: creature
+    params: { property: { type: mastery, in: "['push', 'sap', 'slow']" } }
+    returns: { picked: mastery }
+    effects:
+      - let: { picked: property }
+
+menus:
+  gift: [useGift, holdReaction]
+  tactics: [chooseTactic, holdReaction]
+
+reactions:
+  # Sneak Attack: once a turn, with a Finesse or Ranged weapon, on Advantage, or with an ally by and no Disadvantage.
+  - on: turn.start
+    do:
+      - each: one
+        in: "all.creature.filter(c, c.sneakSpent)"
+        do:
+          - set: { one.sneakSpent: false }
+  - on: blow.dealing
+    when: >-
+      'sneak' in attacker.gifts && !attacker.sneakSpent && all.weapon.exists(w, w.id == using && (w.ranged || 'finesse' in w.properties))
+        && (edge > 0 || (edge == 0 && all.creature.exists(c, c.id != attacker.id && allied(c, attacker) && c.able && atFeet(c, target, 5))))
+    do:
+      - set: { attacker.sneakSpent: true }
+      - roll: { as: sneak, n: "critical ? 4 : 2", d: 6 }
+      - let: { amount: "amount + sneak" }
+
+  # Uncanny Dodge.
+  - on: blow.bracing
+    when: "'dodge' in target.gifts && target.able && target.reaction > 0 && sees(target, attacker)"
+    do:
+      - prompt: { agent: target, offer: [gift], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - set: { target.reaction: "target.reaction - 1" }
+          - let: { halved: true }
+
+  # Deflect Attacks, and what it turns back.
+  - on: blow.bracing
+    when: "'deflect' in target.gifts && target.able && target.reaction > 0 && damageTypes.exists(t, t in ['bludgeoning', 'piercing', 'slashing'])"
+    do:
+      - prompt: { agent: target, offer: [gift], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - set: { target.reaction: "target.reaction - 1", target.caught: string(damageType) }
+          - roll: { as: turned, d: 10 }
+          - let: { less: "less + turned + target.mod['dex']" }
+  - on: blow.braced
+    when: "target.caught != ''"
+    do:
+      - set: { target.caught: "''" }
+      - if: "left == 0"
+        then:
+          - call: harm
+            with: { by: target, target: by, amount: 1, damageType: "'force'" }
+
+  # Cutting Words, by another than the one hit.
+  - on: blow.bracing
+    do:
+      - each: bard
+        in: "all.creature.filter(c, 'cutting' in c.gifts && c.able && c.reaction > 0 && c.side == target.side && sees(c, attacker))"
+        do:
+          - set: { bard.reaction: "bard.reaction - 1" }
+          - roll: { as: jibe, d: 6 }
+          - let: { less: "less + jibe" }
+
+  # Transmuted Spell.
+  - on: spell.shaping
+    when: "'transmuted' in caster.gifts"
+    do:
+      - let: { turns: "[spell.damageType, 'cold']" }
+
+  # Withdraw and Remarkable Athlete come after the attack, whether or not its target still stands.
+  - on: attack.over
+    when: "'withdraw' in attacker.gifts"
+    do:
+      - set: { attacker.overs: "attacker.overs + [string(form) + (hit ? ' hit' : ' missed') + (critical ? ' critical' : '')]" }
+
+  # Escape the Horde.
+  - on: attack.prepare
+    when: "opportunity && 'horde' in target.gifts"
+    do:
+      - let: { disadvantage: true }
+  # Smite of Protection.
+  - on: attack.prepare
+    when: "game.smites > 0 && all.creature.exists(c, 'smite' in c.gifts && allied(c, target) && atFeet(c, target, 10))"
+    do:
+      - let: { cover: "max(cover, 1)" }
+  # Sundering Blow.
+  - on: attack.prepare
+    when: "target.effects.exists(e, e.sundered && e.source != attacker)"
+    do:
+      - let: { bonus: "bonus + 5" }
+
+  # Reckless Attack's Advantage, and Brutal Strike in its place.
+  - on: attack.prepare
+    when: "'brutal' in attacker.gifts && ability == 'str'"
+    do:
+      - let: { advantage: true }
+  - on: attack.weighed
+    when: "'brutal' in attacker.gifts && attacker.acting && ability == 'str' && advantage && !disadvantage"
+    do:
+      - prompt: { agent: attacker, offer: [gift], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - let: { advantage: false }
+          - set: { attacker.brutalOn: target.id }
+  - on: attack.rolled
+    when: "!hit && attacker.brutalOn != ''"
+    do:
+      - set: { attacker.brutalOn: "''" }
+  - on: blow.dealing
+    when: "attacker.brutalOn == target.id"
+    do:
+      - set: { attacker.brutalOn: "''" }
+      - roll: { as: brutal, n: "critical ? 2 : 1", d: 10 }
+      - let: { amount: "amount + brutal" }
+
+  # Martial Arts, with Empowered Strikes.
+  - on: weapon.striking
+    when: "'martial' in attacker.gifts && (weapon == '' || all.weapon.exists(w, w.id == weapon && w.category == 'simple' && !w.ranged))"
+    do:
+      - let: { ability: "attacker.mod['dex'] > attacker.mod['str'] ? 'dex' : ability", dice: 1, die: 8 }
+      - if: "weapon == ''"
+        then:
+          - let: { damageType: "'force'" }
+  # Tactical Master.
+  - on: weapon.striking
+    when: "'tactical' in attacker.gifts && weapon in attacker.masteries"
+    do:
+      - prompt: { agent: attacker, offer: [tactics], as: { chose: picked }, default: { picked: mastery } }
+      - let: { mastery: chose }
+
+  # Advantage a feature gives in `d20.prepare`, which the attack roll itself doesn't count.
+  - on: d20.prepare
+    when: "test == 'attack' && 'guided' in roller.gifts"
+    do:
+      - let: { advantage: true }
+  # Indomitable: a failed save rerolls the lower die, which is the best of the two to change.
+  - on: d20.rolled
+    when: "test == 'save' && 'indomitable' in roller.gifts && !passes(test, mode, first, second, bonus, dc)"
+    do:
+      - roll: { as: again, d: 20 }
+      - if: "mode == 0 || first <= second"
+        then:
+          - let: { first: again }
+        else:
+          - let: { second: again }
+  # Bardic Inspiration: a die added to a test that fails as it stands, whatever has changed it by then.
+  - on: d20.rolled
+    when: "roller.dice > 0 && !passes(test, mode, first, second, bonus, dc)"
+    do:
+      - set: { roller.dice: "roller.dice - 1" }
+      - roll: { as: inspired, d: 6 }
+      - let: { bonus: "bonus + inspired" }
+
+  # What one attack of a stat block does: a bite that poisons and drains what it dealt of its second type, and a spear that
+  # comes back "Hit or Miss" after a ranged attack.
+  - on: blow.landed
+    when: "form == 'statBlock' && using == 'venom'"
+    do:
+      - call: impose
+        with: { target: target, condition: "'poisoned'", source: attacker, ends: "'sourceTurnStart'", lasts: 0, knockedOut: false, asleep: false }
+      - set: { attacker.drained: "attacker.drained + dealtMore", target.drained: "target.drained + dealt" }
+  - on: attack.over
+    when: "using == 'spear' && ranged"
+    do:
+      - set: { attacker.returned: "attacker.returned + 1" }
+
+  # Parry, a stat block's: 2 more Armor Class against a melee attack roll.
+  - on: attack.landing
+    when: "'parry' in target.gifts && !ranged && target.reaction > 0 && form != 'spell'"
+    do:
+      - set: { target.reaction: "target.reaction - 1" }
+      - let: { hit: "hit && total >= target.armorClass + 2" }

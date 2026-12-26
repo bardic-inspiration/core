@@ -508,6 +508,12 @@ describe('the Boon of Fate', () => {
     expect(told({}, [15], check('b'))).toEqual([{ who: 'b', success: true, total: [18] }]);
   });
 
+  it('counts an attack’s natural 20 as a hit and its natural 1 as a miss, whatever they come to', () => {
+    const swing = (roll: number, statedAc: number) =>
+      told({}, [roll], (match) => choose(match, 'a', 'attack', { target: 'b', weapon: 'club' }), { at: [2, 2], fields: { statedAc } })?.[0].success;
+    expect([swing(20, 40), swing(1, 5), swing(10, 15), swing(9, 15)]).toEqual([true, false, true, false]);
+  });
+
   it('says nothing of a creature it doesn’t know is there', () => {
     const hidden = { id: 'cloak', kind: 'effect', fields: { condition: 'invisible', hiding: true, dc: 25, source: 'a' } };
     const match = table([{ id: 'a', at: [1, 2] }, { id: 'b', at: [3, 2], fields: { feats: ['boonFate'] } }],
