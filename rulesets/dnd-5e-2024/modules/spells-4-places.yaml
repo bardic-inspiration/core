@@ -564,7 +564,10 @@ intents:
                 as: { works: works }
               - if: works
                 then:
-                  - set: { chest.ownPlace: chest.lies, chest.lies: "[]" }
+                  - each: still
+                    in: "[chest]"
+                    do:
+                      - set: { still.ownPlace: still.lies, still.lies: "[]" }
                   - each: work
                     in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'secret-chest')"
                     do:

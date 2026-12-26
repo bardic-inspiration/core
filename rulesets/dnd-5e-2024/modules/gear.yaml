@@ -523,11 +523,14 @@ reactions:
                 then:
                   - call: harm
                     with: { by: attacker, target: target, amount: quiver.ammunitionBonus, damageType: weapon.damageType }
-              - set: { quiver.pieces: "quiver.pieces - 1" }
-              - if: "quiver.pieces == 0"
-                then:
-                  - call: discard
-                    with: { item: quiver }
+              - each: still
+                in: "[quiver]"
+                do:
+                  - set: { still.pieces: "still.pieces - 1" }
+                  - if: "still.pieces == 0"
+                    then:
+                      - call: discard
+                        with: { item: still }
       - if: "natural == 20 && !target.defeated"
         then:
           - let: { more: weapon.naturalFlat }
@@ -889,6 +892,18 @@ procedures:
     doc: What using an item does to whom it is used on, and what it costs the item.
     params: { user: creature, item: item, target: creature }
     do:
+      # What it does is read before anything happens that may end it.
+      - let:
+          potion: "item.category == 'potion'"
+          stabilizes: item.stabilizes
+          healDice: item.healDice
+          healDie: item.healDie
+          healFlat: item.healFlat
+          tempDice: item.tempDice
+          tempDie: item.tempDie
+          tempFlat: item.tempFlat
+          removes: item.removes
+          tires: item.exhaustionChange
       - if: "item.applySeconds > 0"
         then:
           - call: passTime
@@ -897,68 +912,74 @@ procedures:
         with: { creature: user, item: item.id }
       # Mixed with another potion still at work, `half` is how many halves of its numbers and time this one has.
       - let: { half: 2, forever: false }
-      - if: "item.category == 'potion'"
+      - if: potion
         then:
           - call: mixPotions
             with: { drinker: target }
             as: { half: half, forever: forever }
-      - if: "item.stabilizes && half > 0"
+      - if: "stabilizes && half > 0"
         then:
           - call: stabilize
             with: { target: target }
-      - if: "item.healDice > 0 || item.healFlat > 0"
+      - if: "healDice > 0 || healFlat > 0"
         then:
-          - let: { back: item.healFlat }
-          - if: "item.healDice > 0"
+          - let: { back: healFlat }
+          - if: "healDice > 0"
             then:
-              - roll: { as: rolled, n: item.healDice, d: item.healDie }
-              - let: { back: "back + (target.healsMax ? item.healDice * item.healDie : rolled)" }
+              - roll: { as: rolled, n: healDice, d: healDie }
+              - let: { back: "back + (target.healsMax ? healDice * healDie : rolled)" }
           - call: heal
             with: { target: target, amount: "floorDiv(back * half, 2)" }
-      - if: "item.tempDice > 0 || item.tempFlat > 0"
+      - if: "tempDice > 0 || tempFlat > 0"
         then:
-          - let: { buffer: item.tempFlat }
-          - if: "item.tempDice > 0"
+          - let: { buffer: tempFlat }
+          - if: "tempDice > 0"
             then:
-              - roll: { as: more, n: item.tempDice, d: item.tempDie }
+              - roll: { as: more, n: tempDice, d: tempDie }
               - let: { buffer: "buffer + more" }
           - call: grantTemp
             with: { creature: target, amount: "floorDiv(buffer * half, 2)" }
       - each: ended
-        in: "target.effects.filter(e, half > 0 && e.condition != 'none' && e.condition in item.removes)"
+        in: "target.effects.filter(e, half > 0 && e.condition != 'none' && e.condition in removes)"
         do:
           - destroy: ended
       - each: stopped
-        in: "half > 0 ? item.removes : []"
+        in: "half > 0 ? removes : []"
         do:
           - emit: condition.ended
             with: { target: target, condition: stopped }
-      - if: "item.exhaustionChange > 0 && half > 0"
+      - if: "tires > 0 && half > 0"
         then:
           - call: exhaust
-            with: { creature: target, levels: item.exhaustionChange }
-      - if: "item.exhaustionChange < 0 && half > 0"
+            with: { creature: target, levels: tires }
+      - if: "tires < 0 && half > 0"
         then:
-          - set: { target.exhaustion: "max(0, target.exhaustion + item.exhaustionChange)" }
-      - if: "half > 0 && (item.imposes != 'none' || item.saveAdvantage.size() > 0 || item.perfumes)"
-        then:
-          - call: give
-            with: { from: user, to: target, item: item, lasts: "forever ? 0 : floorDiv(item.lasts * half, 2)" }
-      - if: "item.durationMax > 0"
-        then:
-          - set: { item.active: true }
-      - if: "item.recharge != 'none'"
-        then:
-          - set: { item.used: "item.recharge != 'cooldown'", item.readyIn: "item.recharge == 'cooldown' ? item.cooldown : 0" }
-      - if: "item.chargesMax > 0"
-        then:
-          - call: spendCharges
-            with: { who: user, item: item, count: item.chargeCost }
-        else:
-          - if: item.consumable
+          - set: { target.exhaustion: "max(0, target.exhaustion + tires)" }
+      - each: still
+        in: "[item]"
+        do:
+          - if: "half > 0 && (still.imposes != 'none' || still.saveAdvantage.size() > 0 || still.perfumes)"
             then:
-              - call: discard
-                with: { item: item }
+              - call: give
+                with: { from: user, to: target, item: still, lasts: "forever ? 0 : floorDiv(still.lasts * half, 2)" }
+      - each: still
+        in: "[item]"
+        do:
+          - if: "still.durationMax > 0"
+            then:
+              - set: { still.active: true }
+          - if: "still.recharge != 'none'"
+            then:
+              - set: { still.used: "still.recharge != 'cooldown'", still.readyIn: "still.recharge == 'cooldown' ? still.cooldown : 0" }
+          - if: "still.chargesMax > 0"
+            then:
+              - call: spendCharges
+                with: { who: user, item: still, count: still.chargeCost }
+            else:
+              - if: still.consumable
+                then:
+                  - call: discard
+                    with: { item: still }
 
   spendCharges:
     doc: A creature spends an item's charges, unless a feature of its own saves them, and what spending the last one does.
@@ -1227,11 +1248,14 @@ intents:
               - set: { book.studyHours: "0", book.studiedFor: "0" }
           - call: passTime
             with: { seconds: "hours * 3600" }
-          - set: { book.studyHours: "book.studyHours + hours" }
-          - if: "book.studyHours >= 48"
-            then:
-              - set: { "actor.studied[book.studyAbility]": "actor.studied[book.studyAbility] + book.studyGain" }
-              - set: { book.studyHours: "0", book.dormantFor: "3153600000" }
+          - each: still
+            in: "[book]"
+            do:
+              - set: { still.studyHours: "still.studyHours + hours" }
+              - if: "still.studyHours >= 48"
+                then:
+                  - set: { "actor.studied[still.studyAbility]": "actor.studied[still.studyAbility] + still.studyGain" }
+                  - set: { still.studyHours: "0", still.dormantFor: "3153600000" }
 
   awaken:
     doc: Rolls a sentient item's Intelligence, Wisdom and Charisma, 4d6 dropping the lowest, and its senses.
@@ -1285,10 +1309,11 @@ intents:
       - each: it
         in: "actor.holds.filter(i, i.id == item && i.sentient && !i.seizedSince)"
         do:
+          - let: { dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
           - set: { it.seizedSince: true }
           - set: { game.saveAgainst: "'charmed'" }
           - call: savingThrow
-            with: { creature: actor, ability: "'cha'", dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
+            with: { creature: actor, ability: "'cha'", dc: dc }
             as: { saved: saved }
           - if: "!saved && !actor.immuneToCondition['charmed']"
             then:
@@ -1301,7 +1326,7 @@ intents:
                     source: actor
                     item: it.id
                     seized: true
-                    saveDc: "12 + floorDiv(it.mind['cha'] - 10, 2)"
+                    saveDc: dc
                     timeLeft: "span * 3600"
               - link: { rel: affects, from: grip, to: actor }
               - emit: condition.gained
@@ -1339,8 +1364,11 @@ intents:
                   - emit: thing.dealing
                     with: { attacker: actor, ability: "'str'", weapon: blade.id, critical: "natural == 20", damageType: blade.damageType, amount: damage }
                     as: { full: amount }
-                  - call: harmThing
-                    with: { thing: it, amount: full, damageType: blade.damageType }
+                  - each: still
+                    in: "[it]"
+                    do:
+                      - call: harmThing
+                        with: { thing: still, amount: full, damageType: blade.damageType }
 
   improvise:
     doc: >-
@@ -1496,8 +1524,11 @@ intents:
                               - let: { extra: "extra - 1" }
                               - call: discard
                                 with: { item: more }
-                      - call: activate
-                        with: { user: actor, item: thing, target: whom }
+                      - each: still
+                        in: "[thing]"
+                        do:
+                          - call: activate
+                            with: { user: actor, item: still, target: whom }
       - call: refresh
         with: { who: actor }
 
@@ -1555,15 +1586,26 @@ intents:
             do:
               - if: "atFeet(actor, victim, thing.throwRange) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
                 then:
+                  # What it does is read before anything happens that may end it.
+                  - let:
+                      net: thing.restrains
+                      imposes: thing.imposes
+                      dice: thing.harmDice
+                      die: thing.harmDie
+                      flat: thing.harmFlat
+                      harmType: thing.harmType
+                      harms: "thing.harmsTypes.size() == 0 || victim.ownCreatureType in thing.harmsTypes"
+                      ignites: thing.ignites
+                      oils: thing.oils
                   - call: attackSpend
                     with: { who: actor, parts: "['swap']" }
                     as: { paid: paid }
                   - if: paid
                     then:
-                      - let: { saved: "thing.restrains && tables.sizeRank[victim.curSize] >= tables.sizeRank['huge']" }
+                      - let: { saved: "net && tables.sizeRank[victim.curSize] >= tables.sizeRank['huge']" }
                       - if: "!saved"
                         then:
-                          - set: { game.saveAgainst: "thing.restrains ? 'restrained' : thing.imposes", game.saveBy: actor.id }
+                          - set: { game.saveAgainst: "net ? 'restrained' : imposes", game.saveBy: actor.id }
                           - call: shelter
                             with: { from: actor.pos, side: actor.takes, target: victim }
                           - call: savingThrow
@@ -1572,33 +1614,39 @@ intents:
                           - set: { game.saveCover: 0 }
                       - if: "!saved"
                         then:
-                          - if: "(thing.harmDice > 0 || thing.harmFlat > 0) && (thing.harmsTypes.size() == 0 || victim.ownCreatureType in thing.harmsTypes)"
+                          - if: "(dice > 0 || flat > 0) && harms"
                             then:
-                              - let: { damage: thing.harmFlat }
-                              - if: "thing.harmDice > 0"
+                              - let: { damage: flat }
+                              - if: "dice > 0"
                                 then:
-                                  - roll: { as: rolled, n: thing.harmDice, d: thing.harmDie }
+                                  - roll: { as: rolled, n: dice, d: die }
                                   - let: { damage: "damage + rolled" }
                               - call: harm
-                                with: { by: actor, target: victim, amount: damage, damageType: thing.harmType }
-                          - if: "thing.ignites && !victim.burning && !victim.defeated"
+                                with: { by: actor, target: victim, amount: damage, damageType: harmType }
+                          - if: "ignites && !victim.burning && !victim.defeated"
                             then:
                               - create: { kind: effect, as: flame, fields: { source: actor, hazard: "'burning'" } }
                               - link: { rel: affects, from: flame, to: victim }
-                          - if: thing.oils
+                          - if: oils
                             then:
                               - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, timeLeft: 60 } }
                               - link: { rel: affects, from: slick, to: victim }
                       # A net stays on what it holds, and what is caught by none of it lies spent.
-                      - if: "thing.restrains && !saved"
+                      - if: "net && !saved"
                         then:
-                          - call: bindWith
-                            with: { by: actor, item: thing, target: victim, legs: true }
+                          - each: still
+                            in: "[thing]"
+                            do:
+                              - call: bindWith
+                                with: { by: actor, item: still, target: victim, legs: true }
                         else:
-                          - if: "thing.consumable"
-                            then:
-                              - call: discard
-                                with: { item: thing }
+                          - each: still
+                            in: "[thing]"
+                            do:
+                              - if: "still.consumable"
+                                then:
+                                  - call: discard
+                                    with: { item: still }
       - call: refresh
         with: { who: actor }
 
@@ -1623,30 +1671,43 @@ intents:
               # One with no cell of its own is within range as the GM says.
               - if: "object.lies.size() == 0 || object.lies.exists(c, feetBetween(actor.pos, actor.takes, c, 1) <= flask.throwRange)"
                 then:
+                  - let:
+                      damage: flask.harmFlat
+                      dice: flask.harmDice
+                      die: flask.harmDie
+                      harmType: flask.harmType
+                      harms: "flask.harmsTypes.size() == 0"
+                      ignites: flask.ignites
+                      oils: flask.oils
                   - call: attackSpend
                     with: { who: actor, parts: "['swap']" }
                     as: { paid: paid }
                   - if: paid
                     then:
-                      - let: { damage: flask.harmFlat }
-                      - if: "flask.harmDice > 0"
+                      - if: "dice > 0"
                         then:
-                          - roll: { as: rolled, n: flask.harmDice, d: flask.harmDie }
+                          - roll: { as: rolled, n: dice, d: die }
                           - let: { damage: "damage + rolled" }
-                      - if: "flask.oils"
-                        then:
-                          - set: { object.oiled: 60 }
-                      - if: "flask.ignites && object.flammable"
-                        then:
-                          - set: { object.burning: true }
-                      - if: "damage > 0 && flask.harmsTypes.size() == 0"
-                        then:
-                          - call: harmThing
-                            with: { thing: object, amount: damage, damageType: flask.harmType }
-                      - if: "flask.consumable"
-                        then:
-                          - call: discard
-                            with: { item: flask }
+                      - each: struck
+                        in: "[object]"
+                        do:
+                          - if: oils
+                            then:
+                              - set: { struck.oiled: 60 }
+                          - if: "ignites && struck.flammable"
+                            then:
+                              - set: { struck.burning: true }
+                          - if: "damage > 0 && harms"
+                            then:
+                              - call: harmThing
+                                with: { thing: struck, amount: damage, damageType: harmType }
+                      - each: spent
+                        in: "[flask]"
+                        do:
+                          - if: spent.consumable
+                            then:
+                              - call: discard
+                                with: { item: spent }
       - call: refresh
         with: { who: actor }
 
@@ -1732,8 +1793,11 @@ intents:
                     as: { success: success }
                   - if: success
                     then:
-                      - call: bindWith
-                        with: { by: actor, item: thing, target: victim, legs: legs }
+                      - each: still
+                        in: "[thing]"
+                        do:
+                          - call: bindWith
+                            with: { by: actor, item: still, target: victim, legs: legs }
       - call: refresh
         with: { who: actor }
 
@@ -1865,8 +1929,11 @@ intents:
               - emit: thing.dealing
                 with: { attacker: actor, ability: "'str'", weapon: "''", critical: "natural == 20", damageType: damageType, amount: amount }
                 as: { dealt: amount }
-              - call: harmItem
-                with: { item: it, amount: dealt, damageType: damageType }
+              - each: still
+                in: "[it]"
+                do:
+                  - call: harmItem
+                    with: { item: still, amount: dealt, damageType: damageType }
 
   utilize:
     doc: One task with a tool or piece of gear it holds, as a Utilize action.
@@ -1912,7 +1979,7 @@ intents:
                 then:
                   - call: takeAction
                     with: { who: actor, kind: "'utilize'" }
-                  - let: { success: true }
+                  - let: { success: true, sounds: thing.soundFeet }
                   - if: "tables.taskDc[task] > 0"
                     then:
                       - call: toolCheck
@@ -1926,13 +1993,13 @@ intents:
                     then:
                       - create: { kind: effect, as: spring, fields: { source: actor, helps: "['acrobatics']" } }
                       - link: { rel: affects, from: spring, to: whom }
-                  - if: "thing.soundFeet > 0"
+                  - if: "sounds > 0"
                     then:
                       - emit: sound.made
                         with:
                           creature: actor
-                          feet: thing.soundFeet
-                          heard: "all.creature.filter(c, c.id != actor.id && !c.deafened && !c.unconscious && atFeet(c, actor, thing.soundFeet)).map(c, c.id)"
+                          feet: sounds
+                          heard: "all.creature.filter(c, c.id != actor.id && !c.deafened && !c.unconscious && atFeet(c, actor, sounds)).map(c, c.id)"
                   - emit: task.done
                     with: { creature: actor, task: task, success: success }
       - call: refresh
@@ -2377,7 +2444,7 @@ intents:
                           - at: rung
                             set: { terrain: "'ladder'" }
                       - each: part
-                        in: "[hook, rope]"
+                        in: "actor.holds.filter(i, i.id == hook.id || i.id == rope.id)"
                         do:
                           - link: { rel: lays, from: stood, to: part }
                           - unlink: { rel: holds, from: actor, to: part }

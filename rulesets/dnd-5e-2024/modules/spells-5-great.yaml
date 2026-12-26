@@ -588,6 +588,7 @@ intents:
             && all.statBlock.exists(b, b.id == variant && tables.sizeRank[b.size] <= tables.sizeRank[t.size]
               && tables.crEighths[b.cr] <= tables.crEighths['9']))
         do:
+          - let: { at: "it.lies[0]" }
           - call: payCasting
             with: { caster: actor, spell: spell, via: via, time: time }
           - call: declare
@@ -595,7 +596,6 @@ intents:
             as: { works: works }
           - if: works
             then:
-              - let: { at: "it.lies[0]" }
               - destroy: it
               - each: form
                 in: "spell.forms.filter(f, f.frees)"

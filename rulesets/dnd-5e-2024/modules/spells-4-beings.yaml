@@ -413,7 +413,10 @@ intents:
                 as: { works: works }
               - if: works
                 then:
-                  - set: { food.toxin: "[]" }
+                  - each: still
+                    in: "[food]"
+                    do:
+                      - set: { still.toxin: "[]" }
               - call: finish
                 with: { caster: actor, via: via, was: was, had: had }
       - call: refresh

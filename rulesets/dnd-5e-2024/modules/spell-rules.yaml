@@ -247,11 +247,14 @@ intents:
                       - call: rollDamage
                         with: { caster: actor, spell: cantrip, level: 0, times: 1 }
                         as: { dealt: total }
-                      - if: it.flammable
-                        then:
-                          - set: { it.burning: true }
-                      - call: harmThing
-                        with: { thing: it, amount: dealt, damageType: cantrip.damageType }
+                      - each: still
+                        in: "[it]"
+                        do:
+                          - if: still.flammable
+                            then:
+                              - set: { still.burning: true }
+                          - call: harmThing
+                            with: { thing: still, amount: dealt, damageType: cantrip.damageType }
 
   pickOption:
     doc: Choose which of a spell's effects to make.
@@ -368,8 +371,11 @@ intents:
               - call: rollDamage
                 with: { caster: actor, spell: spell, level: spell.level, times: 1 }
                 as: { total: total, second: more }
-              - call: harmThing
-                with: { thing: it, amount: "total + spell.flat", damageType: spell.damageType }
+              - each: still
+                in: "[it]"
+                do:
+                  - call: harmThing
+                    with: { thing: still, amount: "total + spell.flat", damageType: spell.damageType }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
 

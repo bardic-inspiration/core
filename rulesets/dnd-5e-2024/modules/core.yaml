@@ -2132,8 +2132,11 @@ intents:
               - emit: thing.dealing
                 with: { attacker: actor, ability: "'str'", weapon: "''", critical: "natural == 20", damageType: damageType, amount: amount }
                 as: { dealt: amount }
-              - call: harmThing
-                with: { thing: it, amount: dealt, damageType: damageType }
+              - each: still
+                in: "[it]"
+                do:
+                  - call: harmThing
+                    with: { thing: still, amount: dealt, damageType: damageType }
 
   breakFragile:
     doc: Breaks a fragile object that isn't magical, with no roll.
