@@ -461,6 +461,19 @@ describe('light sources', () => {
     expect(item(out, 'candle')).toBeUndefined();
   });
 
+  it('that no item left go on shining as time passes, as a spell on a thing or on nothing makes them', () => {
+    const glow = (id: string, x: number, more: Record<string, unknown> = {}) =>
+      ({ id, kind: 'glow', fields: { pos: [x, 2, 0], bright: 20, reach: 40, ...more } });
+    const match = kit([], {}, {}, {
+      entities: [
+        { id: 'stone', kind: 'thing', fields: { name: 'stone', material: 'stone' } },
+        glow('spelled', 3), glow('on-stone', 4, { item: 'stone' }), glow('left', 5, { item: 'burnt-out' }),
+      ],
+    });
+    rule(match, 'a', 'advanceTime', { seconds: 60 });
+    expect(['spelled', 'on-stone', 'left'].map((id) => id in match.state.entities)).toEqual([true, true, false]);
+  });
+
   it('take 1 minute to light other fire, or 5 with a magnifying glass, and a lamp burns a flask of Oil 6 hours', () => {
     const match = kit(['tinderbox', 'magnifying-glass', 'lamp', 'oil']);
     rule(match, 'a', 'kindle', { seconds: 60 });

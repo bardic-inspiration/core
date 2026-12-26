@@ -1,0 +1,586 @@
+# The spells from Acid Arrow to Create Food and Water that conjure or animate something: spirits that strike from where
+# they are, a great hand, and objects that get up and fight.
+format: 4
+module: { id: spells-1-conjure, title: "Spells to Create Food and Water, conjured things" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, spell-rules, summons, gear, spells-1, spells-1-areas]
+
+enums:
+  handDeed: [fist, forceful, grasping, crush, interposing]
+
+globals:
+  s1Animating: { type: string, default: "", doc: The id of the object getting up. }
+  hands: { type: int, default: 0, doc: How many Arcane Hands are out. }
+
+kinds:
+  spell:
+    fields:
+      lights: { type: bool, default: false, public: true, doc: "Its caster chooses, for each creature in it, a light that heals or sears." }
+      holds: { type: bool, default: false, public: true, doc: A spirit that Restrains one creature at a time. }
+      spirit: { type: bool, default: false, public: true, doc: It conjures a spirit that strikes where its caster puts it. }
+
+  creature:
+    fields:
+      animatedFrom: { type: string, default: "", carry: true, doc: The id of the object it is. }
+      animatedHp: { type: int, default: 0, carry: true, doc: The Hit Point maximum an Animated Object is given. }
+      hpWas: { type: int, default: 0, carry: true, doc: The Hit Points it had as damage came in. }
+    derived:
+      hpBoost: { sources: { animated: "self.animatedHp > 0 ? self.animatedHp - self.hpFromDice : 0" } }
+
+  thing:
+    fields:
+      huge: { type: bool, default: false, doc: "It stands for a Huge object, which counts three to animate." }
+      handOf: { type: string, default: "", carry: true, doc: The id of the casting whose hand it is. }
+      deed: { type: string, default: "", carry: true, doc: What the hand last did. }
+
+reports:
+  # Where a spirit or a hand of its own is, keyed by the casting's id.
+  s1Spirit:
+    recall: false
+    fields: { at: cell, spell: string, reach: int }
+
+reactions:
+  # ---- Conjure Celestial ----------------------------------------------------------------------------------------------
+  - on: spell.caught
+    when: "spell.lights && !target.defeated"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - call: shineOnOne
+            with: { work: work, target: target }
+  - on: spell.area
+    when: "work.spell.lights"
+    do:
+      - call: shineOnOne
+        with: { work: work, target: target }
+
+  # ---- Conjure Elemental ----------------------------------------------------------------------------------------------
+  - on: spell.caught
+    when: "spell.holds && !target.defeated"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - call: elementalSeize
+            with: { work: work, target: target }
+  - on: spell.area
+    when: "work.spell.holds"
+    do:
+      - call: elementalSeize
+        with: { work: work, target: target }
+  - on: turn.start
+    doc: What the spirit holds saves again.
+    when: "actor.effects.exists(e, e.s1Tag == 'elemental')"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, e.s1Tag == 'elemental')"
+        do:
+          - call: savingThrow
+            with: { creature: actor, ability: "'dex'", dc: held.dc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - destroy: held
+            else:
+              - each: work
+                in: held.upheldBy
+                do:
+                  - roll: { as: hurtBy, n: "4 + max(0, work.level - 5)", d: 8 }
+                  - call: harm
+                    with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
+
+  # ---- Conjure Animals ------------------------------------------------------------------------------------------------
+  - on: d20.prepare
+    doc: Its caster has Advantage on Strength saving throws beside the pack.
+    when: "test == 'save' && ability == 'str' && game.ongoings > 0"
+    do:
+      - if: "all.ongoing.exists(w, w.placed && w.spell.id == 'conjure-animals' && w.caster == roller && feetBetween(roller.pos, roller.takes, w.aim, 2) <= 5)"
+        then:
+          - let: { advantage: true }
+
+  # ---- Spirits that strike: Conjure Fey -------------------------------------------------------------------------------
+  - on: spell.placed
+    when: "spell.spirit"
+    do:
+      - observe: { to: caster, report: s1Spirit, key: work.id, with: { at: work.aim, spell: spell.id, reach: 30 } }
+      - prompt:
+          agent: caster
+          offer: [feyStrike, holdReaction]
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == who && w.spell.spirit)"
+        do:
+          - observe: { to: who, report: s1Spirit, key: work.id, with: { at: work.aim, spell: work.spell.id, reach: 30 } }
+  - on: spell.ended
+    when: "spell.spirit || spell.id == 'arcane-hand'"
+    do:
+      - withdraw: { to: caster, report: s1Spirit, key: work.id }
+
+  # ---- Arcane Hand ----------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: The hand appears and at once does one of its deeds.
+    when: "spell.id == 'arcane-hand' && hit"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - create:
+              kind: thing
+              as: hand
+              fields:
+                name: "'Arcane Hand'"
+                material: "'glass'"
+                size: "'large'"
+                magical: "true"
+                toughness: caster.hpMax
+                statedAc: "20"
+                handOf: work.id
+                lies: "[caster.pos]"
+          - set: { game.hands: "game.hands + 1" }
+          - observe: { to: caster, report: s1Spirit, key: work.id, with: { at: caster.pos, spell: spell.id, reach: 120 } }
+          - prompt:
+              agent: caster
+              offer: [handBegin, holdReaction]
+  - on: creature.told
+    when: "game.hands > 0"
+    do:
+      - each: hand
+        in: "all.thing.filter(t, t.handOf != '' && all.ongoing.exists(w, w.id == t.handOf && w.caster == who))"
+        do:
+          - observe: { to: who, report: s1Spirit, key: hand.handOf, with: { at: "hand.lies[0]", spell: "'arcane-hand'", reach: 60 } }
+  - on: spell.ended
+    when: "spell.id == 'arcane-hand'"
+    do:
+      - each: hand
+        in: "all.thing.filter(t, t.handOf == work.id)"
+        do:
+          - set: { game.hands: "game.hands - 1" }
+          - destroy: hand
+  - on: thing.destroyed
+    when: "thing.handOf != ''"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == thing.handOf)"
+        do:
+          - set: { game.hands: "game.hands - 1", thing.handOf: "''" }
+          - call: endSpell
+            with: { work: work }
+  - on: attack.prepare
+    doc: An interposing hand gives its caster Half Cover from what passes through its space.
+    when: "game.hands > 0 && cover < 1"
+    do:
+      - if: >-
+          all.thing.exists(t, t.deed == 'interposing' && all.ongoing.exists(w, w.id == t.handOf && w.caster == target)
+            && lineCells(from, target.pos).exists(p, p != from && p != target.pos && p == t.lies[0]))
+        then:
+          - let: { cover: 1 }
+  - on: cover.sheltering
+    when: "game.hands > 0 && cover < 1"
+    do:
+      - if: >-
+          all.thing.exists(t, t.deed == 'interposing' && all.ongoing.exists(w, w.id == t.handOf && w.caster == target)
+            && lineCells(from, target.pos).exists(p, p != target.pos && p == t.lies[0]))
+        then:
+          - let: { cover: 1 }
+  - on: creature.entered
+    doc: "Its space is Difficult Terrain for its caster's enemies, so coming into it costs 5 feet more."
+    when: "game.hands > 0 && creature.acting"
+    do:
+      - if: >-
+          all.thing.exists(t, t.deed == 'interposing' && overlaps(t.lies[0], 1, creature.pos, creature.takes)
+            && !overlaps(t.lies[0], 1, from, creature.takes) && all.ongoing.exists(w, w.id == t.handOf && !allied(w.caster, creature)))
+        then:
+          - set: { creature.movement: "max(0, creature.movement - 5)" }
+
+  # ---- Animate Objects ------------------------------------------------------------------------------------------------
+  - on: spell.aimed
+    doc: The caster picks objects, one after another, while its spellcasting modifier has room for them.
+    when: "spell.id == 'animate-objects' && hit"
+    do:
+      - let: { room: "max(0, caster.castingModifier)", more: true }
+      - while: "more && room > 0"
+        do:
+          - let:
+              open: >-
+                all.thing.filter(t, !t.held && !t.magical && t.handOf == '' && t.lies.size() > 0
+                  && distance(caster.pos, t.lies[0]) <= spell.range && lineOfSight(caster.pos, t.lies[0])
+                  && (t.huge ? 3 : (t.size == 'large' ? 2 : 1)) <= room).map(t, t.id)
+          - if: "open.size() == 0"
+            then:
+              - let: { more: false }
+            else:
+              - observe: { to: caster, report: s1Things, key: "'things'", with: { spell: spell.id, ids: open, left: room } }
+              - prompt:
+                  agent: caster
+                  offer: [pickThing]
+                  as: { one: one }
+                  default: { one: "''" }
+              - withdraw: { to: caster, report: s1Things, key: "'things'" }
+              - if: "!(one in open)"
+                then:
+                  - let: { more: false }
+                else:
+                  - each: it
+                    in: "all.thing.filter(t, t.id == one)"
+                    do:
+                      - let: { room: "room - (it.huge ? 3 : (it.size == 'large' ? 2 : 1))" }
+                      - set: { game.s1Animating: it.id }
+                      - call: summon
+                        with: { caster: caster, spell: spell, variant: "it.huge ? 'animated-object-huge' : (it.size == 'large' ? 'animated-object-large' : 'animated-object-medium')", to: "it.lies[0]" }
+                      - set: { game.s1Animating: "''" }
+  - on: creature.summoned
+    when: "work.spell.id == 'animate-objects' && game.s1Animating != ''"
+    do:
+      - set:
+          creature.animatedFrom: game.s1Animating
+          creature.animatedHp: "creature.curSize == 'huge' ? 40 : (creature.curSize == 'large' ? 20 : 10)"
+      - set: { creature.hp: creature.hpMax }
+      - each: it
+        in: "all.thing.filter(t, t.id == game.s1Animating)"
+        do:
+          - set: { it.held: "true", it.lies: "[]" }
+  - on: blow.landed
+    doc: A higher slot, and a large object, hit harder.
+    when: "attacker.animatedFrom != '' && !target.defeated"
+    do:
+      - each: work
+        in: attacker.raisedBy
+        do:
+          - call: takeNumbers
+            with: { caster: work.caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
+          - let:
+              up: "max(0, work.level - work.spell.level) * (critical ? 2 : 1)"
+              sides: "attacker.curSize == 'huge' ? 12 : (attacker.curSize == 'large' ? 6 : 4)"
+              extra: "attacker.curSize == 'medium' ? 0 : max(0, work.caster.castingModifier)"
+          - call: takeNumbers
+            with: { caster: work.caster, from: was, numbers: had }
+          - if: "up > 0"
+            then:
+              - roll: { as: more, n: up, d: sides }
+              - let: { extra: "extra + more" }
+          - if: "extra > 0"
+            then:
+              - set: { game.sameHit: "true" }
+              - call: harm
+                with: { by: attacker, target: target, amount: extra, damageType: "'force'" }
+              - set: { game.sameHit: "false" }
+  - on: wound.incoming
+    when: "target.animatedFrom != ''"
+    do:
+      - set: { target.hpWas: "target.hp + target.tempHp" }
+  - on: wound.taken
+    doc: At 0 Hit Points it is an object again, which takes the damage left over.
+    when: "target.animatedFrom != '' && target.hp == 0"
+    do:
+      - let: { over: "max(0, amount - target.hpWas)" }
+      - each: it
+        in: "all.thing.filter(t, t.id == target.animatedFrom)"
+        do:
+          - set: { it.held: "false", it.lies: "[target.pos]" }
+          - set: { target.animatedFrom: "''" }
+          - if: "over > 0"
+            then:
+              - call: harmThing
+                with: { thing: it, amount: over, damageType: damageType }
+  - on: spell.ended
+    when: "spell.id == 'animate-objects'"
+    do:
+      - each: beast
+        in: work.raises
+        do:
+          - each: it
+            in: "all.thing.filter(t, t.id == beast.animatedFrom)"
+            do:
+              - set: { it.held: "false", it.lies: "[beast.pos]" }
+          - set: { beast.animatedFrom: "''" }
+
+procedures:
+  shineOnOne:
+    doc: Asks the caster which light shines on a creature in a Conjure Celestial pillar, and shines it.
+    params: { work: ongoing, target: creature }
+    do:
+      - let: { caster: work.caster }
+      - if: "!target.dead"
+        then:
+          - observe: { to: caster, report: s1Ask, key: "'ask'", with: { spell: work.spell.id, target: target.id, ids: "['healing', 'searing', 'none']" } }
+          - prompt:
+              agent: caster
+              offer: [nameKind]
+              as: { one: one }
+              default: { one: "'none'" }
+          - withdraw: { to: caster, report: s1Ask, key: "'ask'" }
+          - let: { up: "max(0, work.level - work.spell.level)" }
+          - if: "one == 'healing'"
+            then:
+              - roll: { as: mended, n: "4 + up", d: 12 }
+              - if: "target.healsMax"
+                then:
+                  - let: { mended: "12 * (4 + up)" }
+              - call: heal
+                with: { target: target, amount: "mended + max(0, caster.castingModifier)" }
+          - if: "one == 'searing'"
+            then:
+              - each: light
+                in: "all.spell.filter(s, s.id == 'conjure-celestial-light')"
+                do:
+                  - call: rollDamage
+                    with: { caster: caster, spell: light, level: work.level, times: 1 }
+                    as: { total: total, more: more }
+                  - call: strikeSave
+                    with: { caster: caster, spell: light, target: target, from: work.origin, side: 1, total: total, more: more, damageType: "'radiant'" }
+                    as: { saved: saved }
+
+  elementalSeize:
+    doc: A spirit that holds no one may be made to Restrain a creature.
+    params: { work: ongoing, target: creature }
+    do:
+      - let: { caster: work.caster }
+      - if: "!all.effect.exists(e, e.s1Tag == 'elemental' && e.upheldBy.exists(u, u.id == work.id))"
+        then:
+          - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: work.spell.id, chosen: "[target.id]", distinct: "true" } }
+          - prompt:
+              agent: caster
+              offer: [include]
+              as: { chose: yes }
+              default: { yes: "false" }
+          - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+          - if: chose
+            then:
+              - call: savingThrow
+                with: { creature: target, ability: "'dex'", dc: caster.spellDc }
+                as: { saved: saved }
+              - if: "!saved"
+                then:
+                  - roll: { as: hurtBy, n: "8 + max(0, work.level - 5)", d: 8 }
+                  - call: harm
+                    with: { by: caster, target: target, amount: hurtBy, damageType: work.damageType }
+                  - if: "!target.defeated"
+                    then:
+                      - create: { kind: effect, as: held, fields: { condition: "'restrained'", source: caster, s1Tag: "'elemental'", dc: caster.spellDc } }
+                      - link: { rel: affects, from: held, to: target }
+                      - link: { rel: upholds, from: work, to: held }
+                      - emit: condition.gained
+                        with: { target: target, condition: "'restrained'" }
+
+  spiritHit:
+    doc: The spirit's melee spell attack, which frightens until the start of its caster's next turn.
+    params: { work: ongoing, target: creature }
+    do:
+      - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, work.aim, 1)))"
+        then:
+          - let: { caster: work.caster }
+          - call: takeNumbers
+            with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
+          - set: { game.spellRoll: "true", game.attackFrom: "[work.aim]" }
+          - call: attackRoll
+            with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
+            as: { landed: hit, crit: critical }
+          - set: { game.spellRoll: "false" }
+          - if: landed
+            then:
+              - roll: { as: hurtBy, n: "(3 + max(0, work.level - work.spell.level)) * (crit ? 2 : 1)", d: 12 }
+              - set: { game.critical: crit }
+              - call: harm
+                with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'psychic'" }
+              - if: "!target.defeated"
+                then:
+                  - create: { kind: effect, as: scared, fields: { condition: "'frightened'", source: caster, ends: "'sourceTurnStart'" } }
+                  - link: { rel: affects, from: scared, to: target }
+                  - emit: condition.gained
+                    with: { target: target, condition: "'frightened'" }
+          - call: takeNumbers
+            with: { caster: caster, from: was, numbers: had }
+
+  handDoes:
+    doc: Moves a caster's hand and has it do one deed.
+    params: { work: ongoing, to: cell, deed: handDeed, target: creature }
+    do:
+      - if: "!(game.nulls > 0 && all.ongoing.exists(n, n.placed && n.spell.nullifies && zoneHolds(n, n.origin, n.aim, to, 1)))"
+        then:
+          - let: { caster: work.caster, up: "max(0, work.level - work.spell.level)" }
+          - call: takeNumbers
+            with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+            as: { was: was, had: had }
+          - each: hand
+            in: "all.thing.filter(t, t.handOf == work.id)"
+            do:
+              - set: { hand.lies: "[to]", hand.deed: string(deed) }
+              - if: "deed == 'fist'"
+                then:
+                  - set: { game.spellRoll: "true", game.attackFrom: "[to]" }
+                  - call: attackRoll
+                    with: { attacker: caster, target: target, ability: caster.ownCastingAbility, bonus: caster.spellAttack, ranged: "false", normalRange: "5", unwieldy: false }
+                    as: { landed: hit, crit: critical }
+                  - set: { game.spellRoll: "false" }
+                  - if: landed
+                    then:
+                      - roll: { as: hurtBy, n: "(5 + 2 * up) * (crit ? 2 : 1)", d: 8 }
+                      - set: { game.critical: crit }
+                      - call: harm
+                        with: { by: caster, target: target, amount: hurtBy, damageType: "'force'" }
+              - if: "deed == 'forceful' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+                then:
+                  - call: savingThrow
+                    with: { creature: target, ability: "'str'", dc: caster.spellDc }
+                    as: { saved: saved }
+                  - if: "!saved"
+                    then:
+                      - call: thrust
+                        with: { by: caster, target: target, feet: "5 + 5 * max(0, caster.castingModifier)" }
+                      - set: { hand.lies: "[target.pos]" }
+              - if: "deed == 'grasping' && tables.sizeRank[target.curSize] <= tables.sizeRank['huge']"
+                then:
+                  - call: savingThrow
+                    with: { creature: target, ability: "'dex'", dc: caster.spellDc }
+                    as: { saved: saved }
+                  - if: "!saved && !target.immuneToCondition['grappled']"
+                    then:
+                      - create: { kind: effect, as: held, fields: { condition: "'grappled'", source: target, s1Tag: "'grasped'" } }
+                      - set: { held.escapeDc: caster.spellDc, held.escapeSkill: "'athletics'", held.bond: "true" }
+                      - link: { rel: affects, from: held, to: target }
+                      - link: { rel: upholds, from: work, to: held }
+                      - emit: condition.gained
+                        with: { target: target, condition: "'grappled'" }
+              - if: "deed == 'crush' && target.effects.exists(e, e.s1Tag == 'grasped' && e.upheldBy.exists(u, u.id == work.id))"
+                then:
+                  - roll: { as: hurtBy, n: "4 + 2 * up", d: 6 }
+                  - call: harm
+                    with: { by: caster, target: target, amount: "hurtBy + max(0, caster.castingModifier)", damageType: "'bludgeoning'" }
+          - call: takeNumbers
+            with: { caster: caster, from: was, numbers: had }
+
+intents:
+  pickThing:
+    doc: Name an object a spell is to work on, or none.
+    actor: creature
+    returns: { one: string }
+    params:
+      thing: { type: string, in: "reports.s1Things[0].fields.ids + ['']" }
+    effects:
+      - let: { one: thing }
+
+  feyStrike:
+    doc: Have the spirit just conjured attack a creature within 5 feet of it.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.s1Spirit.filter(r, r.fields.spell != 'arcane-hand').map(r, r.key)" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
+            s.size() == 0 ? [] : reports.contact.filter(c, c.fields.side != reports.known[0].fields.side
+              && feetBetween(s[0].fields.at, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key))
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: spiritHit
+                with: { work: work, target: victim }
+
+  feySpiritStep:
+    doc: Take a Bonus Action to teleport the spirit up to 30 feet and have it attack again.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.s1Spirit.filter(r, r.fields.spell != 'arcane-hand').map(r, r.key)" }
+      to:
+        type: cell
+        in: >-
+          cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
+            s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 30).filter(p, inBounds(p) && !solid(p)
+              && lineOfSight(reports.me[0].fields.pos, p)
+              && reports.contact.exists(c, c.fields.side != reports.known[0].fields.side && feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
+              && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes))))
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - set: { work.aim: to, work.origin: to }
+          - observe: { to: actor, report: s1Spirit, key: work.id, with: { at: to, spell: work.spell.id, reach: 30 } }
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: spiritHit
+                with: { work: work, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  handBegin:
+    doc: Put the hand just made where it is wanted and have it do something.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.s1Spirit.filter(r, r.fields.spell == 'arcane-hand').map(r, r.key)" }
+      to:
+        type: cell
+        in: &handTo >-
+          cel.bind(s, reports.s1Spirit.filter(r, r.key == which),
+            s.size() == 0 ? [] : cellsWithin(s[0].fields.at, s[0].fields.reach).filter(p, inBounds(p) && !solid(p)
+              && lineOfSight(reports.me[0].fields.pos, p)
+              && reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)))
+      deed: { type: handDeed, in: "['fist', 'forceful', 'grasping', 'crush', 'interposing']" }
+      target:
+        type: string
+        contact: contact
+        in: &handAt >-
+          reports.contact.filter(c, deed == 'interposing' ? c.key == reports.known[0].fields.self
+            : c.fields.side != reports.known[0].fields.side && feetBetween(to, 1, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: handDoes
+                with: { work: work, to: to, deed: deed, target: victim }
+
+  handAct:
+    doc: Take a Bonus Action to move the hand up to 60 feet and have it do something.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.s1Spirit.filter(r, r.fields.spell == 'arcane-hand').map(r, r.key)" }
+      to: { type: cell, in: *handTo }
+      deed: { type: handDeed, in: "['fist', 'forceful', 'grasping', 'crush', 'interposing']" }
+      target: { type: string, contact: contact, in: *handAt }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1" }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - call: handDoes
+                with: { work: work, to: to, deed: deed, target: victim }
+      - call: refresh
+        with: { who: actor }
+
+  beingsDisengage:
+    doc: Take the Disengage action as a Bonus Action while the woodland beings are about.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'conjure-woodland-beings').map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.disengaged: "true" }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [feySpiritStep, handAct, beingsDisengage]

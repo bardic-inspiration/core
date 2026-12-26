@@ -252,6 +252,8 @@ describe('Tsunami', () => {
     passTurn(match, 'a');
     const x = fields(match, 'b').pos.x;
     act(match, 'b', 'move', { to: { x: x + 1, y: 4, z: 0 }, mode: 'walk' });
+    // One that fails has no movement left, so it cannot try again until it is given more.
+    expect(fields(match, 'b').movement).toBe(0);
     expect(fields(match, 'b').pos.x).toBe(x);
   });
 });

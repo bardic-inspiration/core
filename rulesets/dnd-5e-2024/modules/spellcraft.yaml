@@ -17,6 +17,10 @@ kinds:
       undispellable: { type: bool, default: false, public: true, doc: Dispelling does not end it. }
       permanentAfter: { type: int, default: 0, public: true, doc: "Cast on the same place or creature this many days, it lasts until ended." }
 
+  ongoing:
+    fields:
+      sundered: { type: bool, default: false, carry: true, doc: "It can be dispelled for now, undispellable or not, as a strong enough Dispel Magic is being cast." }
+
   creature:
     fields:
       laidAt: { type: "map<string,int>", default: {}, carry: true, doc: How many times a spell that becomes permanent has been laid on one place. }
@@ -124,7 +128,7 @@ procedures:
     doc: Ends a spell that is dispelled, unless it can't be.
     params: { work: ongoing }
     do:
-      - if: "!work.spell.undispellable"
+      - if: "!work.spell.undispellable || work.sundered"
         then:
           - call: endSpell
             with: { work: work }
@@ -167,6 +171,8 @@ intents:
                       - set: { actor.action: "actor.action - 1" }
                   - if: "spell.form == 'area'"
                     then:
+                      - call: feel
+                        with: { who: actor, cells: "firstForce(actor.pos, victim.pos)" }
                       - call: spellArea
                         with:
                           caster: actor

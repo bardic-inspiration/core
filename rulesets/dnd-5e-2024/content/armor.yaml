@@ -6,16 +6,16 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   padded-armor:
     kind: armor
-    fields: { name: Padded Armor, category: light, ac: 11, stealthDisadvantage: true, price: 500, weight: 8 }
+    fields: { name: Padded Armor, category: light, ac: 11, stealthDisadvantage: true, price: 500, weight: 8, metal: false }
   leather:
     kind: armor
-    fields: { name: Leather Armor, category: light, ac: 11, price: 1000, weight: 10 }
+    fields: { name: Leather Armor, category: light, ac: 11, price: 1000, weight: 10, metal: false }
   studded-leather:
     kind: armor
-    fields: { name: Studded Leather Armor, category: light, ac: 12, price: 4500, weight: 13 }
+    fields: { name: Studded Leather Armor, category: light, ac: 12, price: 4500, weight: 13, metal: false }
   hide-armor:
     kind: armor
-    fields: { name: Hide Armor, category: medium, ac: 12, price: 1000, weight: 12 }
+    fields: { name: Hide Armor, category: medium, ac: 12, price: 1000, weight: 12, metal: false }
   chain-shirt:
     kind: armor
     fields: { name: Chain Shirt, category: medium, ac: 13, price: 5000, weight: 20 }

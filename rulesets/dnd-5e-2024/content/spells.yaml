@@ -84,10 +84,11 @@ entries:
   animate-dead:
     kind: spell
     fields:
-      { classes: [cleric, wizard], name: Animate Dead, level: 3, school: necromancy, form: summon, range: 10, material: true, castSeconds: 60, variants: [skeleton-stats],
+      { classes: [cleric, wizard], name: Animate Dead, level: 3, school: necromancy, form: summon, range: 10, material: true, castSeconds: 60, variants: [skeleton-stats, raised-zombie-stats],
         commandCosts: true, outlives: true, lasts: 86400 }
     links:
       - { rel: calls, to: skeleton-stats }
+      - { rel: calls, to: raised-zombie-stats }
   spirit-guardians:
     kind: spell
     fields:
@@ -117,9 +118,20 @@ entries:
   arcane-eye:
     kind: spell
     fields:
-      { classes: [wizard], name: Arcane Eye, level: 4, school: divination, form: area, shape: sphere, size: 5, range: 30, material: true, sensor: true, onAppear: false, moveFeet: 30,
-        moveTime: bonus, concentration: true, lasts: 3600 }
+      { classes: [wizard], name: Arcane Eye, level: 4, school: divination, form: area, shape: sphere, size: 5, range: 30, material: true, sensor: true, eye: true, onAppear: false,
+        concentration: true, lasts: 3600 }
   alarm:
     kind: spell
     fields:
-      { classes: [ranger, wizard], name: Alarm, level: 1, school: abjuration, form: area, shape: cube, size: 20, range: 30, material: true, ritual: true, designates: true, triggers: [enter], onAppear: false, lasts: 28800, castSeconds: 60 }
+      { classes: [ranger, wizard], name: Alarm, level: 1, school: abjuration, form: area, shape: cube, size: 20, range: 30, material: true, ritual: true, castSeconds: 60, designates: true,
+        options: [alarm-audible, alarm-mental], triggers: [enter], onAppear: false, lasts: 28800 }
+  alarm-audible:
+    kind: spell
+    fields:
+      { name: "Alarm: audible", level: 1, school: abjuration, form: area, shape: cube, size: 20, range: 30, material: true, designates: true, alarmWay: audible, triggers: [enter],
+        onAppear: false, lasts: 28800 }
+  alarm-mental:
+    kind: spell
+    fields:
+      { name: "Alarm: mental", level: 1, school: abjuration, form: area, shape: cube, size: 20, range: 30, material: true, designates: true, alarmWay: mental, triggers: [enter],
+        onAppear: false, lasts: 28800 }

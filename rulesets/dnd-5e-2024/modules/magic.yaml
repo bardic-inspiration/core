@@ -50,6 +50,11 @@ tables:
     "20": [4, 3, 3, 3, 3, 2, 2, 1, 1]
 
 functions:
+  screenOf:
+    doc: The highest level of spell a lasting spell's area screens out, or -1.
+    params: { work: ongoing }
+    type: int
+    value: "work.spell.screens < 0 ? -1 : work.spell.screens + work.spell.screensPerLevel * max(0, work.level - work.spell.level)"
   spanOf:
     doc: "The seconds a spell lasts when cast with a slot of `level`, or 0 for one that time doesn't end."
     params: { spell: spell, level: int }
@@ -384,6 +389,7 @@ kinds:
       cantripsGraze: { type: bool, combine: any, sources: { none: "false" }, doc: "Its cantrips deal half their damage on a miss or a successful save." }
       recalls: { type: bool, combine: any, sources: { none: "false" }, doc: "A level 1 to 4 slot is kept on a 1d4 that matches its level." }
       muted: { type: bool, combine: any, sources: { none: "false" }, doc: It can't cast spells. A module that stops it adds a source. }
+      magicType: { type: creatureType, doc: "The creature type spells and magical effects take it for.", value: "self.effects.size() > 0 && self.effects.exists(e, e.poses.size() > 0) ? self.effects.filter(e, e.poses.size() > 0)[0].poses[0] : self.ownCreatureType" }
       spellcaster: { sources: { spells: "self.knows.size() + self.always.size() > 0 || self.castingAs.size() > 0" } }
       ownCastingAbility:
         type: ability
@@ -551,6 +557,8 @@ kinds:
       seals: { type: bool, default: false, public: true, doc: No teleport or planar travel crosses into or out of its area. }
       staysIfHeld: { type: bool, default: false, public: true, doc: Concentrating for all its time makes it last until ended. }
       screens: { type: int, default: -1, public: true, doc: "The highest level of spell cast from outside its area that can't affect what is inside, or -1." }
+      screensPerLevel: { type: int, default: 0, public: true, doc: Levels more that it screens out for each slot level above the spell's. }
+      seenOnly: { type: bool, default: false, public: true, doc: Its area takes only those who can see where it is. }
       school: { type: school, default: none, public: true }
       form: { type: spellForm, public: true }
       time: { type: castTime, default: action, public: true }
@@ -629,6 +637,7 @@ kinds:
   effect:
     fields:
       turns: { type: list<damageType>, default: [], doc: "The damage types its casting's `castTurns` had." }
+      poses: { type: list<creatureType>, default: [], doc: "The creature type magic takes what it is on for, or none." }
     derived:
       magical: { sources: { spell: "self.gives.exists(s, s.magical)" } }
 
@@ -1449,7 +1458,7 @@ procedures:
               game.saveMagic: spell.magical
               game.saveBy: caster.id
               game.saveEdge: "spell.advantageInFight && all.creature.exists(c, c.side == caster.side && c.able && atFeet(c, target, 5)) ? 1 : 0"
-              game.saveHindered: "target.ownCreatureType in spell.disadvantaged || target.id in caster.castHinders"
+              game.saveHindered: "target.magicType in spell.disadvantaged || target.id in caster.castHinders"
           - call: savingThrow
             with: { creature: target, ability: spell.save, dc: caster.spellDc }
             as: { made: saved }
@@ -1770,14 +1779,14 @@ procedures:
     returns: { saved: bool }
     do:
       - let: { saved: "target.id in caster.castSpares" }
-      - if: "saved || target.ownCreatureType in spell.autoSaves"
+      - if: "saved || target.magicType in spell.autoSaves"
         then:
           - let: { saved: true }
         else:
           - if: "spell.school == 'illusion' && target.curTruesight >= feetBetween(caster.pos, caster.takes, target.pos, target.takes)"
             then:
               - let: { saved: true }
-          - if: "!saved && !(target.ownCreatureType in spell.autoFails) && !game.saveFailed"
+          - if: "!saved && !(target.magicType in spell.autoFails) && !game.saveFailed"
             then:
               - if: "!spell.noCover"
                 then:
@@ -1827,7 +1836,8 @@ procedures:
       - let:
           inside: >-
             all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches(spell.shape, origin, aim, size, extra, c.pos, c.takes)
-              && (!all.ongoing.exists(w, w.spell.barrier) || !cutOff(spot, side, c.pos, c.takes)))
+              && (!all.ongoing.exists(w, w.spell.barrier) || !cutOff(spot, side, c.pos, c.takes))
+              && (!spell.seenOnly || (!c.blinded && !c.unconscious && lineOfSight(c.pos, origin))))
       - call: shapeCasting
         with: { caster: caster, spell: spell, level: level, damageType: damageType, targets: "inside.map(c, c.id)" }
       - let: { spares: caster.castSpares, hinders: caster.castHinders, turns: caster.castTurns, picks: caster.castPicked }
@@ -1843,7 +1853,7 @@ procedures:
         in: "inside.filter(c, strikes && !c.defeated)"
         do:
           - let: { take: true }
-          - if: "all.ongoing.exists(w, w.spell.screens >= level) || game.spellWards > 0"
+          - if: "all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0"
             then:
               - emit: spell.touching
                 with: { caster: caster, spell: spell, level: level, target: caught, blocked: false }
@@ -1919,7 +1929,7 @@ procedures:
         with: { caster: caster, spell: spell, level: level, target: target, only: only, stopped: false, back: false }
         as: { no: stopped, turned: back }
       - let: { struck: "turned ? caster : target", stopped: no }
-      - if: "!stopped && (all.ongoing.exists(w, w.spell.screens >= level) || game.spellWards > 0)"
+      - if: "!stopped && (all.ongoing.exists(w, screenOf(w) >= level) || game.spellWards > 0)"
         then:
           - emit: spell.touching
             with: { caster: caster, spell: spell, level: level, target: target, blocked: false }
@@ -2067,7 +2077,7 @@ procedures:
               - call: reach
                 with: { caster: caster, spell: spell, level: level, target: named, only: "aimed.size() == 1" }
                 as: { victim: struck, stopped: stopped }
-              - if: "!stopped && spell.types.size() > 0 && !(victim.ownCreatureType in spell.types)"
+              - if: "!stopped && spell.types.size() > 0 && !(victim.magicType in spell.types)"
                 then:
                   # The slot is spent. One that could save seems to have, and the caster of another perceives nothing happen.
                   - if: "spell.form != 'save'"
@@ -2113,6 +2123,9 @@ procedures:
                           - call: rollDamage
                             with: { caster: caster, spell: spell, level: level, times: 1 }
                             as: { total: total, second: more }
+                          - if: "victim.healsMax"
+                            then:
+                              - let: { total: "spell.die * ((spell.level == 0 && !spell.beams ? spell.dice * caster.cantripTier : spell.dice) + spell.dicePerLevel * max(0, level - spell.level))" }
                           - let: { amount: "total + spell.flat + (spell.addsModifier ? max(0, caster.castingModifier) : 0)" }
                           - if: "spell.form == 'heal'"
                             then:
@@ -2429,6 +2442,8 @@ intents:
           - call: chooseType
             with: { caster: actor, spell: form }
             as: { damageType: chosen }
+          - call: feel
+            with: { who: actor, cells: "spell.reach == 'self' ? [at].filter(c, false) : firstForce(spotOf(actor), at)" }
           - call: spellArea
             with:
               caster: actor
@@ -2590,14 +2605,19 @@ intents:
             do:
               - call: shapeCasting
                 with: { caster: actor, spell: spell, level: level, damageType: spell.damageType, targets: "[victim.id]" }
-              - call: saveAgainstSpell
-                with: { caster: actor, spell: spell, target: victim }
-                as: { saved: saved }
-              - if: "!saved"
+              - call: reach
+                with: { caster: actor, spell: spell, level: level, target: victim, only: true }
+                as: { struck: struck, stopped: stopped }
+              - if: "!stopped && struck.id == victim.id"
                 then:
-                  - let: { countered: true }
-                  - emit: spell.countered
-                    with: { caster: victim, spell: spell, level: level }
+                  - call: saveAgainstSpell
+                    with: { caster: actor, spell: spell, target: victim }
+                    as: { saved: saved }
+                  - if: "!saved"
+                    then:
+                      - let: { countered: true }
+                      - emit: spell.countered
+                        with: { caster: victim, spell: spell, level: level }
       - call: finish
         with: { caster: actor, via: via, was: was, had: had }
 

@@ -1,2 +1,5 @@
 # What the modules of this place require (tests/dnd-modules.test.ts).
-spells-1: [core, equipment, combat, magic]
+spells-1: [core, equipment, combat, magic, lasting, zones, spell-move, spell-rules, spellcraft, toolbox]
+spells-1-areas: [core, equipment, combat, magic, lasting, zones, walls, senses, spell-move, spellcraft, summons, spells-1]
+spells-1-conjure: [core, equipment, combat, magic, lasting, zones, spell-rules, summons, gear, spells-1, spells-1-areas]
+spells-1-craft: [core, equipment, combat, magic, lasting, zones, senses, wards, revival, toolbox, item-powers, spells-1, spells-1-areas, spells-1-conjure]

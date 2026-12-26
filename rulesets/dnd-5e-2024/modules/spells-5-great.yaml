@@ -426,7 +426,8 @@ reactions:
                 as: { swam: success }
               - if: "!swam"
                 then:
-                  - let: { barred: true }
+                  # It can't move, so none of its movement is left.
+                  - let: { barred: true, spent: mover.movement }
   - on: creature.entered
     when: "creature.inWave"
     do:
