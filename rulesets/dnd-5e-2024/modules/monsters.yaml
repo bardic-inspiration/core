@@ -1479,7 +1479,7 @@ reactions:
                 lies: "[target.pos]"
           - set: { hold.webbing: web.id, game.webs: "game.webs + 1" }
   - on: thing.destroyed
-    when: "thing.webs != ''"
+    when: "all.thing.exists(t, t.id == thing.id) && thing.webs != ''"
     do:
       - call: tearWeb
         with: { web: thing.id }

@@ -385,7 +385,7 @@ describe('Draconic Sorcery', () => {
 describe('making a Sorcerer', () => {
   const reg = classRegistry(['sorcerer']);
   const yaml = (file: string) => readYaml(file) as { entries: Record<string, { kind: string; fields: { classes?: string[] } }> };
-  const FILES = ['spells', 'spells-1', 'spells-2', 'spells-3', 'spells-4', 'spells-5'].map((name) => `rulesets/dnd-5e-2024/content/${name}.yaml`);
+  const FILES = ['spells', 'spells-1', 'spells-2', 'spells-3', 'spells-4', 'spells-5', 'spells-plain-a', 'spells-plain-b'].map((name) => `rulesets/dnd-5e-2024/content/${name}.yaml`);
   const GEAR = ['characters', 'monsters', 'gear', 'weapons'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)).concat(FILES.map((file) => readYaml(file)));
   const offered = FILES.flatMap((file) => Object.entries(yaml(file).entries ?? {})).filter(([, entry]) => entry.kind === 'spell');
   const DRACONIC = ['alter-self', 'chromatic-orb', 'command', 'dragons-breath', 'fear', 'fly', 'arcane-eye', 'charm-monster'];

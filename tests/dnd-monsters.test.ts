@@ -1393,9 +1393,9 @@ describe('a Multiattack that names an action, and what an action may be aimed at
 
 describe('what a breath and a day do', () => {
   it('rolls a breath’s damage once for all it takes in', () => {
-    const match = battle([{ id: 'a', from: 'gold-dragon-wyrmling', at: [3, 4] }, { id: 'b', from: 'troll', at: [5, 4] }, { id: 'c', from: 'troll', at: [5, 6] }], { rolls: [1, 5, 5, 5, 5, 1], initiative: [20, 1, 1] });
+    const match = battle([{ id: 'a', from: 'gold-dragon-wyrmling', at: [3, 4] }, { id: 'b', from: 'satyr', at: [5, 4] }, { id: 'c', from: 'satyr', at: [6, 4] }], { rolls: [1, 5, 5, 5, 5, 1, 9, 9, 9, 9], initiative: [20, 1, 1] });
     act(match, 'a', 'monsterBreathe', { deed: 'gold-fire-breath', mark: 'b' });
-    expect(full(match, 'b') - hp(match, 'b')).toBe(20);
+    expect(['b', 'c'].map((id) => full(match, id) - hp(match, id))).toEqual([20, 20]);
   });
 
   it('forgets a success against a Ghast’s Stench after 24 hours', () => {
