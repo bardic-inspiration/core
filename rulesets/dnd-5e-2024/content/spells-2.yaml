@@ -302,7 +302,7 @@ entries:
   flaming-sphere:
     kind: spell
     fields:
-      { classes: [druid, sorcerer, wizard], name: Flaming Sphere, level: 2, school: conjuration, form: area, shape: sphere, size: 5, range: 60, material: true, onAppear: false, triggers: [endTurn], save: dex, dice: 2, die: 6, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
+      { classes: [druid, sorcerer, wizard], name: Flaming Sphere, level: 2, school: conjuration, form: area, shape: sphere, size: 5, bulk: 1, grounded: true, range: 60, material: true, onAppear: false, triggers: [endTurn], save: dex, dice: 2, die: 6, dicePerLevel: 1, damageType: fire, half: true, concentration: true, lasts: 60 }
   flesh-to-stone:
     kind: spell
     fields:

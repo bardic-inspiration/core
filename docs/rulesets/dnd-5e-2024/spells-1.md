@@ -35,6 +35,11 @@ Creatures inside can't cast, their magic items don't work (an Artifact aside), l
 a creature a spell brought winks out, to come back when the field no longer takes in its space. An Artifact's spells are
 suppressed like any others.
 
+## Laid until dispelled
+
+Continual Flame and Arcane Lock keep a casting that names its object (`thing`), so Dispel Magic at the object's cell ends
+them, and it ends if the object is destroyed. One that `staysPut` can't be dismissed by its caster.
+
 ## Arcane Lock
 
 It locks an object in reach or a container the caster holds. Nothing goes into or out of a locked container

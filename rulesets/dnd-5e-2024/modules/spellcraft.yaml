@@ -16,11 +16,14 @@ kinds:
       sunMote: { type: int, default: 0, public: true, doc: "Feet of sunlight a mote above its caster sheds while the spell lasts." }
       atThing: { type: bool, default: false, public: true, doc: "What it uses again strikes from the thing it conjured, within 5 feet of it." }
       undispellable: { type: bool, default: false, public: true, doc: Dispelling does not end it. }
+      lightsThing: { type: bool, default: false, public: true, doc: The object it is on sheds its light. }
       switches: { type: bool, default: false, public: true, doc: "A Magic action swaps the option it took for another." }
       permanentAfter: { type: int, default: 0, public: true, doc: "Cast on the same place or creature this many days, it lasts until ended." }
 
   ongoing:
     fields:
+      thing: { type: string, default: "", carry: true, doc: The id of the object or item the spell works on. }
+      stands: { type: bool, default: false, carry: true, doc: "What it conjured is one thing, at `aim`." }
       sundered: { type: bool, default: false, carry: true, doc: "It can be dispelled for now, undispellable or not, as a strong enough Dispel Magic is being cast." }
 
   creature:
@@ -50,6 +53,11 @@ functions:
     params: { a: cell, b: cell, feet: int }
     type: bool
     value: "distance(a, b) <= feet"
+
+signals:
+  light.shed:
+    params: { work: ongoing }
+    doc: A spell's light is somewhere it was not, on an object or from a point.
 
 reactions:
   - on: damage.landed

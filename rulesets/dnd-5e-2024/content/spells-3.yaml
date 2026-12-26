@@ -262,7 +262,7 @@ entries:
     fields: { classes: [bard, sorcerer, wizard], name: Knock, level: 2, school: transmutation, form: special, reach: self, somatic: false, does: knock }
   light-object:
     kind: spell
-    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light (on an object), level: 0, school: evocation, form: special, reach: self, somatic: false, material: true, lasts: 3600, does: lamp }
+    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light (on an object), lightsThing: true, level: 0, school: evocation, form: special, reach: self, somatic: false, material: true, lasts: 3600, does: lamp }
   locate-creature:
     kind: spell
     fields: { classes: [bard, cleric, druid, paladin, ranger, wizard], name: Locate Creature, level: 4, school: divination, form: special, reach: self, range: 1000, material: true, concentration: true, lasts: 3600, does: locate }

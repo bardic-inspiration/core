@@ -49,6 +49,23 @@ its space when it goes. So does a magic item of a creature Disintegrate turns to
 dust. An item lies as a `parcel`, which a creature within 5 feet takes up with
 `gatherItem`.
 
+## Light and magical darkness
+
+Darkness ends the light of a spell of level 2 or lower where that light meets its area, whether it comes from an area, a
+point, an object or a creature that bears it, and Daylight ends magical darkness of level 3 or lower. It makes no
+difference which was there first, or which of them moved: `contendLights` asks whenever one is placed or shifted, a spell
+gives a creature light, one that bears it moves, or a rule says that light is somewhere new (`light.shed`).
+
+## Dispel Magic at a place
+
+`castDispelArea` ends what is at a cell: an area over it, a light of Dancing Lights, a thing a spell conjured there, such
+as the Arcane Hand, and a spell on an object that lies there or that a creature there holds.
+
+## Flaming Sphere
+
+It appears in a free space on the ground, sheds light, and sets alight what it touches. It rolls along the ground, a step
+of 5 feet up or down at a time (`rollFlames`), so its caster may be at any height.
+
 ## Where play is simpler than at a table
 
 | Spell | Not done |

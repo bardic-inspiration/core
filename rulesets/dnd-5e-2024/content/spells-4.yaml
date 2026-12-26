@@ -92,7 +92,7 @@ entries:
       illusory: true, onAppear: false, endsOnRecast: true, lasts: 60 }
   moonbeam:
     kind: spell
-    fields: { classes: [druid], name: Moonbeam, level: 2, school: evocation, form: area, shape: cylinder, size: 5, height: 40, range: 120, material: true, save: con, dice: 2, die: 10, dicePerLevel: 1,
+    fields: { classes: [druid], name: Moonbeam, dims: true, level: 2, school: evocation, form: area, shape: cylinder, size: 5, height: 40, range: 120, material: true, save: con, dice: 2, die: 10, dicePerLevel: 1,
       half: true, damageType: radiant, moveFeet: 60, moveTime: action, triggers: [enter, endTurn, moved], whileInside: true, concentration: true, lasts: 60 }
   rope-trick:
     kind: spell

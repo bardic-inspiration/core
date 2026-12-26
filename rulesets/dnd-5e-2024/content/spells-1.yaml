@@ -64,7 +64,7 @@ entries:
     fields: {classes: [sorcerer, wizard], name: Arcane Hand, level: 5, school: evocation, form: special, reach: self, range: 120, material: true, concentration: true, lasts: 60}
   arcane-lock:
     kind: spell
-    fields: {classes: [wizard], name: Arcane Lock, level: 2, school: abjuration, form: special, reach: self, material: true, component: true, consumesComponent: true}
+    fields: {classes: [wizard], name: Arcane Lock, level: 2, school: abjuration, form: special, reach: self, material: true, component: true, consumesComponent: true, staysPut: true, lasts: 1000000000}
   arcanists-magic-aura:
     kind: spell
     fields: {classes: [wizard], name: Arcanist's Magic Aura, willing: true, level: 2, school: illusion, form: bestow, reach: touch, material: true, posesAs: true, lasts: 86400}
@@ -262,7 +262,7 @@ entries:
     fields: {classes: [wizard], name: Contingency, level: 6, school: abjuration, form: special, reach: self, material: true, component: true, castSeconds: 600, endsOnRecast: true, lasts: 864000}
   continual-flame:
     kind: spell
-    fields: {classes: [cleric, druid, wizard], name: Continual Flame, level: 2, school: evocation, form: special, reach: self, material: true, component: true, consumesComponent: true}
+    fields: {classes: [cleric, druid, wizard], name: Continual Flame, level: 2, school: evocation, form: special, reach: self, material: true, component: true, consumesComponent: true, lightsThing: true, staysPut: true, lasts: 1000000000}
   control-water:
     kind: spell
     fields: {classes: [cleric, druid, wizard], name: Control Water, level: 4, school: transmutation, form: area, size: 100, options: [control-water-flood, control-water-part, control-water-redirect, control-water-whirlpool], shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}

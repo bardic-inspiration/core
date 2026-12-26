@@ -1054,11 +1054,11 @@ describe('a Flaming Sphere and pits', () => {
     const run = (wide: number) => {
       const legend = { '.': {}, '#': { terrain: 'rock' } };
       const floor = '###' + '.'.repeat(wide) + '#'.repeat(13 - wide);
-      const match = duel(['flaming-sphere'], { at: [0, 0, 1] }, { at: [12, 2, 1] }, { space: { legend, rows: [Array(3).fill(floor), Array(3).fill('.'.repeat(16))], levels: 2 } });
+      const match = duel(['flaming-sphere'], { at: [0, 0, 2] }, { at: [12, 2, 2] }, { space: { legend, rows: [Array(3).fill(floor), Array(3).fill(floor), Array(3).fill('.'.repeat(16))], levels: 3 } });
       act(match, 'a', 'castAt', { spell: 'flaming-sphere', mark: 'a' });
       const which = kind(match, 'ongoing')[0][0];
       end(match, 'a', 'b');
-      act(match, 'a', 'rollFlames', { which, to: { x: 6, y: ongoing(match)[0].aim.y, z: 1 } });
+      act(match, 'a', 'rollFlames', { which, to: { x: 6, y: ongoing(match)[0].aim.y, z: 2 } });
       return ongoing(match)[0].aim.x;
     };
     expect([run(2), run(3)]).toEqual([6, 2]);

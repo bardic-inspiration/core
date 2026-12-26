@@ -4,7 +4,7 @@
 format: 4
 module: { id: spells-3-objects, title: "Objects and finding, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, gear, spell-rules, revival, spells-3, spells-3-wards]
+requires: [core, equipment, combat, magic, lasting, gear, spell-rules, spellcraft, revival, spells-3, spells-3-wards]
 
 globals:
   reposed: { type: int, default: 0, doc: How many remains are kept from decay. }
@@ -28,7 +28,6 @@ kinds:
 
   ongoing:
     fields:
-      thing: { type: string, default: "", carry: true, doc: The id of the object or item the spell works on. }
       sought: { type: string, default: "", carry: true, doc: What a Locate spell follows. }
       screened: { type: bool, default: false, carry: true, doc: Lead lies between. }
       door: { type: bool, default: false, doc: It has a door at `aim`. }
@@ -96,10 +95,14 @@ procedures:
           - if: "!all.glow.exists(g, g.item == thing)"
             then:
               - create: { kind: glow, as: shine, fields: { pos: "spots[0]", bright: 20, reach: 40, item: thing } }
+              - emit: light.shed
+                with: { work: work }
           - each: shine
             in: "all.glow.filter(g, g.item == thing && g.pos != spots[0])"
             do:
               - set: { shine.pos: "spots[0]" }
+              - emit: light.shed
+                with: { work: work }
 
   trackSought:
     doc: Tells a Locate spell's caster where what it follows is, when it can be found.
@@ -301,7 +304,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
         do:
-          - set: { work.aim: caster.pos }
+          - set: { work.aim: caster.pos, work.stands: true }
   - on: creature.entered
     doc: The hand vanishes if it is ever more than 30 feet from its caster.
     when: "game.ongoings > 0"
@@ -356,7 +359,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
         do:
-          - set: { work.door: true, work.aim: "inBounds(at) && !solid(at) ? at : caster.pos" }
+          - set: { work.door: true, work.stands: true, work.aim: "inBounds(at) && !solid(at) ? at : caster.pos" }
           # It names any number of those it knows of, one at a time, until it takes no more.
           - let: { more: true, guests: work.guests }
           - while: more

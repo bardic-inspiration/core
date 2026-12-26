@@ -702,6 +702,7 @@ kinds:
       applies: { type: condition, default: none, public: true, doc: The lasting effect it leaves on a hit or a failed save. }
       ends: { type: expiry, default: never, public: true }
       slow: { type: int, default: 0, public: true, doc: Feet of Speed its lasting effect takes away. }
+      staysPut: { type: bool, default: false, public: true, doc: "It lasts until it is dispelled, and its caster can't dismiss it." }
       concentration: { type: bool, default: false, public: true }
       lasts: { type: int, default: 0, public: true, doc: "Seconds it lasts, or 0 when it is over at once." }
       lastsBySlot: { type: "map<string,int>", default: {}, public: true, doc: "Seconds it lasts from each slot level up, where a higher slot gives longer." }
@@ -2537,10 +2538,12 @@ intents:
         with: { who: actor }
 
   dismiss:
-    doc: End a spell it keeps up, or give up a casting. It takes no action, and the Incapacitated can't.
+    doc: >-
+      End a spell it keeps up, or give up a casting. It takes no action, and the Incapacitated can't. One laid on an object
+      until it is dispelled is not so ended.
     actor: creature
     params:
-      which: { type: string, in: "reports.sustained.map(r, r.key)" }
+      which: { type: string, in: "reports.sustained.filter(r, r.fields.casting || !all.spell.exists(s, s.id == r.fields.spell && s.staysPut)).map(r, r.key)" }
     gate: "reports.me[0].fields.able"
     effects:
       - each: work

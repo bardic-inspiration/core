@@ -27,6 +27,7 @@ kinds:
       halves: { type: bool, default: false, public: true, doc: "The Speed of those in it is halved, as long as it does not spare them." }
       shroud: { type: obscure, default: none, public: true, doc: How obscured the area is. }
       illumines: { type: bool, default: false, public: true, doc: Fills the area with Bright Light. }
+      dims: { type: bool, default: false, public: true, doc: "Fills the area with Dim Light, where it is darker." }
       darkens: { type: bool, default: false, public: true, doc: Fills the area with Darkness. }
       moveFeet: { type: int, default: 0, public: true, doc: How far its caster may move the area at a time. }
       moveTime: { type: castTime, default: bonus, public: true, doc: What moving it takes. }
@@ -45,9 +46,10 @@ kinds:
       disperses: { type: bool, default: false, public: true, doc: A strong wind ends it. }
       douses: { type: bool, default: false, public: true, doc: It puts out the flames on what it takes in. }
       bulk: { type: int, default: 0, public: true, doc: "Squares across of the thing it conjures, whose space is free and which its `size` is measured from, or 0 for an area from a point." }
+      grounded: { type: bool, default: false, public: true, doc: The thing with a `bulk` stands on the ground. }
       bySight: { type: bool, default: false, public: true, doc: It affects only a creature its caster can see. }
     derived:
-      placeable: { sources: { lingers: "self.triggers.size() > 0 || self.shroud != 'none' || self.illumines || self.darkens || self.gloom || self.sunlight || self.drag > 0 || self.springs || self.douses || self.bulk > 0" } }
+      placeable: { sources: { lingers: "self.triggers.size() > 0 || self.shroud != 'none' || self.illumines || self.dims || self.darkens || self.gloom || self.sunlight || self.drag > 0 || self.springs || self.douses || self.bulk > 0" } }
 
   ongoing:
     fields:
@@ -126,6 +128,7 @@ functions:
         cel.bind(under, lit.size() == 0 ? cellAt(p).underLight
             : cel.bind(w, lit[lit.size() - 1], w.glows ? w.glow : (w.spell.darkens ? 'dark' : 'bright')),
           prisms.exists(w, distance(w.aim, p) <= 200 && w.cells.exists(c, distance(c, p) <= 100)) ? 'bright'
+            : under == 'dark' && over.exists(w, w.spell.dims) ? 'dim'
             : (under == 'dark' && prisms.exists(w, distance(w.aim, p) <= 200 && w.cells.exists(c, distance(c, p) <= 200))
               ? 'dim' : under)))
   spares:
@@ -273,12 +276,12 @@ procedures:
     params: { work: ongoing, to: cell }
     returns: { spot: cell }
     do:
-      - let: { spot: to, side: work.spell.bulk }
-      - if: "side > 0 && (!fits(to, side, false) || all.creature.exists(c, !c.defeated && overlaps(to, side, c.pos, c.takes)))"
+      - let: { spot: to, side: work.spell.bulk, low: work.spell.grounded }
+      - if: "side > 0 && (!fits(to, side, false) || (low && !rests(to, side)) || all.creature.exists(c, !c.defeated && overlaps(to, side, c.pos, c.takes)))"
         then:
           - let:
               free: >-
-                cellsWithin(to, 30).filter(p, fits(p, side, false) && lineOfSight(work.caster.pos, p)
+                cellsWithin(to, 30).filter(p, fits(p, side, false) && (!low || rests(p, side)) && lineOfSight(work.caster.pos, p)
                   && !all.creature.exists(c, !c.defeated && overlaps(p, side, c.pos, c.takes)))
           - if: "free.size() > 0"
             then:
@@ -380,7 +383,7 @@ procedures:
     do:
       - let:
           cells: >-
-            !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines
+            !work.spell.follows && (work.spell.leaves != 'open' || work.spell.shroud != 'none' || work.spell.illumines || work.spell.dims
               || work.spell.darkens || work.spell.barrier || work.spell.seals || work.spell.sunlight || work.spell.gloom || work.spell.drag > 0)
               ? zoneCells(work) : work.laid.filter(p, false)
       - let: { touched: "work.laid + cells.filter(p, !(p in work.laid))" }

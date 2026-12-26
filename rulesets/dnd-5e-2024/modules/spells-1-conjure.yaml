@@ -3,7 +3,7 @@
 format: 4
 module: { id: spells-1-conjure, title: "Spells to Create Food and Water, conjured things" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, equipment, combat, magic, lasting, zones, spell-rules, summons, gear, spells-1, spells-1-areas]
+requires: [core, equipment, combat, magic, lasting, zones, spell-rules, spellcraft, summons, gear, spells-1, spells-1-areas]
 
 enums:
   handDeed: [fist, forceful, grasping, crush, interposing]
@@ -148,7 +148,7 @@ reactions:
                 statedAc: "20"
                 handOf: work.id
                 lies: "[caster.pos]"
-          - set: { game.hands: "game.hands + 1" }
+          - set: { game.hands: "game.hands + 1", work.thing: hand.id }
           - observe: { to: caster, report: s1Spirit, key: work.id, with: { at: caster.pos, spell: spell.id, reach: 120 } }
           - prompt:
               agent: caster

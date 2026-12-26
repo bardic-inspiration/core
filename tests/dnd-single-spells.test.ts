@@ -210,3 +210,107 @@ describe('commanding what a spell raised', () => {
     expect(offers(near)).not.toContain('command');
   });
 });
+
+/** An object of wood at a cell. */
+const thing = (id: string, x: number, y = 2, more: Record<string, unknown> = {}) => ({ id, kind: 'thing', fields: { name: id, material: 'wood', size: 'small', lies: [[x, y, 0]], ...more } });
+const spells = (match: Match) => works(match).filter((w) => !w.casting).map((w) => w.spell).sort();
+const there = (match: Match, id: string): any => match.state.entities[id].fields;
+
+describe('light and magical darkness', () => {
+  const dark = (match: Match, mark = 'b') => act(match, 'a', 'castAt', { spell: 'darkness', slot: 2, mark });
+
+  it('Darkness ends a Continual Flame and Dancing Lights whose light it meets, not only those inside it', () => {
+    // Darkness is 15 feet about b at x 14; the lights are 25 feet from b.
+    const match = cast(['dancing-lights', 'darkness'], { b: { at: [12, 2] } });
+    act(match, 'a', 'cast', { spell: 'dancing-lights' });
+    placeAt(match, 'a', cell(7, 2));
+    act(match, 'a', 'stopLights');
+    end(match, 'a', 'b');
+    dark(match);
+    expect(spells(match)).toEqual(['darkness']);
+    const flame = cast(['continual-flame', 'darkness'], { b: { at: [8, 2] }, entities: [thing('torch', 2)] });
+    act(flame, 'a', 'cast', { spell: 'continual-flame', slot: 2, target: 'a' });
+    act(flame, 'a', 'pickThing', { thing: 'torch' });
+    end(flame, 'a', 'b');
+    dark(flame);
+    expect([spells(flame), there(flame, 'torch').flame, read(flame, 'all.glow.size()')]).toEqual([['darkness'], false, 0]);
+  });
+
+  it('Darkness ends what sheds light that comes to it later', () => {
+    const match = cast(['light', 'darkness'], { a: { at: [0, 0] }, b: { at: [12, 2] } });
+    dark(match);
+    end(match, 'a', 'b');
+    act(match, 'a', 'cast', { spell: 'light', target: 'a' });
+    // 20 feet of Bright Light and 20 of Dim from x 0 stop short of the darkness, whose edge is at x 9.
+    expect(spells(match)).toEqual(['darkness', 'light']);
+    act(match, 'a', 'move', { to: cell(1, 0) });
+    act(match, 'a', 'move', { to: cell(2, 0) });
+    expect(spells(match)).toEqual(['darkness']);
+  });
+
+  it('Daylight ends a Darkness cast into it', () => {
+    const match = cast(['daylight', 'darkness'], { b: { at: [9, 2] } });
+    act(match, 'a', 'castAt', { spell: 'daylight', slot: 3, mark: 'a' });
+    end(match, 'a', 'b');
+    dark(match);
+    expect(spells(match)).toEqual(['daylight']);
+  });
+
+  it('Moonbeam fills its Cylinder with Dim Light, and a Flaming Sphere sheds Bright and Dim Light where it rolls', () => {
+    const night = { legend: { '.': { light: 'dark' } }, rows: [Array(5).fill('.'.repeat(16))] };
+    const beam = cast('moonbeam', { space: night, b: { at: [8, 2] }, rolls: [1, 1, 1] });
+    act(beam, 'a', 'castAt', { spell: 'moonbeam', slot: 2, mark: 'b' });
+    const light = (match: Match, x: number) => read(match, `cellAt(cell(${x}, 2, 0)).light`);
+    expect([light(beam, works(beam)[0].aim.x), light(beam, 1)]).toEqual(['dim', 'dark']);
+    const ball = cast('flaming-sphere', { space: night, b: { at: [8, 2] } });
+    act(ball, 'a', 'castAt', { spell: 'flaming-sphere', slot: 2, mark: 'b' });
+    const glow = () => read(ball, 'all.glow.map(g, [g.bright, g.reach])');
+    const at = () => read(ball, 'all.glow[0].pos == all.ongoing[0].aim');
+    expect([glow(), at()]).toEqual([[[20, 40]], true]);
+    end(ball, 'a', 'b');
+    act(ball, 'a', 'rollFlames', { to: cell(3, 2) });
+    expect([at(), works(ball)[0].aim]).toEqual([true, cell(3, 2)]);
+    act(ball, 'a', 'dismiss');
+    expect(glow()).toEqual([]);
+  });
+});
+
+describe('Flaming Sphere', () => {
+  it('appears in a free space on the ground, burns what it touches, and rolls for a caster at another height', () => {
+    const legend = { '.': {}, '#': { terrain: 'rock' } };
+    const low = ['##..............', '##..............', '##..............'], none = Array(3).fill('.'.repeat(16));
+    const match = cast('flaming-sphere', { a: { at: [1, 1, 2] }, b: { at: [8, 1, 0] }, space: { legend, rows: [low, low, none], levels: 3 }, entities: [thing('hay', 4, 1, { flammable: true })] });
+    act(match, 'a', 'castAt', { spell: 'flaming-sphere', slot: 2, mark: 'b' });
+    const aim = works(match)[0].aim;
+    expect([aim.z, aim.x === 8 && aim.y === 1]).toEqual([0, false]);
+    end(match, 'a', 'b');
+    act(match, 'a', 'rollFlames', { to: cell(3, 1) });
+    expect([works(match)[0].aim, there(match, 'hay').burning]).toEqual([cell(3, 1), true]);
+  });
+});
+
+describe('Dispel Magic at an object', () => {
+  const dispel = (spell: string, slot: number, entities: Entity[], at: { x: number; y: number; z: number }, then: (match: Match) => void) => {
+    const match = cast([spell, 'dispel-magic'], { b: { at: [14, 4] }, entities, rolls: [20, 20, 20, 20] });
+    act(match, 'a', 'cast', { spell, slot, target: 'a' });
+    then(match);
+    end(match, 'a', 'b');
+    act(match, 'a', 'castDispelArea', { spell: 'dispel-magic', slot: 3, at });
+    return match;
+  };
+
+  it('ends a Continual Flame and an Arcane Lock, which their caster can’t dismiss', () => {
+    const flame = dispel('continual-flame', 2, [thing('torch', 2)], cell(2, 2), (match) => {
+      act(match, 'a', 'pickThing', { thing: 'torch' });
+      expect(offers(match)).not.toContain('dismiss');
+    });
+    expect([spells(flame), there(flame, 'torch').flame, read(flame, 'all.glow.size()')]).toEqual([[], false, 0]);
+    const lock = dispel('arcane-lock', 2, [thing('door', 2)], cell(2, 2), (match) => act(match, 'a', 'pickThing', { thing: 'door' }));
+    expect([spells(lock), there(lock, 'door').arcaneLocked, there(lock, 'door').opensFor]).toEqual([[], false, []]);
+  });
+
+  it('ends the Arcane Hand', () => {
+    const match = dispel('arcane-hand', 5, [], cell(2, 2), (hand) => act(hand, 'a', 'handBegin', { to: cell(2, 2), deed: 'interposing', target: 'a' }));
+    expect([spells(match), read(match, "all.thing.filter(t, t.handOf != '').size()")]).toEqual([[], 0]);
+  });
+});

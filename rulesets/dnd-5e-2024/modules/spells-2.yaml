@@ -98,6 +98,10 @@ reports:
   # What Find Traps tells: what kind of danger is in sight, not where.
   danger:
     fields: { kind: string }
+  # Where a Flaming Sphere of its own is, keyed by the casting's id.
+  flames:
+    recall: false
+    fields: { at: cell }
   # Told to a creature whose mind is being probed.
   probed:
     fields: { by: string }
@@ -125,6 +129,25 @@ functions:
     params: { who: creature, ids: "list<string>" }
     type: bool
     value: "who.effects.size() > 0 && who.effects.exists(e, e.gives.exists(s, s.id in ids))"
+  lightMeets:
+    doc: Whether the light a casting sheds, over an area, from points, from an object or from who bears it, falls on any of some cells.
+    params: { work: ongoing, cells: list<cell> }
+    type: bool
+    value: >-
+      (work.placed && (work.spell.illumines || work.spell.dims) && zoneCells(work).exists(p, p in cells))
+        || work.lights.exists(g, cells.exists(p, distance(g.pos, p) <= g.reach && lineOfSight(g.pos, p)))
+        || (work.spell.lightsThing && all.glow.exists(g, g.item == work.thing && cells.exists(p, distance(g.pos, p) <= g.reach && lineOfSight(g.pos, p))))
+        || ((work.spell.sheds > 0 || work.spell.shedsDim > 0) && work.upholds.exists(e, e.suppressedFor == 0 && e.affects.exists(c,
+          cells.exists(p, feetBetween(c.pos, c.takes, p, 1) <= work.spell.sheds + work.spell.shedsDim && lineOfSight(c.pos, p)))))
+  spellAt:
+    doc: Whether a casting's effect, or the object it is on or conjured, is at a cell.
+    params: { work: ongoing, at: cell }
+    type: bool
+    value: >-
+      (work.placed && zoneHolds(work, work.origin, work.aim, at, 1)) || work.lights.exists(g, g.pos == at)
+        || ((work.spell.atThing || work.stands) && work.aim == at)
+        || (work.thing != '' && (all.thing.exists(t, t.id == work.thing && at in t.lies)
+          || all.creature.exists(c, overlaps(c.pos, c.takes, at, 1) && c.holds.exists(i, i.id == work.thing))))
   ringCells:
     doc: The cells one cell thick around a square of `n` cells whose lowest corner is `at`, `n` levels high.
     params: { at: cell, n: int }
@@ -261,6 +284,39 @@ procedures:
       - call: takeNumbers
         with: { caster: caster, from: was, numbers: had }
 
+  singe:
+    doc: Fire touches a cell, and what lies there and is flammable burns.
+    params: { at: cell }
+    do:
+      - each: thing
+        in: "all.thing.filter(t, t.flammable && !t.held && !t.burning && at in t.lies)"
+        do:
+          - set: { thing.burning: true }
+
+  contendLights:
+    doc: >-
+      Darkness ends the light of a spell of level 2 or lower that its area meets, and Daylight magical darkness from one of
+      level 3 or lower, for as long as they last.
+    do:
+      - each: dark
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'darkness')"
+        do:
+          - let: { mine: zoneCells(dark) }
+          - each: other
+            in: "all.ongoing.filter(w, w.id != dark.id && w.level <= 2 && !w.casting && lightMeets(w, mine))"
+            do:
+              - call: dispelWork
+                with: { work: other }
+      - each: sun
+        in: "all.ongoing.filter(w, w.placed && w.spell.id == 'daylight')"
+        do:
+          - let: { mine: zoneCells(sun) }
+          - each: other
+            in: "all.ongoing.filter(w, w.placed && w.spell.gloom && w.level <= 3 && zoneCells(w).exists(p, p in mine))"
+            do:
+              - call: dispelWork
+                with: { work: other }
+
 reactions:
   # ---- Water ------------------------------------------------------------------------------------------------
   - on: spell.swept
@@ -303,33 +359,68 @@ reactions:
         do:
           - destroy: light
   - on: spell.placed
-    doc: Darkness ends light from a spell of level 2 or lower that it overlaps.
-    when: "spell.id == 'darkness'"
-    do:
-      - let: { mine: "zoneCells(work)" }
-      - each: other
-        in: >-
-          all.ongoing.filter(w, w.id != work.id && w.level <= 2 && !w.casting && (w.spell.illumines || w.spell.sheds > 0 || w.spell.shedsDim > 0 || w.lights.size() > 0)
-            && ((w.placed && zoneCells(w).exists(p, p in mine)) || w.lights.exists(g, g.pos in mine)
-              || w.upholds.exists(e, e.affects.exists(c, c.pos in mine))))
-        do:
-          - call: dispelWork
-            with: { work: other }
-  - on: spell.placed
-    doc: Daylight's sunlight ends darkness from a spell of level 3 or lower that it overlaps, and sheds Dim Light beyond.
+    doc: Daylight sheds Dim Light beyond its sunlight.
     when: "spell.id == 'daylight'"
     do:
-      - let: { mine: "zoneCells(work)" }
-      - each: other
-        in: "all.ongoing.filter(w, w.placed && w.spell.gloom && w.level <= 3 && zoneCells(w).exists(p, p in mine))"
-        do:
-          - call: dispelWork
-            with: { work: other }
       - each: still
         in: "[work]"
         do:
           - create: { kind: glow, as: sun, fields: { pos: still.aim, bright: 60, reach: 120 } }
           - link: { rel: lights, from: still, to: sun }
+
+  # Whatever brings light and magical darkness together, whichever was there first, has one end the other.
+  - on: spell.placed
+    when: "game.glooms > 0 && (spell.gloom || spell.illumines || spell.dims)"
+    do:
+      - call: contendLights
+  - on: spell.shifted
+    when: "game.glooms > 0 && (work.spell.gloom || work.spell.illumines || work.spell.dims)"
+    do:
+      - call: contendLights
+  - on: light.shed
+    when: "game.glooms > 0"
+    do:
+      - call: contendLights
+  - on: spell.aimed
+    when: "game.glooms > 0 && hit && (spell.sheds > 0 || spell.shedsDim > 0)"
+    do:
+      - call: contendLights
+  - on: creature.entered
+    when: "game.glooms > 0 && creature.effects.size() > 0 && creature.boons.exists(b, b.sheds > 0 || b.shedsDim > 0)"
+    do:
+      - call: contendLights
+
+  # ---- Flaming Sphere -----------------------------------------------------------------------------------------------
+  - on: spell.placed
+    doc: It sheds light, and sets alight what it touches.
+    when: "spell.id == 'flaming-sphere'"
+    do:
+      - create: { kind: glow, as: fire, fields: { pos: work.aim, bright: 20, reach: 40 } }
+      - link: { rel: lights, from: work, to: fire }
+      - call: singe
+        with: { at: work.aim }
+      - emit: light.shed
+        with: { work: work }
+  - on: spell.shifted
+    when: "work.spell.id == 'flaming-sphere'"
+    do:
+      - each: fire
+        in: work.lights
+        do:
+          - set: { fire.pos: work.aim }
+      - emit: light.shed
+        with: { work: work }
+  - on: creature.told
+    when: "game.ongoings > 0"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.caster == who && w.spell.id == 'flaming-sphere')"
+        do:
+          - observe: { to: who, report: flames, key: work.id, with: { at: work.aim } }
+  - on: spell.ended
+    when: "spell.id == 'flaming-sphere'"
+    do:
+      - withdraw: { to: caster, report: flames, key: work.id }
 
   # ---- Death Ward ---------------------------------------------------------------------------------------------
   - on: hp.dropping
@@ -1257,6 +1348,8 @@ intents:
                       - set: { light.pos: spot }
                     else:
                       - destroy: light
+              - emit: light.shed
+                with: { work: work }
           - call: refresh
             with: { who: actor }
 
@@ -1522,7 +1615,7 @@ intents:
       - call: refresh
         with: { who: actor }
   castDispelArea:
-    doc: Cast Dispel Magic on a magical effect at a cell, such as a wall or a cloud.
+    doc: Cast Dispel Magic on a magical effect or an object at a cell, such as a wall, a cloud, a flame or a locked chest.
     actor: creature
     params:
       spell:
@@ -1554,7 +1647,7 @@ intents:
           - if: works
             then:
               - each: work
-                in: "all.ongoing.filter(w, !w.casting && w.placed && zoneHolds(w, w.origin, w.aim, at, 1))"
+                in: "all.ongoing.filter(w, !w.casting && spellAt(w, at))"
                 do:
                   - call: dispelOne
                     with: { caster: actor, work: work, level: slot }
@@ -2146,39 +2239,42 @@ intents:
   # ---- Flaming Sphere ----------------------------------------------------------------------------------------
   rollFlames:
     doc: >-
-      A Bonus Action rolls the Flaming Sphere up to 30 feet. It crosses a barrier 5 feet tall and a pit, and stops at a
-      taller one. Rolling into a creature makes it save, and stops the sphere there.
+      A Bonus Action rolls the Flaming Sphere up to 30 feet along the ground, up and down with it. It crosses a barrier 5
+      feet tall and a pit, and stops at a taller one. Rolling into a creature makes it save, and stops the sphere there.
     actor: creature
     params:
-      which: { type: string, in: "reports.sustained.filter(r, r.fields.spell == 'flaming-sphere').map(r, r.key)" }
-      to: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 90).filter(p, inBounds(p) && p.z == reports.me[0].fields.pos.z)" }
+      which: { type: string, in: "reports.flames.map(r, r.key)" }
+      to:
+        type: cell
+        in: >-
+          cel.bind(s, reports.flames.filter(r, r.key == which),
+            s.size() == 0 ? [] : cellsWithin(s[0].fields.at, 30).filter(p, p != s[0].fields.at && inBounds(p) && !solid(p) && rests(p, 1)))
     gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
     effects:
       - each: work
-        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && distance(w.aim, to) <= 30)"
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
         do:
           - call: takeBonus
             with: { who: actor }
-          - let: { stop: work.aim, going: true, gap: 0 }
+          - let: { stop: work.aim, going: true, gap: 0, flat: "cell(to.x, to.y, work.aim.z)" }
           - each: p
-            in: "lineCells(work.aim, to).filter(x, x != work.aim && x != to) + (to == work.aim ? [] : [to])"
+            in: "lineCells(work.aim, flat).filter(x, x != work.aim && x != flat) + (flat == work.aim ? [] : [flat])"
             do:
-              - if: "going && filled(p) && filled(p.offset(0, 0, 1))"
-                then:
-                  - let: { going: false }
               - if: going
                 then:
-                  # It jumps a pit up to 10 feet wide, two cells, and falls short of a wider one.
-                  - let: { gap: "solid(p) || rests(p, 1) ? 0 : gap + 1" }
-                  - if: "gap > 2"
+                  # The ground there, no more than a step of 5 feet up or down from where it is.
+                  - let: { ground: "[0, 1, -1].map(d, cell(p.x, p.y, stop.z + d)).filter(c, inBounds(c) && !solid(c) && rests(c, 1))" }
+                  - if: "ground.size() > 0"
                     then:
-                      - let: { going: false }
-                  - if: "!solid(p) && rests(p, 1)"
-                    then:
-                      - let: { stop: p }
-                  - if: "all.creature.exists(c, !c.defeated && overlaps(p, 1, c.pos, c.takes))"
-                    then:
-                      - let: { going: false }
+                      - let: { stop: "ground[0]", gap: 0 }
+                      - call: singe
+                        with: { at: stop }
+                      - if: "all.creature.exists(c, !c.defeated && overlaps(stop, 1, c.pos, c.takes))"
+                        then:
+                          - let: { going: false }
+                    else:
+                      # It jumps a pit up to 10 feet wide, two cells, and falls short of a wider one.
+                      - let: { gap: "gap + 1", going: "gap <= 2 && !filled(cell(p.x, p.y, stop.z))" }
           - call: shiftArea
             with: { work: work, to: stop }
           - each: hit
