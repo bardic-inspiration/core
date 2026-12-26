@@ -183,12 +183,14 @@ reactions:
     when: "spell.id == 'prayer-of-healing' && !target.prayedFor && !target.dead"
     do:
       - set: { target.prayedFor: true }
-      - roll: { as: healed, n: "2 + max(0, level - 2)", d: 8 }
+      - call: rollDamage
+        with: { caster: caster, spell: spell, level: level, times: 1 }
+        as: { healed: total }
       - call: shortBenefits
         with: { creature: target }
       - set: { game.lifeBond: true }
-      - call: heal
-        with: { target: target, amount: healed }
+      - call: healBySpell
+        with: { caster: caster, spell: spell, level: level, target: target, amount: healed }
       - set: { game.lifeBond: false }
 
   # Reincarnate makes a new body of a species rolled on a d10, rerolling a 1, with that species' traits.

@@ -418,8 +418,8 @@ reactions:
   - on: spell.aimed
     when: "spell.id == 'power-word-heal' && hit && !target.dead"
     do:
-      - call: heal
-        with: { target: target, amount: target.hpMax }
+      - call: healBySpell
+        with: { caster: caster, spell: spell, level: level, target: target, amount: target.hpMax }
       - if: "target.prone && target.reaction > 0 && !target.incapacitated"
         then:
           - call: refresh

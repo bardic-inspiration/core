@@ -1667,7 +1667,7 @@ procedures:
               spell: spell
               level: level
               damageType: "turned(caster.castTurns, caster.castPicked.size() > 0 ? caster.castPicked[0] : spell.damageType)"
-              heals: "spell.form in ['heal', 'temporary']"
+              heals: "spell.form in ['heal', 'temporary'] || (spell.form == 'special' && spell.friendly)"
               dice: faces
               moreDice: others
               bonus: 0
