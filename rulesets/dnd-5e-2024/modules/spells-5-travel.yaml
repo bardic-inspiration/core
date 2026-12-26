@@ -67,7 +67,8 @@ procedures:
     doc: A creature leaves the map for a place off it.
     params: { who: creature }
     do:
-      - set: { who.plane: "'away'" }
+      - call: shiftPlane
+        with: { who: who, plane: "'away'", forced: false }
 
 reactions:
   # ---- Telekinesis ----

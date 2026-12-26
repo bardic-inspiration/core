@@ -1279,16 +1279,41 @@ reactions:
 
   # --- Banished -----------------------------------------------------------------------------------------------------
   - on: turn.start
-    when: "game.banishing > 0 && all.creature.exists(c, c.effects.exists(e, e.banished && e.source == actor))"
+    when: "game.banishing > 0"
     do:
-      - each: gone
-        in: "all.creature.filter(c, c.effects.exists(e, e.banished && e.source == actor))"
+      - call: bringBack
+        with: { by: actor }
+  - on: creature.died
+    doc: Its next turn never comes, so whom it banished is back now.
+    when: "game.banishing > 0"
+    do:
+      - call: bringBack
+        with: { by: creature }
+  - on: creature.departed
+    when: "game.banishing > 0"
+    do:
+      - call: bringBack
+        with: { by: who }
+
+  # --- Another plane ------------------------------------------------------------------------------------------------
+  - on: plane.changed
+    doc: One that is swallowed or attached doesn't go along, and whoever goes leaves behind what is in it or on it.
+    do:
+      - each: host
+        in: "all.creature.filter(c, who.swallowedBy == c.id && c.plane != who.plane)"
         do:
-          - set: { gone.plane: "'material'" }
-          - each: exile
-            in: "gone.effects.filter(e, e.banished && e.source == actor)"
-            do:
-              - destroy: exile
+          - call: letOut
+            with: { by: host, who: who }
+      - each: inside
+        in: "all.creature.filter(c, c.swallowedBy == who.id && c.plane != who.plane)"
+        do:
+          - call: spewOut
+            with: { by: who, who: inside }
+      - each: stuck
+        in: "all.creature.filter(c, c.attachedTo != '' && (c.id == who.id || c.attachedTo == who.id))"
+        do:
+          - call: monsterUnstick
+            with: { who: stuck }
 
   # --- A curse, and Concentration shaken -------------------------------------------------------------------------
   - on: d20.prepare
@@ -1786,8 +1811,24 @@ procedures:
             with: { target: prey, condition: what, source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
       - withdraw: { to: by, report: deeds, key: prey.id }
 
-  spewOut:
-    doc: A swallowed creature comes out, Prone.
+  bringBack:
+    doc: Whom a monster banished comes back, where it left or in the nearest free space.
+    params: { by: creature }
+    do:
+      - each: gone
+        in: "all.creature.filter(c, c.effects.exists(e, e.banished && e.source == by))"
+        do:
+          - each: exile
+            in: "gone.effects.filter(e, e.banished && e.source == by)"
+            do:
+              - destroy: exile
+          - call: shiftPlane
+            with: { who: gone, plane: "'material'", forced: false }
+          - call: arrive
+            with: { who: gone, to: gone.pos }
+
+  letOut:
+    doc: A creature is no longer inside the one that swallowed it.
     params: { by: creature, who: creature }
     do:
       - set: { who.swallowedBy: "''", game.swallowed: "game.swallowed - 1" }
@@ -1795,6 +1836,13 @@ procedures:
         in: "who.effects.filter(e, e.source == by && (e.condition == 'blinded' || e.condition == 'restrained'))"
         do:
           - destroy: hold
+
+  spewOut:
+    doc: A swallowed creature comes out, Prone.
+    params: { by: creature, who: creature }
+    do:
+      - call: letOut
+        with: { by: by, who: who }
       - call: impose
         with: { target: who, condition: "'prone'", source: by, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
 
@@ -1873,6 +1921,8 @@ procedures:
             then:
               - create: { kind: effect, as: exile, fields: { condition: "'incapacitated'", source: owner, banished: true } }
               - link: { rel: affects, from: exile, to: target }
+              - set: { game.banishing: "game.banishing + 1" }
+              - call: shiftPlane
+                with: { who: target, plane: "'away'", forced: true }
               - emit: condition.gained
                 with: { target: target, condition: "'incapacitated'" }
-              - set: { target.plane: "'away'", game.banishing: "game.banishing + 1" }

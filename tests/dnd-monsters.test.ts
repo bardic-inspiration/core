@@ -1024,6 +1024,12 @@ describe('a Legendary Action that calls for a save', () => {
     expect([fields(match, 'b').plane, has(match, 'b').includes('incapacitated')]).toEqual(['material', false]);
   });
 
+  it('brings back whom a Gold Dragon sent away when the dragon dies', () => {
+    const match = legend('adult-gold-dragon', 'gold-banishment', 'gold-banish', [1, 1, 1, 1]);
+    hurt(match, 'a', 1000);
+    expect([fields(match, 'a').dead, fields(match, 'b').plane, has(match, 'b').includes('incapacitated')]).toEqual([true, 'material', false]);
+  });
+
   it('has more uses in its lair', () => {
     const match = battle([{ id: 'b', from: 'guard', at: [3, 4] }, { id: 'a', from: 'adult-white-dragon', at: [8, 4], fields: { inLair: true, legendsUsed: 3 } }], { space: { width: 30, height: 9, levels: 5 } });
     act(match, 'b', 'endTurn');

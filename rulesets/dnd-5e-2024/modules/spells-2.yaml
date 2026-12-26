@@ -370,11 +370,13 @@ reactions:
             with: { caster: caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
             as: { was: was, had: had }
           - roll: { as: total, n: "12 + max(0, work.level - 7) + work.beadDice", d: burst.die }
+          - set: { game.leftBehind: true }
           - each: caught
-            in: "all.creature.filter(c, !c.defeated && c.plane == caster.plane && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
+            in: "all.creature.filter(c, !c.defeated && c.plane == areaPlane(work) && catches('sphere', work.aim, work.aim, 20, 1, c.pos, c.takes))"
             do:
               - call: strikeSave
                 with: { caster: caster, spell: burst, target: caught, from: work.aim, side: 1, total: total, more: 0, damageType: burst.damageType }
+          - set: { game.leftBehind: false }
           - emit: spell.swept
             with: { caster: caster, spell: burst, level: work.level, origin: work.aim, aim: work.aim, size: 20, extra: 1, total: total, more: 0, damageType: burst.damageType }
           - call: takeNumbers
@@ -505,7 +507,8 @@ reactions:
                 with: { target: target, condition: "'stunned'", source: caster, ends: "'never'", lasts: 3600, knockedOut: false, asleep: false }
       - if: "!target.defeated && target.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend']"
         then:
-          - set: { target.plane: "'away'" }
+          - call: depart
+            with: { who: target, forced: true }
 
   # ---- Earthquake ----------------------------------------------------------------------------------------------
   - on: spell.aimed
@@ -522,7 +525,7 @@ reactions:
           # The shaking may break its caster's Concentration. Whoever is shaken with it still saves, and nothing more opens.
           - let: { dc: work.spellDc, magical: work.spell.magical, middle: work.aim }
           - each: shaken
-            in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == actor.plane && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
+            in: "all.creature.filter(c, !c.defeated && c.hold == 'ground' && c.plane == areaPlane(work) && zoneHolds(work, work.origin, work.aim, c.pos, c.takes))"
             do:
               - call: forcedSave
                 with: { target: shaken, ability: "'dex'", dc: dc, magical: magical, by: actor.id }
@@ -662,7 +665,7 @@ reactions:
         in: "actor.effects.filter(e, e.condition == 'restrained' && e.gives.exists(s, s.id == 'ensnaring-strike'))"
         do:
           - roll: { as: thorns, n: "vines.upheldBy.size() > 0 ? vines.upheldBy[0].level : 1", d: 6 }
-          - call: harm
+          - call: harmStill
             with: { by: vines.source, target: actor, amount: thorns, damageType: "'piercing'" }
   - on: turn.end
     doc: Vines that no longer hold anyone end their spell.
@@ -764,7 +767,7 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.id == 'faithful-hound' && w.caster == actor)"
         do:
-          - let: { near: "all.creature.filter(c, !c.defeated && c.side != actor.side && c.plane == actor.plane && feetBetween(work.aim, 1, c.pos, c.takes) <= 5)" }
+          - let: { near: "all.creature.filter(c, !c.defeated && c.side != actor.side && c.plane == areaPlane(work) && feetBetween(work.aim, 1, c.pos, c.takes) <= 5)" }
           - if: "near.size() > 0"
             then:
               - each: prey
@@ -776,7 +779,7 @@ reactions:
                   - if: "!dodged"
                     then:
                       - roll: { as: bite, n: 4, d: 8 }
-                      - call: harm
+                      - call: harmStill
                         with: { by: actor, target: prey, amount: bite, damageType: "'force'" }
   - on: creature.entered
     doc: The hound barks at one who comes near without the password, and ends when its caster goes too far.
@@ -1469,7 +1472,8 @@ intents:
                 as: { stays: saved }
               - if: "!stays"
                 then:
-                  - set: { outsider.plane: "'away'" }
+                  - call: depart
+                    with: { who: outsider, forced: true }
           - call: endSpell
             with: { work: work }
       - call: refresh
@@ -2465,7 +2469,8 @@ intents:
                   - call: endSpell
                     with: { work: work }
             else:
-              - set: { pet.plane: "'away'" }
+              - call: shiftPlane
+                with: { who: pet, plane: "'away'", forced: false }
       - call: refresh
         with: { who: actor }
   recallFamiliar:
@@ -2482,7 +2487,9 @@ intents:
           - each: pet
             in: "all.creature.filter(c, c.plane == 'away' && !c.defeated && c.effects.exists(e, e.source == actor && e.gives.exists(s, s.id == 'find-familiar')))"
             do:
-              - set: { actor.action: "actor.action - 1", pet.plane: "actor.plane" }
+              - set: { actor.action: "actor.action - 1" }
+              - call: shiftPlane
+                with: { who: pet, plane: actor.plane, forced: false }
               - call: arrive
                 with: { who: pet, to: to }
           - call: refresh

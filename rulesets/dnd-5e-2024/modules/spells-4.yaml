@@ -192,7 +192,7 @@ reactions:
                       - call: rollDamage
                         with: { caster: work.caster, spell: work.spell, level: work.level, times: 1 }
                         as: { total: total, second: more }
-                      - call: harm
+                      - call: harmStill
                         with: { by: work.caster, target: actor, amount: total, damageType: "'psychic'" }
 
   # Modify Memory.
@@ -341,7 +341,7 @@ reactions:
             in: mark.upheldBy
             do:
               - roll: { as: burn, n: "1 + max(0, work.level - 1)", d: 6 }
-              - call: harm
+              - call: harmStill
                 with: { by: by, target: actor, amount: burn, damageType: "'fire'" }
               - if: "all.effect.exists(e, e.id == mark.id) && !actor.defeated"
                 then:
@@ -575,7 +575,8 @@ reactions:
               - set: { game.lingering: "max(0, game.lingering - 1)" }
               - if: "!saved"
                 then:
-                  - set: { who.plane: "'away'" }
+                  - call: depart
+                    with: { who: who, forced: true }
 
 procedures:
   endTrance:

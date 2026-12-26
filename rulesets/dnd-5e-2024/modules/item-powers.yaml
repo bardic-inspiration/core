@@ -24,7 +24,6 @@ kinds:
   creature:
     fields:
       morals: { type: string, default: neutral, doc: "`good`, `neutral` or `evil`, which a talisman reads." }
-      departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
       ethics: { type: string, default: neutral, doc: "`lawful`, `neutral` or `chaotic`, the other half of an alignment." }
     derived:
       breathesWater: { sources: { items: "self.activeItems.exists(i, i.waterBreathing)" } }
@@ -173,7 +172,7 @@ reactions:
         in: "all.creature.filter(c, !c.defeated && feetBetween(at, 1, c.pos, c.takes) <= 10)"
         do:
           - call: depart
-            with: { who: drawn }
+            with: { who: drawn, forced: true }
   - on: spell.sourced
     doc: A stored spell is cast with the numbers of whoever stored it.
     do:
@@ -223,12 +222,6 @@ procedures:
       - roll: { as: burn, n: 8, d: 6 }
       - call: harm
         with: { by: who, target: who, amount: burn, damageType: "'radiant'" }
-
-  depart:
-    doc: A creature leaves for another plane, and the match.
-    params: { who: creature }
-    do:
-      - set: { who.departed: true, who.defeated: true }
 
 intents:
   setAlignment:
@@ -349,7 +342,7 @@ intents:
           - if: escaped
             then:
               - call: depart
-                with: { who: actor }
+                with: { who: actor, forced: false }
             else:
               # The breaker takes four times what the burst's share of one charge deals.
               - call: harm

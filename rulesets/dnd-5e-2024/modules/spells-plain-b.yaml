@@ -325,7 +325,7 @@ intents:
         do:
           - set: { mark.punishedAt: game.time }
           - roll: { as: hurtBy, n: 5, d: 10 }
-          - call: harm
+          - call: harmStill
             with: { by: mark.source, target: actor, amount: hurtBy, damageType: "'psychic'" }
 
   suggestionDone:

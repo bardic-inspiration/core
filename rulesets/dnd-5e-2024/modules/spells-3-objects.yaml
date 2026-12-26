@@ -393,7 +393,8 @@ reactions:
           - each: who
             in: held.affects
             do:
-              - set: { who.plane: "'material'" }
+              - call: shiftPlane
+                with: { who: who, plane: "'material'", forced: false }
               - call: arrive
                 with: { who: who, to: work.aim }
 
@@ -565,7 +566,8 @@ intents:
           - create: { kind: effect, as: guest, fields: { source: work.caster } }
           - link: { rel: upholds, from: work, to: guest }
           - link: { rel: affects, from: guest, to: actor }
-          - set: { actor.plane: "'away'" }
+          - call: shiftPlane
+            with: { who: actor, plane: "'away'", forced: false }
       - call: refresh
         with: { who: actor }
 
@@ -580,13 +582,15 @@ intents:
       - each: work
         in: "all.ongoing.filter(w, w.id == which)"
         do:
+          - let: { door: work.aim }
           - each: guest
             in: "actor.effects.filter(e, e.upheldBy.exists(u, u.id == work.id))"
             do:
               - destroy: guest
-          - set: { actor.plane: "'material'" }
+          - call: shiftPlane
+            with: { who: actor, plane: "'material'", forced: false }
           - call: arrive
-            with: { who: actor, to: work.aim }
+            with: { who: actor, to: door }
       - call: refresh
         with: { who: actor }
 

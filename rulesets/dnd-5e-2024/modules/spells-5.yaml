@@ -348,11 +348,11 @@ reactions:
     do:
       - each: work
         in: >-
-          all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && distance(from, creature.pos) <= 5
+          all.ongoing.filter(w, w.placed && w.spell.stepDice > 0 && creature.plane == areaPlane(w) && distance(from, creature.pos) <= 5
             && zoneHolds(w, w.origin, w.aim, creature.pos, creature.takes))
         do:
           - roll: { as: thorns, n: work.spell.stepDice, d: work.spell.die }
-          - call: harm
+          - call: harmStill
             with: { by: work.caster, target: creature, amount: thorns, damageType: work.spell.damageType }
 
   # ---- Spirit Guardians ----
@@ -456,10 +456,10 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.ablaze.size() > 0)"
         do:
-          - if: "work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
+          - if: "actor.plane == areaPlane(work) && work.ablaze.exists(p, spaceAt(actor.pos, actor.takes).exists(q, q == p))"
             then:
               - roll: { as: flames, n: 2, d: 4 }
-              - call: harm
+              - call: harmStill
                 with: { by: work.caster, target: actor, amount: flames, damageType: "'fire'" }
           # The flames may have ended it, by breaking its caster's Concentration.
           - each: still

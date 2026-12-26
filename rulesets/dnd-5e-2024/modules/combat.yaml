@@ -1032,6 +1032,7 @@ kinds:
       beamX: { type: int, default: 1, carry: true, doc: "The way a lantern that sheds a Cone points, in cells." }
       beamY: { type: int, default: 0, carry: true }
       beamZ: { type: int, default: 0, carry: true }
+      departed: { type: bool, default: false, carry: true, doc: "It has left for another plane, and the match." }
       surrendered: { type: bool, default: false, carry: true }
       fled: { type: bool, default: false, carry: true }
       acting: { type: bool, default: false, carry: true, doc: It is taking its turn. }
@@ -1173,6 +1174,8 @@ kinds:
           flying: "self.hold == 'flying' && !self.defeated && (self.canHover || (self.curFly > 0 && !self.halted && !self.incapacitated && !self.prone))"
           jumping: "self.hold == 'jumping' && !self.defeated"
           riding: "self.riding"
+          # The Ethereal Plane is moved about in any direction, and off the map there is nothing to fall to.
+          elsewhere: "self.plane != 'material'"
           # By one that flies or climbs with it. One that stands on the ground lets it down.
           carried: "self.effects.exists(e, e.condition == 'grappled' && 'grappled' in self.conditions && e.source != self && bears(e.source))"
           roped: "!inRope(self.anchor, self.pos.offset(0, 0, -1), self.takes)"
@@ -1468,6 +1471,8 @@ signals:
       `dice` for an Unarmed Strike is its flat 1. `mastery` is the property this attack uses, if the attacker can use the
       weapon's.
   grapple.ended: { params: { target: creature, source: creature }, doc: "A grapple of `source` on `target` is over, however it ended." }
+  plane.changed: { params: { who: creature, from: plane }, doc: "A creature is on another plane than it was, and has let go of all it held there." }
+  creature.departed: { params: { who: creature }, doc: A creature has left the match for another plane. }
   creature.falling:
     params: { who: creature, feet: int }
     returns: { slowed: bool, less: int }
@@ -1860,6 +1865,52 @@ procedures:
       - destroy: grip
       - emit: grapple.ended
         with: { target: target, source: source }
+
+  shiftPlane:
+    doc: >-
+      The one way a creature leaves its plane for another, or comes back. It lets go of whom it has Grappled and is let go
+      by who has Grappled it, and rider and mount part: where it is `forced`, a mount's rider first saves, or lands Prone.
+      Whatever makes it Incapacitated says so by `condition.gained`, which ends its Concentration. One that comes back
+      then `arrive`s.
+    params: { who: creature, plane: plane, forced: bool }
+    do:
+      - if: "who.plane != plane"
+        then:
+          - if: "forced && who.riders.size() > 0"
+            then:
+              - each: rider
+                in: who.riders
+                do:
+                  - call: unseat
+                    with: { rider: rider, save: true }
+          - let: { from: who.plane }
+          - set: { who.plane: plane }
+          - each: rider
+            in: "[who] + who.riders"
+            do:
+              - if: rider.riding
+                then:
+                  - call: comeOff
+                    with: { rider: rider }
+          - call: settle
+          - emit: plane.changed
+            with: { who: who, from: from }
+
+  depart:
+    doc: >-
+      A creature leaves for another plane, and the match. What was to last until its next turn is over, as it has none here.
+    params: { who: creature, forced: bool }
+    do:
+      - call: shiftPlane
+        with: { who: who, plane: "'away'", forced: forced }
+      - set: { who.departed: true, who.defeated: true, who.movement: 0 }
+      - each: lapsed
+        in: "all.effect.filter(e, e.source == who && e.ends in ['sourceTurnStart', 'sourceTurnEnd'])"
+        do:
+          - destroy: lapsed
+      - call: settle
+      - emit: creature.departed
+        with: { who: who }
 
   comeOff:
     doc: A rider is no longer on its mount.
@@ -2835,7 +2886,7 @@ procedures:
                           && !walled(p, rider.squares)
                           && !overlaps(p, rider.squares, mount.pos, mount.takes)
                           && feetBetween(mount.pos, mount.takes, p, rider.squares) <= 5
-                          && !all.creature.exists(c, c.id != rider.id && c.id != mount.id && !c.defeated
+                          && !all.creature.exists(c, c.id != rider.id && c.id != mount.id && !c.defeated && c.plane == rider.plane
                             && overlaps(p, rider.squares, c.pos, c.takes)))
                   - call: comeOff
                     with: { rider: rider }
@@ -3737,7 +3788,7 @@ procedures:
                   !held && squarely(at, next, side, target.digs) && fits(next, side, target.digs) && next != at
                     && !walledStep(at, next, side)
                     && inRope(target.anchor, next, side)
-                    && !all.creature.exists(c, c.id != target.id && !c.defeated && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
+                    && !all.creature.exists(c, c.id != target.id && !c.defeated && c.plane == target.plane && !yoked(target, c) && overlaps(next, side, c.pos, c.takes))
                 then:
                   - let: { left: target.pos, at: next, moved: true }
                   - if: target.riding

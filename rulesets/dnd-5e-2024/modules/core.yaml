@@ -112,6 +112,9 @@ globals:
   # both say how many Death Saving Throws a creature at 0 Hit Points fails.
   critical: { type: bool, default: false }
   sameHit: { type: bool, default: false }
+  # Whether what deals the damage is there already, as an area or an effect on the target is, so that it hurts wherever
+  # its maker has gone. `harm` holds it back from what the damage sets off.
+  leftBehind: { type: bool, default: false }
   # A blow with a second damage type is two calls of `harm`: the caller says before the first that another follows, and
   # `blow` carries what has been dealt until the last.
   anotherType: { type: bool, default: false }
@@ -1078,8 +1081,8 @@ procedures:
       # Whether the blow is a melee attack's is read once, so that what the damage sets off is not taken for one.
       - let: { close: game.melee, crit: game.critical, same: game.sameHit, was: target.hp }
       - let: { more: game.anotherType, before: "game.sameHit ? game.blow : 0", whole: game.unresisted }
-      - let: { held: "same && game.spared == target.id" }
-      - set: { game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
+      - let: { held: "same && game.spared == target.id", stays: game.leftBehind }
+      - set: { game.leftBehind: false, game.melee: false, game.critical: false, game.sameHit: false, game.anotherType: false, game.blow: 0, game.unresisted: false }
       - if: "game.spared != '' && !held"
         then:
           - set: { game.spared: "''" }
@@ -1092,7 +1095,7 @@ procedures:
           - let: { sum: "target.blowSum + max(0, adjusted)" }
           - let: { adjusted: "afterCut(sum, target.blowHalved, target.blowCut) - afterCut(target.blowSum, target.blowHalved, target.blowCut)" }
           - set: { target.blowSum: sum }
-      - let: { dealt: "(!whole && target.immuneTo[damageType]) || by.plane != target.plane ? 0 : max(0, adjusted)" }
+      - let: { dealt: "(!whole && target.immuneTo[damageType]) || (by.plane != target.plane && !stays) ? 0 : max(0, adjusted)" }
       - let: { halved: "dealt > 0 && !whole && (target.petrified || target.resisting[damageType])" }
       - if: "halved && !(by.overcomes && damageType in ['bludgeoning', 'piercing', 'slashing'])"
         then:
@@ -1183,6 +1186,21 @@ procedures:
         then:
           - call: endShape
             with: { creature: target }
+      - set: { game.leftBehind: stays }
+
+  harmStill:
+    doc: >-
+      Deals damage that comes of something its maker left behind, an area or an effect on the target, which hurts wherever
+      the maker is now. Otherwise it is `harm`.
+    params: { by: creature, target: creature, amount: int, damageType: damageType }
+    returns: { dealt: int }
+    do:
+      - let: { was: game.leftBehind }
+      - set: { game.leftBehind: true }
+      - call: harm
+        with: { by: by, target: target, amount: amount, damageType: damageType }
+        as: { dealt: dealt }
+      - set: { game.leftBehind: was }
 
   harmThing:
     doc: Damage to an object, which is Immune to Poison and Psychic damage and is destroyed at 0 Hit Points.

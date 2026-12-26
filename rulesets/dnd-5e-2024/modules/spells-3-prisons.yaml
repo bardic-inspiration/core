@@ -88,7 +88,8 @@ procedures:
       - link: { rel: affects, from: mark, to: target }
       - if: "spell.prison in ['maze', 'burial', 'hedged', 'containment', 'stone']"
         then:
-          - set: { target.plane: "'away'" }
+          - call: shiftPlane
+            with: { who: target, plane: "'away'", forced: true }
       - if: "spell.prison == 'chaining' || spell.prison == 'slumber'"
         then:
           - emit: condition.gained
@@ -215,7 +216,8 @@ reactions:
                   - set: { still.prison: "''", still.veils: false }
                   - if: "how in ['maze', 'burial', 'hedged', 'containment', 'stone']"
                     then:
-                      - set: { who.plane: "'material'" }
+                      - call: shiftPlane
+                        with: { who: who, plane: "'material'", forced: false }
                       - call: arrive
                         with: { who: who, to: who.pos }
                   - if: "how == 'levitate'"
@@ -392,7 +394,8 @@ reactions:
             && (w.face == 'north' ? from.y < w.aim.y : (w.face == 'south' ? from.y > w.aim.y
               : (w.face == 'west' ? from.x < w.aim.x : from.x > w.aim.x))))
         then:
-          - set: { creature.plane: "'away'", creature.departed: true, creature.defeated: true, creature.movement: "0" }
+          - call: depart
+            with: { who: creature, forced: false }
 
   - on: creature.told
     when: "who.effects.size() > 0 || who.hold == 'flying'"

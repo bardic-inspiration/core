@@ -90,7 +90,7 @@ reactions:
                     in: still.upheldBy
                     do:
                       - roll: { as: hurtBy, n: "4 + max(0, work.level - 5)", d: 8 }
-                      - call: harm
+                      - call: harmStill
                         with: { by: work.caster, target: actor, amount: hurtBy, damageType: work.damageType }
 
   # ---- Conjure Animals ------------------------------------------------------------------------------------------------
