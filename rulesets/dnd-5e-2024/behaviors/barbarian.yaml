@@ -1,0 +1,22 @@
+# Scores for the Barbarian's intents, laid over the default set.
+format: 4
+behaviorSet: { id: barbarian }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  hunter:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: 50, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  skirmisher:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  packHunter:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: 50, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  sniper:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  defender:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: 50, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  medic:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  artillery:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }
+  controller:
+    scores: { rage: 160, keepRaging: 10, intimidatingPresence: 90, recklessly: -10, brutally: 20, brutalStrike: 10, primally: 5, rekindle: 50, retaliate: 100, retaliateUnarmed: 20 }

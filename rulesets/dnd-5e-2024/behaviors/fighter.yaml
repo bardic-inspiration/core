@@ -1,0 +1,24 @@
+# Scores for the Fighter's intents, laid over the default set.
+format: 4
+behaviorSet: { id: fighter }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  hunter:
+    scores:
+      fighterSecondWind: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax ? 150 : -1"
+      actionSurge: "reports.me[0].fields.action == 0 ? 120 : -1"
+      tacticalMind: 100
+      indomitable: 100
+      tacticalMaster: -1
+      keepStyle: 1
+      changeStyle: -1
+  skirmisher:
+    scores:
+      fighterSecondWind: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax ? 150 : -1"
+      actionSurge: "reports.me[0].fields.action == 0 ? 120 : -1"
+      tacticalMind: 100
+      indomitable: 100
+      tacticalMaster: -1
+      keepStyle: 1
+      changeStyle: -1
