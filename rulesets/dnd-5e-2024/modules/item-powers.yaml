@@ -84,7 +84,7 @@ reactions:
                   - if: "thing.chargesMax > 0"
                     then:
                       - call: spendCharges
-                        with: { item: thing, count: 1 }
+                        with: { who: roller, item: thing, count: 1 }
 
   - on: spell.reaching
     doc: A spell aimed at one creature alone can be absorbed by its Reaction.
@@ -361,7 +361,7 @@ intents:
             do:
               - set: { actor.action: "actor.action - 1" }
               - call: spendCharges
-                with: { item: thing, count: 1 }
+                with: { who: actor, item: thing, count: 1 }
               - set: { game.saveMagic: true, game.saveBy: actor.id }
               - call: savingThrow
                 with: { creature: victim, ability: "'dex'", dc: 20 }

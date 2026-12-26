@@ -303,7 +303,7 @@ reactions:
 
   # ---- Death Ward ---------------------------------------------------------------------------------------------
   - on: hp.dropping
-    when: "granting(target, ['death-ward'])"
+    when: "keeps == 0 && granting(target, ['death-ward'])"
     do:
       - let: { keeps: 1 }
       - each: ward
