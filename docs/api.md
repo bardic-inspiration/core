@@ -534,7 +534,7 @@ them. Both tables are closed and guarded by tests.
 | `hidden` | Reading something hidden from the viewer. |
 | `missing` | An entity, address, seat, declaration, or driver that does not exist. |
 | `invalid-value` | A value of the wrong type, out of range, or failing a kind or cell check. |
-| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt, an export that could not be imported. |
+| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` with no repeating prompt above it, an export that could not be imported. |
 | `no-option` | Choosing an option that is not offered, or by anything but an integer index. |
 | `ambiguous-option` | Choosing by intent when more than one option matches. |
 | `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
