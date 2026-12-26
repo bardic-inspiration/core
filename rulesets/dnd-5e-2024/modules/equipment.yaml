@@ -418,6 +418,7 @@ kinds:
       strength: { type: int, default: 0, public: true, doc: The Strength under which it slows its wearer. }
       stealthDisadvantage: { type: bool, default: false, public: true }
       bonus: { type: int, default: 0, public: true, doc: "Added to the Armor Class it gives, as magic armor's." }
+      magical: { type: bool, default: false, public: true, doc: "It is magical. One with a `bonus` is without saying so." }
       weight: { type: int, default: 0, public: true }
       price: { type: int, default: 0, public: true, doc: Its price in Copper Pieces. }
       craftTool: { type: toolKind, default: none, public: true }

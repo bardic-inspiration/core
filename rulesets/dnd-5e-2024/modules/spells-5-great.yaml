@@ -67,21 +67,29 @@ functions:
 procedures:
   # ---- Symbol ----
   strikeSymbol:
-    doc: A triggered glyph affects a creature.
-    params: { work: ongoing, target: creature }
+    doc: A triggered glyph affects those in its sphere, with one roll of its damage.
+    params: { work: ongoing, targets: "list<string>" }
     do:
       - let: { spell: work.spell, caster: work.caster, level: work.level }
-      - set: { work.hit: "work.hit + [target.id]" }
-      - call: meet
-        with: { work: work, target: target, origin: work.origin }
-        as: { shut: stopped }
-      - if: "!shut"
-        then:
-          - call: rollDamage
-            with: { caster: caster, spell: spell, level: level, times: 1 }
-            as: { total: total, more: more }
+      - let: { from: work.origin, damageType: work.damageType, reached: "targets.filter(t, false)" }
+      - set: { work.hit: "work.hit + targets" }
+      - each: near
+        in: "all.creature.filter(c, c.id in targets)"
+        do:
+          - call: meet
+            with: { work: work, target: near, origin: from }
+            as: { shut: stopped }
+          - if: "!shut"
+            then:
+              - let: { reached: "reached + [near.id]" }
+      - call: rollDamage
+        with: { caster: caster, spell: spell, level: level, times: 1 }
+        as: { total: total, more: more }
+      - each: target
+        in: "all.creature.filter(c, c.id in reached && !c.defeated)"
+        do:
           - call: strikeSave
-            with: { caster: caster, spell: spell, target: target, from: work.origin, side: 1, total: total, more: more, damageType: work.damageType }
+            with: { caster: caster, spell: spell, target: target, from: from, side: 1, total: total, more: more, damageType: damageType }
             as: { saved: saved }
           - emit: spell.aimed
             with: { caster: caster, spell: spell, level: level, target: target, hit: "!saved" }
@@ -121,22 +129,19 @@ procedures:
       - if: "turn == 2"
         then:
           - let: { things: "all.thing.filter(t, !t.held && t.lies.exists(p, under(work, p))).map(t, t.id)" }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
+            as: { acid: total }
           - each: who
             in: below
             do:
-              - call: rollSpell
-                with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
-                as: { acid: total }
               - call: harmStill
                 with: { by: caster, target: who, amount: acid, damageType: "'acid'" }
           - each: thing
             in: "all.thing.filter(t, t.id in things)"
             do:
-              - call: rollSpell
-                with: { caster: caster, spell: spell, level: slotLevel, n: 4, die: 6, damageType: "'acid'", heals: false }
-                as: { melt: total }
               - call: harmThing
-                with: { thing: thing, amount: melt, damageType: "'acid'" }
+                with: { thing: thing, amount: acid, damageType: "'acid'" }
       - if: "turn == 3"
         then:
           - let: { struck: "[work.id].filter(x, false)", bolts: 0 }
@@ -150,6 +155,9 @@ procedures:
                   - let: { bolts: 6 }
                 else:
                   - let: { struck: "struck + [next]", bolts: "bolts + 1" }
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 10, die: 6, damageType: "'lightning'", heals: false }
+            as: { bolt: total }
           - each: still
             in: "[work]"
             do:
@@ -160,19 +168,16 @@ procedures:
                   - call: savingThrow
                     with: { creature: hurt, ability: "'dex'", dc: caster.spellDc }
                     as: { saved: saved }
-                  - call: rollSpell
-                    with: { caster: caster, spell: spell, level: slotLevel, n: 10, die: 6, damageType: "'lightning'", heals: false }
-                    as: { bolt: total }
                   - call: harmStill
                     with: { by: caster, target: hurt, amount: "afterSave(hurt, 'dex', saved, true, bolt)", damageType: "'lightning'" }
       - if: "turn == 4"
         then:
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 2, die: 6, damageType: "'bludgeoning'", heals: false }
+            as: { hail: total }
           - each: who
             in: below
             do:
-              - call: rollSpell
-                with: { caster: caster, spell: spell, level: slotLevel, n: 2, die: 6, damageType: "'bludgeoning'", heals: false }
-                as: { hail: total }
               - call: harmStill
                 with: { by: caster, target: who, amount: hail, damageType: "'bludgeoning'" }
       - if: "all.ongoing.exists(w, w.id == work.id) && turn == 5"
@@ -181,12 +186,12 @@ procedures:
             with: { work: work }
       - if: "turn >= 5 && turn <= 10"
         then:
+          - call: rollSpell
+            with: { caster: caster, spell: spell, level: slotLevel, n: 1, die: 6, damageType: "'cold'", heals: false }
+            as: { chill: total }
           - each: who
             in: below
             do:
-              - call: rollSpell
-                with: { caster: caster, spell: spell, level: slotLevel, n: 1, die: 6, damageType: "'cold'", heals: false }
-                as: { chill: total }
               - call: harmStill
                 with: { by: caster, target: who, amount: chill, damageType: "'cold'" }
 
@@ -230,6 +235,9 @@ procedures:
                   - set: { who.pos: to }
                   - emit: creature.entered
                     with: { creature: who, from: before }
+      - call: rollSpell
+        with: { caster: caster, spell: wielded, level: slotLevel, n: 5, die: 10, damageType: "'bludgeoning'", heals: false }
+        as: { crush: total }
       - each: who
         in: "all.creature.filter(c, !c.defeated && inWall(c.pos, origin, way, at, height) && !(c.id in kept) && tables.sizeRank[c.curSize] <= tables.sizeRank['huge'])"
         do:
@@ -239,9 +247,6 @@ procedures:
             as: { saved: saved }
           - if: "!saved"
             then:
-              - call: rollSpell
-                with: { caster: caster, spell: wielded, level: slotLevel, n: 5, die: 10, damageType: "'bludgeoning'", heals: false }
-                as: { crush: total }
               - call: harm
                 with: { by: caster, target: who, amount: crush, damageType: "'bludgeoning'" }
       # Its own wave may have struck its caster hard enough to end it.
@@ -282,14 +287,8 @@ reactions:
           kind: glow
           as: light
           fields: { pos: work.aim, reach: 60 }
-      - each: caught
-        in: "all.creature.filter(c, !c.defeated && takesIn(work, c))"
-        do:
-          - each: still
-            in: "[work]"
-            do:
-              - call: strikeSymbol
-                with: { work: still, target: caught }
+      - call: strikeSymbol
+        with: { work: work, targets: "all.creature.filter(c, !c.defeated && takesIn(work, c)).map(c, c.id)" }
   - on: spell.ended
     when: "spell.symbol"
     do:
@@ -630,6 +629,9 @@ intents:
                   work.front: cells
                   work.surge: 300
                   work.washes: 6
+              - call: rollSpell
+                with: { caster: actor, spell: wielded, level: slotLevel, n: 6, die: 10, damageType: "'bludgeoning'", heals: false }
+                as: { crash: total }
               - each: who
                 in: "all.creature.filter(c, !c.defeated && inWall(c.pos, work.origin, work.heading, work.front, work.surge) && !keptOff(work, c.pos, c.takes) && !c.sealedIn)"
                 do:
@@ -637,9 +639,6 @@ intents:
                   - call: savingThrow
                     with: { creature: who, ability: "'str'", dc: actor.spellDc }
                     as: { saved: saved }
-                  - call: rollSpell
-                    with: { caster: actor, spell: wielded, level: slotLevel, n: 6, die: 10, damageType: "'bludgeoning'", heals: false }
-                    as: { crash: total }
                   - call: harm
                     with: { by: actor, target: who, amount: "afterSave(who, 'str', saved, true, crash)", damageType: "'bludgeoning'" }
               - call: soak

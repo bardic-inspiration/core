@@ -708,7 +708,7 @@ describe('the spells in content', () => {
   });
 
   it('Animate Dead raises a Skeleton after a minute, which stays when the spell ends', () => {
-    const match = knowing('animate-dead', ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'raised-zombie-stats', 'raised-zombie-slam']);
+    const match = knowing('animate-dead', ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'zombie-stats', 'zombie-slam']);
     act(match, 'a', 'beginCast', { spell: 'animate-dead', slot: 3 });
     rule(match, 'a', 'advanceTime', { seconds: 60 });
     act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'skeleton-stats', to: cell(2, 1) });
@@ -718,7 +718,7 @@ describe('the spells in content', () => {
     expect([fields(match, skeleton).defeated, fields(match, skeleton).side]).toEqual([false, 'uncontrolled']);
   });
 
-  const raised = ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'raised-zombie-stats', 'raised-zombie-slam'];
+  const raised = ['skeleton-stats', 'skeleton-shortsword', 'skeleton-shortbow', 'zombie-stats', 'zombie-slam'];
   const skeletons = (match: Match) => Object.entries(match.state.entities).filter(([, e]) => (e.fields as any).name === 'Skeleton' && e.kind === 'creature');
   const raise = (slot: number) => {
     const match = knowing('animate-dead', raised);

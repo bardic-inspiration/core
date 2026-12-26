@@ -53,7 +53,7 @@ dust. An item lies as a `parcel`, which a creature within 5 feet takes up with
 
 | Spell | Not done |
 |---|---|
-| Create Undead | Night is the GM's to hold the caster to. One onyx does for a casting, not one a corpse, and the spell doesn't use it up. The four undead attack with their first attack and its Necrotic damage, without their other attacks and traits. The command has no range. |
+| Create Undead | Night is the GM's to hold the caster to. One onyx does for a casting, not one a corpse, and the spell doesn't use it up. The command has no range. |
 | Disguise Self | Nothing is told what a creature looks like, so the changed look is played. |
 | Earthquake | The GM says what is a structure, and brings it down. A fissure is one cell, and on a map with nothing below it is Difficult Terrain. |
 | Enlarge/Reduce | A weapon on the map has no size. |

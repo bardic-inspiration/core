@@ -11,7 +11,7 @@ type Entry = { kind: string; fields: Record<string, unknown>; links?: { rel: str
 const content = (file: string) => (readYaml(`rulesets/dnd-5e-2024/content/${file}.yaml`) as { entries: Record<string, Entry> }).entries;
 const ENTRIES = { ...content('spells'), ...content('spells-2') };
 /** The attacks and stat block of the monsters that its spells raise. */
-const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghast-bite', 'mummy-curse', 'mummy-fist'].includes(id));
+const RAISED = Object.entries(content('monsters')).filter(([id]) => ['zombie-slam', 'zombie-stats', 'ghoul-bite', 'ghoul-claw', 'ghoul-stats', 'ghast-bite', 'ghast-claw', 'ghast-stench', 'ghast-stats', 'mummy-curse', 'mummy-fist', 'mummy-glare', 'mummy-stats', 'octopus-tentacles'].includes(id));
 const OWN = [...RAISED, ...Object.entries(content('spells-2'))];
 /** Every entry of this place, and the stat blocks the catalogue's spells call, but not the blasts `table` has its own. */
 const entities = [
@@ -77,7 +77,7 @@ describe('Create Undead', () => {
     act(match, 'a', 'raiseUndead', { spell: 'create-undead', via: '', slot, pool: 'slot', form, corpse });
   it('raises up to three corpses as Ghouls at level 6, under its command', () => {
     const match = rite(6, 4);
-    raise(match, 6, 'raised-ghoul', 'body-0');
+    raise(match, 6, 'ghoul-stats', 'body-0');
     act(match, 'a', 'addCorpse', { corpse: 'body-1' });
     act(match, 'a', 'addCorpse', { corpse: 'body-2' });
     expect(undead(match).map(([, e]: any) => [e.fields.name, e.fields.side])).toEqual(Array(3).fill(['Ghoul', 'a']));
@@ -90,19 +90,19 @@ describe('Create Undead', () => {
       return [...new Set(match.request().options.filter((o) => o.intent === 'raiseUndead' && o.params.slot === slot).map((o) => o.params.form))];
     };
     expect([forms(6), forms(8), forms(9)]).toEqual([
-      ['raised-ghoul'],
-      ['raised-ghoul', 'raised-ghast', 'raised-wight'],
-      ['raised-ghoul', 'raised-ghast', 'raised-wight', 'raised-mummy'],
+      ['ghoul-stats'],
+      ['ghoul-stats', 'ghast-stats', 'raised-wight'],
+      ['ghoul-stats', 'ghast-stats', 'raised-wight', 'mummy-stats'],
     ]);
   });
   it('holds them for another day, and adds Necrotic damage to their bites', () => {
     const match = rite(6, 1);
-    raise(match, 6, 'raised-ghoul', 'body-0');
+    raise(match, 6, 'ghoul-stats', 'body-0');
     end(match, 'a');
     const left = () => ongoing(match)[0].left;
     until(match, 'raiseUndead');
     expect(left()).toBeLessThan(86400);
-    raise(match, 6, 'raised-ghoul', 'hold');
+    raise(match, 6, 'ghoul-stats', 'hold');
     expect([left(), ongoing(match).length, undead(match).length]).toEqual([86400, 1, 1]);
   });
 });
