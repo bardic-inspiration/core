@@ -1,5 +1,6 @@
 # Twelve characters of level 5, one of each class, for the scenarios: each is what the class's preset makes of a
-# Human Soldier, with ability scores that suit the class and only the spells it would cast in a fight. See docs/rulesets/dnd-5e-2024.md.
+# Human Soldier, with ability scores that suit the class and only the spells it would cast in a fight. A caster holds the
+# Spellcasting Focus its class starts with, and one with a Shield keeps its other hand free to cast. See docs/rulesets/dnd-5e-2024.md.
 #
 # This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC,
 # available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0
@@ -79,6 +80,7 @@ entries:
       - { rel: wields, to: spear }
       - { rel: wields, to: shortbow }
       - { rel: dons, to: leather }
+      - { rel: holds, to: bard-lute }
       - { rel: learned, to: vicious-mockery }
       - { rel: learned, to: healing-word }
       - { rel: learned, to: dissonant-whispers }
@@ -107,7 +109,7 @@ entries:
       skills: [ insight, medicine, acrobatics, athletics, intimidation ]
       inspiration: true
       perDay: { magicInitiateCleric/command: 1 }
-      stowed: [ spear, shortbow ]
+      stowed: [ mace, spear, shortbow ]
       armorTraining: [ light, medium, shield, heavy ]
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
       castingAs: { cleric: wis, magicInitiateCleric: int }
@@ -129,6 +131,7 @@ entries:
       - { rel: wields, to: shortbow }
       - { rel: dons, to: chain-shirt }
       - { rel: dons, to: shield-armor }
+      - { rel: holds, to: holy-symbol-amulet }
       - { rel: learned, to: guidance }
       - { rel: learned, to: sacred-flame }
       - { rel: knows, to: guidance }
@@ -159,7 +162,7 @@ entries:
       skills: [ perception, nature, acrobatics, athletics, intimidation ]
       inspiration: true
       perDay: { magicInitiateCleric/command: 1 }
-      stowed: [ quarterstaff, staff-as-weapon, spear, shortbow ]
+      stowed: [ sickle, quarterstaff, staff-as-weapon, spear, shortbow ]
       weaponTraining: [ martial, simple ]
       armorTraining: [ medium, light, shield ]
       ammo: { none: 0, arrow: 20, bolt: 0, bullet: 0, needle: 0 }
@@ -189,6 +192,7 @@ entries:
       - { rel: wields, to: shortbow }
       - { rel: dons, to: leather }
       - { rel: dons, to: shield-armor }
+      - { rel: holds, to: druidic-focus-staff }
       - { rel: learned, to: produce-flame }
       - { rel: learned, to: blur }
       - { rel: learned, to: burning-hands }
@@ -335,6 +339,7 @@ entries:
       - { rel: wields, to: shortbow }
       - { rel: dons, to: chain-mail }
       - { rel: dons, to: shield-armor }
+      - { rel: holds, to: holy-symbol-amulet }
       - { rel: knows, to: command }
       - { rel: knows, to: heroism }
       - { rel: knows, to: searing-smite }
@@ -382,6 +387,7 @@ entries:
       - { rel: wields, to: spear }
       - { rel: wields, to: shortbow }
       - { rel: dons, to: studded-leather }
+      - { rel: holds, to: ranger-mistletoe }
       - { rel: always, to: hunters-mark }
       - { rel: always, to: resistance }
       - { rel: always, to: command }
@@ -452,12 +458,13 @@ entries:
       ownSpecies: human
       background: soldier
       ownSorcererLevel: 5
-      sorcererMetamagic: [ careful, distant ]
+      sorcererMetamagic: [ quickened, empowered ]
       hp: 37
     links:
       - { rel: wields, to: spear }
       - { rel: wields, to: dagger }
       - { rel: wields, to: shortbow }
+      - { rel: holds, to: arcane-focus-wand }
       - { rel: learned, to: shocking-grasp }
       - { rel: learned, to: sorcerous-burst }
       - { rel: learned, to: burning-hands }
@@ -516,6 +523,7 @@ entries:
       - { rel: wields, to: spear }
       - { rel: wields, to: shortbow }
       - { rel: dons, to: leather }
+      - { rel: holds, to: warlock-orb }
       - { rel: learned, to: eldritch-blast }
       - { rel: learned, to: hex }
       - { rel: learned, to: find-familiar }
@@ -589,6 +597,8 @@ entries:
       - { rel: wields, to: quarterstaff }
       - { rel: wields, to: spear }
       - { rel: wields, to: shortbow }
+      - { rel: holds, to: wizard-spellbook }
+      - { rel: holds, to: arcane-focus-staff }
       - { rel: learned, to: mage-armor }
       - { rel: learned, to: magic-missile }
       - { rel: learned, to: sleep }

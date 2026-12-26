@@ -4,12 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import { Match, UtilitySeat } from '../src/index.ts';
 import { readContent } from '../src/load.ts';
+import { loadProject } from '../src/node.ts';
 import { behaviorsFor } from './helpers.ts';
-import { NAME, offering, registry, signals, table, type Table, type Who } from './dnd-table.ts';
+import { NAME, registry, signals, table, value, type Table, type Who } from './dnd-table.ts';
 
 const behaviors = behaviorsFor(registry);
 const content = readContent(registry, NAME);
 const entry = (id: string) => ({ id, kind: content.entries.get(id)!.kind, fields: content.entries.get(id)!.fields });
+const shipped = loadProject(`rulesets/${NAME}`);
 const POUCH = { id: 'pouch', kind: 'item', fields: { name: 'pouch', pouch: true } };
 
 interface Scene extends Table {
@@ -224,4 +226,29 @@ describe('hands put to use', () => {
   });
 });
 
-void offering;
+describe('the shipped heroes', () => {
+  // The three scenarios that seat them between them have all twelve.
+  const bodies = ['devils-court', 'ravine-bridge', 'sunken-crypt'].flatMap((name) => {
+    const match = new Match(shipped.registry, shipped.scenarios[name], 1);
+    match.advance();
+    return Object.entries(match.state.entities).filter(([, one]) => one.kind === 'creature' && Object.keys((one.fields as any).classed ?? {}).length + ((one.fields as any).classOrder?.length ?? 0) > 0)
+      .map(([id]) => ({ id, match }));
+  });
+
+  it('hold what they need to cast every spell they have prepared, but for a component with a cost', () => {
+    expect(bodies.length).toBe(12);
+    const lacks = Object.fromEntries(bodies.map(({ id, match }) => {
+      const castable = value(match, id, 'castable') as string[];
+      const { preparedBy = {}, alwaysBy = {} } = match.state.entities[id].fields as Record<string, Record<string, string[]>>;
+      return [id, [...Object.values(preparedBy), ...Object.values(alwaysBy)].flat()
+        // The Paladin has its sword in hand, and sheathes it to cast what takes more than its voice.
+        .filter((spell) => !castable.includes(spell) && !(content.entries.get(spell)!.fields as any).component && id !== 'ysolde')];
+    }).filter(([, spells]) => spells!.length > 0));
+    expect(lacks).toEqual({});
+  });
+
+  it('are a Sorcerer that quickens and empowers its spells, among them', () => {
+    const { match, id } = bodies.find(({ id }) => id === 'vex')!;
+    expect((match.state.entities[id].fields as any).sorcererMetamagic).toEqual(['quickened', 'empowered']);
+  });
+});
