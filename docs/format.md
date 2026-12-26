@@ -538,7 +538,8 @@ syntactic static checks on a ruleset:
   such an intent. It is also refused where the flow leads to it, by calls, signals
   and prompts that do not repeat, with no `repeat: true` prompt on the way: an
   intent offered both ways may not hold it unless each prompt that asks once is
-  itself inside a repeating one. A referee can still rule such an intent where
+  itself inside a repeating one. So an intent that runs `done`, offered by a
+  repeating prompt and also by a one-off prompt in the `flow`, is refused. A referee can still rule such an intent where
   nothing repeats, and the `done` is then a `RuleError` (`not-allowed`).
 - **Unconditional recursion.** Any cycle across `procedure -> call -> procedure`,
   `signal -> reaction (without when) -> emit -> signal`, or mixed
