@@ -333,11 +333,15 @@ reactions:
             as: { chosen: picked }
           - if: "chosen != 'point'"
             then:
-              - set: { work.thing: chosen }
-              - each: it
-                in: "all.thing.filter(t, t.id == chosen)"
+              # Asking may have ended it.
+              - each: still
+                in: "[work]"
                 do:
-                  - set: { work.origin: "it.lies[0]", work.aim: "it.lies[0]" }
+                  - set: { still.thing: chosen }
+                  - each: it
+                    in: "all.thing.filter(t, t.id == chosen)"
+                    do:
+                      - set: { still.origin: "it.lies[0]", still.aim: "it.lies[0]" }
   - on: creature.told
     when: "game.ongoings > 0"
     do:
