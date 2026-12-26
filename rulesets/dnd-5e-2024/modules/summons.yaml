@@ -146,7 +146,7 @@ intents:
       to:
         type: cell
         in: >-
-          cellsWithin(castPos(), castFeet(spell, via)).filter(p, !solid(p) && rests(p, 1)
+          cellsWithin(castPos(), castFeet(spell, via)).filter(p, !solid(p)
             && reports.contact.exists(c, feetBetween(p, 1, c.fields.pos, c.fields.takes) <= 5)
             && !reports.contact.exists(c, overlaps(p, 1, c.fields.pos, c.fields.takes)))
     gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), to)"
@@ -284,6 +284,10 @@ procedures:
             then:
               - link: { rel: raises, from: "mine[mine.size() - 1]", to: beast }
           - set: { beast.hp: beast.hpMax }
+          # Brought into the air, one that flies is flying.
+          - if: "beast.curFly > 0 && !rests(beast.pos, side)"
+            then:
+              - set: { beast.hold: "'flying'" }
           # A spell that keeps nothing up raises a creature for good.
           - if: "mine.size() > 0"
             then:

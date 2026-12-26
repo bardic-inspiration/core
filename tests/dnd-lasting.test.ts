@@ -508,6 +508,15 @@ describe('summoning', () => {
     expect([fields(match, hound).side, fields(match, hound).seat, fields(match, hound).pos, fields(match, hound).hp]).toEqual(['red', 'a', cell(2, 1), 11]);
   });
 
+  it('brings it above the ground too, where it stays if it flies', () => {
+    const hawk = { ...HOUND, fields: { ...HOUND.fields, fly: 60 } };
+    const more = called('s');
+    const match = party([spell('s', { form: 'summon', range: 60, variants: ['hound-stats'] })], { b: { at: [8, 2] } },
+      { ...more, entities: [hawk, BITE] });
+    act(match, 'a', 'castSummon', { spell: 's', variant: 'hound-stats', to: cell(2, 1, 1) });
+    expect([fields(match, summoned(match)).pos, fields(match, summoned(match)).hold]).toEqual([cell(2, 1, 1), 'flying']);
+  });
+
   it('gives it its turn right after its caster’s', () => {
     const match = pack();
     act(match, 'a', 'endTurn');

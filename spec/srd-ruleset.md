@@ -147,23 +147,6 @@ Requires `[core, equipment, combat, magic]`. Owns:
 
 Reusable monster trait and action parts.
 
-## Areas
-
-Plan: [#182](https://github.com/bardic-inspiration/core/issues/182), built by [#369](https://github.com/bardic-inspiration/core/issues/369).
-
-**What.** Where a spell that stays or arrives is offered. [Areas](../docs/rulesets/dnd-5e-2024.md#areas) are built, and
-a lasting one is offered as one that is over at once is.
-
-**Shape.**
-
-- **A summoned creature and a teleport** are offered each cell in range that the ground holds up, with a
-  [ranged](../docs/format.md#intents) `up`: the feet above that cell, in steps of 5. A summoned creature is offered only
-  the cells beside a creature its caster knows of.
-
-**Not changing.** What a ranged param is, and that a gate can't read one.
-
-**Makes false.** Nothing beyond what the [Goal](#goal) lists.
-
 ## Stat blocks and forms
 
 Plan: [#182](https://github.com/bardic-inspiration/core/issues/182).
