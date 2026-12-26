@@ -5,7 +5,15 @@ import type { Match } from '../src/index.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
 import { d20s, fields, inflict, offers, rule, signals, table, time, value, type Table, type Who } from './dnd-table.ts';
 
-const from = (...ids: string[]) => ids.map((id) => ({ id, from: id }));
+/** Items the SRD doesn't have, for what no item of its in the shared content does. */
+const INVENTED: Record<string, Record<string, unknown>> = {
+  'wand-of-winds': { name: 'Wand of Winds', category: 'wand', rarity: 'uncommon', attunement: true, useCost: 'magic', command: true, chargesMax: 7, charges: 7, regainDice: 1, regainFlat: 1, lastCharge: 'destroyed', imposes: 'invisible', lasts: 60 },
+  'horn-of-three': { name: 'Horn of Three', category: 'wondrous', rarity: 'rare', useCost: 'magic', chargesMax: 3, charges: 3, tempDice: 1, tempDie: 10 },
+  'staff-of-rest': { name: 'Staff of Rest', category: 'staff', rarity: 'uncommon', useCost: 'bonus', recharge: 'shortRest', removes: ['poisoned', 'frightened'], exhaustionChange: -1 },
+  'boots-of-haste': { name: 'Boots of Vigor', category: 'wondrous', rarity: 'rare', slot: 'footwear', useCost: 'bonus', endCost: 'bonus', durationMax: 600, durationLeft: 600, imposes: 'invisible', endsOnRemoval: true, endsIncapacitated: true },
+  'oil-of-etherealness': { name: 'Oil of Vanishing', category: 'potion', rarity: 'rare', consumable: true, useCost: 'free', applySeconds: 600, administer: true, imposes: 'invisible', lasts: 3600 },
+};
+const from = (...ids: string[]) => ids.map((id) => (INVENTED[id] ? { id, kind: 'item', fields: INVENTED[id] } : { id, from: id }));
 const holds = (who: string, ...to: string[]) => to.map((id) => ({ rel: 'holds', from: who, to: id }));
 
 /** `a`, holding `items`, 5 feet from `b`, unless said otherwise. */
@@ -57,7 +65,7 @@ describe('using an item', () => {
 
   it('destroys an item on a 1 when its last charge is spent', () => {
     for (const [roll, there] of [[1, false], [2, true]] as const) {
-      const wand = { id: 'wand', from: 'wand-of-winds', fields: { charges: 1 } };
+      const wand = { id: 'wand', kind: 'item', fields: { ...INVENTED['wand-of-winds'], charges: 1 } };
       const match = table([{ id: 'a', fields: { attuned: ['wand'] } }, { id: 'b' }], { entities: [wand], links: holds('a', 'wand'), rolls: [roll] });
       act(match, 'a', 'use', { item: 'wand', target: 'a' });
       expect(item(match, 'wand') !== undefined).toBe(there);
@@ -65,11 +73,11 @@ describe('using an item', () => {
   });
 
   it('regains charges at the next dawn, and loses its magic when charges that never return run out', () => {
-    const wand = { id: 'wand', from: 'wand-of-winds', fields: { charges: 2 } };
+    const wand = { id: 'wand', kind: 'item', fields: { ...INVENTED['wand-of-winds'], charges: 2 } };
     const match = table([{ id: 'a' }, { id: 'b' }], { entities: [wand, ...from('horn-of-three')], links: holds('a', 'wand', 'horn-of-three'), rolls: [3] });
     rule(match, 'a', 'dawn');
     expect([item(match, 'wand')!.charges, item(match, 'horn-of-three')!.charges]).toEqual([6, 3]);
-    const horn = { id: 'horn', from: 'horn-of-three', fields: { charges: 1 } };
+    const horn = { id: 'horn', kind: 'item', fields: { ...INVENTED['horn-of-three'], charges: 1 } };
     const spent = table([{ id: 'a' }, { id: 'b' }], { entities: [horn], links: holds('a', 'horn'), rolls: [4] });
     act(spent, 'a', 'use', { item: 'horn', target: 'a' });
     expect([item(spent, 'horn')!.mundane, choices(spent, 'use')]).toEqual([true, []]);
@@ -92,7 +100,7 @@ describe('using an item', () => {
   });
 
   it('ends the Attunement to an item that is gone', () => {
-    const wand = { id: 'wand', from: 'wand-of-winds', fields: { charges: 1 } };
+    const wand = { id: 'wand', kind: 'item', fields: { ...INVENTED['wand-of-winds'], charges: 1 } };
     const match = table([{ id: 'a', fields: { attuned: ['wand'] } }, { id: 'b' }], { entities: [wand], links: holds('a', 'wand'), rolls: [1] });
     act(match, 'a', 'use', { item: 'wand', target: 'a' });
     expect(fields(match, 'a').attuned).toEqual([]);

@@ -235,8 +235,17 @@ kinds:
 
   creature:
     derived:
-      shineBright: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && !i.cone && !i.hooded).map(i, i.brightRadius)).max()" } }
-      shineReach: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && !i.cone).map(i, i.hooded ? 5 : i.brightRadius + i.dimRadius)).max()" } }
+      lamps:
+        type: list<weapon>
+        value: "self.held.filter(w, w.id in self.ablaze && (w.brightRadius > 0 || w.dimRadius > 0))"
+      shineBright:
+        sources:
+          lamps: "([0] + self.holds.filter(i, i.lit && !i.cone && !i.hooded).map(i, i.brightRadius)).max()"
+          blades: "([0] + self.lamps.map(w, w.brightRadius + (w.sunlight ? self.sunSpread : 0))).max()"
+      shineReach:
+        sources:
+          lamps: "([0] + self.holds.filter(i, i.lit && !i.cone).map(i, i.hooded ? 5 : i.brightRadius + i.dimRadius)).max()"
+          blades: "([0] + self.lamps.map(w, w.brightRadius + w.dimRadius + (w.sunlight ? 2 * self.sunSpread : 0))).max()"
       coneBright: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius)).max()" } }
       coneReach: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius + i.dimRadius)).max()" } }
       abilityScore:
@@ -1975,6 +1984,36 @@ intents:
                   - let: { back: "back + rolled" }
               - set: { it.charges: "min(it.chargesMax, it.charges + back)" }
 
+  commandWeapon:
+    doc: A Bonus Action starts the magic of a weapon in hand, or ends it, for one attuned to it.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.commandable)" }
+    effects:
+      - if: "actor.bonus > 0 && weapon.command && actor.held.exists(w, w.id == weapon.id) && weapon.id in actor.attuned"
+        then:
+          - let: { on: "!(weapon.id in actor.ablaze)" }
+          - set:
+              actor.bonus: "actor.bonus - 1"
+              actor.ablaze: "on ? actor.ablaze + [weapon.id] : actor.ablaze.filter(i, i != weapon.id)"
+              actor.sunSpread: "weapon.sunlight ? 0 : actor.sunSpread"
+      - call: refresh
+        with: { who: actor }
+
+  tuneBlade:
+    doc: A Magic action widens or narrows a blade of sunlight's light by 5 feet, from 10 to 30.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.lit.size() > 0"
+    params:
+      feet: { type: int, in: "[-5, 5].filter(f, reports.me[0].fields.spread + f >= -5 && reports.me[0].fields.spread + f <= 15)" }
+    effects:
+      - if: "actor.action > 0 && actor.lamps.exists(w, w.sunlight)"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.sunSpread: "max(-5, min(15, actor.sunSpread + feet))" }
+      - call: refresh
+        with: { who: actor }
+
   kindle:
     doc: >-
       Light something that is not exposed fuel: a minute with a tinderbox, or about five with a magnifying glass in bright
@@ -2166,7 +2205,7 @@ intents:
     params:
       dc: { type: int, range: { min: 0, max: 40 } }
     effects:
-      - if: "!actor.holds.exists(i, i.coldImmune && !(i.id in actor.doffed)) && !actor.resisting['cold'] && !actor.immuneTo['cold']"
+      - if: "!actor.holds.exists(i, i.coldImmune && !(i.id in actor.doffed) && (!i.attunement || i.id in actor.attuned)) && !actor.resisting['cold'] && !actor.immuneTo['cold']"
         then:
           - set: { game.saveAgainst: "'exhaustion'" }
           - call: savingThrow

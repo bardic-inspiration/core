@@ -145,24 +145,9 @@ entries:
     kind: item
     fields: { name: Lute, tool: lute, weight: 2, price: 3500 }
   # Magic items used rather than worn.
-  wand-of-winds:
-    kind: item
-    fields: { name: Wand of Winds, category: wand, rarity: uncommon, attunement: true, useCost: magic, command: true, chargesMax: 7, charges: 7, regainDice: 1, regainFlat: 1, lastCharge: destroyed, imposes: invisible, lasts: 60 }
-  horn-of-three:
-    kind: item
-    fields: { name: Horn of Three, category: wondrous, rarity: rare, useCost: magic, chargesMax: 3, charges: 3, tempDice: 1, tempDie: 10 }
-  staff-of-rest:
-    kind: item
-    fields: { name: Staff of Rest, category: staff, rarity: uncommon, useCost: bonus, recharge: shortRest, removes: [poisoned, frightened], exhaustionChange: -1 }
-  boots-of-haste:
-    kind: item
-    fields: { name: Boots of Vigor, category: wondrous, rarity: rare, slot: footwear, useCost: bonus, endCost: bonus, durationMax: 600, durationLeft: 600, imposes: invisible, endsOnRemoval: true, endsIncapacitated: true }
   ring-of-regeneration:
     kind: item
     fields: { name: Ring of Regeneration, category: ring, rarity: veryRare, slot: ring, attunement: true, regenDice: 1, regenEvery: 600 }
-  oil-of-etherealness:
-    kind: item
-    fields: { name: Oil of Vanishing, category: potion, rarity: rare, consumable: true, useCost: free, applySeconds: 600, administer: true, imposes: invisible, lasts: 3600 }
   # What casters carry for Material components.
   component-pouch:
     kind: item
