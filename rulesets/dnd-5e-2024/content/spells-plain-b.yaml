@@ -13,6 +13,25 @@ entries:
   guidance:
     kind: spell
     fields: {classes: [cleric, druid], name: Guidance, level: 0, school: divination, form: bestow, reach: touch, options: [guidance-acrobatics, guidance-animalHandling, guidance-arcana, guidance-athletics, guidance-deception, guidance-history, guidance-insight, guidance-intimidation, guidance-investigation, guidance-medicine, guidance-nature, guidance-perception, guidance-performance, guidance-persuasion, guidance-religion, guidance-sleightOfHand, guidance-stealth, guidance-survival], concentration: true, lasts: 60}
+    links:
+      - { rel: forms, to: guidance-acrobatics }
+      - { rel: forms, to: guidance-animalHandling }
+      - { rel: forms, to: guidance-arcana }
+      - { rel: forms, to: guidance-athletics }
+      - { rel: forms, to: guidance-deception }
+      - { rel: forms, to: guidance-history }
+      - { rel: forms, to: guidance-insight }
+      - { rel: forms, to: guidance-intimidation }
+      - { rel: forms, to: guidance-investigation }
+      - { rel: forms, to: guidance-medicine }
+      - { rel: forms, to: guidance-nature }
+      - { rel: forms, to: guidance-perception }
+      - { rel: forms, to: guidance-performance }
+      - { rel: forms, to: guidance-persuasion }
+      - { rel: forms, to: guidance-religion }
+      - { rel: forms, to: guidance-sleightOfHand }
+      - { rel: forms, to: guidance-stealth }
+      - { rel: forms, to: guidance-survival }
   guidance-acrobatics:
     kind: spell
     fields: {name: 'Guidance: Acrobatics', level: 0, school: divination, form: bestow, reach: touch, bonusDie: 4, bonusOn: [check], skills: [acrobatics], concentration: true, lasts: 60}
@@ -79,6 +98,13 @@ entries:
   hex:
     kind: spell
     fields: {classes: [warlock], name: Hex, level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, options: [hex-str, hex-dex, hex-con, hex-int, hex-wis, hex-cha], concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
+    links:
+      - { rel: forms, to: hex-str }
+      - { rel: forms, to: hex-dex }
+      - { rel: forms, to: hex-con }
+      - { rel: forms, to: hex-int }
+      - { rel: forms, to: hex-wis }
+      - { rel: forms, to: hex-cha }
   hex-str:
     kind: spell
     fields: {name: 'Hex: Strength', level: 1, school: enchantment, form: special, time: bonus, range: 90, material: true, disadvantageOn: [check], abilities: [str], extraDice: 1, extraDie: 6, extraType: necrotic, movesMark: true, concentration: true, lasts: 3600, lastsBySlot: {'2': 14400, '3': 28800, '5': 86400}}
@@ -118,6 +144,11 @@ entries:
   lesser-restoration:
     kind: spell
     fields: {classes: [bard, cleric, druid, paladin, ranger], name: Lesser Restoration, level: 2, school: abjuration, form: special, time: bonus, reach: touch, friendly: true, options: [lesser-restoration-blinded, lesser-restoration-deafened, lesser-restoration-paralyzed, lesser-restoration-poisoned]}
+    links:
+      - { rel: forms, to: lesser-restoration-blinded }
+      - { rel: forms, to: lesser-restoration-deafened }
+      - { rel: forms, to: lesser-restoration-paralyzed }
+      - { rel: forms, to: lesser-restoration-poisoned }
   lesser-restoration-blinded:
     kind: spell
     fields: {name: 'Lesser Restoration: Blinded', level: 2, school: abjuration, form: special, time: bonus, reach: touch, friendly: true, removes: [blinded]}
@@ -157,12 +188,20 @@ entries:
   produce-flame:
     kind: spell
     fields: {classes: [druid], name: Produce Flame, level: 0, school: conjuration, form: special, time: bonus, reach: self, friendly: true, sheds: 20, shedsDim: 20, endsOnRecast: true, lasts: 600}
+    links:
+      - { rel: forms, to: produce-flame-hurl }
   produce-flame-hurl:
     kind: spell
     fields: {name: 'Produce Flame: hurl', level: 0, school: conjuration, form: attack, range: 60, dice: 1, die: 8, damageType: fire}
   protection-from-energy:
     kind: spell
     fields: {classes: [cleric, druid, ranger, sorcerer, wizard], name: Protection from Energy, level: 3, school: abjuration, form: bestow, reach: touch, options: [protection-from-energy-acid, protection-from-energy-cold, protection-from-energy-fire, protection-from-energy-lightning, protection-from-energy-thunder], concentration: true, lasts: 3600}
+    links:
+      - { rel: forms, to: protection-from-energy-acid }
+      - { rel: forms, to: protection-from-energy-cold }
+      - { rel: forms, to: protection-from-energy-fire }
+      - { rel: forms, to: protection-from-energy-lightning }
+      - { rel: forms, to: protection-from-energy-thunder }
   protection-from-energy-acid:
     kind: spell
     fields: {name: 'Protection from Energy: Acid', level: 3, school: abjuration, form: bestow, reach: touch, resist: [acid], concentration: true, lasts: 3600}
@@ -199,6 +238,8 @@ entries:
   spiritual-weapon:
     kind: spell
     fields: {classes: [cleric], name: Spiritual Weapon, level: 2, school: evocation, form: area, time: bonus, shape: sphere, size: 5, range: 60, floats: true, onAppear: false, concentration: true, lasts: 60}
+    links:
+      - { rel: forms, to: spiritual-weapon-strike }
   starry-wisp:
     kind: spell
     fields: {classes: [bard, druid], name: Starry Wisp, level: 0, school: evocation, form: attack, range: 60, dice: 1, die: 8, damageType: radiant, atObjects: true, shedsDim: 10, unveils: true, ends: sourceTurnEnd, lasts: 12}
@@ -211,6 +252,8 @@ entries:
   sunbeam:
     kind: spell
     fields: {classes: [cleric, druid, sorcerer, wizard], name: Sunbeam, level: 6, school: evocation, form: area, reach: self, shape: line, size: 60, width: 5, material: true, save: con, dice: 6, die: 8, damageType: radiant, half: true, applies: blinded, ends: sourceTurnStart, sunMote: 30, concentration: true, lasts: 60}
+    links:
+      - { rel: forms, to: sunbeam-mote }
   sunbeam-mote:
     kind: spell
     fields: {name: 'Sunbeam: mote', level: 6, school: evocation, form: bestow, reach: self, sheds: 30, shedsDim: 30}

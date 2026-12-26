@@ -58,10 +58,6 @@ function cast(spells: string | string[], { a = {}, b = {}, others = [], also = [
   const ids = [spells].flat();
   const theirs = [b, ...others].flatMap((w) => w.knows ?? []);
   const loaded = from(...ids, ...also, ...theirs.filter((id) => content.entries.has(id)));
-  const extra: Record<string, string[]> = {
-    'spiritual-weapon': ['spiritual-weapon-strike'], 'produce-flame': ['produce-flame-hurl'], sunbeam: ['sunbeam-mote'],
-  };
-  const more_ = from(...ids.flatMap((id) => extra[id] ?? []));
   const gear = ids.map((id) => ({ id: `${id}-component`, fields: { componentFor: id }, by: 'a' }));
   return table([
     { id: 'a', side: 'red', at: [1, 2], knows: ids, ...a, fields: { castsAs: 17, noMaterial: true, ...a.fields } },
@@ -71,8 +67,8 @@ function cast(spells: string | string[], { a = {}, b = {}, others = [], also = [
     initiative: [20, 10, 5, 2].slice(0, 2 + others.length),
     rolls,
     ...more,
-    entities: [...loaded.entities, ...more_.entities, ...gear.map((g) => ({ id: g.id, kind: 'item', fields: { name: g.id, ...g.fields } })), ...entities],
-    links: [...loaded.links, ...more_.links, ...gear.map((g) => ({ rel: 'holds', from: g.by, to: g.id })), ...links],
+    entities: [...loaded.entities, ...gear.map((g) => ({ id: g.id, kind: 'item', fields: { name: g.id, ...g.fields } })), ...entities],
+    links: [...loaded.links, ...gear.map((g) => ({ rel: 'holds', from: g.by, to: g.id })), ...links],
   });
 }
 

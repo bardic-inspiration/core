@@ -39,10 +39,6 @@ entries:
   spike-growth:
     kind: spell
     fields: { classes: [druid, ranger], name: Spike Growth, level: 2, school: transmutation, form: area, shape: sphere, size: 20, range: 150, material: true, leaves: difficult, onAppear: false, hidden: true, stepDice: 2, die: 4, damageType: piercing, concentration: true, lasts: 600 }
-  # An evil caster's guardians, which `modules/spells-5.yaml` takes in place of `spirit-guardians`.
-  spirit-guardians-fiend:
-    kind: spell
-    fields: { name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true, triggers: [enter, endTurn, moved], halves: true, save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: necrotic, half: true, concentration: true, lasts: 600 }
   stone-shape:
     kind: spell
     fields: { classes: [cleric, druid, wizard], name: Stone Shape, level: 4, school: transmutation, form: own, reach: touch, material: true }
@@ -55,6 +51,8 @@ entries:
   thaumaturgy:
     kind: spell
     fields: { classes: [cleric], name: Thaumaturgy, level: 0, school: transmutation, form: special, range: 30, reach: self, somatic: false, options: [thaumaturgy-voice], lasts: 60 }
+    links:
+      - { rel: forms, to: thaumaturgy-voice }
   thaumaturgy-voice:
     kind: spell
     fields: { name: Booming Voice, level: 0, school: transmutation, form: special, reach: self, somatic: false, advantageOn: [check], skills: [intimidation], atOnce: 3, lasts: 60 }
@@ -135,39 +133,58 @@ entries:
   symbol:
     kind: spell
     fields: { classes: [bard, cleric, druid, wizard], name: Symbol, level: 7, school: abjuration, form: area, shape: sphere, size: 5, reach: feet, range: 5, material: true, component: true, consumesComponent: true, castSeconds: 60, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], options: [symbol-death, symbol-discord, symbol-fear, symbol-pain, symbol-sleep, symbol-stun], lasts: 315360000 }
+    links:
+      - { rel: forms, to: symbol-death }
+      - { rel: forms, to: symbol-discord }
+      - { rel: forms, to: symbol-fear }
+      - { rel: forms, to: symbol-pain }
+      - { rel: forms, to: symbol-sleep }
+      - { rel: forms, to: symbol-stun }
   symbol-death:
     kind: spell
     fields: { name: Symbol of Death, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: con, dice: 10, die: 10, damageType: necrotic, half: true }
+    links:
+      - { rel: forms, to: symbol-death-open }
   symbol-death-open:
     kind: spell
     fields: { name: Symbol of Death, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: con, dice: 10, die: 10, damageType: necrotic, half: true }
   symbol-discord:
     kind: spell
     fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+    links:
+      - { rel: forms, to: symbol-discord-open }
   symbol-discord-open:
     kind: spell
     fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: charmed, disadvantageOn: [attack, check], holdsFor: 60 }
   symbol-fear:
     kind: spell
     fields: { name: Symbol of Fear, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+    links:
+      - { rel: forms, to: symbol-fear-open }
   symbol-fear-open:
     kind: spell
     fields: { name: Symbol of Fear, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: frightened, fleesFeet: 30, holdsFor: 60 }
   symbol-pain:
     kind: spell
     fields: { name: Symbol of Pain, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: con }
+    links:
+      - { rel: forms, to: symbol-pain-open }
   symbol-pain-open:
     kind: spell
     fields: { name: Symbol of Pain, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: con, applies: incapacitated, holdsFor: 60 }
   symbol-sleep:
     kind: spell
     fields: { name: Symbol of Sleep, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+    links:
+      - { rel: forms, to: symbol-sleep-open }
   symbol-sleep-open:
     kind: spell
     fields: { name: Symbol of Sleep, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: unconscious, holdsFor: 600, endsOn: [anyDamage, shaken] }
   symbol-stun:
     kind: spell
     fields: { name: Symbol of Stunning, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }
+    links:
+      - { rel: forms, to: symbol-stun-open }
   symbol-stun-open:
     kind: spell
     fields: { name: Symbol of Stunning, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: stunned, holdsFor: 60 }

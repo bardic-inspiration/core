@@ -10,6 +10,12 @@ entries:
   alter-self:
     kind: spell
     fields: {classes: [sorcerer, wizard], name: Alter Self, level: 2, school: transmutation, form: bestow, options: [alter-self-aquatic, alter-self-appearance, alter-self-claws, alter-self-fangs, alter-self-hooves], reach: self, concentration: true, lasts: 3600}
+    links:
+      - { rel: forms, to: alter-self-aquatic }
+      - { rel: forms, to: alter-self-appearance }
+      - { rel: forms, to: alter-self-claws }
+      - { rel: forms, to: alter-self-fangs }
+      - { rel: forms, to: alter-self-hooves }
   alter-self-aquatic:
     kind: spell
     fields: {name: 'Alter Self: Aquatic Adaptation', level: 2, school: transmutation, form: bestow, reach: self, concentration: true, lasts: 3600, gills: true}
@@ -44,6 +50,9 @@ entries:
   antipathy-sympathy:
     kind: spell
     fields: {classes: [bard, druid, wizard], name: Antipathy/Sympathy, level: 8, school: enchantment, form: special, options: [antipathy, sympathy], range: 60, material: true, friendly: true, castSeconds: 3600, lasts: 864000}
+    links:
+      - { rel: forms, to: antipathy }
+      - { rel: forms, to: sympathy }
   antipathy:
     kind: spell
     fields: {name: Antipathy, level: 8, school: enchantment, form: special, range: 60, material: true, friendly: true, castSeconds: 3600, lasts: 864000}
@@ -83,6 +92,16 @@ entries:
   bestow-curse:
     kind: spell
     fields: {classes: [bard, cleric, wizard], name: Bestow Curse, level: 3, school: necromancy, form: save, options: [bestow-curse-str, bestow-curse-dex, bestow-curse-con, bestow-curse-int, bestow-curse-wis, bestow-curse-cha, bestow-curse-attacks, bestow-curse-dodge, bestow-curse-damage], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
+    links:
+      - { rel: forms, to: bestow-curse-str }
+      - { rel: forms, to: bestow-curse-dex }
+      - { rel: forms, to: bestow-curse-con }
+      - { rel: forms, to: bestow-curse-int }
+      - { rel: forms, to: bestow-curse-wis }
+      - { rel: forms, to: bestow-curse-cha }
+      - { rel: forms, to: bestow-curse-attacks }
+      - { rel: forms, to: bestow-curse-dodge }
+      - { rel: forms, to: bestow-curse-damage }
   bestow-curse-str:
     kind: spell
     fields: {name: 'Bestow Curse: Strength', level: 3, school: necromancy, form: save, disadvantageOn: [check, save], abilities: [str], reach: touch, save: wis, concentration: true, lasts: 60, freeAt: 5, lastsBySlot: {'4': 600, '5': 28800, '7': 86400, '9': 1000000000}}
@@ -125,6 +144,8 @@ entries:
   call-lightning:
     kind: spell
     fields: {classes: [druid], name: Call Lightning, level: 3, school: conjuration, form: area, dice: 3, stormDice: call-lightning-storm, shape: sphere, size: 5, range: 120, save: dex, die: 10, dicePerLevel: 1, damageType: lightning, half: true, concentration: true, lasts: 600}
+    links:
+      - { rel: forms, to: call-lightning-storm }
   call-lightning-storm:
     kind: spell
     fields: {name: Call Lightning (storm), level: 3, school: conjuration, form: area, dice: 4, shape: sphere, size: 5, range: 120, save: dex, die: 10, dicePerLevel: 1, damageType: lightning, half: true, concentration: true, lasts: 600}
@@ -152,6 +173,12 @@ entries:
   command:
     kind: spell
     fields: {classes: [bard, cleric, paladin], name: Command, level: 1, school: enchantment, form: save, options: [command-approach, command-drop, command-flee, command-grovel, command-halt], range: 60, somatic: false, save: wis, targetsPerLevel: 1}
+    links:
+      - { rel: forms, to: command-approach }
+      - { rel: forms, to: command-drop }
+      - { rel: forms, to: command-flee }
+      - { rel: forms, to: command-grovel }
+      - { rel: forms, to: command-halt }
   command-approach:
     kind: spell
     fields: {name: 'Command: Approach', level: 1, school: enchantment, form: save, range: 60, somatic: false, save: wis, targetsPerLevel: 1}
@@ -185,6 +212,8 @@ entries:
   conjure-celestial:
     kind: spell
     fields: {classes: [cleric], name: Conjure Celestial, level: 7, school: conjuration, form: area, shape: cylinder, size: 10, height: 40, range: 90, save: dex, autoSaves: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead], illumines: true, lights: true, triggers: [moved, enter, endTurn], moveFeet: 30, movesFree: true, concentration: true, lasts: 600}
+    links:
+      - { rel: forms, to: conjure-celestial-light }
   conjure-celestial-light:
     kind: spell
     fields: {name: 'Conjure Celestial: Searing Light', level: 7, school: conjuration, form: area, shape: sphere, size: 10, save: dex, dice: 6, die: 12, dicePerLevel: 1, damageType: radiant, half: true}
@@ -203,6 +232,13 @@ entries:
   contagion:
     kind: spell
     fields: {classes: [cleric, druid], name: Contagion, level: 5, school: necromancy, form: save, options: [contagion-str, contagion-dex, contagion-con, contagion-int, contagion-wis, contagion-cha], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
+    links:
+      - { rel: forms, to: contagion-str }
+      - { rel: forms, to: contagion-dex }
+      - { rel: forms, to: contagion-con }
+      - { rel: forms, to: contagion-int }
+      - { rel: forms, to: contagion-wis }
+      - { rel: forms, to: contagion-cha }
   contagion-str:
     kind: spell
     fields: {name: 'Contagion: Strength', level: 5, school: necromancy, form: save, disadvantageOn: [save], abilities: [str], reach: touch, save: con, dice: 11, die: 8, damageType: necrotic, tally: true, lasts: 604800}
@@ -230,6 +266,11 @@ entries:
   control-water:
     kind: spell
     fields: {classes: [cleric, druid, wizard], name: Control Water, level: 4, school: transmutation, form: area, size: 100, options: [control-water-flood, control-water-part, control-water-redirect, control-water-whirlpool], shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}
+    links:
+      - { rel: forms, to: control-water-flood }
+      - { rel: forms, to: control-water-part }
+      - { rel: forms, to: control-water-redirect }
+      - { rel: forms, to: control-water-whirlpool }
   control-water-flood:
     kind: spell
     fields: {name: 'Control Water: Flood', level: 4, school: transmutation, form: area, size: 100, water: flood, shape: cube, range: 300, material: true, onAppear: false, concentration: true, lasts: 600}

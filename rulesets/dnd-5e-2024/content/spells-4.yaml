@@ -42,6 +42,8 @@ entries:
     kind: spell
     fields: { classes: [warlock, wizard], name: Ray of Enfeeblement, level: 2, school: necromancy, form: save, range: 60, save: con, disadvantageOn: [check, save, attack], abilities: [str],
       ends: saveAtTurnEnd, concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: ray-of-enfeeblement-weak }
   ray-of-enfeeblement-weak:
     kind: spell
     fields: { name: Ray of Enfeeblement, level: 2, school: necromancy, form: special, disadvantageOn: [attack], once: true, ends: sourceTurnStart, lasts: 60 }
@@ -126,6 +128,9 @@ entries:
     kind: spell
     fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: square, size: 100, range: 5280, onAppear: false, castSeconds: 600, lasts: 864000,
       options: [mirage-arcane-hinder, mirage-arcane-smooth] }
+    links:
+      - { rel: forms, to: mirage-arcane-hinder }
+      - { rel: forms, to: mirage-arcane-smooth }
   mirage-arcane-hinder:
     kind: spell
     fields: { name: Mirage Arcane, level: 7, school: illusion, form: area, shape: square, size: 100, range: 5280, onAppear: false, leaves: difficult, lasts: 864000 }
