@@ -1,22 +1,21 @@
 # Spells, Acid Splash to Foresight
 
-Part of [D&D 5e](../dnd-5e-2024.md). The spells of this range that have no rule of their own in the five spell parts. The
+Part of [D&D 5e](../dnd-5e-2024.md). The spells of this range that have no rule of their own in the five spell parts.
+Most are content alone. Their entries are in
+[`content/spells-plain-a.yaml`](../../../rulesets/dnd-5e-2024/content/spells-plain-a.yaml), and the
 [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
 
 | Module | Spells |
 |---|---|
 | [`spells-plain-a`](../../../rulesets/dnd-5e-2024/modules/spells-plain-a.yaml) | Animal Shapes, Arcane Sword, Conjure Minor Elementals, Divine Favor, Enhance Ability, Entangle, Enthrall and Faerie Fire |
 
-The spells are in [`content/spells-plain-a.yaml`](../../../rulesets/dnd-5e-2024/content/spells-plain-a.yaml). Most are
-content alone.
-
 ## What a scenario places
 
-A spell that leaves one of several effects needs their entries in the match, as a catalogue does: Blindness/Deafness's two,
-and `enhance-ability-str` to `-cha`. Animal Shapes offers the Beasts of Challenge Rating 4 or lower, Large or smaller,
-whose stat blocks the match has.
+A spell that leaves one of several effects needs their entries in the match, as a catalogue does: Blindness/Deafness's
+two, and `enhance-ability-str`, `-dex`, `-int`, `-wis` and `-cha`. Animal Shapes offers the Beasts of Challenge Rating
+4 or lower, Large or smaller, whose stat blocks the match has.
 
-## Where play is simpler than the table's
+## Where play is simpler than at a table
 
 - **Augury, Commune and Divination** are the GM's to answer. Each is prepared and cast, and may go unanswered.
 - **Cone of Cold** makes no frozen statue.

@@ -1,9 +1,10 @@
 # Paladin
 
-Part of [D&D 5e](../dnd-5e-2024.md). [`paladin.yaml`](../../../rulesets/dnd-5e-2024/modules/paladin.yaml) is the Paladin,
-levels 1 to 20, with the Oath of Devotion, and
-[`behaviors/paladin.yaml`](../../../rulesets/dnd-5e-2024/behaviors/paladin.yaml) scores its intents for AI seats. Each of
-its rule units in the [ledger](../dnd-5e-2024.md#coverage-ledger) names its test.
+Part of [D&D 5e](../dnd-5e-2024.md). [`modules/paladin.yaml`](../../../rulesets/dnd-5e-2024/modules/paladin.yaml) is
+the Paladin, levels 1 to 20, with the Oath of Devotion.
+[`behaviors/paladin.yaml`](../../../rulesets/dnd-5e-2024/behaviors/paladin.yaml) scores its intents for AI seats, and
+the [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickPaladin` is its
+[preset](../dnd-5e-2024.md#presets).
 
 ## Creation and levels
 
@@ -37,9 +38,9 @@ does not depend on the choice.
 - Lay On Hands offers each condition it may end, and spends points only for one the creature touched has.
 - Lay On Hands spends what the Paladin pours, though the creature touched may lack fewer Hit Points.
 - Divine Sense reports the type and place of each Celestial, Fiend and Undead in range as it is used. While it lasts,
-  the Paladin knows where each one in range is, seen or not (`locatesType`). It reads the true creature type, so
-  Nystul's Magic Aura doesn't fool it.
+  the Paladin knows where each one in range is, seen or not (`locatesType`). It is fooled by Arcanist's
+  Magic Aura ([creature types](spells-1.md#creature-types)).
 
-## Not covered
+## What the GM rules
 
-- Divine Sense says nothing of consecrated or desecrated places and objects: that is the GM's.
+- Which places and objects are consecrated or desecrated. Divine Sense says nothing of them.
