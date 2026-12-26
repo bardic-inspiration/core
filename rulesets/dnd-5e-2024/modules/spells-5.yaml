@@ -294,8 +294,8 @@ reactions:
   - on: spell.wounded
     when: "spell.drains"
     do:
-      - call: heal
-        with: { target: caster, amount: "floorDiv(max(0, game.drainFrom - target.hp - target.tempHp), 2)" }
+      - call: healBySpell
+        with: { caster: caster, spell: spell, level: "max(spell.level, caster.castSlot)", target: caster, amount: "floorDiv(max(0, game.drainFrom - target.hp - target.tempHp), 2)" }
 
   # ---- Warding Bond ----
   - on: spell.aimed

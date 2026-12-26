@@ -102,7 +102,7 @@ entries:
   wall-of-stone:
     kind: spell
     fields:
-      { classes: [druid, sorcerer, wizard], name: Wall of Stone, level: 5, school: evocation, form: wall, range: 120, material: true, length: 100, ring: 20, tall: 10, leaves: rock, wallHp: 30, wallAc: 15,
+      { classes: [druid, sorcerer, wizard], name: Wall of Stone, level: 5, school: evocation, form: wall, range: 120, material: true, length: 100, ring: 20, tall: 10, leaves: rock, wallHp: 180, wallAc: 15,
         wallMaterial: stone, save: dex, encloses: true, staysIfHeld: true, concentration: true, lasts: 600 }
   wall-of-force:
     kind: spell

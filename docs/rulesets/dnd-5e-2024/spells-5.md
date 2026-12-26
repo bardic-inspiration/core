@@ -33,4 +33,5 @@ Some are the GM's to run, who names by id a creature, an object or a stat block 
 - **Silence** deafens and silences those wholly inside, and stops no sound that crosses the Sphere from outside.
 - **Tiny Hut** is not opaque from outside.
 - **Teleport** takes creatures, not an unattended object instead of them.
+- **Wall of Stone** is built of its 6-inch panels only, not the thinner, wider kind.
 - **Wind Wall** lifts no loose objects, and **Thunderwave**'s boom tells no one anything.

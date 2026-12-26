@@ -289,8 +289,8 @@ intents:
                   - destroy: ill
               - call: liftCurse
                 with: { target: one }
-              - call: heal
-                with: { target: one, amount: one.hpMax }
+              - call: healBySpell
+                with: { caster: actor, spell: wish, level: slot, target: one, amount: one.hpMax }
           - call: enduresWish
             with: { caster: actor }
       - call: finish

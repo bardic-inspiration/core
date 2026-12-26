@@ -62,6 +62,12 @@ describe('Wall of Ice', () => {
 });
 
 describe('Wall of Stone', () => {
+  it('has 30 Hit Points for each of the 6 inches of a panel', () => {
+    const match = duel(['wall-of-stone'], [], { at: [14, 4] }, { at: [1, 4], fields: { castsAs: 9 } }, { space: wide });
+    raise(match, 'wall-of-stone', [8, 4], 'south', 1);
+    expect(state(match, 'all.thing.map(t, t.hp)[0]')).toBe(180);
+  });
+
   it('lets one it surrounds save to use its Reaction and step out', () => {
     const match = duel(['wall-of-stone'], [20], { at: [8, 4] }, { at: [1, 4], fields: { castsAs: 9 } }, { space: wide });
     raise(match, 'wall-of-stone', [8, 4], 'ring', 1);

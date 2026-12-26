@@ -299,8 +299,8 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.placed && w.spell.storm && w.caster == actor && w.stormTurn < 10)"
         do:
-          - call: takeNumbers
-            with: { caster: work.caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+          - call: takeCasting
+            with: { work: work }
             as: { before: was, numbers: had }
           - call: stormOn
             with: { work: work }
@@ -406,8 +406,8 @@ reactions:
       - each: work
         in: "all.ongoing.filter(w, w.heading.size() > 0 && w.caster == actor && w.surge > 0)"
         do:
-          - call: takeNumbers
-            with: { caster: work.caster, from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]" }
+          - call: takeCasting
+            with: { work: work }
             as: { before: was, numbers: had }
           - call: wash
             with: { work: work }
