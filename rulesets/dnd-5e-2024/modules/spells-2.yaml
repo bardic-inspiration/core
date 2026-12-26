@@ -950,16 +950,8 @@ reactions:
               - let: { stuck: "all.creature.filter(c, !c.defeated && wet.exists(p, overlaps(c.pos, c.takes, p, 1)))" }
               - create: { kind: ongoing, as: floe, fields: { spell: ice, caster: caster, level: level, left: 60, placed: true, origin: origin, aim: origin, cells: wet } }
               - set: { game.ongoings: "game.ongoings + 1" }
-              - set:
-                  floe.laid: wet
-                  floe.wasTerrain: "wet.map(p, cellAt(p).terrain)"
-                  floe.wasObscure: "wet.map(p, cellAt(p).obscure)"
-                  floe.wasLight: "wet.map(p, cellAt(p).light)"
-              - each: square
-                in: wet
-                do:
-                  - at: square
-                    set: { terrain: "'difficult'" }
+              - call: layArea
+                with: { work: floe }
               - each: swimmer
                 in: stuck
                 do:

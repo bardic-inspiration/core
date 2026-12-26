@@ -310,7 +310,7 @@ entries:
   freezing-sphere-ice:
     kind: spell
     fields:
-      { name: Freezing Sphere ice, level: 6, form: area, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
+      { name: Freezing Sphere ice, level: 6, form: area, leaves: difficult, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
   gaseous-form:
     kind: spell
     fields:
