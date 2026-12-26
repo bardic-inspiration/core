@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
 import { captureDecision, firstDifference } from './experience.ts';
 import { behaviorsFor, choose, read as readState, rollSaves } from './helpers.ts';
-import { registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
+import { d20s, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'area', shape: 'cube', size: 15, range: 60, lasts: 600, onAppear: false, ...more } });
@@ -263,7 +263,10 @@ describe('a search', () => {
       rule(match, 'b', 'searchGlyph', { at: cell(7) });
       return match;
     };
-    expect(firstDifference([driver(search('glyph', 5))], [driver(search('nothing', 5))])).toBeNull();
+    const [there, none] = [search('glyph', 5), search('nothing', 5)];
+    expect(firstDifference([driver(there)], [driver(none)])).toBeNull();
+    // A roll is something a creature may be asked about, such as whether to reroll it.
+    expect([d20s(there), d20s(none)]).toEqual([d20s(there), d20s(there)]);
     expect(told(search('glyph', 20), 'glyphs')).toHaveLength(1);
   });
 });
