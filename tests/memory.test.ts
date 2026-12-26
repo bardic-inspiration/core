@@ -37,6 +37,11 @@ function play(scenario: Scenario, behaviors: Behaviors, seed: number, decisions 
   expect(match.log.length).toBeGreaterThan(0);
 }
 
+/** Plays two matches of each scenario. Apart from the test that waits, whose frame would hold the last scenario of a loop. */
+function playEach(tables: { scenario: Scenario | undefined; behaviors: Behaviors }[]): void {
+  for (const { scenario, behaviors } of tables) for (const seed of [1, 2]) play(scenario!, behaviors, seed);
+}
+
 describe('an expression', () => {
   const INT: ValueType = { k: 'int' };
   const registry = compile({ base: tiny() });
@@ -74,15 +79,18 @@ describe('an expression', () => {
 });
 
 describe('a match that is dropped', () => {
-  it('leaves nothing on its ruleset, its scenario or its behaviors', async () => {
-    const tables = [
-      ['dnd-5e-2024', 'mage-duel'], ['dnd-5e-2024', 'pack-ambush'], ['junkyard', 'yard'], ['pathfinder-2e-slice', 'roadside'], ['holdem', 'four-handed'],
-    ].map(([name, scenario]) => {
+  // Several cases, since all of these in one run near a case's time limit.
+  it.each<[string, [string, string][]]>([
+    ['mage-duel', [['dnd-5e-2024', 'mage-duel']]],
+    ['pack-ambush', [['dnd-5e-2024', 'pack-ambush']]],
+    ['of the smaller games', [['junkyard', 'yard'], ['pathfinder-2e-slice', 'roadside'], ['holdem', 'four-handed']]],
+  ])('leaves nothing on its ruleset, its scenario or its behaviors: %s', async (_, played) => {
+    const tables = played.map(([name, scenario]) => {
       const registry = loadRuleset(name);
       return { scenario: loadScenarioFile(registry, name, scenario) as Scenario | undefined, behaviors: behaviorsFor(registry) };
     });
     const [sessions, answers] = [live(Session), live(Answers)];
-    for (const { scenario, behaviors } of tables) for (const seed of [1, 2]) play(scenario!, behaviors, seed);
+    playEach(tables);
     await expectLetGo(Session, sessions);
     // What functions gave about a scenario's map is kept for its next match, and goes with the scenario.
     expect(live(Answers)).toBeGreaterThan(answers);
