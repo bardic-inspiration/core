@@ -270,21 +270,21 @@ How it counts:
 | battleship@0.2.1 | 14 | 0 | 0 | 14 |
 | checkers@0.4.1 | 7 | 11 | 0 | 18 |
 | chess@0.1.1 | 17 | 12 | 0 | 29 |
-| dnd-5e-2024@0.22.0 | 4680 | 23 | 0 | 4703 |
+| dnd-5e-2024@0.22.0 | 4681 | 24 | 0 | 4705 |
 | gin-rummy@0.1.1 | 35 | 5 | 0 | 40 |
 | holdem@0.6.0 | 8 | 40 | 0 | 48 |
 | international-draughts@0.1.1 | 10 | 12 | 0 | 22 |
 | junkyard@0.5.2 | 62 | 11 | 2 | 75 |
-| pathfinder-2e-slice@0.1.0 | 112 | 16 | 0 | 128 |
+| pathfinder-2e-slice@0.1.0 | 112 | 17 | 0 | 129 |
 | seven-card-stud@0.1.1 | 17 | 45 | 0 | 62 |
 | spades@0.1.1 | 28 | 5 | 0 | 33 |
-| **All eleven** | **4990** | **180** | **2** | **5172** |
-| **All but 5e** | **310** | **157** | **2** | **469** |
+| **All eleven** | **4991** | **182** | **2** | **5175** |
+| **All but 5e** | **310** | **158** | **2** | **470** |
 
 What the table does and does not say:
 
-- Ten of the eleven use the kit. Outside 5e the patterns made 157 of 469
-  mechanics (33%). The patterns were drawn from these rulesets, so this
+- Ten of the eleven use the kit. Outside 5e the patterns made 158 of 470
+  mechanics (34%). The patterns were drawn from these rulesets, so this
   measures what they share, not what the kit gives a game it has not seen.
 - 5e is 91% of the mechanics counted, and nearly all of it is declared: a class
   feature, a spell with a rule of its own or a monster's action is written once,
