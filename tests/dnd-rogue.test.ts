@@ -5,7 +5,7 @@ import { loadContent, loadScenario, Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { build, classRegistry, contentFor, creation, exported, hero, levelUp, load, playing, random, type Pick } from './dnd-build.ts';
 import { d20s, fields, offers, rule, signals, table, value, type Table, type Who } from './dnd-table.ts';
-import { choose, rollSaves } from './helpers.ts';
+import { choose, read, rollSaves } from './helpers.ts';
 
 const weapon = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'weapon', fields: { name: id, dice: 1, die: 6, damageType: 'slashing', ...more } });
@@ -302,6 +302,16 @@ describe('what else the class gives', () => {
   it('has Light and Finesse Martial weapons, any language for Thieves’ Cant’s second, and Mastery of two kinds, any changed on a rest', () => {
     const match = pair({ fields: rogue(1) }, {}, []);
     expect([value(match, 'a', 'martialWith["finesse"]'), value(match, 'a', 'martialWith["heavy"]'), value(match, 'a', 'masterySwaps["rogue"]')]).toEqual([true, false, 99]);
+  });
+
+  it('is offered no Mastery of a kind of which the match holds a weapon it may not master', () => {
+    // A Sun Blade is a Longsword with Finesse: the kind stays closed to a Rogue while a plain one is Martial alone.
+    const martial = (id: string, more: Record<string, unknown> = {}) => weapon(id, { category: 'martial', mastery: 'sap', ...more });
+    const match = pair({ fields: rogue(1, { weaponTraining: ['simple'] }) }, {}, [], {
+      entities: [martial('longblade'), martial('sunblade', { base: 'longblade', properties: ['finesse'] }), martial('estoc', { properties: ['finesse'] })],
+    });
+    const offered = read(match.registry, match.scenario, match.state, "masterKinds(all.creature.filter(c, c.id == 'a').first(), 'rogue')");
+    expect(offered).toEqual(['estoc']);
   });
 
   it('has Stroke of Luck again after a Short Rest', () => {
