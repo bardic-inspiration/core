@@ -24,7 +24,7 @@ it can't talk its way past.
   rulesets (such as the tick fixture) are in `tests/fixtures/`.
 - The shipped rulesets under `rulesets/` are test data too. `npm run check`
   compiles every one, loads every map and scenario, plays every scenario, and
-  compares play with the recorded matches in `data/` before the tests run
+  compares play with the recorded matches in `data/`, beside the tests
   ([`scripts/check.ts`](../scripts/check.ts)).
 - A golden hash or a recorded match is never updated to hide a disclosure:
   regenerate one only for a change in play that was meant.
@@ -245,89 +245,61 @@ about an afternoon.
 6. Save the counts as JSON from a script in the repo, with the date and
    commit, so the next round can rerun it.
 
-#### Worked example: the five shipped rulesets
+#### Worked example: the shipped rulesets
 
 Counted by [`scripts/count-mechanics.ts`](../scripts/count-mechanics.ts) on
-2026-12-22 (the 5e row on 2026-12-25), for the ruleset versions in the
-table. Run it with
+2026-12-26, for the ruleset versions in the table. Run it with
 `node --experimental-strip-types --no-warnings scripts/count-mechanics.ts`.
 
 How it counts:
 
 - **Written** is the number of entries of the kinds in step 2 in the
-  ruleset's own `ruleset.yaml` and modules (parsed with `yaml`). Extensions, behavior
-  sets, maps and scenarios are not counted.
-- **Composed** is the compiled count (`loadProject`, standard kit, no
-  extensions) minus the written count, for each kind of entry. A ruleset with
-  no `uses:` composes 0, which the script's output shows for three of the five.
+  ruleset's own `ruleset.yaml` and modules. Extensions, behavior sets, maps,
+  content and scenarios are not counted, and neither are globals.
+- **Composed** is the compiled count (standard kit, no extensions) minus the
+  written count, for each kind of entry.
 - **By hand** is a short list in the script: the written entries that spell
   out what a pattern emits, each named. It is a judgement from reading the
-  files for the six patterns' shapes (`pool`, `budget`, `check`, `duration`,
-  `slots`, `stacking`), not a computation. Someone else could judge a
-  different entry to be a pattern's shape; the list is there to be disputed.
-  Those entries are taken out of Declared.
-- **Core change** cannot be counted from a ruleset's files. It is listed
-  below by name, from the history, not counted.
+  files, not a computation, and the list is there to be disputed. Those
+  entries are taken out of Declared.
+- **Core change** cannot be counted from a ruleset's files. It is named
+  below, not counted.
 
 | Ruleset @ version | Declared | Composed | By hand | Total |
 |---|---|---|---|---|
 | battleship@0.2.1 | 14 | 0 | 0 | 14 |
-| checkers@0.4.0 | 15 | 0 | 0 | 15 |
-| dnd-5e-2024@0.9.0 | 197 | 23 | 0 | 220 |
-| holdem@0.5.1 | 41 | 0 | 0 | 41 |
-| junkyard@0.5.1 | 65 | 8 | 2 | 75 |
-| **All five** | **332** | **31** | **2** | **365** |
+| checkers@0.4.1 | 7 | 11 | 0 | 18 |
+| chess@0.1.1 | 17 | 12 | 0 | 29 |
+| dnd-5e-2024@0.22.0 | 4682 | 23 | 0 | 4705 |
+| gin-rummy@0.1.1 | 35 | 5 | 0 | 40 |
+| holdem@0.6.0 | 8 | 40 | 0 | 48 |
+| international-draughts@0.1.1 | 10 | 12 | 0 | 22 |
+| junkyard@0.5.2 | 62 | 11 | 2 | 75 |
+| pathfinder-2e-slice@0.1.0 | 112 | 16 | 0 | 128 |
+| seven-card-stud@0.1.1 | 17 | 45 | 0 | 62 |
+| spades@0.1.1 | 28 | 5 | 0 | 33 |
+| **All eleven** | **4992** | **180** | **2** | **5174** |
+| **All but 5e** | **310** | **157** | **2** | **469** |
 
 What the table does and does not say:
 
-- Two rulesets use the kit: the 5e ruleset (10 `uses:` entries, 23 composed
-  mechanics) and the junkyard (2 entries, 8 composed: its `charge` pool and its
-  `armor` stacking). The junkyard declares the pool's field again to make it
-  public, so that field counts as declared. The 5e ruleset likewise declares
-  its pool's field, four budgets and a relation again to say `carry`.
-- The junkyard writes its slots by hand (`mounts` and the check on it, 2). The
+- Ten of the eleven use the kit. Outside 5e the patterns made 157 of 469
+  mechanics (33%). The patterns were drawn from these rulesets, so this
+  measures what they share, not what the kit gives a game it has not seen.
+- 5e is 91% of the mechanics counted, and nearly all of it is declared: a class
+  feature, a spell with a rule of its own or a monster's action is written once,
+  for one game. Read the other ten apart from it.
+- The junkyard writes its slots by hand (`mounts` and the check on it). The
   `slots` pattern makes a relation, and an agent cannot read one
-  ([`format.md`](format.md) "Patterns"). Of the 33 mechanics
-  that have a pattern's shape (31 composed, 2 by hand), the patterns made 31.
-  That is the whole case for or against the kit in this set, from two
-  rulesets.
+  ([`format.md`](format.md) "Patterns").
+- By hand counts only what an existing pattern could have made. The Pathfinder
+  slice and 5e both write lasting effects, sight and damage in a shape that no
+  pattern makes, and those count as declared.
 - One core change is named: public kinds, which Checkers needed (every piece
-  is public, and an offer reads the board directly; #137). This round did not
-  audit whether any other core change was driven by a ruleset, so the Core change bucket is
-  not a complete count, and no fraction "without a new primitive" is claimed
-  for this set.
-- Declared dominates (276 of 315), but most of it was never a candidate for a
-  pattern: intents, procedures and reports are written per game. The counts
-  say how the five were written, not how much of an unseen game would be.
-- The five are the baseline. The next round selects a disjoint set of
-  rulesets, counts it the same way, and compares.
-
-#### Second round: six more rulesets
-
-Counted by the same script on 2026-12-25, for the six rulesets the first round
-does not hold.
-
-| Ruleset @ version | Declared | Composed | By hand | Total |
-|---|---|---|---|---|
-| chess@0.1.1 | 17 | 12 | 0 | 29 |
-| gin-rummy@0.1.1 | 35 | 5 | 0 | 40 |
-| international-draughts@0.1.1 | 10 | 12 | 0 | 22 |
-| pathfinder-2e-slice@0.1.0 | 112 | 16 | 0 | 128 |
-| seven-card-stud@0.1.1 | 17 | 44 | 0 | 61 |
-| spades@0.1.1 | 28 | 5 | 0 | 33 |
-| **All six** | **219** | **94** | **0** | **313** |
-
-- All six use the kit. The patterns made 94 of 313 mechanics (30%), against 31
-  of 365 (8%) in the first round. Many of these patterns were drawn from the
-  rulesets counted here or their neighbours, so this measures what they share,
-  not what the kit gives a game it has not seen.
-- A global is not a mechanic in this count, so what `quietCount`, `blocked` and
-  `repetition` declare as globals is left out.
-- By hand is 0 by the script's list, which names no entry of these six. The
-  Pathfinder slice writes lasting effects, sight and damage in a shape the 5e
-  ruleset also writes, which no pattern makes.
-- Core changes were not audited, so no fraction "without a new primitive" is
-  claimed.
+  is public, and an offer reads the board directly; #137). No other core change
+  has been audited, so no fraction "without a new primitive" is claimed.
+- These rulesets are the baseline. The next round selects a disjoint set,
+  counts it the same way, and compares.
 
 ### 2. An AI author on unseen rules
 
@@ -406,8 +378,8 @@ would settle. A round is recorded as above, and none of them gates a release.
 
 | Experiment | What a round would settle |
 |---|---|
-| **Composing, next round.** Select a larger set of rulesets disjoint from the five, count it the way the worked example does, and compare ([above](#worked-example-the-five-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's patterns serve them or only the 5e ruleset; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
-| **Composing, the core-change bucket.** Audit every core change of the plan for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
+| **Composing, next round.** Select a larger set of rulesets disjoint from those counted, count it the way the worked example does, and compare ([above](#worked-example-the-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's patterns serve them or only the rulesets they were drawn from; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
+| **Composing, the core-change bucket.** Audit every core change since format 4 for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
 | **Authoring.** Run each arm on cases with independent tests ([2](#2-an-ai-author-on-unseen-rules)); no arm has been run. | Whether an AI author needs fewer corrections with core than with a general-purpose tool, and how often a ruleset compiles and still plays wrongly. |
 | **Reading.** Run a reader through a trace ([3](#3-a-human-reader-checking-a-result)); no reader has been run. | Whether a person can say from the declarations alone who learns what and when, and which kinds of difference (offer, report, state, end, roll use) they miss. |
 

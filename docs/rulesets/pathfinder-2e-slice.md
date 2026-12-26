@@ -40,7 +40,7 @@ repository's MIT license. The notice and the attribution are in
 - **Other actions.** Trip, which needs a free hand; Demoralize, once against
   each creature; Raise a Shield.
 - **Reactions.** Reactive Strike at a creature that moves out of a square in
-  reach, shoots or casts, where a critical hit loses a spell. Shield Block.
+  reach, stands up, shoots or casts, where a critical hit loses a spell. Shield Block.
 - **Conditions.** Frightened lowers every check and DC by its value and drops by
   1 at the end of each turn. A hero brought to 0 Hit Points falls prone and
   dying, checks each turn to recover, dies at dying 4, and is wounded once it

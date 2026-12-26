@@ -1,7 +1,9 @@
 # Spells, Shocking Grasp to Zone of Truth
 
-Part of [D&D 5e](../dnd-5e-2024.md). The rules that belong to one spell, or to a few alike, for the spells of this range.
-The [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
+Part of [D&D 5e](../dnd-5e-2024.md). The spells of this range, but for those in [`spells-plain-b`](spells-plain-b.md),
+most of them content alone, and those in [`content/spells.yaml`](../../../rulesets/dnd-5e-2024/content/spells.yaml).
+Their entries are in [`content/spells-5.yaml`](../../../rulesets/dnd-5e-2024/content/spells-5.yaml), their rules in
+the modules below, and the [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
 
 | Module | Spells |
 |---|---|
@@ -11,21 +13,20 @@ The [ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is model
 | [`spells-5-great`](../../../rulesets/dnd-5e-2024/modules/spells-5-great.yaml) | Storm of Vengeance, Symbol, Time Stop, True Polymorph, Tsunami and Wind Walk |
 | [`spells-5-wish`](../../../rulesets/dnd-5e-2024/modules/spells-5-wish.yaml) | Wish and Simulacrum |
 
-The spells are in [`content/spells-5.yaml`](../../../rulesets/dnd-5e-2024/content/spells-5.yaml). Silent Image, Spirit
-Guardians, Wall of Force and Wall of Stone are in [`content/spells.yaml`](../../../rulesets/dnd-5e-2024/content/spells.yaml).
-
 ## Cast by an intent of its own
 
 A spell of form `own` is not offered by the casting intents. Its rule casts it: `raiseHut`, `raiseTsunami`,
 `questionCorpse`, `shapeStone`, `teleport`, `wordOfRecall`, `animateObject`, `makeSimulacrum` and the Wish intents.
 Some are the GM's to run, who names by id a creature, an object or a stat block that no agent could.
 
-## Where play is simpler than the table's
+## Where play is simpler than at a table
 
 - **Wish** is cast with `castWish`, which asks what for: one of the intents of the menu `wishes`, or `takeBack`. It
   duplicates a spell aimed at creatures (`wishSpell`, then `wishAt` for the creature) or at a place (`wishPlace`, then
-  `placeAt`). It does not duplicate a
-  spell of form `own`, `ward` or `counter`. Its immunity (`wishImmunity`, then `wishAgainst` for the spell) is to a spell, not to another magical effect.
+  `placeAt`). It does not duplicate what is cast on a hit or a trigger (a smite, Shield, Counterspell, Feather Fall),
+  Dimension Door, Dispel Magic, Druidcraft, Elementalism, Enlarge/Reduce, Fire Storm, a spell that raises the dead, or
+  one of form `own`. Its immunity (`wishImmunity`, then `wishAgainst` for the spell) is to a spell, not to another
+  magical effect.
 - **True Polymorph** into a creature of any kind is `polymorphInto`, the GM's. `castShape` offers the Wolf and an
   object, since an agent reads no stat block. An object made of a creature is nowhere until the spell ends, and one turned
   into a creature is `animateObject`, the GM's.
