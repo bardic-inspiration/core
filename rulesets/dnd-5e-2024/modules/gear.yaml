@@ -175,6 +175,9 @@ kinds:
       tethers: { type: bool, default: false, doc: What it catches is held until freed. }
       bindDc: { type: int, default: 0, doc: "The check that binds a creature with it, or 0." }
       bindSkill: { type: skill, default: athletics }
+      bindsHelpless: { type: bool, default: false, doc: "It goes on one that is Incapacitated with no check, and on nobody else. Its user names who else may take it off." }
+      bindsPlanes: { type: bool, default: false, doc: The bound can't teleport or travel to another plane. }
+      burstEvery: { type: int, default: 0, doc: "Seconds between two tries to burst it, or 0 for no limit." }
       escapeDc: { type: int, default: 0 }
       escapeSkill: { type: skill, default: athletics }
       escapeDamage: { type: int, default: 0, doc: Damage each failed escape deals. }
@@ -266,12 +269,17 @@ kinds:
       lockDc: { type: int, default: 0 }
       othersFree: { type: bool, default: false }
       shackled: { type: bool, default: false }
+      bindsPlanes: { type: bool, default: false }
+      openers: { type: list<string>, default: [], carry: true, doc: Ids of those who can take it off with a Utilize action. }
+      burstEvery: { type: int, default: 0 }
+      burstAfter: { type: int, default: 0, carry: true, doc: "`game.time` before which it can't be burst again." }
       coats: { type: string, default: "", doc: A weapon's id or a kind of ammunition. }
       poisonDie: { type: int, default: 4 }
       shots: { type: int, default: 0 }
 
   creature:
     derived:
+      planeBound: { sources: { shackles: "self.effects.size() > 0 && self.effects.exists(e, e.bindsPlanes)" } }
       lamps:
         type: list<weapon>
         value: "self.held.filter(w, w.id in self.ablaze && (w.brightRadius > 0 || w.dimRadius > 0))"
@@ -375,7 +383,11 @@ reports:
   bound:
     recall: false
     subject: creature
-    fields: { burstable: bool, lockable: bool, others: bool }
+    fields: { burstable: bool, lockable: bool, others: bool, escapable: bool, opens: bool }
+  # Whom the user of shackles may still name, told before it is asked.
+  openers:
+    recall: false
+    fields: { who: "list<string>" }
 
 signals:
   dawn.broke: { params: {} }
@@ -411,7 +423,9 @@ reactions:
                   key: seen.id
                   subject: seen
                   with:
-                    burstable: "seen.effects.exists(e, e.bond && e.burstDc > 0)"
+                    burstable: "seen.effects.exists(e, e.bond && e.burstDc > 0 && game.time >= e.burstAfter)"
+                    escapable: "seen.effects.exists(e, e.bond && e.escapeDc > 0)"
+                    opens: "seen.effects.exists(e, e.bond && who.id in e.openers)"
                     lockable: "seen.effects.exists(e, e.bond && e.lockDc > 0)"
                     others: "seen.effects.exists(e, e.bond && e.othersFree)"
             else:
@@ -437,6 +451,11 @@ reactions:
             in: body.holds
             do:
               - observe: { to: who, report: spoils, key: "body.id + '/' + thing.id", with: { of: body.id, thing: thing.id, name: "thingName(who, thing)", category: thing.category, weight: thing.heft } }
+  - on: spell.arriving
+    doc: Shackles that hold a creature to its plane stop a teleport, and no step through an open portal.
+    when: "who.effects.size() > 0 && who.planeBound && !game.portal"
+    do:
+      - let: { stopped: true }
   - on: item.parted
     doc: What an item was doing for its bearer ends, and the bearer is told no more of it.
     do:
@@ -905,7 +924,7 @@ procedures:
             ladder: item.ladder
             throwRange: item.throwRange
             spreadRange: item.spreadRange
-            binds: "item.bindDc > 0"
+            binds: "item.bindDc > 0 || item.bindsHelpless"
             tool: item.tool
             lit: item.lit
             burns: item.burns
@@ -1306,7 +1325,9 @@ procedures:
           kind: effect
           as: tie
           fields:
-            condition: "((legs && !item.shackles) || item.fixed) ? 'restrained' : 'none'"
+            condition: "((legs && !item.shackles && !item.bindsHelpless) || item.fixed) ? 'restrained' : 'none'"
+            bindsPlanes: item.bindsPlanes
+            burstEvery: item.burstEvery
             source: by
             bond: true
             item: item.id
@@ -1323,10 +1344,31 @@ procedures:
         do:
           - unlink: { rel: holds, from: owner, to: item }
           - withdraw: { to: owner, report: gear, key: item.id }
-      - if: "(legs && !item.shackles) || item.fixed"
+      - if: item.bindsHelpless
+        then:
+          - call: nameOpeners
+            with: { by: by, target: target, tie: tie }
+      - if: "(legs && !item.shackles && !item.bindsHelpless) || item.fixed"
         then:
           - emit: condition.gained
             with: { target: target, condition: "'restrained'" }
+
+  nameOpeners:
+    doc: The user of shackles names, one at a time, who besides itself may take them off.
+    params: { by: creature, target: creature, tie: effect }
+    do:
+      - let: { openers: "[by.id]", open: "by.sees.filter(c, c.id != by.id && c.id != target.id && !c.defeated).map(c, c.id)" }
+      - while: "open.size() > 0"
+        do:
+          - observe: { to: by, report: openers, key: "'openers'", with: { who: open } }
+          - prompt:
+              agent: by
+              offer: [naming]
+              as: { chose: named }
+              default: { named: "''" }
+          - let: { openers: "chose == '' ? openers : openers + [chose]", open: "chose == '' ? [] : open.filter(i, i != chose)" }
+      - withdraw: { to: by, report: openers, key: "'openers'" }
+      - set: { tie.openers: openers }
 
   untie:
     doc: A binding ends, and what bound is in the hands of whoever undid it.
@@ -1925,7 +1967,9 @@ intents:
         with: { who: actor }
 
   bind:
-    doc: Bind a Grappled, Incapacitated or Restrained creature within 5 feet, as a Utilize action.
+    doc: >-
+      Bind a Grappled, Incapacitated or Restrained creature within 5 feet, as a Utilize action. What goes on the helpless
+      with no check needs one that is Incapacitated.
     actor: creature
     gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
     params:
@@ -1949,16 +1993,20 @@ intents:
             do:
               - if: >-
                   mayAct(actor, 'utilize') && atFeet(actor, victim, 5)
-                    && ('grappled' in victim.conditions || victim.incapacitated || victim.restrained)
+                    && (victim.incapacitated || (!thing.bindsHelpless && ('grappled' in victim.conditions || victim.restrained)))
                     && tables.sizeRank[victim.curSize] <= tables.sizeRank[thing.bindsUpTo]
                     && tables.sizeRank[victim.curSize] >= tables.sizeRank[thing.bindsFrom]
                 then:
                   - call: takeAction
                     with: { who: actor, kind: "'utilize'" }
-                  - call: abilityTest
-                    with: { creature: actor, ability: "tables.skillAbility[thing.bindSkill]", skills: "[thing.bindSkill]", dc: thing.bindDc, advantage: false, disadvantage: false }
-                    as: { success: success }
-                  - if: success
+                  - let: { on: true }
+                  - if: "!thing.bindsHelpless"
+                    then:
+                      - call: abilityTest
+                        with: { creature: actor, ability: "tables.skillAbility[thing.bindSkill]", skills: "[thing.bindSkill]", dc: thing.bindDc, advantage: false, disadvantage: false }
+                        as: { success: success }
+                      - let: { on: success }
+                  - if: on
                     then:
                       - each: still
                         in: "[thing]"
@@ -1976,7 +2024,7 @@ intents:
         type: string
         contact: bound
         in: >-
-          reports.me[0].fields.able ? reports.bound.filter(b, b.key == reports.known[0].fields.self
+          reports.me[0].fields.able ? reports.bound.filter(b, (b.key == reports.known[0].fields.self && b.fields.escapable)
             || (b.fields.others && reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
     gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may)"
     effects:
@@ -1987,7 +2035,7 @@ intents:
             then:
               - let: { done: false }
               - each: tie
-                in: "caught.effects.filter(e, e.bond && (caught == actor || e.othersFree))"
+                in: "caught.effects.filter(e, e.bond && e.escapeDc > 0 && (caught == actor || e.othersFree))"
                 do:
                   - if: "!done"
                     then:
@@ -2009,6 +2057,47 @@ intents:
       - call: refresh
         with: { who: actor }
 
+  unshackle:
+    doc: "A Utilize action to take off shackles it put on, or was named for by the one who did, from a creature within 5 feet."
+    actor: creature
+    params:
+      who:
+        type: string
+        contact: bound
+        in: >-
+          reports.me[0].fields.able ? reports.bound.filter(b, b.fields.opens && reports.contact.exists(c, c.key == b.key
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5)).map(b, b.key) : []
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
+    effects:
+      - each: caught
+        in: "targets(who).filter(c, atFeet(actor, c, 5))"
+        do:
+          - call: takeAction
+            with: { who: actor, kind: "'utilize'" }
+          - each: tie
+            in: "caught.effects.filter(e, e.bond && actor.id in e.openers)"
+            do:
+              - call: untie
+                with: { who: actor, bond: tie }
+      - call: refresh
+        with: { who: actor }
+
+  nameKeeper:
+    doc: Name one more creature that may take the shackles off.
+    actor: creature
+    returns: { named: string }
+    params:
+      target: { type: string, contact: contact, in: "reports.openers[0].fields.who" }
+    effects:
+      - let: { named: target }
+
+  nameNoMore:
+    doc: Nobody else may take them off.
+    actor: creature
+    returns: { named: string }
+    effects:
+      - let: { named: "''" }
+
   burst:
     doc: An action and a Strength (Athletics) check to break what binds it, which destroys it.
     actor: creature
@@ -2016,7 +2105,7 @@ intents:
     effects:
       - let: { done: false }
       - each: tie
-        in: "actor.effects.filter(e, e.bond && e.burstDc > 0)"
+        in: "actor.effects.filter(e, e.bond && e.burstDc > 0 && game.time >= e.burstAfter)"
         do:
           - if: "!done && mayAct(actor, 'other')"
             then:
@@ -2036,6 +2125,10 @@ intents:
                         do:
                           - destroy: rope
                   - destroy: tie
+                else:
+                  - if: "tie.burstEvery > 0"
+                    then:
+                      - set: { tie.burstAfter: "game.time + tie.burstEvery" }
       - call: refresh
         with: { who: actor }
 
@@ -2773,6 +2866,7 @@ intents:
                 with: { creature: actor, levels: 1 }
 
 menus:
-  turn: [dropItem, giveItem, takeFrom]
+  turn: [dropItem, giveItem, takeFrom, unshackle]
   handed: [acceptItem, declineItem]
+  naming: [nameKeeper, nameNoMore]
   intercepting: [takeShot, letShot]

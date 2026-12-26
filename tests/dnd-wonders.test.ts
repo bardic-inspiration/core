@@ -273,9 +273,115 @@ describe('spells and bonds', () => {
     expect(fields(match, 'b').hp).toBe(value(match, 'b', 'hpMax'));
   });
 
-  it('binds a Large or smaller Incapacitated creature with Dimensional Shackles', () => {
-    const match = bearing(['dimensional-shackles'], {}, { fields: { size: 'large' } }, { rolls: [] });
-    rule(match, 'b', 'inflict', { condition: 'incapacitated', by: '', lasts: 0 });
-    expect(offers(match)).toContain('bind');
+});
+
+describe('Dimensional Shackles', () => {
+  const HELD = 'dimensional-shackles';
+  const STEP = { id: 's', kind: 'spell', fields: { name: 's', level: 1, form: 'step', range: 30, time: 'bonus', classes: ['wizard'] } };
+  const bonds = (match: Match) => value(match, 'b', 'effects.filter(e, e.bond).size()');
+  /** `a` binds `b`, and names `named` among those who may take the shackles off. */
+  function bound(b: Partial<Who> = {}, named: string[] = [], options: Table = {}, more: Who[] = []) {
+    const match = table([{ id: 'a' }, { id: 'b', ...b, fields: { hitDice: 20, ...b.fields } }, ...more], {
+      ...options, entities: [...from(HELD), ...(options.entities ?? [])], links: [{ rel: 'holds', from: 'a', to: HELD }, ...(options.links ?? [])],
+    });
+    rule(match, 'b', 'inflict', { condition: 'incapacitated', by: '', lasts: 6 });
+    act(match, 'a', 'bind', { item: HELD, target: 'b', legs: false });
+    for (const one of named) act(match, 'a', 'nameKeeper', { target: one });
+    if (match.request().options.some((o) => o.intent === 'nameNoMore')) act(match, 'a', 'nameNoMore');
+    match.advance();
+    return match;
+  }
+
+  it('go with no check on an Incapacitated creature from Small to Large, and on no Grappled one', () => {
+    const on = ['tiny', 'small', 'large', 'huge'].map((size) => {
+      const match = bound({ fields: { size } });
+      return [size, bonds(match), fields(match, 'a').action];
+    });
+    expect(on).toEqual([['tiny', 0, 1], ['small', 1, 0], ['large', 1, 0], ['huge', 0, 1]]);
+    const grappled = bearing([HELD]);
+    rule(grappled, 'b', 'inflict', { condition: 'grappled', by: 'a', lasts: 0 });
+    act(grappled, 'a', 'bind', { item: HELD, target: 'b', legs: false });
+    expect(bonds(grappled)).toBe(0);
+  });
+
+  it('hamper neither attacks nor steps, whatever they are put on', () => {
+    const match = bound({ wields: ['club'] });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'attack', { target: 'a', weapon: 'club' });
+    expect([signals(match, 'd20.rolled').find((s) => s.test === 'attack')!.mode, value(match, 'b', 'speedNow')]).toEqual([0, 30]);
+  });
+
+  it('stop a teleport', () => {
+    const at = (shackled: boolean) => {
+      const match = table([{ id: 'b', knows: ['s'], at: [2, 2], fields: { castsAs: 5 } }, { id: 'a', at: [3, 2] }], { entities: [STEP, ...from(HELD)], links: [{ rel: 'holds', from: 'a', to: HELD }] });
+      if (shackled) {
+        rule(match, 'b', 'inflict', { condition: 'incapacitated', by: '', lasts: 6 });
+        act(match, 'b', 'endTurn');
+        act(match, 'a', 'bind', { item: HELD, target: 'b', legs: false });
+        act(match, 'a', 'endTurn');
+      }
+      act(match, 'b', 'castStep', { spell: 's', to: { x: 6, y: 2, z: 0 } });
+      match.advance();
+      return (fields(match, 'b').pos as { x: number }).x;
+    };
+    expect([at(false), at(true)]).toEqual([6, 2]);
+  });
+
+  it('stop Etherealness, Blink and Plane Shift, and not a step through an open portal', () => {
+    const TIE = { entities: [{ id: 'tie', kind: 'effect', fields: { source: 'b', bond: true, bindsPlanes: true } }], links: [{ rel: 'affects', from: 'tie', to: 'a' }] };
+    const cast = (spell: string, tied: boolean) => {
+      const match = table([{ id: 'a', at: [1, 2], knows: [spell], fields: { castsAs: 20, noMaterial: true } }, { id: 'b', at: [8, 2] }], {
+        rolls: [6], entities: [{ from: spell }, { id: 'fork', kind: 'item', fields: { name: 'fork', componentFor: spell } }, ...(tied ? TIE.entities : [])], links: [{ rel: 'holds', from: 'a', to: 'fork' }, ...(tied ? TIE.links : [])],
+      });
+      act(match, 'a', spell === 'plane-shift' ? 'shiftPlanes' : 'cast', { spell });
+      if (spell === 'blink') act(match, 'a', 'endTurn');
+      return fields(match, 'a').plane;
+    };
+    expect(['etherealness', 'blink', 'plane-shift'].map((spell) => [cast(spell, false), cast(spell, true)])).toEqual([['ethereal', 'material'], ['ethereal', 'material'], ['away', 'material']]);
+    const circle = (portal: boolean) => {
+      const match = table([{ id: 'a', at: [3, 2] }, { id: 'b', at: [8, 2] }], {
+        entities: [...TIE.entities, { id: 'ring', kind: 'spell', fields: { name: 'ring', level: 5, form: 'area', shape: 'sphere', size: 5, triggers: ['enter'], portal } },
+          { id: 'work', kind: 'ongoing', fields: { spell: 'ring', caster: 'b', level: 5, placed: true, aim: [5, 2, 0], origin: [5, 2, 0], leadsTo: [[12, 2, 0]] } }],
+        links: TIE.links,
+      });
+      act(match, 'a', 'move', { mode: 'walk', to: { x: 4, y: 2, z: 0 } });
+      match.advance();
+      return (fields(match, 'a').pos as { x: number }).x;
+    };
+    expect([circle(false), circle(true)]).toEqual([4, 12]);
+  });
+
+  it('come off by a Utilize action of whoever put them on or was named, and of nobody else', () => {
+    const C: Who = { id: 'c', at: [2, 3] };
+    for (const [named, may] of [[['c'], true], [[], false]] as const) {
+      const match = bound({}, [...named], {}, [C]);
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'endTurn');
+      expect([named, offers(match).includes('unshackle')]).toEqual([named, may]);
+      act(match, 'c', 'endTurn');
+      act(match, 'a', 'unshackle', { who: 'b' });
+      expect([bonds(match), value(match, 'a', 'holds.size()'), fields(match, 'a').action]).toEqual([0, 1, 0]);
+    }
+  });
+
+  it('break by a DC 30 Strength (Athletics) check, tried once in 30 days, and are destroyed', () => {
+    const strong = { fields: { ability: { ...BASE.ability, str: 30 } } };
+    const match = bound(strong, [], { rolls: [19, 20] });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'endTurn');
+    expect(offers(match)).not.toContain('escape');
+    act(match, 'b', 'burst');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'endTurn');
+    expect([bonds(match), offers(match).includes('burst')]).toEqual([1, false]);
+    rule(match, 'b', 'advanceTime', { seconds: 30 * 86400 });
+    act(match, 'b', 'dash');
+    act(match, 'b', 'endTurn');
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'burst');
+    expect([bonds(match), match.state.entities[HELD]]).toEqual([0, undefined]);
   });
 });

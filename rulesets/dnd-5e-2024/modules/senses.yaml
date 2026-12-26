@@ -157,7 +157,7 @@ reactions:
           - unlink: { rel: watches, from: caster, to: seen }
   - on: spell.aimed
     doc: Sent to another plane, a creature is there until the spell ends. Sent away, it can do nothing there.
-    when: "hit && spell.toPlane != 'material' && !target.defeated"
+    when: "hit && spell.toPlane != 'material' && !target.defeated && !(spell.willing && target.planeBound)"
     do:
       - set: { target.plane: spell.toPlane }
       - create:

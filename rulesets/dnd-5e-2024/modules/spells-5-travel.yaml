@@ -223,8 +223,10 @@ reactions:
     do:
       - if: "work.leadsTo.size() > 0"
         then:
+          - set: { game.portal: true }
           - call: arrive
             with: { who: target, to: "work.leadsTo[0]" }
+          - set: { game.portal: false }
         else:
           - call: away
             with: { who: target }
@@ -398,7 +400,7 @@ intents:
                       - roll: { as: which, d: 8 }
                       - let: { miles: far, way: "['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'][which - 1]" }
                   - each: traveller
-                    in: "all.creature.filter(c, c.id in party && !c.defeated)"
+                    in: "all.creature.filter(c, c.id in party && !c.defeated && !c.planeBound)"
                     do:
                       - observe: { to: traveller, report: arrival, key: "'arrival'", with: { outcome: how, miles: miles, direction: way } }
                       - call: away

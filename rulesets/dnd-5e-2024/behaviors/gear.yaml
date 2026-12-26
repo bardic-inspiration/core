@@ -14,6 +14,10 @@ behaviors:
       escape: "who == reports.known[0].fields.self ? 90 : -1"
       burst: 80
       pickBond: "who == reports.known[0].fields.self ? 90 : -1"
+      # Its own side may take off what it puts on.
+      nameKeeper: "friend(target) ? 10 : -1"
+      nameNoMore: 0
+      unshackle: "friend(who) ? 90 : -1"
       endEffect: -1
       tossStone: -1
       seizeStones: -1

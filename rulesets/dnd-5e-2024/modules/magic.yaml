@@ -373,6 +373,7 @@ functions:
 
 globals:
   saveFailed: { type: bool, default: false, doc: "The target of the spell being resolved has already failed its one save." }
+  portal: { type: bool, default: false, doc: "The creature about to arrive goes through a portal that stands open, not by a teleport of its own." }
   inert: { type: bool, default: false, doc: "The casting under way is only stored, so it lasts for nothing and takes no Concentration." }
   spellWards: { type: int, default: 0, doc: "How many creatures have immunity to some spell, so that `spell.touching` is asked about each." }
   unheld: { type: bool, default: false, doc: "The casting under way takes no Concentration, as an item may say." }
@@ -422,6 +423,7 @@ kinds:
       castPicked: { type: list<damageType>, default: [], carry: true, doc: "The damage type chosen for it, where the spell leaves one to choose." }
     derived:
       breathesWater: { type: bool, combine: any, sources: { none: "false" }, doc: "It breathes under water. A module adds a source." }
+      planeBound: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't teleport or travel to another plane. A module adds a source." }
       shapesSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change what its spells do, so `spell.shaping`, `spell.rolled`, `spell.healing` and `spell.finished` are emitted for it." }
       # What a feature makes of a casting before it is offered. `fitsSpells` is what makes the first five be read.
       fitsSpells: { type: bool, combine: any, sources: { none: "false" }, doc: "A feature may change the range, casting time, level or origin of its spells now, so it is told what they are (`fitted`)." }
@@ -859,7 +861,9 @@ signals:
   spell.arriving:
     params: { who: creature, from: cell, to: cell }
     returns: { stopped: bool }
-    doc: A creature is about to teleport, or come back from another plane. A reaction may stop it.
+    doc: >-
+      A creature is about to teleport, or come back from another plane. A reaction may stop it, and lets one pass that goes
+      through an open portal (`game.portal`).
   spell.touching:
     params: { caster: creature, spell: spell, level: int, target: creature }
     returns: { blocked: bool, shows: wardShow }

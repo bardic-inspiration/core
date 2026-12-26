@@ -47,7 +47,7 @@ entries:
     fields: { name: Ring of Spell Turning, attunement: true, category: ring, rarity: legendary, slot: ring, turnsSpells: true }
   dimensional-shackles:
     kind: item
-    fields: { name: Dimensional Shackles, category: wondrous, rarity: rare, bindDc: 13, bindSkill: sleightOfHand, escapeSkill: athletics, escapeDc: 30, burstDc: 30, shackles: true, bindsUpTo: large, bindsFrom: small, weight: 6 }
+    fields: { name: Dimensional Shackles, category: wondrous, rarity: rare, bindsHelpless: true, bindsPlanes: true, burstDc: 30, burstEvery: 2592000, bindsUpTo: large, bindsFrom: small, weight: 6 }
   berserker-axe:
     kind: weapon
     fields: { name: Berserker Axe, base: greataxe, category: martial, properties: [heavy, twoHanded], mastery: cleave, die: 12, damageType: slashing, bonus: 1, weight: 7, attunement: true, cursed: true, rarity: rare, magical: true, wonders: [berserker] }
