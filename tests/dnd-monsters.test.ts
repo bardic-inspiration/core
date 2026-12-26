@@ -1855,3 +1855,22 @@ describe('an Ice Spear', () => {
     expect(offered(match, 'move')).toBe(0);
   });
 });
+
+describe('a golem that goes berserk', () => {
+  const STATS = { id: 'madness', kind: 'statBlock', fields: { name: 'golem', size: 'large', cr: '16', hitDice: 24, ac: 20, speed: 30, ability: { str: 24, dex: 9, con: 20, int: 3, wis: 11, cha: 1 }, traits: ['berserk'] } };
+  const golem = (hp: number | undefined, rolls: number[]) =>
+    table([{ id: 'a', at: [3, 2], fields: { statBlock: ['madness'], ...(hp ? { hp } : {}) } }, { id: 'b', at: [8, 2] }], { rolls, blocks: [STATS] });
+  const at = (match: Match) => (fields(match, 'a').pos as { x: number }).x;
+
+  it('attacks the nearest creature from a turn it starts Bloodied, on a 6, and is played no more once it is whole', () => {
+    const match = golem(20, [6, 2, 1, 1, 1, 1, 1, 1]);
+    expect([at(match), signals(match, 'attack.rolled').length, fields(match, 'a').movement]).toEqual([6, 1, 0]);
+    rule(match, 'a', 'mend', { amount: 500 });
+    turn(match, 'a', 'b');
+    expect([fields(match, 'a').maddened, fields(match, 'a').movement]).toEqual([false, 30]);
+  });
+
+  it('keeps its own turn on any other roll, or while it is not Bloodied', () => {
+    expect([at(golem(20, [5])), at(golem(undefined, []))]).toEqual([3, 3]);
+  });
+});

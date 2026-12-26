@@ -179,6 +179,9 @@ turn makes a Constitution save against that DC as the turn ends, or it is freed 
 
 A turn that an `incorporeal` creature ends inside an object costs it 1d10 Force damage.
 
+A `berserk` creature that starts a turn Bloodied rolls a d6, and on a 6 attacks the nearest creature it sees or hears
+on each of its turns (`runAmok`), until it starts one Bloodied no longer. No shipped stat block has the trait.
+
 ## What is left out
 
 The ledger's `stubbed` and `excluded` monster units, each with its reason.

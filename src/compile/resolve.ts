@@ -455,23 +455,32 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
   };
   registerFunctions(env, spaceNow, vertical);
 
-  // A cell's layer values, typed from the declarations, so `cellAt(c).terain` fails the build.
+  // A cell's layer values, typed from the declarations, so `cellAt(c).terain` fails the build. It reads them through
+  // getters: copying them all for each call takes ten times as long once a ruleset has more than about 25 layers.
   class CellData {
-    constructor(values: Record<string, unknown>) {
-      Object.assign(this, values);
+    readonly #values: Readonly<Record<string, unknown>>;
+    constructor(values: Readonly<Record<string, unknown>>) {
+      this.#values = values;
     }
+    static read(cell: CellData, layer: string): unknown {
+      return cell.#values[layer];
+    }
+  }
+  for (const layer of registry.cellLayers.keys()) {
+    Object.defineProperty(CellData.prototype, layer, { get(this: CellData) { return CellData.read(this, layer); }, enumerable: true });
   }
   env.registerType('CellData', {
     ctor: CellData, fields: Object.fromEntries([...registry.cellLayers.values()].map((layer) => [layer.name, celType(layer.type)])),
   } as never);
   // A request's map holds the public layers alone, so a cell has a value only for the layers it is given.
-  registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()]
+  const layerValues = (values: Readonly<Record<string, unknown>>): Record<string, unknown> => Object.fromEntries([...registry.cellLayers.values()]
     .filter((layer) => Object.hasOwn(values, layer.name))
-    .map((layer) => [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
-  // What a cell holds is one object until play writes to that cell, and rules ask about one cell many times. Cells never
-  // written to can share that object, and the library takes one object for equal to itself, so each call gives its own
-  // copy: whether two cells hold alike would tell of a private layer.
-  const cellsRead = new WeakMap<object, CellData>();
+    .map((layer) => [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]]));
+  registry.cellData = (values) => new CellData(layerValues(values));
+  // What a cell holds is one record until play writes to that cell, and rules ask about one cell many times. Cells never
+  // written to can share that record, and the library takes one object for equal to itself, so each call gives an object
+  // of its own: whether two cells hold alike would tell of a private layer.
+  const cellsRead = new WeakMap<object, Record<string, unknown>>();
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
     const ctx = spaceNow();
     const at = plain(cell);
@@ -480,8 +489,8 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     }
     const values = ctx.cellAt(at);
     let data = cellsRead.get(values);
-    if (data === undefined) cellsRead.set(values, data = registry.cellData(values) as CellData);
-    return new CellData(data as Record<string, unknown>);
+    if (data === undefined) cellsRead.set(values, data = layerValues(values));
+    return new CellData(data);
   }) as never, SYNC);
 
   type Self = { $s: Session; id: string };

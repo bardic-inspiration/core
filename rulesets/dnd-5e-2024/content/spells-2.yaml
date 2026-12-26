@@ -28,11 +28,11 @@ entries:
   darkness:
     kind: spell
     fields:
-      { classes: [sorcerer, warlock, wizard], name: Darkness, level: 2, school: evocation, form: area, shape: sphere, size: 15, range: 60, somatic: false, material: true, gloom: true, concentration: true, lasts: 600 }
+      { classes: [sorcerer, warlock, wizard], name: Darkness, level: 2, school: evocation, form: area, shape: sphere, size: 15, range: 60, somatic: false, material: true, gloom: true, concentration: true, onThings: true, lasts: 600 }
   daylight:
     kind: spell
     fields:
-      { classes: [cleric, druid, paladin, ranger, sorcerer], name: Daylight, level: 3, school: evocation, form: area, shape: sphere, size: 60, range: 60, illumines: true, sunlight: true, lasts: 3600 }
+      { classes: [cleric, druid, paladin, ranger, sorcerer], name: Daylight, level: 3, school: evocation, form: area, shape: sphere, size: 60, range: 60, illumines: true, sunlight: true, onThings: true, lasts: 3600 }
   death-ward:
     kind: spell
     fields:
@@ -170,7 +170,7 @@ entries:
   earthquake:
     kind: spell
     fields:
-      { classes: [cleric, druid, sorcerer], name: Earthquake, level: 8, school: transmutation, form: area, shape: sphere, size: 100, range: 500, material: true, save: dex, leaves: difficult, concentration: true, lasts: 60 }
+      { classes: [cleric, druid, sorcerer], name: Earthquake, level: 8, school: transmutation, form: area, shape: sphere, size: 100, range: 500, material: true, save: dex, leaves: difficult, leavesOf: earth, concentration: true, lasts: 60 }
   eldritch-blast:
     kind: spell
     fields:
@@ -314,7 +314,7 @@ entries:
   forbiddance:
     kind: spell
     fields:
-      { classes: [cleric], name: Forbiddance, level: 6, school: abjuration, form: area, shape: cube, size: 200, range: 5, material: true, component: true, castSeconds: 600, ritual: true, onAppear: false, designates: true, triggers: [enter, endTurn], dice: 0, die: 10, damageTypes: [radiant, necrotic], seals: true, permanentAfter: 30, lasts: 86400 }
+      { classes: [cleric], name: Forbiddance, level: 6, school: abjuration, form: area, shape: cube, size: 200, range: 5, material: true, component: true, castSeconds: 600, ritual: true, onAppear: false, designates: true, triggers: [enter, endTurn], areaLimit: entry, dice: 0, die: 10, damageTypes: [radiant, necrotic], seals: true, permanentAfter: 30, lasts: 86400 }
   forcecage-cage:
     kind: spell
     fields:
@@ -343,7 +343,7 @@ entries:
   freezing-sphere-ice:
     kind: spell
     fields:
-      { name: Freezing Sphere ice, level: 6, school: evocation, form: area, leaves: difficult, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
+      { name: Freezing Sphere ice, level: 6, school: evocation, form: area, leaves: difficult, leavesOf: ice, shape: cube, size: 30, save: str, applies: restrained, escapes: true, lasts: 60 }
   gaseous-form:
     kind: spell
     fields:
@@ -456,7 +456,7 @@ entries:
   steed-celestial:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, noForm: true, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, hooved: true, size: large, creatureType: celestial, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-celestial }
   steed-slam-fey:
@@ -465,7 +465,7 @@ entries:
   steed-fey:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, hooved: true, size: large, creatureType: fey, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fey }
   steed-slam-fiend:
@@ -474,7 +474,7 @@ entries:
   steed-fiend:
     kind: statBlock
     fields:
-      { name: Otherworldly Steed, noForm: true, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
+      { name: Otherworldly Steed, noForm: true, hooved: true, size: large, creatureType: fiend, cr: "0", hitDice: 2, ac: 10, speed: 60, ability: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 } }
     links:
       - { rel: strikes, to: steed-slam-fiend }
   dragon-rend:

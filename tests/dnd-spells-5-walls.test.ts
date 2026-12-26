@@ -16,8 +16,8 @@ function raise(match: Match, spell: string, at: [number, number], run: string, s
 const wide = { width: 16, height: 9, levels: 4 };
 
 describe('Wall of Fire', () => {
-  const fire = (side: number, rolls: number[] = []) => {
-    const match = duel(['wall-of-fire'], rolls, { at: [10, 4] }, { at: [1, 4], fields: { castsAs: 9 } }, { space: wide });
+  const fire = (side: number, rolls: number[] = [], hitDice = 4) => {
+    const match = duel(['wall-of-fire'], rolls, { at: [10, 4], fields: { hitDice } }, { at: [1, 4], fields: { castsAs: 9 } }, { space: wide });
     raise(match, 'wall-of-fire', [8, 4], 'south', side);
     passTurn(match, 'a');
     return match;
@@ -36,6 +36,22 @@ describe('Wall of Fire', () => {
     const match = fire(1, [3, 3, 3, 3, 3, 20]);
     passTurn(match, 'b');
     expect([lost(match, 'b'), signals(match, 'save.rolled').filter((s) => s.creature === 'b').length]).toEqual([15, 0]);
+  });
+
+  // It runs with its side to the west, so nothing but the wall itself burns b, who starts two squares east of it.
+  const walk = (match: Match, ...xs: number[]) => xs.forEach((x) => act(match, 'b', 'move', { to: { x, y: 4, z: 0 } }));
+  it('burns one that comes into it and again as that one ends its turn there', () => {
+    const match = fire(-1, Array(10).fill(3), 20);
+    walk(match, 9, 8);
+    expect(lost(match, 'b')).toBe(15);
+    passTurn(match, 'b');
+    expect(lost(match, 'b')).toBe(30);
+  });
+
+  it('burns one that comes into it twice on a turn only the first time', () => {
+    const match = fire(-1, Array(10).fill(3), 20);
+    walk(match, 9, 8, 9, 8);
+    expect(lost(match, 'b')).toBe(15);
   });
 
   it('is opaque', () => {

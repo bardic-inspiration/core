@@ -2,8 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
-import { read as readState } from './helpers.ts';
-import { fields, rule, table, time, value, type Table, type Who } from './dnd-table.ts';
+import { readContent } from '../src/load.ts';
+import { read as readState, refusal } from './helpers.ts';
+import { fields, registry, rule, table, time, value, type Table, type Who } from './dnd-table.ts';
 
 const item = (id: string, from = id, fieldsOf: Record<string, unknown> = {}) => ({ id, from, fields: fieldsOf });
 const holds = (who: string, ...to: string[]) => to.map((id) => ({ rel: 'holds', from: who, to: id }));
@@ -132,6 +133,26 @@ describe('crafting', () => {
     expect([value(match, 'a', 'wields.map(w, w.id)'), value(match, 'a', 'dons.map(w, w.id)')]).toEqual([['mace'], ['mail']]);
   });
 
+  it('makes each weapon and armor of the content with the tools the SRD gives for it, a Shield apart', () => {
+    const makers = (id: string) => value(market([], {}, { entities: [{ from: id }] as never, links: [{ rel: 'wields', from: 'a', to: id }] }), 'a', 'wields[0].makers');
+    expect([makers('longsword'), makers('quarterstaff'), makers('whip'), makers('longbow'), makers('pistol')])
+      .toEqual([['smiths'], ['carpenters', 'woodcarvers'], ['leatherworkers'], ['woodcarvers'], ['tinkers']]);
+    const { entries } = readContent(registry, 'dnd-5e-2024');
+    const untooled = [...entries].filter(([, e]) => (e.kind === 'weapon' || e.kind === 'armor') && (e.fields.price as number) > 0 && !e.fields.craftTool).map(([id]) => id);
+    expect(untooled).toEqual(['shield-armor']);
+  });
+
+  it('makes a magic weapon with the tool of the plain one it is built on, which is paid for or used up', () => {
+    const smithy = (links: Record<string, unknown>[] = []) => market(['smiths-tools'], smith({ skills: ['arcana'], purse: purse(1000) }),
+      { entities: [{ from: 'longsword' }, { from: 'longsword-plus-1' }] as never, links });
+    const bought = smithy();
+    rule(bought, 'a', 'craft', { thing: 'longsword-plus-1', base: '' });
+    expect(coins(bought).gp).toBe(1000 - 200 - 15);
+    const owned = smithy([{ rel: 'wields', from: 'a', to: 'longsword' }]);
+    rule(owned, 'a', 'craft', { thing: 'longsword-plus-1', base: 'longsword' });
+    expect([coins(owned).gp, value(owned, 'a', 'wields.size()')]).toEqual([800, 0]);
+  });
+
   it('brews a Potion of Healing with a Herbalism Kit for 25 GP and a day', () => {
     const match = market(['herbalism-kit'], { toolTraining: ['herbalism'], purse: purse(30) }, { entities: [item('potion-of-healing')] });
     rule(match, 'a', 'craft', { thing: 'potion-of-healing', base: '' });
@@ -216,6 +237,28 @@ describe('crafting', () => {
     expect([worth({ rarity: 'rare' }), worth({ rarity: 'rare', consumable: true }), worth({ rarity: 'rare', price: 150000 }), worth({ rarity: 'artifact' })])
       .toEqual([400000, 200000, 550000, -1]);
     expect(worth({ rarity: 'common', consumable: true, category: 'scroll', scrollSpell: 'bolt' })).toBe(3000);
+  });
+});
+
+describe('the magic items of the content', () => {
+  const { entries } = readContent(registry, 'dnd-5e-2024');
+
+  it('each have a rarity, and a category where they are items', () => {
+    const bare = [...entries].filter(([, e]) => (e.fields.attunement || e.fields.magical || e.fields.wonders || e.fields.bonus) && ['item', 'weapon', 'armor'].includes(e.kind)
+      && (!e.fields.rarity || (e.kind === 'item' && !e.fields.category))).map(([id]) => id);
+    expect(bare).toEqual([]);
+  });
+
+  it('sell for half of what their rarity makes them worth, a weapon with the plain one it is built on', () => {
+    const match = market(['ring-of-warmth'], {}, { entities: [{ from: 'longsword' }, { from: 'longsword-plus-1' }] as never, links: [{ rel: 'wields', from: 'a', to: 'longsword-plus-1' }] });
+    rule(match, 'a', 'sell', { thing: 'ring-of-warmth' });
+    expect(coins(match).gp).toBe(200);
+    rule(match, 'a', 'sell', { thing: 'longsword-plus-1' });
+    expect([value(match, 'a', 'wealth'), value(match, 'a', 'wields.size()')]).toEqual([20000 + 20000 + 750, 0]);
+  });
+
+  it('let one cloak work at a time', () => {
+    expect(refusal(() => market(['cloak-of-elvenkind', 'cloak-of-displacement']))).toMatch(/one each of footwear/);
   });
 });
 

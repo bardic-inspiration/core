@@ -581,7 +581,7 @@ describe('the shipped behaviors', () => {
 describe('the public layers', () => {
   it('are those whose every cell anyone who looks may know', () => {
     const layers = Object.entries(registry.space!.layers!).filter(([, layer]) => layer.public).map(([name]) => name).sort();
-    expect(layers).toEqual(['cover', 'drag', 'gloom', 'grip', 'hindering', 'ice', 'light', 'low', 'obscure', 'sunlit', 'terrain']);
+    expect(layers).toEqual(['cover', 'drag', 'gloom', 'grip', 'hindering', 'ice', 'light', 'low', 'made', 'obscure', 'sunlit', 'terrain']);
   });
 });
 

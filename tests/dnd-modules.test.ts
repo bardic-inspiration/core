@@ -35,7 +35,7 @@ describe('the modules of dnd-5e-2024', () => {
       'item-spells': ['core', 'equipment', 'combat', 'magic', 'characters', 'gear', 'trade'], 'spell-move': ['core', 'equipment', 'combat', 'magic', 'gear'], revival: ['core', 'equipment', 'combat', 'magic', 'toolbox'],
       'spell-rules': ['core', 'equipment', 'combat', 'magic', 'gear', 'toolbox'], 'item-powers': ['core', 'equipment', 'combat', 'magic', 'gear', 'trade', 'item-spells'],
       feats: ['core', 'equipment', 'combat', 'magic', 'characters', 'item-spells'], origins: ['core', 'equipment', 'combat', 'magic', 'characters', 'item-spells', 'feats'],
-      wonders: ['core', 'equipment', 'combat', 'magic', 'characters', 'gear', 'item-powers'],
+      wonders: ['core', 'equipment', 'combat', 'magic', 'characters', 'lasting', 'spell-move', 'gear', 'item-powers', 'item-spells', 'spells-3'],
       walls: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'], granted: ['core', 'equipment', 'combat', 'magic', 'lasting', 'gear', 'toolbox', 'spell-move'],
       readied: ['core', 'equipment', 'combat', 'magic', 'lasting'], wards: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'],
       spellcraft: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones'], senses: ['core', 'equipment', 'combat', 'magic', 'lasting', 'zones', 'spell-move'],

@@ -219,4 +219,4 @@ entries:
   # What Phantom Steed calls: a Riding Horse with a Speed of 100 feet.
   phantom-steed-stats:
     kind: statBlock
-    fields: { name: Phantom Steed, noForm: true, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 100, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }
+    fields: { name: Phantom Steed, noForm: true, hooved: true, creatureType: beast, size: large, cr: "1/4", hitDice: 2, ac: 11, speed: 100, ability: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 } }

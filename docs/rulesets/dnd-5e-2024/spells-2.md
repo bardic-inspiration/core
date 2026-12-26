@@ -46,8 +46,7 @@ A familiar takes one of the forms the spell calls, or any other Beast of Challen
 0 that a catalogue offers, as a Celestial, Fey or Fiend; a Druid's Wild Companion is Fey alone. A casting that spends a slot is
 offered with the lowest one that can pay, since a higher one does nothing more. What it wields and carries stays in
 its space when it goes. So does a magic item of a creature Disintegrate turns to
-dust. An item lies as a `parcel`, which a creature within 5 feet takes up with
-`gatherItem`.
+dust. What it leaves lies as anything dropped does, to be picked up.
 
 ## Light and magical darkness
 
@@ -55,6 +54,12 @@ Darkness ends the light of a spell of level 2 or lower where that light meets it
 point, an object or a creature that bears it, and Daylight ends magical darkness of level 3 or lower. It makes no
 difference which was there first, or which of them moved: `contendLights` asks whenever one is placed or shifted, a spell
 gives a creature light, one that bears it moves, or a rule says that light is somewhere new (`light.shed`).
+
+Each may be cast on a loose object (`onThings`). Where one lies within range and in sight, the caster is asked which, or
+the point, and the area is then an Emanation from that object, which goes where the object goes, lying or in a Mage Hand.
+`coverArea`, the GM's, covers the object with something opaque or uncovers it, and nothing comes from a covered one. No
+creature can carry one of the map's things, so none takes the area about in its hand. An object of more than one cell is
+measured from its first, and a weapon or item lying on the ground is not offered.
 
 ## Dispel Magic
 

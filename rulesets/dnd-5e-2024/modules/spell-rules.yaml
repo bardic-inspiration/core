@@ -104,7 +104,6 @@ reactions:
         then:
           - call: liftCurse
             with: { target: target }
-          - set: { target.attuned: "target.attuned.filter(i, !target.holds.exists(j, j.id == i && j.cursed))" }
       - if: "spell.applies != 'none' && spell.escapes"
         then:
           - each: held
@@ -353,7 +352,7 @@ intents:
         type: string
         contact: contact
         in: >-
-          cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.fields.seen && !c.fields.down && c.key != reports.known[0].fields.self
+          reports.looseMark.size() == 0 ? [] : cel.bind(me, reports.me[0].fields, reports.contact.filter(c, c.fields.seen && !c.fields.down && c.key != reports.known[0].fields.self
             && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= ([0] + reports.looseMark.map(m, m.fields.feet)).max()
             && clearLine(me.pos, me.takes, c.fields.pos, c.fields.takes)).map(c, c.key))
     gate: "reports.looseMark.size() > 0 && reports.me[0].fields.bonus > 0 && reports.me[0].fields.able"

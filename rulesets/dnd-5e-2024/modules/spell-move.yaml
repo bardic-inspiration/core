@@ -45,6 +45,72 @@ functions:
     value: "!all.patch.exists(g, g.cells.exists(x, overlaps(at, side, x, 1)))"
 
 procedures:
+  runAmok:
+    doc: >-
+      The turn of a creature that attacks whatever is nearest to it, friend or foe, that it sees or hears: it moves as close
+      as it can and takes the Attack action, with a weapon of `arms` where it can use one. `prey` is whom it is after, which
+      it leaves only when that one is dead or lost to it, and '' for no one yet. A turn that reaches no one is over.
+    params: { who: creature, arms: list<weapon>, prey: string }
+    returns: { prey: string }
+    do:
+      - let: { going: "!who.defeated && who.able", struck: false }
+      - while: going
+        do:
+          - let: { going: false, about: "all.creature.filter(c, c.id != who.id && !c.defeated && knowsOf(who, c))" }
+          - if: "about.size() > 0 && !about.exists(c, c.id == prey)"
+            then:
+              - let: { least: "about.map(c, feetBetween(who.pos, who.takes, c.pos, c.takes)).min()" }
+              - let: { nearest: "about.filter(c, feetBetween(who.pos, who.takes, c.pos, c.takes) == least)", pick: 1 }
+              - if: "nearest.size() > 1"
+                then:
+                  - roll: { as: chance, d: "nearest.size()" }
+                  - let: { pick: chance }
+              - let: { prey: "nearest[pick - 1].id" }
+          - each: victim
+            in: "about.filter(c, c.id == prey)"
+            do:
+              - call: drive
+                with: { who: who, from: victim, toward: true }
+              - let:
+                  blades: "who.shaped ? [] : arms.filter(w, who.wields.exists(o, o.id == w.id) && !(w.id in who.hilts) && !(bothHands(w, who.mounted) && who.shieldHeld))"
+                  own: "who.attacks.filter(a, !a.ranged)"
+                  barred: "who.inForce.exists(e, e.condition == 'charmed' && 'charmed' in who.conditions && e.source == victim)"
+              - let: { reach: "blades.size() > 0 ? blades[0].meleeReach : own.size() > 0 ? own[0].reach : 5" }
+              - if: >-
+                  !who.defeated && who.able && !victim.defeated && !barred && atFeet(who, victim, reach)
+                    && clearLine(who.pos, who.takes, victim.pos, victim.takes)
+                    && (who.attacksLeft > 0 || who.routine.size() > 0 || mayAct(who, 'attack'))
+                then:
+                  - let: { going: true, struck: true }
+                  - call: payAttack
+                    with: { who: who, parts: "blades.size() > 0 ? [blades[0].id, 'weapon'] : own.size() > 0 ? [own[0].id, 'own'] : ['unarmed']" }
+                    as: { paid: paid }
+                  - if: "!paid"
+                    then:
+                      - let: { going: false }
+                    else:
+                      - if: "blades.size() > 0"
+                        then:
+                          - call: ready
+                            with: { who: who, weapon: "blades[0]" }
+                          - call: strike
+                            with: { attacker: who, weapon: "blades[0]", target: victim, bare: false }
+                        else:
+                          - if: "own.size() > 0"
+                            then:
+                              - call: maul
+                                with: { attacker: who, attack: "own[0]", target: victim }
+                            else:
+                              - call: unarmedStrike
+                                with: { attacker: who, target: victim }
+      - if: "all.creature.exists(c, c.id == prey && !c.defeated)"
+        then:
+          - set: { who.movement: 0 }
+      - set: { who.action: 0, who.attacksLeft: 0 }
+      - if: "!struck"
+        then:
+          - set: { who.bonus: 0 }
+
   drive:
     doc: >-
       Moves a creature as far from another as its movement takes it, or as near to it, by the cheapest way there that

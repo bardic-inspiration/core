@@ -1,0 +1,423 @@
+# Each sentence of the SRD 5.2.1 text (CC-BY-4.0; see README.md) of each magic item the content ships, and the ledger
+# units that hold it. A table's row is one clause. Of an entry for several items, only the shipped one's text is here.
+# tests/dnd-magic-item-clauses.test.ts holds the list to the content and to the ledger.
+items:
+  chain-mail-plus-1:
+    srd: "Armor, +1, +2, or +3"
+    page: 210
+    clauses:
+      - ["You have a bonus to Armor Class while wearing this armor.", [item.bonus.armor-class, item.category.armor-worn]]
+      - ["The bonus is determined by its rarity.", [item.bonus.armor-class, item.category.armor-worn]]
+  arrow-catching-shield:
+    srd: "Arrow-Catching Shield"
+    page: 211
+    clauses:
+      - ["You gain a +2 bonus to Armor Class against ranged attack rolls while you wield this Shield.", [item.arrow-catching-shield.ranged-ac]]
+      - ["This bonus is in addition to the Shield’s normal bonus to AC.", [item.arrow-catching-shield.ranged-ac]]
+      - ["Whenever an attacker makes a ranged attack roll against a target within 5 feet of you, you can take a Reaction to become the target of the attack instead.", [item.defense.reaction-become-target]]
+  berserker-axe:
+    srd: "Berserker Axe"
+    page: 213
+    clauses:
+      - ["You gain a +1 bonus to attack rolls and damage rolls made with this magic weapon.", [item.bonus.weapon]]
+      - ["In addition, while you are attuned to this weapon, your Hit Point maximum increases by 1 for each level you have attained.", [item.berserker-axe.hp-maximum]]
+      - ["Curse.", [item.berserker-axe.keep-weapon, item.curse.attunement-locked]]
+      - ["This weapon is cursed, and becoming attuned to it extends the curse to you.", [item.berserker-axe.keep-weapon, item.curse.attunement-locked]]
+      - ["As long as you remain cursed, you are unwilling to part with the weapon, keeping it within reach at all times.", [item.berserker-axe.keep-weapon]]
+      - ["You also have Disadvantage on attack rolls with weapons other than this one.", [item.berserker-axe.keep-weapon]]
+      - ["Whenever another creature damages you while the weapon is in your possession, you must succeed on a DC 15 Wisdom saving throw or go berserk.", [item.berserker-axe.berserk]]
+      - ["This berserk state ends when you start your turn and there are no creatures within 60 feet of you that you can see or hear.", [item.berserker-axe.berserk]]
+      - ["While berserk, you regard the creature nearest to you that you can see or hear as your enemy.", [item.berserker-axe.nearest]]
+      - ["If there are multiple possible creatures, choose one at random.", [item.berserker-axe.nearest]]
+      - ["On each of your turns, you must move as close to the creature as possible and take the Attack action, targeting the creature.", [item.berserker-axe.nearest]]
+      - ["If you’re unable to get close enough to the creature to attack it with the weapon, your turn ends after you’ve used up all your available movement.", [item.berserker-axe.nearest]]
+      - ["If the creature dies or can no longer be seen or heard by you, the next nearest creature that you can see or hear becomes your new target.", [item.berserker-axe.nearest]]
+  boots-of-speed:
+    srd: "Boots of Speed"
+    page: 214
+    clauses:
+      - ["While you wear these boots, you can take a Bonus Action to click the boots’ heels together.", [item.boots-speed.duration]]
+      - ["If you do, the boots double your Speed, and any creature that makes an Opportunity Attack against you has Disadvantage on the attack roll.", [item.boots-speed.double-speed, item.boots-speed.opportunity]]
+      - ["If you click your heels together again, you end the effect.", [item.boots-speed.duration]]
+      - ["When you’ve used the boots’ property for a total of 10 minutes, the magic ceases to function for you until you finish a Long Rest.", [item.boots-speed.duration, item.use.total-duration]]
+  boots-of-striding-and-springing:
+    srd: "Boots of Striding and Springing"
+    page: 214
+    clauses:
+      - ["While you wear these boots, your Speed becomes 30 feet unless your Speed is higher, and your Speed isn’t reduced by you carrying weight in excess of your carrying capacity or wearing Heavy Armor.", [item.boots-striding.speed-floor, item.boots-striding.unslowed]]
+      - ["Once on each of your turns, you can jump up to 30 feet by spending only 10 feet of movement.", [item.boots-striding.jump]]
+  boots-of-the-winterlands:
+    srd: "Boots of the Winterlands"
+    page: 214
+    clauses:
+      - ["These furred boots are snug and feel warm.", [item.description.lore]]
+      - ["While wearing them, you gain the following benefits.", [item.defense.resistance, item.boots-winterlands.cold-tolerance, item.boots-winterlands.strider]]
+      - ["Cold Resistance.", [item.defense.resistance]]
+      - ["You have Resistance to Cold damage and can tolerate temperatures of 0 degrees Fahrenheit or lower without any additional protection.", [item.defense.resistance, item.boots-winterlands.cold-tolerance]]
+      - ["Winter Strider.", [item.boots-winterlands.strider]]
+      - ["You ignore Difficult Terrain created by ice or snow.", [item.boots-winterlands.strider]]
+  bracers-of-archery:
+    srd: "Bracers of Archery"
+    page: 214
+    clauses:
+      - ["While wearing these bracers, you have proficiency with the Longbow and Shortbow, and you gain a +2 bonus to damage rolls made with such weapons.", [item.bracers-archery.proficiency, item.bracers-archery.damage]]
+  bracers-of-defense:
+    srd: "Bracers of Defense"
+    page: 214
+    clauses:
+      - ["While wearing these bracers, you gain a +2 bonus to Armor Class if you are wearing no armor and using no Shield.", [item.bonus.armor-class, item.bracers-defense.unarmored-only]]
+  brooch-of-shielding:
+    srd: "Brooch of Shielding"
+    page: 214
+    clauses:
+      - ["While wearing this brooch, you have Resistance to Force damage, and you have Immunity to damage from the Magic Missile spell.", [item.defense.resistance, item.brooch-shielding.magic-missile]]
+  cloak-of-displacement:
+    srd: "Cloak of Displacement"
+    page: 215
+    clauses:
+      - ["While you wear this cloak, it magically projects an illusion that makes you appear to be standing in a place near your actual location, causing any creature to have Disadvantage on attack rolls against you.", [item.defense.attackers-disadvantage]]
+      - ["If you take damage, the property ceases to function until the start of your next turn.", [item.cloak-displacement.suppressed]]
+      - ["This property is suppressed while your Speed is 0.", [item.cloak-displacement.suppressed]]
+  cloak-of-elvenkind:
+    srd: "Cloak of Elvenkind"
+    page: 215
+    clauses:
+      - ["While you wear this cloak, Wisdom (Perception) checks made to perceive you have Disadvantage, and you have Advantage on Dexterity (Stealth) checks.", [item.cloak-elvenkind.hard-to-perceive, item.check.advantage]]
+  dagger-of-venom:
+    srd: "Dagger of Venom"
+    page: 216
+    clauses:
+      - ["You gain a +1 bonus to attack rolls and damage rolls made with this magic weapon.", [item.bonus.weapon]]
+      - ["You can take a Bonus Action to magically coat the blade with poison.", [item.dagger-venom.coating]]
+      - ["The poison remains for 1 minute or until an attack using this weapon hits a creature.", [item.dagger-venom.coating]]
+      - ["That creature must succeed on a DC 15 Constitution saving throw or take 2d10 Poison damage and have the Poisoned condition for 1 minute.", [item.dagger-venom.coating]]
+      - ["The weapon can’t be used this way again until the next dawn.", [item.dagger-venom.coating]]
+  dimensional-shackles:
+    srd: "Dimensional Shackles"
+    page: 218
+    clauses:
+      - ["You can take a Utilize action to place these shackles on a creature that has the Incapacitated condition.", [item.dimensional-shackles.apply]]
+      - ["The shackles adjust to fit a creature of Small to Large size.", [item.dimensional-shackles.apply]]
+      - ["The shackles prevent a creature bound by them from using any method of extradimensional movement, including teleportation or travel to a different plane of existence.", [item.dimensional-shackles.no-teleport]]
+      - ["They don’t prevent the creature from passing through an interdimensional portal.", [item.dimensional-shackles.no-teleport]]
+      - ["You and any creature you designate when you use the shackles can take a Utilize action to remove them.", [item.dimensional-shackles.remove]]
+      - ["Once every 30 days, the bound creature can make a DC 30 Strength (Athletics) check.", [item.dimensional-shackles.escape-limit]]
+      - ["On a successful check, the creature breaks free and destroys the shackles.", [item.dimensional-shackles.escape-limit]]
+  dragon-slayer:
+    srd: "Dragon Slayer"
+    page: 219
+    clauses:
+      - ["You gain a +1 bonus to attack rolls and damage rolls made with this magic weapon.", [item.bonus.weapon]]
+      - ["The weapon deals an extra 3d6 damage of the weapon’s type if the target is a Dragon.", [item.dragon-slayer.dice]]
+  flame-tongue:
+    srd: "Flame Tongue"
+    page: 223
+    clauses:
+      - ["While holding this magic weapon, you can take a Bonus Action and use a command word to cause flames to engulf the damage-dealing part of the weapon.", [item.flame-tongue.flames]]
+      - ["These flames shed Bright Light in a 40-foot radius and Dim Light for an additional 40 feet.", [item.flame-tongue.flames]]
+      - ["While the weapon is ablaze, it deals an extra 2d6 Fire damage on a hit.", [item.flame-tongue.flames]]
+      - ["The flames last until you take a Bonus Action to issue the command again or until you drop, stow, or sheathe the weapon.", [item.flame-tongue.flames]]
+  gauntlets-of-ogre-power:
+    srd: "Gauntlets of Ogre Power"
+    page: 223
+    clauses:
+      - ["Your Strength is 19 while you wear these gauntlets.", [item.ability.set-score]]
+      - ["They have no effect on you if your Strength is 19 or higher without them.", [item.ability.set-score]]
+  gloves-of-thievery:
+    srd: "Gloves of Thievery"
+    page: 224
+    clauses:
+      - ["These gloves are imperceptible while worn.", [item.gloves-thievery.imperceptible]]
+      - ["While wearing them, you gain a +5 bonus to Dexterity (Sleight of Hand) checks.", [item.check.bonus]]
+  holy-avenger:
+    srd: "Holy Avenger"
+    page: 226
+    clauses:
+      - ["You gain a +3 bonus to attack rolls and damage rolls made with this magic weapon.", [item.bonus.weapon]]
+      - ["When you hit a Fiend or an Undead with it, that creature takes an extra 2d10 Radiant damage.", [item.damage.extra-vs-creature-type]]
+      - ["While you hold the drawn weapon, it creates a 10-foot Emanation originating from you.", [item.holy-avenger.aura]]
+      - ["You and all creatures Friendly to you in the Emanation have Advantage on saving throws against spells and other magical effects.", [item.holy-avenger.aura]]
+      - ["If you have 17 or more levels in the Paladin class, the size of the Emanation increases to 30 feet.", [item.holy-avenger.aura]]
+  horseshoes-of-speed:
+    srd: "Horseshoes of Speed"
+    page: 227
+    clauses:
+      - ["These horseshoes come in a set of four.", [item.horseshoes-speed.affix]]
+      - ["As a Magic action, you can touch one of the horseshoes to the hoof of a horse or similar creature, whereupon the horseshoe affixes itself to the hoof.", [item.horseshoes-speed.affix]]
+      - ["Removing a horseshoe also takes a Magic action.", [item.horseshoes-speed.affix]]
+      - ["While all four horseshoes are attached to the same creature, its Speed is increased by 30 feet.", [item.horseshoes-speed.speed]]
+  ioun-stone-of-strength:
+    srd: "Ioun Stone"
+    page: 227
+    clauses:
+      - ["Roughly marble sized, Ioun Stones are named after Ioun, a god of knowledge and prophecy revered on some worlds.", [item.description.lore]]
+      - ["Many types of Ioun Stones exist, each type a distinct combination of shape and color.", [item.description.lore]]
+      - ["When you take a Magic action to toss an Ioun Stone into the air, the stone orbits your head at a distance of 1d3 feet, conferring its benefit to you while doing so.", [item.ioun.orbit]]
+      - ["You can have up to three Ioun Stones orbiting your head at the same time.", [item.ioun.orbit]]
+      - ["Each Ioun Stone orbiting your head is considered to be an object you are wearing.", [item.ioun.orbit]]
+      - ["The orbiting stone avoids contact with other creatures and objects, adjusting its orbit to avoid collisions and thwarting all attempts by other creatures to attack or snatch it.", [item.ioun.orbit]]
+      - ["As a Utilize action, you can seize and stow any number of Ioun Stones orbiting your head.", [item.ioun.stow]]
+      - ["If your Attunement to an Ioun Stone ends while it’s orbiting your head, the stone falls as though you had dropped it.", [item.ioun.stow]]
+      - ["The type of stone determines its rarity and effects.", [item.description.lore]]
+      - ["Strength (Very Rare).", [item.ability.increase-score]]
+      - ["Your Strength increases by 2, to a maximum of 20, while this pale blue rhomboid orbits your head.", [item.ability.increase-score]]
+  mace-of-terror:
+    srd: "Mace of Terror"
+    page: 229
+    clauses:
+      - ["This magic weapon has 3 charges and regains 1d3 expended charges daily at dawn.", [item.charges.regain-dawn, item.mace-terror.wave]]
+      - ["While holding the weapon, you can take a Magic action and expend 1 charge to release a wave of terror from it.", [item.mace-terror.wave]]
+      - ["Each creature of your choice within 30 feet of you must succeed on a DC 15 Wisdom saving throw or have the Frightened condition for 1 minute.", [item.mace-terror.wave]]
+      - ["While Frightened in this way, a creature must spend its turns trying to move as far away from you as it can, and it can’t make Opportunity Attacks.", [item.mace-terror.flee]]
+      - ["For its action, it can use only the Dash action or try to escape from an effect that prevents it from moving.", [item.mace-terror.flee]]
+      - ["If it has nowhere it can move, the creature can take the Dodge action.", [item.mace-terror.flee]]
+      - ["At the end of each of its turns, a creature repeats the save, ending the effect on itself on a success.", [item.mace-terror.wave]]
+  necklace-of-adaptation:
+    srd: "Necklace of Adaptation"
+    page: 232
+    clauses:
+      - ["While wearing this necklace, you can breathe normally in any environment, and you have Advantage on saving throws made to avoid or end the Poisoned condition.", [item.necklace-adaptation.breathe, item.necklace-adaptation.poisoned]]
+  oathbow:
+    srd: "Oathbow"
+    page: 233
+    clauses:
+      - ["When you nock an arrow on this bow, it whispers in Elvish, “Swift defeat to my enemies.”", [item.oathbow.whisper]]
+      - ["When you use this weapon to make a ranged attack, you can utter or sign the following command words: “Swift death to you who have wronged me.”", [item.oathbow.sworn-enemy]]
+      - ["The target of your attack becomes your sworn enemy until it dies or until dawn 7 days later.", [item.oathbow.sworn-enemy]]
+      - ["You can have only one such sworn enemy at a time.", [item.oathbow.sworn-enemy]]
+      - ["When your sworn enemy dies, you can choose a new one after the next dawn.", [item.oathbow.next-enemy]]
+      - ["When you make a ranged attack roll with this weapon against your sworn enemy, you have Advantage on the roll.", [item.oathbow.attack]]
+      - ["In addition, your target gains no benefit from Half Cover or Three-Quarters Cover, and you suffer no Disadvantage due to long range.", [item.oathbow.attack]]
+      - ["If the attack hits, your sworn enemy takes an extra 3d6 Piercing damage.", [item.oathbow.damage]]
+      - ["While your sworn enemy lives, you have Disadvantage on attack rolls with all other weapons.", [item.oathbow.other-weapons]]
+  pearl-of-power:
+    srd: "Pearl of Power"
+    page: 234
+    clauses:
+      - ["While this pearl is on your person, you can take a Magic action to regain one expended spell slot of level 3 or lower.", [item.pearl-of-power.slot]]
+      - ["Once you use the pearl, it can’t be used again until the next dawn.", [item.pearl-of-power.slot, item.use.once-per-dawn]]
+  periapt-of-proof-against-poison:
+    srd: "Periapt of Proof against Poison"
+    page: 234
+    clauses:
+      - ["This delicate silver chain has a brilliant-cut black gem pendant.", [item.description.lore]]
+      - ["While you wear it, you have Immunity to the Poisoned condition and Poison damage.", [item.defense.immunity]]
+  periapt-of-wound-closure:
+    srd: "Periapt of Wound Closure"
+    page: 234
+    clauses:
+      - ["While wearing this pendant, you gain the following benefits.", [item.periapt-wound-closure.death-save, item.periapt-wound-closure.hit-dice]]
+      - ["Life Preservation.", [item.periapt-wound-closure.death-save]]
+      - ["Whenever you make a Death Saving Throw, you can change a roll of 9 or lower to a 10, turning a failed save into a successful one.", [item.periapt-wound-closure.death-save]]
+      - ["Natural Healing Boost.", [item.periapt-wound-closure.hit-dice]]
+      - ["Whenever you roll a Hit Point Die to regain Hit Points, double the number of Hit Points it restores.", [item.periapt-wound-closure.hit-dice]]
+  potion-of-healing:
+    srd: "Potions of Healing"
+    page: 236
+    clauses:
+      - ["You regain Hit Points when you drink this potion.", [item.heal.activate, item.potion.drink-bonus-action]]
+      - ["The number of Hit Points depends on the potion’s rarity, as shown in the table below.", [item.heal.activate, item.potion.drink-bonus-action]]
+      - ["Whatever its potency, the potion’s red liquid glimmers when agitated.", [item.description.lore]]
+      - ["Potion of Healing: 2d4 + 2 Hit Points, Common", [item.heal.activate]]
+  ring-of-elemental-command-air:
+    srd: "Ring of Elemental Command"
+    page: 237
+    clauses:
+      - ["Each Ring of Elemental Command is linked to one of the four Elemental Planes.", [item.ring-elemental.plane]]
+      - ["The GM chooses or randomly determines the linked plane.", [item.ring-elemental.plane]]
+      - ["For example, a Ring of Elemental Command (air) is linked to the Elemental Plane of Air.", [item.ring-elemental.plane]]
+      - ["Every Ring of Elemental Command has the following two properties: Elemental Bane.", [item.ring-elemental.bane]]
+      - ["While wearing the ring, you have Advantage on attack rolls against Elementals and they have Disadvantage on attack rolls against you.", [item.ring-elemental.bane]]
+      - ["Elemental Compulsion.", [item.ring-elemental.compulsion]]
+      - ["While wearing the ring, you can take a Magic action to try to compel an Elemental you see within 60 feet of yourself.", [item.ring-elemental.compulsion]]
+      - ["The Elemental makes a DC 18 Wisdom saving throw.", [item.ring-elemental.compulsion]]
+      - ["On a failed save, the Elemental has the Charmed condition until the start your next turn, and you determine what it does with its move and action on its next turn.", [item.ring-elemental.compulsion]]
+      - ["Elemental Focus.", [item.ring-elemental.focus]]
+      - ["While wearing the ring, you benefit from additional properties corresponding to the ring’s linked Elemental Plane: Air.", [item.ring-elemental.focus]]
+      - ["You know Auran, you have Resistance to Lightning damage, and you have a Fly Speed equal to your Speed and can hover.", [item.ring-elemental.focus]]
+      - ["Spellcasting.", [item.ring-elemental.spells]]
+      - ["The ring has 5 charges and regains 1d4 + 1 expended charges daily at dawn.", [item.ring-elemental.spells]]
+      - ["While wearing the ring, you can cast a spell from it.", [item.ring-elemental.spells]]
+      - ["Choose the spell from the list of available spells based on the Elemental Plane the ring is linked to, as shown in the following table.", [item.ring-elemental.spells]]
+      - ["The table indicates how many charges you must expend to cast the spell, which has a save DC of 18.", [item.ring-elemental.spells]]
+      - ["Air: Chain Lightning (3 charges), Feather Fall (0 charges), Gust of Wind (2 charges), Wind Wall (1 charge)", [item.ring-elemental.spells]]
+  ring-of-elemental-command-earth:
+    srd: "Ring of Elemental Command"
+    page: 237
+    clauses:
+      - ["Each Ring of Elemental Command is linked to one of the four Elemental Planes.", [item.ring-elemental.plane]]
+      - ["The GM chooses or randomly determines the linked plane.", [item.ring-elemental.plane]]
+      - ["For example, a Ring of Elemental Command (air) is linked to the Elemental Plane of Air.", [item.ring-elemental.plane]]
+      - ["Every Ring of Elemental Command has the following two properties: Elemental Bane.", [item.ring-elemental.bane]]
+      - ["While wearing the ring, you have Advantage on attack rolls against Elementals and they have Disadvantage on attack rolls against you.", [item.ring-elemental.bane]]
+      - ["Elemental Compulsion.", [item.ring-elemental.compulsion]]
+      - ["While wearing the ring, you can take a Magic action to try to compel an Elemental you see within 60 feet of yourself.", [item.ring-elemental.compulsion]]
+      - ["The Elemental makes a DC 18 Wisdom saving throw.", [item.ring-elemental.compulsion]]
+      - ["On a failed save, the Elemental has the Charmed condition until the start your next turn, and you determine what it does with its move and action on its next turn.", [item.ring-elemental.compulsion]]
+      - ["Elemental Focus.", [item.ring-elemental.focus]]
+      - ["While wearing the ring, you benefit from additional properties corresponding to the ring’s linked Elemental Plane: Air.", [item.ring-elemental.focus]]
+      - ["Earth.", [item.ring-elemental.focus]]
+      - ["You know Terran, and you have Resistance to Acid damage.", [item.ring-elemental.focus]]
+      - ["Terrain composed of rubble, rocks, or dirt isn’t Difficult Terrain for you.", [item.ring-elemental.earth-terrain]]
+      - ["In addition, you can move through solid earth or rock as if those areas were Difficult Terrain without disturbing the matter through which you pass.", [item.ring-elemental.earth-glide]]
+      - ["If you end your turn in solid earth or rock, you are shunted out to the nearest unoccupied space you last occupied.", [item.ring-elemental.earth-glide]]
+      - ["Spellcasting.", [item.ring-elemental.spells]]
+      - ["The ring has 5 charges and regains 1d4 + 1 expended charges daily at dawn.", [item.ring-elemental.spells]]
+      - ["While wearing the ring, you can cast a spell from it.", [item.ring-elemental.spells]]
+      - ["Choose the spell from the list of available spells based on the Elemental Plane the ring is linked to, as shown in the following table.", [item.ring-elemental.spells]]
+      - ["The table indicates how many charges you must expend to cast the spell, which has a save DC of 18.", [item.ring-elemental.spells]]
+      - ["Earth: Earthquake (5 charges), Stone Shape (2 charges), Stoneskin (3 charges), Wall of Stone (3 charges)", [item.ring-elemental.spells]]
+  ring-of-elemental-command-fire:
+    srd: "Ring of Elemental Command"
+    page: 237
+    clauses:
+      - ["Each Ring of Elemental Command is linked to one of the four Elemental Planes.", [item.ring-elemental.plane]]
+      - ["The GM chooses or randomly determines the linked plane.", [item.ring-elemental.plane]]
+      - ["For example, a Ring of Elemental Command (air) is linked to the Elemental Plane of Air.", [item.ring-elemental.plane]]
+      - ["Every Ring of Elemental Command has the following two properties: Elemental Bane.", [item.ring-elemental.bane]]
+      - ["While wearing the ring, you have Advantage on attack rolls against Elementals and they have Disadvantage on attack rolls against you.", [item.ring-elemental.bane]]
+      - ["Elemental Compulsion.", [item.ring-elemental.compulsion]]
+      - ["While wearing the ring, you can take a Magic action to try to compel an Elemental you see within 60 feet of yourself.", [item.ring-elemental.compulsion]]
+      - ["The Elemental makes a DC 18 Wisdom saving throw.", [item.ring-elemental.compulsion]]
+      - ["On a failed save, the Elemental has the Charmed condition until the start your next turn, and you determine what it does with its move and action on its next turn.", [item.ring-elemental.compulsion]]
+      - ["Elemental Focus.", [item.ring-elemental.focus]]
+      - ["While wearing the ring, you benefit from additional properties corresponding to the ring’s linked Elemental Plane: Air.", [item.ring-elemental.focus]]
+      - ["Fire.", [item.ring-elemental.focus]]
+      - ["You know Ignan, and you have Immunity to Fire damage.", [item.ring-elemental.focus]]
+      - ["Spellcasting.", [item.ring-elemental.spells]]
+      - ["The ring has 5 charges and regains 1d4 + 1 expended charges daily at dawn.", [item.ring-elemental.spells]]
+      - ["While wearing the ring, you can cast a spell from it.", [item.ring-elemental.spells]]
+      - ["Choose the spell from the list of available spells based on the Elemental Plane the ring is linked to, as shown in the following table.", [item.ring-elemental.spells]]
+      - ["The table indicates how many charges you must expend to cast the spell, which has a save DC of 18.", [item.ring-elemental.spells]]
+      - ["Fire: Burning Hands (1 charge), Fireball (2 charges), Fire Storm (4 charges), Wall of Fire (3 charges)", [item.ring-elemental.spells]]
+  ring-of-elemental-command-water:
+    srd: "Ring of Elemental Command"
+    page: 237
+    clauses:
+      - ["Each Ring of Elemental Command is linked to one of the four Elemental Planes.", [item.ring-elemental.plane]]
+      - ["The GM chooses or randomly determines the linked plane.", [item.ring-elemental.plane]]
+      - ["For example, a Ring of Elemental Command (air) is linked to the Elemental Plane of Air.", [item.ring-elemental.plane]]
+      - ["Every Ring of Elemental Command has the following two properties: Elemental Bane.", [item.ring-elemental.bane]]
+      - ["While wearing the ring, you have Advantage on attack rolls against Elementals and they have Disadvantage on attack rolls against you.", [item.ring-elemental.bane]]
+      - ["Elemental Compulsion.", [item.ring-elemental.compulsion]]
+      - ["While wearing the ring, you can take a Magic action to try to compel an Elemental you see within 60 feet of yourself.", [item.ring-elemental.compulsion]]
+      - ["The Elemental makes a DC 18 Wisdom saving throw.", [item.ring-elemental.compulsion]]
+      - ["On a failed save, the Elemental has the Charmed condition until the start your next turn, and you determine what it does with its move and action on its next turn.", [item.ring-elemental.compulsion]]
+      - ["Elemental Focus.", [item.ring-elemental.focus]]
+      - ["While wearing the ring, you benefit from additional properties corresponding to the ring’s linked Elemental Plane: Air.", [item.ring-elemental.focus]]
+      - ["Water.", [item.ring-elemental.focus]]
+      - ["You know Aquan, you gain a Swim Speed of 60 feet, and you can breathe underwater.", [item.ring-elemental.focus]]
+      - ["Spellcasting.", [item.ring-elemental.spells]]
+      - ["The ring has 5 charges and regains 1d4 + 1 expended charges daily at dawn.", [item.ring-elemental.spells]]
+      - ["While wearing the ring, you can cast a spell from it.", [item.ring-elemental.spells]]
+      - ["Choose the spell from the list of available spells based on the Elemental Plane the ring is linked to, as shown in the following table.", [item.ring-elemental.spells]]
+      - ["The table indicates how many charges you must expend to cast the spell, which has a save DC of 18.", [item.ring-elemental.spells]]
+      - ["Water: Create or Destroy Water (1 charge), Ice Storm (2 charges), Tsunami (5 charges), Wall of Ice (3 charges), Water Walk (2 charges)", [item.ring-elemental.spells]]
+  ring-of-feather-falling:
+    srd: "Ring of Feather Falling"
+    page: 238
+    clauses:
+      - ["When you fall while wearing this ring, you descend 60 feet per round and take no damage from falling.", [item.ring-feather-falling.slow-fall]]
+  ring-of-protection:
+    srd: "Ring of Protection"
+    page: 238
+    clauses:
+      - ["You gain a +1 bonus to Armor Class and saving throws while wearing this ring.", [item.bonus.armor-class, item.bonus.saving-throws]]
+  ring-of-regeneration:
+    srd: "Ring of Regeneration"
+    page: 238
+    clauses:
+      - ["While wearing this ring, you regain 1d6 Hit Points every 10 minutes if you have at least 1 Hit Point.", [item.heal.over-time]]
+      - ["If you lose a body part, the ring causes the missing part to regrow and return to full functionality after 1d6 + 1 days if you have at least 1 Hit Point the whole time.", [item.ring-regeneration.body-part]]
+  ring-of-spell-turning:
+    srd: "Ring of Spell Turning"
+    page: 239
+    clauses:
+      - ["While wearing this ring, you have Advantage on saving throws against spells.", [item.ring-spell-turning.advantage]]
+      - ["If you succeed on the save for a spell of level 7 or lower, the spell has no effect on you.", [item.ring-spell-turning.negate, item.ring-spell-turning.high-level]]
+      - ["If that spell targeted only you and didn’t create an area of effect, you can take a Reaction to deflect the spell back at the spell’s caster; the caster must make a saving throw against the spell using their own spell save DC.", [item.ring-spell-turning.deflect]]
+  ring-of-warmth:
+    srd: "Ring of Warmth"
+    page: 239
+    clauses:
+      - ["If you take Cold damage while wearing this ring, the ring reduces the damage you take by 2d8.", [item.defense.reduce-damage]]
+      - ["In addition, while wearing this ring, you and everything you wear and carry are unharmed by temperatures of 0 degrees Fahrenheit or lower.", [item.ring-warmth.cold-weather]]
+  robe-of-the-archmagi:
+    srd: "Robe of the Archmagi"
+    page: 240
+    clauses:
+      - ["This elegant garment is made from exquisite cloth and adorned with runes.", [item.description.lore]]
+      - ["You gain these benefits while wearing the robe.", [item.robe-archmagi.armor, item.defense.advantage-saves-magic, item.robe-archmagi.save-dc, item.robe-archmagi.spell-attack]]
+      - ["Armor.", [item.robe-archmagi.armor]]
+      - ["If you aren’t wearing armor, your base Armor Class is 15 plus your Dexterity modifier.", [item.robe-archmagi.armor]]
+      - ["Magic Resistance.", [item.defense.advantage-saves-magic]]
+      - ["You have Advantage on saving throws against spells and other magical effects.", [item.defense.advantage-saves-magic]]
+      - ["War Mage.", [item.robe-archmagi.save-dc, item.robe-archmagi.spell-attack]]
+      - ["Your spell save DC and spell attack bonus each increase by 2.", [item.robe-archmagi.save-dc, item.robe-archmagi.spell-attack]]
+  scimitar-of-speed:
+    srd: "Scimitar of Speed"
+    page: 243
+    clauses:
+      - ["You gain a +2 bonus to attack rolls and damage rolls made with this magic weapon.", [item.bonus.weapon]]
+      - ["In addition, you can make one attack with it as a Bonus Action on each of your turns.", [item.scimitar-speed.bonus-attack]]
+  staff-of-withering:
+    srd: "Staff of Withering"
+    page: 248
+    clauses:
+      - ["This staff has 3 charges and regains 1d3 expended charges daily at dawn.", [item.staff-withering.charge]]
+      - ["The staff can be wielded as a magic Quarterstaff.", [item.staff-withering.quarterstaff]]
+      - ["On a hit, it deals damage as a normal Quarterstaff, and you can expend 1 charge to deal an extra 2d10 Necrotic damage to the target and force it to make a DC 15 Constitution saving throw.", [item.staff-withering.charge]]
+      - ["On a failed save, the target has Disadvantage for 1 hour on any ability check or saving throw that uses Strength or Constitution.", [item.staff-withering.weaken]]
+  stone-of-good-luck:
+    srd: "Stone of Good Luck (Luckstone)"
+    page: 248
+    clauses:
+      - ["While this polished agate is on your person, you gain a +1 bonus to ability checks and saving throws.", [item.check.bonus, item.bonus.saving-throws]]
+  sun-blade:
+    srd: "Sun Blade"
+    page: 248
+    clauses:
+      - ["This item appears to be a sword hilt.", [item.sun-blade.blade]]
+      - ["Blade of Radiance.", [item.sun-blade.blade]]
+      - ["While grasping the hilt, you can take a Bonus Action to cause a blade of pure radiance to spring into existence or make the blade disappear.", [item.sun-blade.blade]]
+      - ["While the blade exists, this magic weapon functions as a Longsword with the Finesse property.", [item.sun-blade.blade]]
+      - ["If you are proficient with Longswords or Shortswords, you are proficient with the Sun Blade.", [item.sun-blade.proficiency]]
+      - ["You gain a +2 bonus to attack rolls and damage rolls made with this weapon, which deals Radiant damage instead of Slashing damage.", [item.sun-blade.damage]]
+      - ["When you hit an Undead with it, that target takes an extra 1d8 Radiant damage.", [item.sun-blade.damage]]
+      - ["Sunlight.", [item.sun-blade.sunlight]]
+      - ["The sword’s luminous blade emits Bright Light in a 15-foot radius and Dim Light for an additional 15 feet.", [item.sun-blade.sunlight]]
+      - ["The light is sunlight.", [item.sun-blade.sunlight]]
+      - ["While the blade persists, you can take a Magic action to expand or reduce its radius of Bright Light and Dim Light by 5 feet each, to a maximum of 30 feet each or a minimum of 10 feet each.", [item.sun-blade.sunlight]]
+  sword-of-wounding:
+    srd: "Sword of Wounding"
+    page: 248
+    clauses:
+      - ["When you hit a creature with an attack using this magic weapon, the target takes an extra 2d6 Necrotic damage and must succeed on a DC 15 Constitution saving throw or be unable to regain Hit Points for 1 hour.", [item.sword-wounding.damage, item.sword-wounding.no-healing]]
+      - ["The target repeats the save at the end of each of its turns, ending the effect on itself on a success.", [item.sword-wounding.repeat-save]]
+  vorpal-sword:
+    srd: "Vorpal Sword"
+    page: 250
+    clauses:
+      - ["You gain a +3 bonus to attack rolls and damage rolls made with this magic weapon.", [item.bonus.weapon]]
+      - ["In addition, the weapon ignores Resistance to Slashing damage.", [item.vorpal.ignore-resistance]]
+      - ["When you use this weapon to attack a creature that has at least one head and roll a 20 on the d20 for the attack roll, you cut off one of the creature’s heads.", [item.vorpal.behead]]
+      - ["The creature dies if it can’t survive without the lost head.", [item.vorpal.behead]]
+      - ["A creature is immune to this effect if it has Immunity to Slashing damage, if it doesn’t have or need a head, or if the GM decides that the creature is too big for its head to be cut off with this weapon.", [item.vorpal.no-head, item.vorpal.too-big]]
+      - ["Such a creature instead takes an extra 30 Slashing damage from the hit.", [item.vorpal.no-head]]
+      - ["If the creature has Legendary Resistance, it can expend one daily use of that trait to avoid losing its head, taking the extra damage instead.", [item.vorpal.legendary-resistance]]
+  longsword-plus-1:
+    srd: "Weapon, +1, +2, or +3"
+    page: 253
+    clauses:
+      - ["You have a bonus to attack rolls and damage rolls made with this magic weapon.", [item.bonus.weapon]]
+      - ["The bonus is determined by the weapon’s rarity.", [item.bonus.weapon]]
+  longsword-of-warning:
+    srd: "Weapon of Warning"
+    page: 253
+    clauses:
+      - ["As long as this weapon is within your reach and you are attuned to it, you and allies within 30 feet of you gain the following benefits.", [item.weapon-warning.readiness]]
+      - ["Alarm.", [item.weapon-warning.alarm]]
+      - ["The weapon magically awakens each subject who is sleeping naturally when combat begins.", [item.weapon-warning.alarm]]
+      - ["This benefit doesn’t wake a subject from magically induced sleep.", [item.weapon-warning.alarm]]
+      - ["Supernatural Readiness.", [item.weapon-warning.readiness]]
+      - ["Each subject has Advantage on its Initiative rolls.", [item.weapon-warning.readiness]]

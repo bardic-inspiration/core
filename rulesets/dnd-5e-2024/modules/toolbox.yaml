@@ -438,9 +438,14 @@ procedures:
       - destroy: sickness
 
   liftCurse:
-    doc: What removes a curse ends it, and gives back control.
+    doc: What removes a curse ends it, and gives back control. The curse of an item stays in it, and its Attunement ends.
     params: { target: creature }
     do:
+      - each: id
+        in: "target.attuned.filter(i, all.item.exists(j, j.id == i && j.cursed) || all.weapon.exists(w, w.id == i && w.cursed) || all.armor.exists(a, a.id == i && a.cursed))"
+        do:
+          - call: endAttunement
+            with: { who: target, id: id }
       - each: hex
         in: "target.effects.filter(e, e.curse != 'none')"
         do:
@@ -627,7 +632,7 @@ procedures:
               - if: "onMap(square) && cellAt(square).terrain == 'open'"
                 then:
                   - at: square
-                    set: { terrain: "'difficult'" }
+                    set: { terrain: "'difficult'", made: "'earth'" }
 
   dropNet:
     params: { trap: trap, by: creature }

@@ -9,6 +9,25 @@ import { act, cell, dice, end, field, free, has, lost, mage, NULL, ongoing, read
 import { fields, offers, rule, value, type Who } from './dnd-table.ts';
 
 describe('an Antimagic Field and the magic of items', () => {
+  it('asks of magic that needs Attunement both that it has it and that no field is on it', () => {
+    const items = (attuned: boolean, nulled: boolean) => {
+      const match = field([mage('a', [1, 2], 'red', nulled ? [NULL] : [], { wields: ['keen'], fields: { statedAc: 0, armorTraining: ['heavy'], attuned: attuned ? ['keen', 'bright'] : [] } }), { id: 'b', side: 'blue', at: [2, 2] }], {
+        rolls: [15, 4],
+        entities: [
+          { id: 'keen', kind: 'weapon', fields: { name: 'keen', attunement: true, magical: true, bonus: 2, dice: 1, die: 8, damageType: 'slashing' } },
+          { id: 'bright', kind: 'armor', fields: { name: 'bright', attunement: true, category: 'heavy', ac: 16, bonus: 1 } },
+        ],
+        links: [{ rel: 'dons', from: 'a', to: 'bright' }],
+      });
+      if (nulled) { ward(match, 'a'); end(match, 'a', 'b'); }
+      const ac = value(match, 'a', 'armorClass');
+      act(match, 'a', 'attack', { weapon: 'keen', target: 'b' });
+      return [ac, lost(match, 'b')];
+    };
+    // A die of 4 and Strength 3, and the weapon's 2 where its magic works.
+    expect([items(true, false), items(false, false), items(true, true)]).toEqual([[17, 9], [16, 7], [16, 7]]);
+  });
+
   it('leaves a magic weapon the plain weapon it is one of', () => {
     const strike = (nulled: boolean, inside: 'a' | 'b' = 'a') => {
       const match = field([mage('a', [1, 2], 'red', nulled && inside === 'a' ? [NULL] : [], { wields: ['flame-tongue'], fields: { attuned: ['flame-tongue'], ablaze: ['flame-tongue'] } }), { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [15, 4, 3, 3] });
@@ -488,5 +507,20 @@ describe('two castings of one spell, where something keeps one of them off', () 
     const during = force();
     act(match, 'f', 'dismiss');
     expect([before, during, force()]).toEqual([[['a'], 2, 0], [[], 0, 2], [['a'], 2, 0]]);
+  });
+
+  it('leave the one cast later of two alike, in whatever order they came back', () => {
+    const match = field([mage('a', [1, 2], 'red', ['gift']), mage('c', [1, 4], 'red', ['gift']), { id: 'b', side: 'red', at: [2, 2] }], {
+      entities: [{ id: 'gift', kind: 'spell', fields: { name: 'gift', level: 1, form: 'bestow', range: 30, acBonus: 2, lasts: 600 } }],
+    });
+    act(match, 'a', 'cast', { spell: 'gift', slot: 1, target: 'b' });
+    end(match, 'a');
+    act(match, 'c', 'cast', { spell: 'gift', slot: 1, target: 'b' });
+    const held = value(match, 'b', 'effects.map(e, e.id)') as string[];
+    const force = () => value(match, 'b', 'inForce.map(e, e.source.id)');
+    const before = force();
+    match.author('referee', [{ unlink: { rel: 'affects', from: held[0], to: 'b' } }, { link: { rel: 'affects', from: held[0], to: 'b' } }] as never);
+    expect(value(match, 'b', 'effects.map(e, e.id)')).toEqual([held[1], held[0]]);
+    expect([before, force()]).toEqual([['c'], ['c']]);
   });
 });

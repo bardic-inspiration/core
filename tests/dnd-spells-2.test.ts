@@ -266,7 +266,7 @@ describe('Disintegrate', () => {
       links: [{ rel: 'holds', from: 'b', to: 'boots' }, { rel: 'holds', from: 'b', to: 'ring' }],
     });
     act(match, 'a', 'cast', { spell: 'disintegrate', target: 'b' });
-    expect([value(match, 'b', 'holds.size()'), kind(match, 'parcel').map(([, e]: any) => e.fields.item)]).toEqual([0, ['ring']]);
+    expect([value(match, 'b', 'holds.size()'), kind(match, 'loose').flatMap(([, e]: any) => e.fields.item)]).toEqual([0, ['ring']]);
   });
   it('does nothing to one that saves', () => {
     const match = duel(['disintegrate'], {}, { at: [6, 2] }, { rolls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 20] });
@@ -840,13 +840,13 @@ describe('Find Familiar', () => {
       links: [{ rel: 'gives', from: 'bond', to: 'find-familiar' }, { rel: 'affects', from: 'bond', to: 'b' }, { rel: 'holds', from: 'b', to: 'key' }],
     });
     match.advance();
-    expect(offers(match)).not.toContain('gatherItem');
+    expect(offers(match)).not.toContain('pickUp');
     rule(match, 'b', 'hurt', { amount: 500, damageType: 'fire' });
     expect(value(match, 'b', 'holds.size()')).toBe(0);
     end(match, 'a');
-    until(match, 'gatherItem');
-    act(match, 'a', 'gatherItem', { which: kind(match, 'parcel')[0][0] });
-    expect([value(match, 'a', "holds.exists(i, i.id == 'key')"), kind(match, 'parcel')]).toEqual([true, []]);
+    until(match, 'pickUp');
+    act(match, 'a', 'pickUp', { item: kind(match, 'loose')[0][0] });
+    expect([value(match, 'a', "holds.exists(i, i.id == 'key')"), kind(match, 'loose')]).toEqual([true, []]);
   });
   it('talks with its caster by telepathy', () => {
     const match = owl();
@@ -1144,6 +1144,19 @@ describe('Forbiddance', () => {
     const safe = ward([], 'humanoid');
     end(safe, 'a', 'b');
     expect(80 - fields(safe, 'b').hp).toBe(0);
+  });
+  it('harms one that comes in and again as that one ends its turn there, but no second coming in', () => {
+    const match = duel(['forbiddance'], {}, { at: [23, 2], fields: { creatureType: 'fiend', hp: 80, hitDice: 20 } }, { rolls: Array(15).fill(1), space: { width: 40, height: 5, levels: 2 } }, { forbiddance: { castSeconds: 0, component: false } });
+    act(match, 'a', 'castAt', { spell: 'forbiddance', mark: 'a' });
+    if (offers(match).includes('pickType')) act(match, 'a', 'pickType', { kind: 'radiant' });
+    takeAll(match);
+    while (offers(match).includes('chooseBane')) act(match, 'a', 'chooseBane', { take: true });
+    end(match, 'a');
+    const walk = (...xs: number[]) => xs.forEach((x) => act(match, 'b', 'move', { to: { x, y: 2, z: 0 } }));
+    walk(22, 21, 20, 21, 20);
+    expect(80 - fields(match, 'b').hp).toBe(5);
+    end(match, 'b');
+    expect(80 - fields(match, 'b').hp).toBe(10);
   });
   it('lets no other Forbiddance overlap it', () => {
     const match = ward([], 'fiend');

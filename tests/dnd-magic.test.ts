@@ -590,6 +590,21 @@ describe('the shipped spells that differ from a simpler version', () => {
     expect(condition(match, 'b', 'prone')).toBe(true);
   });
 
+  it('Grease catches one each time it comes into it, and again as it ends its turn there', () => {
+    // b saves as it appears, then coming back in, coming back in again, and at the end of the turn, which fails.
+    const match = knows('grease', { rolls: [20, 20, 20, 1] });
+    act(match, 'a', 'castAt', options(match, 'castAt').find((o) => o.mark === 'b')!);
+    act(match, 'a', 'endTurn');
+    const walk = (x: number) => act(match, 'b', 'move', { to: { x, y: 2, z: 0 } });
+    walk(4);
+    walk(5);
+    walk(4);
+    walk(5);
+    expect([throwsSaves(match).length, condition(match, 'b', 'prone')]).toEqual([3, false]);
+    act(match, 'b', 'endTurn');
+    expect(condition(match, 'b', 'prone')).toBe(true);
+  });
+
   it('Sacred Flame takes no help from cover', () => {
     const total = (more: Who[]) => {
       const match = table([{ id: 'a', at: [1, 2], knows: ['sacred-flame'], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', at: [5, 2] }, ...more], { entities: [from('sacred-flame')], rolls: [4, 4] });

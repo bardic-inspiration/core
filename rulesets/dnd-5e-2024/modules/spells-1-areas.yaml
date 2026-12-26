@@ -204,7 +204,7 @@ reactions:
   - on: turn.end
     when: "actor.effects.size() > 0"
     do:
-      - if: "actor.plane == 'material' && !actor.defeated && actor.boons.exists(b, b.blinks)"
+      - if: "actor.plane == 'material' && !actor.defeated && !actor.planeBound && actor.boons.exists(b, b.blinks)"
         then:
           - roll: { as: face, d: 6 }
           - if: "face >= 4"

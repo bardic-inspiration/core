@@ -83,6 +83,21 @@ describe('using an item', () => {
     expect([item(spent, 'horn')!.mundane, choices(spent, 'use')]).toEqual([true, []]);
   });
 
+  it('has a dawn come by itself with a night, or a day that has passed', () => {
+    // A wand with 1 charge of 7, which gets one back at each dawn.
+    const wand = { id: 'wand', kind: 'item', fields: { ...INVENTED['wand-of-winds'], charges: 1, regainDice: 0 } };
+    const after = (...steps: [string, Record<string, unknown>?][]) => {
+      const match = table([{ id: 'a' }, { id: 'b' }], { entities: [wand], links: holds('a', 'wand') });
+      for (const [intent, params] of steps) rule(match, 'a', intent, params);
+      return item(match, 'wand')!.charges;
+    };
+    const pass = (hours: number): [string, Record<string, unknown>] => ['advanceTime', { seconds: hours * 3600 }];
+    expect([after(['shortRest'], pass(22)), after(pass(24)), after(pass(72))]).toEqual([1, 2, 4]);
+    expect([after(['longRest']), after(['longRest'], pass(23)), after(['longRest'], pass(16), ['longRest'])]).toEqual([2, 2, 3]);
+    // The one the GM calls is that night's, or that day's.
+    expect([after(['dawn'], ['longRest']), after(pass(20), ['dawn'], pass(20)), after(pass(20), ['dawn'], pass(24))]).toEqual([2, 2, 3]);
+  });
+
   it('works by a command word, which one who can not speak can not say', () => {
     const match = kit(['wand-of-winds'], { fields: { attuned: ['wand-of-winds'] } });
     rule(match, 'a', 'assumeShape', { form: 'none', keeps: 'polymorph', temporary: 0, lasts: 0 });
@@ -174,6 +189,22 @@ describe('using an item', () => {
 });
 
 describe('thrown gear', () => {
+  it.each(['net', 'acid', 'alchemists-fire', 'holy-water'])('is aimed at one its thrower can see: %s', (name) => {
+    expect(choices(kit([name]), 'throwItem', 'target')).toEqual(['b']);
+    expect(choices(kit([name], { has: 'blinded' }), 'throwItem', 'target')).toEqual([]);
+  });
+
+  it('is Oil, at one its thrower need not see', () => {
+    expect(choices(kit(['oil'], { has: 'blinded' }), 'throwItem', 'target')).toEqual(['b']);
+  });
+
+  it('is a Net that lies where it missed, to be picked up again', () => {
+    const match = kit(['net'], {}, { at: [4, 2] }, { rolls: [20] });
+    act(match, 'a', 'throwItem', { item: 'net', target: 'b' });
+    expect([value(match, 'a', 'holds.size()'), conditions(match, 'b')]).toEqual([0, []]);
+    expect(Object.values(match.state.entities).filter((e) => e.kind === 'loose').map((e) => e.fields.pos)).toEqual([{ x: 4, y: 2, z: 0 }]);
+  });
+
   it('replaces one attack, against a Dexterity save of 8 plus Dexterity and Proficiency', () => {
     const match = kit(['acid'], { fields: { attacksPerAction: 2 } }, { at: [5, 2] }, { rolls: [5, 3, 4] });
     act(match, 'a', 'throwItem', { item: 'acid', target: 'b' });
@@ -641,6 +672,14 @@ describe('what ends', () => {
     rule(match, 'b', 'shutIn', { item: 'chest' });
     rule(match, 'a', 'advanceTime', { seconds: 6 });
     expect(fields(match, 'b').choking).toBe(true);
+  });
+
+  it('leaves breath to one in a closed space who wears a Necklace of Adaptation', () => {
+    const chest = { id: 'chest', kind: 'item', fields: { name: 'chest', air: 600, airMax: 600 } };
+    const match = kit(['necklace-of-adaptation'], { fields: { attuned: ['necklace-of-adaptation'] } }, {}, { entities: [chest] });
+    for (const who of ['a', 'b']) rule(match, who, 'shutIn', { item: 'chest' });
+    rule(match, 'a', 'advanceTime', { seconds: 600 });
+    expect(['a', 'b'].map((who) => fields(match, who).choking)).toEqual([false, true]);
   });
 
   it('cures nothing with a potion lost to miscibility', () => {

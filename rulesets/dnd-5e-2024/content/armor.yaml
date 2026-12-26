@@ -6,43 +6,43 @@ ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:
   padded-armor:
     kind: armor
-    fields: { name: Padded Armor, category: light, ac: 11, stealthDisadvantage: true, price: 500, weight: 8, metal: false }
+    fields: { name: Padded Armor, category: light, ac: 11, stealthDisadvantage: true, price: 500, weight: 8, metal: false, craftTool: weavers }
   leather:
     kind: armor
-    fields: { name: Leather Armor, category: light, ac: 11, price: 1000, weight: 10, metal: false }
+    fields: { name: Leather Armor, category: light, ac: 11, price: 1000, weight: 10, metal: false, craftTool: leatherworkers }
   studded-leather:
     kind: armor
-    fields: { name: Studded Leather Armor, category: light, ac: 12, price: 4500, weight: 13, metal: false }
+    fields: { name: Studded Leather Armor, category: light, ac: 12, price: 4500, weight: 13, metal: false, craftTool: leatherworkers }
   hide-armor:
     kind: armor
-    fields: { name: Hide Armor, category: medium, ac: 12, price: 1000, weight: 12, metal: false }
+    fields: { name: Hide Armor, category: medium, ac: 12, price: 1000, weight: 12, metal: false, craftTool: leatherworkers }
   chain-shirt:
     kind: armor
-    fields: { name: Chain Shirt, category: medium, ac: 13, price: 5000, weight: 20 }
+    fields: { name: Chain Shirt, category: medium, ac: 13, price: 5000, weight: 20, craftTool: smiths }
   scale-mail:
     kind: armor
-    fields: { name: Scale Mail, category: medium, ac: 14, stealthDisadvantage: true, price: 5000, weight: 45 }
+    fields: { name: Scale Mail, category: medium, ac: 14, stealthDisadvantage: true, price: 5000, weight: 45, craftTool: smiths }
   breastplate:
     kind: armor
-    fields: { name: Breastplate, category: medium, ac: 14, price: 40000, weight: 20 }
+    fields: { name: Breastplate, category: medium, ac: 14, price: 40000, weight: 20, craftTool: smiths }
   half-plate:
     kind: armor
-    fields: { name: Half Plate Armor, category: medium, ac: 15, stealthDisadvantage: true, price: 75000, weight: 40 }
+    fields: { name: Half Plate Armor, category: medium, ac: 15, stealthDisadvantage: true, price: 75000, weight: 40, craftTool: smiths }
   ring-mail:
     kind: armor
-    fields: { name: Ring Mail, category: heavy, ac: 14, stealthDisadvantage: true, price: 3000, weight: 40 }
+    fields: { name: Ring Mail, category: heavy, ac: 14, stealthDisadvantage: true, price: 3000, weight: 40, craftTool: smiths }
   chain-mail:
     kind: armor
-    fields: { name: Chain Mail, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, price: 7500, weight: 55 }
+    fields: { name: Chain Mail, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, price: 7500, weight: 55, craftTool: smiths }
   splint-armor:
     kind: armor
-    fields: { name: Splint Armor, category: heavy, ac: 17, strength: 15, stealthDisadvantage: true, price: 20000, weight: 60 }
+    fields: { name: Splint Armor, category: heavy, ac: 17, strength: 15, stealthDisadvantage: true, price: 20000, weight: 60, craftTool: smiths }
   plate-armor:
     kind: armor
-    fields: { name: Plate Armor, category: heavy, ac: 18, strength: 15, stealthDisadvantage: true, price: 150000, weight: 65 }
+    fields: { name: Plate Armor, category: heavy, ac: 18, strength: 15, stealthDisadvantage: true, price: 150000, weight: 65, craftTool: smiths }
   shield-armor:
     kind: armor
     fields: { name: Shield, category: shield, price: 1000, weight: 6 }
   chain-mail-plus-1:
     kind: armor
-    fields: { name: Chain Mail +1, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, bonus: 1, weight: 55 }
+    fields: { name: Chain Mail +1, base: chain-mail, rarity: rare, category: heavy, ac: 16, strength: 13, stealthDisadvantage: true, bonus: 1, weight: 55 }

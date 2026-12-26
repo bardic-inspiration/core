@@ -62,23 +62,37 @@ functions:
     value: "who.itemsNulled && enchanted(it)"
   empowered:
     doc: >-
-      Whether what a weapon adds beyond the plain one works when a creature strikes another with it. A rule that reads a
+      Whether what a weapon adds beyond the plain one works when a creature strikes another with it: one that needs
+      Attunement only for one attuned to it, and no magic where an Antimagic Field is on either. A rule that reads a
       weapon's bonus, its extra damage or what its hits do asks this.
     params: { weapon: weapon, by: creature, on: creature }
     type: bool
-    value: "!weapon.magical || !(by.itemsNulled || on.itemsNulled)"
-  meetsAttunement:
-    doc: Whether a creature satisfies an item's prerequisites.
+    value: "(!weapon.attunement || weapon.id in by.attuned) && (!weapon.magical || !(by.itemsNulled || on.itemsNulled))"
+  thingName:
+    doc: "What a creature calls an item it sees: its name, or nothing for a magic one it has neither identified nor attuned to."
     params: { who: creature, it: item }
+    type: string
+    value: "it.rarity == 'mundane' || it.id in who.identified || it.id in who.attuned ? it.name : ''"
+  meetsAttunement:
+    doc: "Whether a creature satisfies the prerequisites of an item or a weapon: one of its classes, or casting spells."
+    params: { who: creature, classes: list<className>, spellcasters: bool }
     type: bool
-    value: "(it.classes.size() == 0 || it.classes.exists(c, who.classed[c])) && (!it.spellcasters || who.spellcaster)"
+    value: "(classes.size() == 0 || classes.exists(c, who.classed[c])) && (!spellcasters || who.spellcaster)"
+  armorBonus:
+    doc: "What magic adds to the Armor Class a suit or a Shield gives its wearer: nothing where it needs Attunement and has none."
+    params: { who: creature, it: armor }
+    type: int
+    value: "who.itemsNulled || (it.attunement && !(it.id in who.attuned)) ? 0 : it.bonus"
   proficientWith:
-    doc: Whether an attack with the weapon adds its Proficiency Bonus.
+    doc: >-
+      Whether a creature is proficient with a weapon: with its category, with what has one of its properties or of the ones
+      that serve as well, or with its kind alone, as an item may make it.
     params: { who: creature, weapon: weapon }
     type: bool
     value: >-
       weapon.category != 'improvised' && (who.weaponTrained[weapon.category]
-        || (weapon.category == 'martial' && weapon.properties.exists(p, who.martialWith[p])))
+        || (weapon.category == 'martial' && (weapon.properties + weapon.trainedBy).exists(p, who.martialWith[p]))
+        || (who.holds.size() > 0 && who.activeItems.exists(i, weapon.sort in i.grantsKinds)))
   masterable:
     doc: >-
       Whether a class's feature may unlock the mastery of a weapon's kind: one its training makes it proficient with, and
@@ -131,7 +145,10 @@ kinds:
       toolTraining: { type: list<toolKind>, default: [], doc: Tools it is proficient with. }
       hauling: { type: int, default: 0, carry: true, doc: "Pounds it drags, lifts or pushes." }
       mounted: { type: bool, default: false, carry: true }
-      attuned: { type: "list<string>", default: [], carry: true, doc: Ids of the items it is attuned to. }
+      attuned: { type: "list<string>", default: [], carry: true, doc: Ids of the items and weapons it is attuned to. }
+      strayed: { type: "map<string,int>", default: {}, carry: true, doc: "Seconds each thing it is attuned to has been more than 100 feet from it." }
+      leftBehind: { type: "list<string>", default: [], carry: true, doc: The things it is attuned to that the GM has more than 100 feet off. }
+      identified: { type: "list<string>", default: [], carry: true, doc: Ids of the items and weapons whose properties it has learned. }
       focus: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent on. }
     checks:
       - { that: "self.statBlock.size() == 0 || self.statedAc == 0", message: a creature with a stat block gives no Armor Class of its own }
@@ -232,13 +249,13 @@ kinds:
           stated: "self.shaped ? self.wears[0].form.ac : self.ownAc"
           unarmored: "self.ownAc == 0 && !self.shaped && self.suit.size() == 0 ? 10 + self.mod['dex'] : 0"
           armor: >-
-            self.suit.size() == 0 ? 0 : self.suit[0].ac + (self.itemsNulled ? 0 : self.suit[0].bonus)
+            self.suit.size() == 0 ? 0 : self.suit[0].ac + armorBonus(self, self.suit[0])
               + (self.suit[0].category == 'light' ? self.mod['dex'] : self.suit[0].category == 'medium' ? min(self.mod['dex'], 2) : 0)
       shieldBonus:
         type: int
         value: >-
           self.ownAc == 0 && self.shieldHeld && self.armorTrained['shield']
-            ? 2 + (self.itemsNulled ? 0 : self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed))[0].bonus) : 0
+            ? 2 + armorBonus(self, self.dons.filter(a, a.category == 'shield' && !(a.id in self.doffed))[0]) : 0
       curAc:
         type: int
         value: "self.ac + self.shieldBonus + ([0] + self.activeItems.map(i, i.acBonus)).sum()"
@@ -265,7 +282,8 @@ kinds:
         type: int
         doc: "The most it can drag, lift or push: twice its capacity, and a hoist such as a Block and Tackle multiplies it."
         value: "self.carryCapacity * 2 * max(1, ([0] + self.holds.map(i, i.hoists)).max())"
-      overCapacity: { type: bool, value: "self.carried + self.hauling > self.carryCapacity" }
+      overCapacity: { type: bool, doc: "It carries or drags so much that it slows it.", value: "self.carried + self.hauling > self.carryCapacity && !self.unladen" }
+      unladen: { type: bool, combine: any, sources: { none: "false" }, doc: "No weight slows it. A module that has it so adds a source." }
       classed:
         type: "map<className,bool>"
         each: c
@@ -276,6 +294,10 @@ kinds:
       armorClass: { type: int, value: "max(self.armorSum, self.acFloor)" }
       acFloor: { type: int, combine: max, sources: { none: "0" }, doc: "The lowest its Armor Class is while something holds it up." }
       itemsNulled: { type: bool, combine: any, sources: { none: "false" }, doc: "Magic items' properties don't work for it, an Artifact's aside." }
+      clings:
+        type: list<string>
+        doc: The cursed weapons it is attuned to and carries, which it is unwilling to part with.
+        value: "self.attuned.size() == 0 ? [] : self.wields.filter(w, w.cursed && w.id in self.attuned).map(w, w.id)"
       hilts:
         type: list<string>
         doc: The weapons it carries whose blade is not there.
@@ -320,6 +342,7 @@ kinds:
       name: { type: string, public: true }
       category: { type: weaponCategory, default: simple, public: true }
       properties: { type: list<weaponProperty>, default: [], public: true }
+      trainedBy: { type: list<weaponProperty>, default: [], public: true, doc: "Properties it lacks, whose proficiency makes one proficient with it all the same, as a Shortsword's `light` does with a Sun Blade." }
       mastery: { type: mastery, default: none, public: true }
       base: { type: string, default: "", public: true, doc: "The id of the plain weapon it is one of, as a Longsword +1 is a `longsword`." }
       ammunition: { type: ammunition, default: none, public: true, doc: What an Ammunition weapon fires. }
@@ -357,8 +380,12 @@ kinds:
       naturalExhaustion: { type: int, default: 0, public: true, doc: Exhaustion levels given when the d20 shows 20. }
       destroysAtHp: { type: int, default: 0, public: true, doc: A target left with this many Hit Points or fewer dies. 0 for none. }
       price: { type: int, default: 0, public: true, doc: Its price in Copper Pieces. }
-      craftTool: { type: toolKind, default: none, public: true }
-      attunement: { type: bool, default: false, public: true, doc: "Its magic is commanded only by one attuned to it." }
+      craftTool: { type: toolKind, default: none, public: true, doc: The tool that makes it. A magic one takes that of its `base`. }
+      otherCraftTools: { type: list<toolKind>, default: [], public: true, doc: Other tools that make it as well. }
+      attunement: { type: bool, default: false, public: true, doc: "Its magic, its bonus and extra dice among it, works only for one attuned to it." }
+      classes: { type: list<className>, default: [], public: true, doc: "Only a member of one of these may attune to it, or anyone when empty." }
+      spellcasters: { type: bool, default: false, public: true, doc: Only a spellcaster may attune to it. }
+      cursed: { type: bool, default: false, doc: "Its Attunement can't be ended by choice, and one attuned to it won't part with it." }
       command: { type: bool, default: false, public: true, doc: "A Bonus Action starts and ends its magic: its extra dice and its light." }
       needsBlade: { type: bool, default: false, public: true, doc: "It is a hilt with no blade, and attacks nothing, until commanded." }
       brightRadius: { type: int, default: 0, public: true, doc: "Feet of Bright Light it sheds while commanded." }
@@ -422,6 +449,11 @@ kinds:
       weight: { type: int, default: 0, public: true }
       price: { type: int, default: 0, public: true, doc: Its price in Copper Pieces. }
       craftTool: { type: toolKind, default: none, public: true }
+      base: { type: string, default: "", public: true, doc: "The id of the plain armor it is one of, as a Chain Mail +1 is a `chain-mail`." }
+      attunement: { type: bool, default: false, public: true, doc: "Its magic, its bonus among it, works only for one attuned to it." }
+      classes: { type: list<className>, default: [], public: true, doc: "Only a member of one of these may attune to it, or anyone when empty." }
+      spellcasters: { type: bool, default: false, public: true, doc: Only a spellcaster may attune to it. }
+      cursed: { type: bool, default: false, doc: "Its Attunement can't be ended by choice." }
       barding: { type: bool, default: false, public: true, doc: Made for a mount. It weighs twice as much and costs four times as much. }
     derived:
       fullWeight: { type: int, value: "self.weight * (self.barding ? 2 : 1)" }
@@ -430,7 +462,7 @@ kinds:
       - { that: "self.category == 'shield' || self.ac >= 1", message: a suit of armor gives its Armor Class }
 
   item:
-    doc: One item a creature may attune to. Each copy is an entity of its own.
+    doc: One item. Each copy is an entity of its own.
     content: template
     fields:
       name: string
@@ -450,6 +482,7 @@ kinds:
       grantsSkills: { type: list<skill>, default: [] }
       grantsArmor: { type: list<armorCategory>, default: [] }
       grantsWeapons: { type: list<weaponCategory>, default: [] }
+      grantsKinds: { type: list<string>, default: [], doc: "The kinds of weapon it makes its bearer proficient with, by their `sort`." }
       setsAbility: { type: ability, default: str }
       setsScore: { type: int, default: 0, doc: "The score its ability is while this works, unless already as high. 0 for none." }
       raisesAbility: { type: ability, default: str }
@@ -550,30 +583,18 @@ reactions:
       - each: thing
         in: "creature.holds.filter(i, i.id == creature.focus)"
         do:
-          - if: "thing.id in creature.attuned"
-            then:
-              - if: "!thing.cursed"
-                then:
-                  - set: { creature.attuned: "creature.attuned.filter(i, i != thing.id)" }
-            else:
-              # One item too many, or a second copy of one, fails.
-              - if: "meetsAttunement(creature, thing) && creature.attuned.size() < creature.attuneMax && !creature.holds.exists(i, i.id in creature.attuned && i.name == thing.name)"
-                then:
-                  - each: other
-                    in: "all.creature.filter(c, thing.id in c.attuned)"
-                    do:
-                      - set: { other.attuned: "other.attuned.filter(i, i != thing.id)" }
-                  - set: { creature.attuned: "creature.attuned + [thing.id]", thing.orbiting: false }
+          - call: tuneTo
+            with: { who: creature, id: thing.id, name: thing.name, classes: thing.classes, spellcasters: thing.spellcasters, cursed: thing.cursed }
       - each: blade
         in: "creature.wields.filter(w, w.id == creature.focus && w.attunement)"
         do:
-          - if: "blade.id in creature.attuned"
-            then:
-              - set: { creature.attuned: "creature.attuned.filter(i, i != blade.id)", creature.ablaze: "creature.ablaze.filter(i, i != blade.id)" }
-            else:
-              - if: "creature.attuned.size() < creature.attuneMax"
-                then:
-                  - set: { creature.attuned: "creature.attuned + [blade.id]" }
+          - call: tuneTo
+            with: { who: creature, id: blade.id, name: blade.name, classes: blade.classes, spellcasters: blade.spellcasters, cursed: blade.cursed }
+      - each: suit
+        in: "creature.dons.filter(a, a.id == creature.focus && a.attunement)"
+        do:
+          - call: tuneTo
+            with: { who: creature, id: suit.id, name: suit.name, classes: suit.classes, spellcasters: suit.spellcasters, cursed: suit.cursed }
       - set: { creature.focus: "''" }
   - on: rest.interrupted
     do:
@@ -582,7 +603,12 @@ reactions:
     doc: Death ends Attunement.
     when: "creature.attuned.size() > 0 || creature.focus != ''"
     do:
-      - set: { creature.attuned: "[]", creature.focus: "''" }
+      - each: id
+        in: creature.attuned
+        do:
+          - call: endAttunement
+            with: { who: creature, id: id }
+      - set: { creature.focus: "''" }
 
 reports:
   # What a creature had on that the form it has just taken can wear, told before it is asked.
@@ -591,12 +617,51 @@ reports:
     fields: { things: "list<string>" }
 
 signals:
+  attunement.ended: { params: { who: creature, id: string }, doc: A creature's Attunement to an item or a weapon has ended. }
   charges.spending:
     params: { who: creature, item: item }
     returns: { count: int }
     doc: One who may keep them (`savesCharges`) is about to spend an item's charges, `count` of them. A reaction may lower that.
 
 procedures:
+  tuneTo:
+    doc: >-
+      A Short Rest has been spent on an item or a weapon: it attunes the creature to it, or ends the Attunement it has
+      unless the thing is cursed. One too many, or a second copy of one, fails. It ends the Attunement of any other to the
+      same thing. A weapon or armor is told from another of its kind only by who carries it, so one who still carries one keeps its own.
+    params: { who: creature, id: string, name: string, classes: list<className>, spellcasters: bool, cursed: bool }
+    do:
+      - if: "id in who.attuned"
+        then:
+          - if: "!cursed"
+            then:
+              - call: endAttunement
+                with: { who: who, id: id }
+        else:
+          - if: "meetsAttunement(who, classes, spellcasters) && who.attuned.size() < who.attuneMax && !all.item.exists(i, i.id in who.attuned && i.name == name)"
+            then:
+              - each: other
+                in: "all.creature.filter(c, id in c.attuned && !c.wields.exists(w, w.id == id) && !c.dons.exists(a, a.id == id))"
+                do:
+                  - call: endAttunement
+                    with: { who: other, id: id }
+              - set: { who.attuned: "who.attuned + [id]" }
+
+  endAttunement:
+    doc: A creature is attuned to an item or a weapon no longer, and what it had commanded of it ends.
+    params: { who: creature, id: string }
+    do:
+      - set: { who.attuned: "who.attuned.filter(i, i != id)", who.ablaze: "who.ablaze.filter(i, i != id)", who.leftBehind: "who.leftBehind.filter(i, i != id)" }
+      - if: "id in who.strayed"
+        then:
+          - set: { "who.strayed[id]": 0 }
+      # What it added to the Hit Point maximum goes with it.
+      - if: "who.hp > who.hpMax"
+        then:
+          - set: { who.hp: who.hpMax }
+      - emit: attunement.ended
+        with: { who: who, id: id }
+
   dressForm:
     doc: >-
       Asks a creature that has just taken a form which of its armor and worn items the form wears, one at a time. It is
@@ -704,7 +769,7 @@ intents:
     params:
       item: { type: string, in: "['']" }
     effects:
-      - if: "actor.holds.exists(i, i.id == item) || actor.wields.exists(w, w.id == item && w.attunement)"
+      - if: "actor.holds.exists(i, i.id == item) || actor.wields.exists(w, w.id == item && w.attunement) || actor.dons.exists(a, a.id == item && a.attunement)"
         then:
           # A rest already under way can't be spent on it.
           - let: { idle: "actor.resting == 'none'" }

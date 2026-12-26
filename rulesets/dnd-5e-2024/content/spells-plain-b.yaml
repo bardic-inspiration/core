@@ -128,7 +128,7 @@ entries:
     fields: {classes: [bard, sorcerer, warlock, wizard], name: Hold Monster, level: 5, school: enchantment, form: save, range: 90, material: true, targetsPerLevel: 1, save: wis, applies: paralyzed, ends: saveAtTurnEnd, concentration: true, lasts: 60}
   ice-storm:
     kind: spell
-    fields: {classes: [druid, sorcerer, wizard], name: Ice Storm, level: 4, school: evocation, form: area, shape: cylinder, size: 20, height: 40, range: 300, material: true, save: dex, dice: 2, die: 10, dicePerLevel: 1, damageType: bludgeoning, moreDice: 4, moreDie: 6, moreType: cold, half: true, leaves: difficult, briefly: true, lasts: 60, instant: true}
+    fields: {classes: [druid, sorcerer, wizard], name: Ice Storm, level: 4, school: evocation, form: area, shape: cylinder, size: 20, height: 40, range: 300, material: true, save: dex, dice: 2, die: 10, dicePerLevel: 1, damageType: bludgeoning, moreDice: 4, moreDie: 6, moreType: cold, half: true, leaves: difficult, leavesOf: ice, briefly: true, lasts: 60, instant: true}
   incendiary-cloud:
     kind: spell
     fields: {classes: [druid, sorcerer, wizard], name: Incendiary Cloud, level: 8, school: conjuration, form: area, shape: sphere, size: 20, range: 150, shroud: heavy, disperses: true, save: dex, dice: 10, die: 8, damageType: fire, half: true, triggers: [moved, enter, endTurn], drift: 10, concentration: true, lasts: 60}
