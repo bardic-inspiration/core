@@ -236,6 +236,21 @@ describe('objects', () => {
       .toEqual([11, 13, 15, 17, 19, 21, 23]);
   });
 
+  it('lets a feature add to the damage of an attack on it, as Rage Damage does with Strength', () => {
+    const reg = withModule({ reactions: [{ on: 'thing.dealing', when: "attacker.id == 'a' && ability == 'str'", do: [{ let: { amount: 'amount + 2' } }] }] });
+    const match = table([{ id: 'a', wields: ['club'] }, { id: 'b' }], {
+      reg, rolls: [15, 15, 3, 2],
+      entities: [{ id: 'crate', kind: 'thing', fields: { name: 'Crate', material: 'wood', size: 'medium' } }],
+    });
+    strike(match, 5);
+    expect(thing(match)!.hp).toBe(11);
+    // 1d6 + 3, and 2 more.
+    rule(match, 'a', 'strikeThing', { weapon: 'club', thing: 'crate' });
+    expect(thing(match)!.hp).toBe(3);
+    rule(match, 'a', 'strikeThing', { weapon: 'club', thing: 'crate' });
+    expect(thing(match)!.hp).toBe(3);
+  });
+
   it('takes its Hit Points from size and fragility, and is destroyed at 0', () => {
     expect(['tiny', 'small', 'medium', 'large'].map((size) => [seen(crate({ size, fragile: true }), 'hpMax'), seen(crate({ size }), 'hpMax')]))
       .toEqual([[2, 5], [3, 10], [4, 18], [5, 27]]);

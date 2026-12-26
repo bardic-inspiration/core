@@ -867,7 +867,8 @@ intents:
       !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.traits.exists(r, r.fields.flight > 0)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendTrait
         with: { creature: actor, trait: "'flight'" }
       - create: { kind: effect, as: wing, fields: { source: actor, wings: true, grantsFly: actor.curSpeed, timeLeft: 600 } }
@@ -882,7 +883,8 @@ intents:
       !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.traits.exists(r, r.fields.largeForm > 0 && r.fields.room)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendTrait
         with: { creature: actor, trait: "'largeForm'" }
       - let: { spots: "growsAt(actor, false)" }
@@ -918,7 +920,8 @@ intents:
       !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.traits.exists(r, r.fields.stonecunning > 0 && r.fields.stone)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: spendTrait
         with: { creature: actor, trait: "'stonecunning'" }
       - create: { kind: effect, as: sense, fields: { source: actor, tremor: 60, timeLeft: 600 } }
@@ -933,7 +936,9 @@ intents:
       !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.traits.exists(r, r.fields.adrenaline > 0)
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
       - call: spendTrait
         with: { creature: actor, trait: "'adrenaline'" }
       - call: grantTemp
@@ -957,7 +962,8 @@ intents:
     effects:
       - if: "actor.lineage == 'cloud'"
         then:
-          - set: { actor.bonus: "actor.bonus - 1" }
+          - call: takeBonus
+            with: { who: actor }
           - call: spendTrait
             with: { creature: actor, trait: "'giant'" }
           - call: arrive

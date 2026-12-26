@@ -1,5 +1,618 @@
-# Empty: #233 fills it.
+# The Barbarian, levels 1 to 20, with the Path of the Berserker (docs/rulesets/dnd-5e-2024/barbarian.md).
+#
+# Rage and Reckless Attack are effects on the Barbarian, so what ends an effect ends them, and extending a Rage carries its
+# effect on a turn. Everything else is a source of a composed value or a reaction to a shared signal.
 format: 4
 module: { id: barbarian, title: Barbarian }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
-requires: [core, combat, characters]
+requires: [core, equipment, combat, magic, characters]
+
+enums:
+  className: [barbarian]
+  classFeature: [rage, persistentRage, intimidatingPresence]
+  brutalEffect: [none, forceful, hamstring, staggering, sundering]
+  barbarianKit: [arms, coins]
+
+tables:
+  # The Barbarian Features table, by level.
+  barbarianRages: { "1": 2, "3": 3, "6": 4, "12": 5, "17": 6 }
+  barbarianRageDamage: { "1": 2, "9": 3, "16": 4 }
+  barbarianMasteries: { "1": 2, "4": 3, "10": 4 }
+
+kinds:
+  creature:
+    fields:
+      barbarianLevel: { type: int, default: 0 }
+      barbarianQuick: { type: bool, default: false, doc: "Its level 1 choices were made by the preset." }
+      # What its turn has seen, cleared as its next one starts.
+      attackedYet: { type: bool, default: false, carry: true, doc: It has made its first attack roll of the turn. }
+      frenzied: { type: bool, default: false, carry: true, doc: Frenzy has dealt its dice this turn. }
+      brutalUsed: { type: bool, default: false, carry: true, doc: It has given up Advantage for a Brutal Strike this turn. }
+      # The Brutal Strike under way: whom it was aimed at, then whom it hit.
+      brutalAim: { type: string, default: "", carry: true }
+      brutalHit: { type: string, default: "", carry: true }
+      relentlessUses: { type: int, default: 0, carry: true, doc: "Uses of Relentless Rage since its last rest, which raise the DC." }
+    derived:
+      classLevels: { sources: { barbarian: "c == 'barbarian' ? self.barbarianLevel : 0" } }
+      classHitDie: { sources: { barbarian: "c == 'barbarian' ? 12 : 0" } }
+      classPrimary: { sources: { barbarian: "c == 'barbarian' && self.ability['str'] >= 13" } }
+      # A Rage is on while its effect is, and no Heavy armor is.
+      raging:
+        type: bool
+        value: "self.barbarianLevel > 0 && self.effects.exists(e, e.rage) && !self.suit.exists(a, a.category == 'heavy')"
+      rageDamage:
+        type: int
+        value: >-
+          self.barbarianLevel == 0 ? 0
+            : tables.barbarianRageDamage[self.barbarianLevel >= 16 ? '16' : self.barbarianLevel >= 9 ? '9' : '1']
+      featureUses:
+        sources:
+          barbarian: >-
+            self.barbarianLevel == 0 ? 0
+              : f == 'rage' ? tables.barbarianRages[self.barbarianLevel >= 17 ? '17' : self.barbarianLevel >= 12 ? '12' : self.barbarianLevel >= 6 ? '6' : self.barbarianLevel >= 3 ? '3' : '1']
+              : f == 'persistentRage' && self.barbarianLevel >= 15 ? 1
+              : f == 'intimidatingPresence' && self.barbarianLevel >= 14 ? 1 : 0
+      shortRestUses: { sources: { barbarian: "f == 'rage' && self.barbarianLevel > 0 ? 1 : 0" } }
+      masteryMax:
+        sources:
+          barbarian: >-
+            c != 'barbarian' || self.barbarianLevel == 0 ? 0
+              : tables.barbarianMasteries[self.barbarianLevel >= 10 ? '10' : self.barbarianLevel >= 4 ? '4' : '1']
+      masterySwaps: { sources: { barbarian: "c == 'barbarian' ? 1 : 0" } }
+      masteryMelee: { sources: { barbarian: "c == 'barbarian'" } }
+      ac: { sources: { barbarian: "self.barbarianLevel > 0 && self.bare ? 10 + self.mod['dex'] + self.mod['con'] : 0" } }
+      ownAttacksPerAction: { sources: { barbarian: "self.barbarianLevel >= 5 ? 2 : 0" } }
+      speedExtra: { sources: { barbarian: "self.barbarianLevel >= 5 && !self.suit.exists(a, a.category == 'heavy') ? 10 : 0" } }
+      quickToAct: { sources: { barbarian: "self.barbarianLevel >= 7" } }
+      abilityCap: { sources: { barbarian: "self.barbarianLevel >= 20 && a in ['str', 'con'] ? 25 : 20" } }
+      resisting: { sources: { barbarian: "self.raging && t in ['bludgeoning', 'piercing', 'slashing']" } }
+      muted: { sources: { barbarian: "self.raging" } }
+      immuneToCondition: { sources: { barbarian: "self.barbarianLevel >= 6 && c in ['charmed', 'frightened'] && self.raging" } }
+      dropWard: { sources: { barbarian: "self.barbarianLevel >= 11 && self.raging" } }
+      swaysAttacks: { sources: { barbarian: "self.barbarianLevel >= 2" } }
+      weighsAttacks: { sources: { barbarian: "self.barbarianLevel >= 9" } }
+      addsToHits: { sources: { barbarian: "self.barbarianLevel > 0" } }
+      totalsBlows: { sources: { barbarian: "self.barbarianLevel >= 10" } }
+      noOpportunity: { sources: { staggered: "self.effects.exists(e, e.staggerBind)" } }
+  effect:
+    fields:
+      rage: { type: bool, default: false, doc: A Rage. }
+      reckless: { type: bool, default: false, doc: "Reckless Attack, until its owner's next turn." }
+      hamstrung: { type: bool, default: false, doc: "A Hamstring Blow, of which only the latest counts." }
+      staggerSave: { type: bool, default: false, doc: A Staggering Blow waiting for the next saving throw. }
+      staggerBind: { type: bool, default: false, doc: A Staggering Blow that stops Opportunity Attacks. }
+      sunderingBlow: { type: bool, default: false, doc: A Sundering Blow waiting for another's attack. }
+
+reports:
+  # What a Barbarian knows of its own Rage. `due` says it lapses at the end of this turn unless extended.
+  fury:
+    recall: false
+    fields: { raging: bool, due: bool, heavy: bool }
+  brutalOptions:
+    recall: false
+    fields: { first: "list<brutalEffect>", second: "list<brutalEffect>" }
+  # Who has just hurt a Berserker within 5 feet of it.
+  avenging:
+    recall: false
+    fields: { who: string }
+
+procedures:
+  enterRage:
+    doc: The Rage itself, once its Bonus Action is paid.
+    params: { who: creature }
+    do:
+      - call: breakConcentration
+        with: { who: who }
+      - if: "who.barbarianLevel >= 6"
+        then:
+          - each: calmed
+            in: "who.effects.filter(e, e.condition == 'charmed' || e.condition == 'frightened')"
+            do:
+              - let: { was: calmed.condition }
+              - destroy: calmed
+              - emit: condition.ended
+                with: { target: who, condition: was }
+      - create:
+          kind: effect
+          as: fury
+          fields: { source: who, rage: true, ends: "who.barbarianLevel >= 15 ? 'never' : 'sourceTurnEnd'", timeLeft: 600 }
+      - link: { rel: affects, from: fury, to: who }
+
+  endRage:
+    params: { who: creature }
+    do:
+      - each: fury
+        in: "who.effects.filter(e, e.rage)"
+        do:
+          - destroy: fury
+
+  extendRage:
+    doc: Carries a Rage to the end of its owner's next turn.
+    params: { who: creature }
+    do:
+      - each: fury
+        in: "who.effects.filter(e, e.rage && e.ripe)"
+        do:
+          - set: { fury.ripe: false }
+
+  tellFury:
+    params: { who: creature }
+    do:
+      - observe:
+          to: who
+          report: fury
+          key: "'fury'"
+          with:
+            raging: who.raging
+            due: "who.effects.exists(e, e.rage && e.ripe)"
+            heavy: "who.suit.exists(a, a.category == 'heavy')"
+
+  brutalBlow:
+    doc: One effect of a Brutal Strike.
+    params: { attacker: creature, target: creature, effect: brutalEffect }
+    do:
+      - if: "effect == 'forceful'"
+        then:
+          - call: thrust
+            with: { by: attacker, target: target, feet: 15 }
+          - call: moveUpTo
+            with: { who: attacker, feet: "floorDiv(attacker.pace, 2)", modes: "[]", provokes: false, toward: target.id }
+      - if: "effect == 'hamstring'"
+        then:
+          - each: old
+            in: "target.effects.filter(e, e.hamstrung)"
+            do:
+              - destroy: old
+          - create: { kind: effect, as: cut, fields: { source: attacker, ends: "'sourceTurnStart'", hamstrung: true, speedBonus: -15 } }
+          - link: { rel: affects, from: cut, to: target }
+      - if: "effect == 'staggering'"
+        then:
+          - create: { kind: effect, as: dazed, fields: { source: attacker, staggerSave: true } }
+          - link: { rel: affects, from: dazed, to: target }
+          - create: { kind: effect, as: bound, fields: { source: attacker, ends: "'sourceTurnStart'", staggerBind: true } }
+          - link: { rel: affects, from: bound, to: target }
+      - if: "effect == 'sundering'"
+        then:
+          - create: { kind: effect, as: split, fields: { source: attacker, ends: "'sourceTurnStart'", sunderingBlow: true } }
+          - link: { rel: affects, from: split, to: target }
+
+reactions:
+  - on: class.gained
+    doc: A level of Barbarian. The level is set first, then what that level brings.
+    when: "cls == 'barbarian'"
+    do:
+      - set: { creature.barbarianLevel: level }
+      - if: "level == 1 && first"
+        then:
+          - call: grantSaves
+            with: { creature: creature, saves: "['str', 'con']" }
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple', 'martial']" }
+          - if: creature.barbarianQuick
+            then:
+              - call: grantSkills
+                with: { creature: creature, skills: "['athletics', 'perception']" }
+              - call: grantGear
+                with: { creature: creature, weapons: "['greataxe', 'handaxe', 'handaxe', 'handaxe', 'handaxe']", armor: "[]", gold: 15 }
+              - call: grantItems
+                with: { creature: creature, items: "['bedroll', 'rope', 'tinderbox', 'oil']" }
+            else:
+              - call: chooseSkills
+                with: { creature: creature, from: "['animalHandling', 'athletics', 'intimidation', 'nature', 'perception', 'survival']", count: 2 }
+              - prompt: { agent: creature, offer: [barbarianKit] }
+              - call: shop
+                with: { creature: creature }
+      - if: "level == 1 && !first"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['shield']" }
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['martial']" }
+      - if: "level == 1 && creature.barbarianQuick"
+        then:
+          - set:
+              "creature.masteredBy['barbarian']": "['greataxe', 'handaxe'].filter(sort, sort in masterKinds(creature, 'barbarian'))"
+      - call: chooseMasteries
+        with: { creature: creature, cls: "'barbarian'" }
+      # Primal Knowledge. The Berserker, the one subclass, comes with level 3.
+      - if: "level == 3"
+        then:
+          - call: chooseSkills
+            with: { creature: creature, from: "['animalHandling', 'athletics', 'intimidation', 'nature', 'perception', 'survival']", count: 1 }
+      - if: "level in [4, 8, 12, 16, 19]"
+        then:
+          - emit: feat.due
+            with: { creature: creature, category: "'any'" }
+      # Primal Champion.
+      - if: "level == 20"
+        then:
+          - set:
+              "creature.ability['str']": "min(25, creature.ability['str'] + 4)"
+              "creature.ability['con']": "min(25, creature.ability['con'] + 4)"
+
+  - on: creature.told
+    when: "who.barbarianLevel > 0"
+    do:
+      - call: tellFury
+        with: { who: who }
+
+  - on: turn.start
+    do:
+      - if: "actor.barbarianLevel > 0"
+        then:
+          - set: { actor.attackedYet: false, actor.frenzied: false, actor.brutalUsed: false, actor.brutalAim: "''", actor.brutalHit: "''" }
+
+  # A Rage ends early on Incapacitated, and a Persistent one only on Unconscious.
+  - on: condition.gained
+    when: "target.barbarianLevel > 0 && (target.barbarianLevel >= 15 ? target.unconscious : target.incapacitated)"
+    do:
+      - call: endRage
+        with: { who: target }
+
+  # Reckless Attack is decided at the first attack roll of the turn, and gives and takes Advantage until the next one.
+  - on: attack.prepare
+    when: "attacker.barbarianLevel >= 2 && attacker.acting && !attacker.attackedYet"
+    do:
+      - set: { attacker.attackedYet: true }
+      - prompt: { agent: attacker, offer: [recklessly, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - create: { kind: effect, as: wild, fields: { source: attacker, ends: "'sourceTurnStart'", reckless: true } }
+          - link: { rel: affects, from: wild, to: attacker }
+  - on: attack.prepare
+    when: "ability == 'str' && attacker.effects.exists(e, e.reckless)"
+    do:
+      - let: { advantage: true }
+  - on: attack.prepare
+    when: "target.effects.exists(e, e.reckless)"
+    do:
+      - let: { advantage: true }
+
+  # Sundering Blow, for the next roll another makes.
+  - on: attack.prepare
+    when: "target.effects.exists(e, e.sunderingBlow && e.source != attacker)"
+    do:
+      - let: { bonus: "bonus + 5", spent: false }
+      - each: split
+        in: "target.effects.filter(e, e.sunderingBlow && e.source != attacker)"
+        do:
+          - if: "!spent"
+            then:
+              - destroy: split
+              - let: { spent: true }
+
+  # Brutal Strike: give up the Advantage.
+  - on: attack.weighed
+    when: >-
+      attacker.barbarianLevel >= 9 && attacker.acting && !attacker.brutalUsed && ability == 'str' && !disadvantage
+        && attacker.effects.exists(e, e.reckless)
+    do:
+      - prompt: { agent: attacker, offer: [brutally, holdReaction], as: { chose: yes }, default: { yes: false } }
+      - if: chose
+        then:
+          - let: { advantage: false }
+          - set: { attacker.brutalUsed: true, attacker.brutalAim: target.id }
+  - on: attack.rolled
+    when: "attacker.brutalAim != '' && !hit"
+    do:
+      - set: { attacker.brutalAim: "''" }
+
+  # An attack roll against an enemy extends a Rage, and so does a save one is made to roll.
+  - on: attack.rolled
+    when: "attacker.barbarianLevel > 0 && !allied(attacker, target)"
+    do:
+      - call: extendRage
+        with: { who: attacker }
+  - on: save.rolled
+    when: "by != ''"
+    do:
+      - each: forcer
+        in: "all.creature.filter(c, c.id == by && c.barbarianLevel > 0 && !allied(c, creature))"
+        do:
+          - call: extendRage
+            with: { who: forcer }
+
+  # Rage Damage, Frenzy and the dice of a Brutal Strike, all of the attack's own type.
+  - on: blow.dealing
+    when: "attacker.raging && ability == 'str' && (form == 'weapon' || form == 'unarmed')"
+    do:
+      - let: { amount: "amount + attacker.rageDamage" }
+      - if: >-
+          attacker.barbarianLevel >= 3 && attacker.acting && !attacker.frenzied && attacker.effects.exists(e, e.reckless)
+        then:
+          - set: { attacker.frenzied: true }
+          - roll: { as: frenzy, n: "attacker.rageDamage * (critical ? 2 : 1)", d: 6 }
+          - let: { amount: "amount + frenzy" }
+  - on: thing.dealing
+    doc: Rage Damage counts against an object too.
+    when: "attacker.raging && ability == 'str'"
+    do:
+      - let: { amount: "amount + attacker.rageDamage" }
+  - on: blow.dealing
+    when: "attacker.brutalAim != '' && attacker.brutalAim == target.id"
+    do:
+      - set: { attacker.brutalAim: "''", attacker.brutalHit: target.id }
+      - roll: { as: brutal, n: "(attacker.barbarianLevel >= 17 ? 2 : 1) * (critical ? 2 : 1)", d: 10 }
+      - let: { amount: "amount + brutal" }
+  - on: blow.landed
+    when: "attacker.brutalHit != '' && attacker.brutalHit == target.id"
+    do:
+      - set: { attacker.brutalHit: "''" }
+      - let:
+          choices: >-
+            attacker.barbarianLevel >= 13 ? ['forceful', 'hamstring', 'staggering', 'sundering'] : ['forceful', 'hamstring']
+      - observe:
+          to: attacker
+          report: brutalOptions
+          key: "'brutal'"
+          with: { first: choices, second: "attacker.barbarianLevel >= 17 ? choices + ['none'] : ['none']" }
+      - prompt:
+          agent: attacker
+          offer: [brutalStrike, holdReaction]
+          as: { one: picked, two: also }
+          default: { picked: "'none'", also: "'none'" }
+      - withdraw: { to: attacker, report: brutalOptions, key: "'brutal'" }
+      - call: brutalBlow
+        with: { attacker: attacker, target: target, effect: one }
+      - call: brutalBlow
+        with: { attacker: attacker, target: target, effect: two }
+
+  - on: d20.prepare
+    doc: Rage's Advantage with Strength, and Danger Sense.
+    do:
+      - if: "test != 'attack' && ability == 'str' && roller.raging"
+        then:
+          - let: { advantage: true }
+      - if: "test == 'save' && ability == 'dex' && roller.barbarianLevel >= 2 && !roller.incapacitated"
+        then:
+          - let: { advantage: true }
+      - if: "test == 'save'"
+        then:
+          - each: dazed
+            in: "roller.effects.filter(e, e.staggerSave)"
+            do:
+              - let: { disadvantage: true }
+              - destroy: dazed
+
+  # Primal Knowledge: a check made with Strength instead. Where Strength is the worse score, only the creature can say
+  # whether the Advantage is worth it.
+  - on: d20.prepare
+    when: >-
+      test == 'check' && ability != 'str' && roller.barbarianLevel >= 3 && roller.raging
+        && skills.exists(s, s in ['acrobatics', 'intimidation', 'perception', 'stealth', 'survival'])
+    do:
+      - let: { primal: "roller.mod['str'] >= roller.mod[ability]" }
+      - if: "!primal"
+        then:
+          - prompt: { agent: roller, offer: [primally, holdReaction], as: { chose: yes }, default: { yes: false } }
+          - let: { primal: chose }
+      - if: primal
+        then:
+          - let: { bonus: "bonus + roller.mod['str'] - roller.mod[ability]", advantage: true }
+
+  # Indomitable Might.
+  - on: d20.rolled
+    when: >-
+      roller.barbarianLevel >= 18 && ability == 'str' && (test == 'check' || test == 'save')
+        && standing(mode, first, second, bonus) < roller.curAbility['str']
+    do:
+      - let: { bonus: "roller.curAbility['str'] - counted(mode, first, second)" }
+
+  # Relentless Rage.
+  - on: hp.dropping
+    when: "target.barbarianLevel >= 11 && target.raging && keeps == 0 && !outright"
+    do:
+      - let: { dc: "10 + 5 * target.relentlessUses" }
+      - set: { target.relentlessUses: "target.relentlessUses + 1" }
+      - call: savingThrow
+        with: { creature: target, ability: "'con'", dc: dc }
+        as: { saved: saved }
+      - if: saved
+        then:
+          - let: { keeps: "2 * target.barbarianLevel" }
+  - on: rest.finished
+    when: "creature.relentlessUses > 0"
+    do:
+      - set: { creature.relentlessUses: 0 }
+
+  # Persistent Rage.
+  - on: initiative.set
+    do:
+      - each: fierce
+        in: >-
+          all.creature.filter(c, c.barbarianLevel >= 15 && 'rage' in c.usesSpent && c.usesSpent['rage'] > 0
+            && !('persistentRage' in c.usesSpent && c.usesSpent['persistentRage'] > 0))
+        do:
+          - prompt: { agent: fierce, offer: [rekindle, holdReaction], as: { chose: yes }, default: { yes: false } }
+          - if: chose
+            then:
+              - set: { "fierce.usesSpent['rage']": 0 }
+              - call: spendFeature
+                with: { creature: fierce, feature: "'persistentRage'" }
+
+  # Retaliation.
+  - on: damage.landed
+    when: >-
+      target.barbarianLevel >= 10 && amount > 0 && by.id != target.id && target.able && target.reaction > 0 && !by.defeated
+        && atFeet(by, target, 5) && sees(target, by)
+    do:
+      - call: refresh
+        with: { who: target }
+      - observe: { to: target, report: avenging, key: "'avenging'", with: { who: by.id } }
+      - prompt:
+          agent: target
+          offer: [retaliate, retaliateUnarmed, holdReaction]
+      - withdraw: { to: target, report: avenging, key: "'avenging'" }
+
+intents:
+  quickBarbarian:
+    doc: "A level of Barbarian, its level 1 choices made: Athletics and Perception, the Greataxe and Handaxes, and both mastered."
+    actor: creature
+    gate: "reports.classOption.exists(r, r.fields.cls == 'barbarian')"
+    effects:
+      - set: { actor.barbarianQuick: true }
+      - call: gainLevel
+        with: { creature: actor, cls: "'barbarian'" }
+  barbarianKit:
+    doc: Starting equipment, or coins to buy it with.
+    actor: creature
+    params:
+      kit: { type: barbarianKit, in: "['arms', 'coins']" }
+    effects:
+      - if: "kit == 'arms'"
+        then:
+          - call: grantGear
+            with: { creature: actor, weapons: "['greataxe', 'handaxe', 'handaxe', 'handaxe', 'handaxe']", armor: "[]", gold: 15 }
+          - call: grantItems
+            with: { creature: actor, items: "['bedroll', 'rope', 'tinderbox', 'oil']" }
+        else:
+          - call: grantGear
+            with: { creature: actor, weapons: "[]", armor: "[]", gold: 75 }
+
+  rage:
+    doc: Enter a Rage, and with Instinctive Pounce move up to half your Speed.
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.featureLeft.exists(r, r.key == 'rage' && r.fields.left > 0)
+        && reports.fury.exists(f, !f.fields.raging && !f.fields.heavy)
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - call: spendFeature
+        with: { creature: actor, feature: "'rage'" }
+      - call: enterRage
+        with: { who: actor }
+      - if: "actor.barbarianLevel >= 7"
+        then:
+          - call: moveUpTo
+            with: { who: actor, feet: "floorDiv(actor.pace, 2)", modes: "[]", provokes: true, toward: "''" }
+      - call: refresh
+        with: { who: actor }
+  keepRaging:
+    doc: Spend a Bonus Action to carry your Rage to the end of your next turn.
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.fury.exists(f, f.fields.raging && f.fields.due)"
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - call: extendRage
+        with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+  intimidatingPresence:
+    doc: "Frighten each enemy within 30 feet that fails a Wisdom save. Once used, it takes a use of Rage to use it again."
+    actor: creature
+    gate: >-
+      reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && (reports.featureLeft.exists(r, r.key == 'intimidatingPresence' && r.fields.left > 0)
+          || (reports.featureLeft.exists(r, r.key == 'intimidatingPresence')
+            && reports.featureLeft.exists(r, r.key == 'rage' && r.fields.left > 0)))
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - call: ration
+        with: { who: actor, doing: "'bonus'" }
+      - if: "'intimidatingPresence' in actor.usesSpent && actor.usesSpent['intimidatingPresence'] > 0"
+        then:
+          - call: spendFeature
+            with: { creature: actor, feature: "'rage'" }
+        else:
+          - call: spendFeature
+            with: { creature: actor, feature: "'intimidatingPresence'" }
+      - let: { dc: "8 + actor.mod['str'] + actor.pb" }
+      - each: cowed
+        in: >-
+          all.creature.filter(c, c.id != actor.id && !c.defeated && !allied(actor, c) && atFeet(c, actor, 30)
+            && clearLine(actor.pos, actor.takes, c.pos, c.takes))
+        do:
+          - set: { game.saveAgainst: "'frightened'", game.saveBy: actor.id }
+          - call: savingThrow
+            with: { creature: cowed, ability: "'wis'", dc: dc }
+            as: { saved: saved }
+          - if: "!saved && !cowed.immuneToCondition['frightened']"
+            then:
+              - create:
+                  kind: effect
+                  as: dread
+                  fields: { condition: "'frightened'", source: actor, ends: "'saveAtTurnEnd'", save: "'wis'", dc: dc, timeLeft: 60 }
+              - link: { rel: affects, from: dread, to: cowed }
+              - emit: condition.gained
+                with: { target: cowed, condition: "'frightened'" }
+      - call: refresh
+        with: { who: actor }
+
+  recklessly:
+    doc: "Attack recklessly: Advantage on your Strength attack rolls until your next turn, and on every attack roll against you."
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  brutally:
+    doc: "Give up the Advantage on this attack for a Brutal Strike."
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  primally:
+    doc: Make this check with Strength.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  rekindle:
+    doc: Regain every use of Rage.
+    actor: creature
+    returns: { yes: bool }
+    effects:
+      - let: { yes: true }
+  brutalStrike:
+    doc: The effect of a Brutal Strike that hit, and from level 17 a second.
+    actor: creature
+    returns: { picked: brutalEffect, also: brutalEffect }
+    params:
+      effect: { type: brutalEffect, in: "reports.brutalOptions[0].fields.first" }
+      other: { type: brutalEffect, in: "reports.brutalOptions[0].fields.second" }
+    gate: "effect != other"
+    effects:
+      - let: { picked: effect, also: other }
+
+  retaliate:
+    doc: A reaction - one melee attack with a weapon against what has just hurt you.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.avenging.map(r, r.fields.who)" }
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.known[0].fields.weapons && !w.ranged)" }
+    gate: >-
+      !(target in reports.me[0].fields.charmers)
+        && handCost(weapon, reports.me[0].fields.held, reports.me[0].fields.hands, reports.me[0].fields.shield, reports.me[0].fields.mounted, reports.me[0].fields.shaped) == 0
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - each: foe
+        in: "targets(target)"
+        do:
+          - call: strike
+            with: { attacker: actor, weapon: weapon, target: foe, bare: false }
+  retaliateUnarmed:
+    doc: A reaction - an Unarmed Strike against what has just hurt you.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.avenging.map(r, r.fields.who)" }
+    gate: "!(target in reports.me[0].fields.charmers)"
+    effects:
+      - set: { actor.reaction: "actor.reaction - 1" }
+      - each: foe
+        in: "targets(target)"
+        do:
+          - call: unarmedStrike
+            with: { attacker: actor, target: foe }
+
+menus:
+  levelStart: [quickBarbarian]
+  turn: [rage, keepRaging, intimidatingPresence]

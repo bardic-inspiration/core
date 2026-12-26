@@ -12,10 +12,17 @@ enums:
   areaWhen: [appear, enter, startTurn, endTurn, moved]
 
 kinds:
+  creature:
+    derived:
+      speedHalved:
+        sources:
+          aura: "game.ongoings > 0 && all.ongoing.exists(w, w.placed && w.spell.halves && !spares(w, self) && zoneHolds(w, w.origin, w.aim, self.pos, self.takes))"
+
   spell:
     fields:
       triggers: { type: list<areaWhen>, default: [], public: true }
       follows: { type: bool, default: false, public: true, doc: An Emanation that moves with its caster. }
+      halves: { type: bool, default: false, public: true, doc: "The Speed of those in it is halved, as long as it does not spare them." }
       shroud: { type: obscure, default: none, public: true, doc: How obscured the area is. }
       illumines: { type: bool, default: false, public: true, doc: Fills the area with Bright Light. }
       darkens: { type: bool, default: false, public: true, doc: Fills the area with Darkness. }
@@ -454,7 +461,8 @@ intents:
             else:
               - if: "work.spell.moveTime == 'bonus'"
                 then:
-                  - set: { actor.bonus: "actor.bonus - 1" }
+                  - call: takeBonus
+                    with: { who: actor }
                 else:
                   - set: { actor.action: "actor.action - 1" }
           - call: shiftArea

@@ -219,6 +219,40 @@ functions:
     value: "lineCells(from, to).all(p, p == from || p == to || !filled(p))"
 
 intents:
+  spellThing:
+    doc: "A spell attack cantrip aimed at an object, as the GM rules, such as Fire Bolt, which sets it alight."
+    actor: creature
+    params:
+      spell: { type: string, in: "['']" }
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: cantrip
+        in: "actor.knows.filter(s, s.id == spell && s.form == 'attack' && s.level == 0 && s.ignites)"
+        do:
+          - each: it
+            in: "all.thing.filter(t, t.id == thing)"
+            do:
+              - if: >-
+                  actor.action > 0 && it.lies.exists(p, feetBetween(actor.pos, actor.takes, p, 1) <= cantrip.range
+                    && clearLine(actor.pos, actor.takes, p, 1))
+                then:
+                  - set: { actor.action: "actor.action - 1" }
+                  - call: d20Test
+                    with:
+                      { roller: actor, test: "'attack'", ability: "'int'", skills: "[]", bonus: actor.spellAttack,
+                        advantage: false, disadvantage: false, dc: it.armorClass }
+                    as: { natural: natural, success: success }
+                  - if: "natural != 1 && (natural == 20 || success)"
+                    then:
+                      - call: rollDamage
+                        with: { caster: actor, spell: cantrip, level: 0, times: 1 }
+                        as: { dealt: total }
+                      - if: it.flammable
+                        then:
+                          - set: { it.burning: true }
+                      - call: harmThing
+                        with: { thing: it, amount: dealt, damageType: cantrip.damageType }
+
   pickOption:
     doc: Choose which of a spell's effects to make.
     actor: creature
@@ -251,7 +285,8 @@ intents:
       - call: source
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: declare
         with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
@@ -296,7 +331,8 @@ intents:
           - each: foe
             in: "targets(target)"
             do:
-              - set: { actor.bonus: "actor.bonus - 1" }
+              - call: takeBonus
+                with: { who: actor }
               - link: { rel: affects, from: mark, to: foe }
               - withdraw: { to: actor, report: looseMark, key: mark.id }
       - call: refresh

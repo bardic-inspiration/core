@@ -844,6 +844,19 @@ kinds:
       - that: "self.multiattack.all(way, way.size() > 0 && way.all(part, part.size() > 0))"
         message: a way to make a Multiattack has at least one part, and each part something it may be
 
+  guise:
+    fields:
+      # A speed of -1 is the creature's own.
+      speed: { type: int, default: -1, public: true }
+      climb: { type: int, default: -1, public: true, doc: "Climb Speed, or 0 for none in this form." }
+      swim: { type: int, default: -1, public: true }
+      fly: { type: int, default: -1, public: true }
+      burrow: { type: int, default: -1, public: true }
+      hover: { type: bool, default: false, public: true, doc: "It can hover in this form, where the form has a `fly` of its own." }
+    checks:
+      - that: "[self.speed, self.climb, self.swim, self.fly, self.burrow].all(s, s == -1 || (s >= 0 && s % 5 == 0))"
+        message: speed must be a multiple of 5 feet
+
   creature:
     fields:
       speed: { type: int, default: -1 }
@@ -912,15 +925,23 @@ kinds:
       cleaved: { type: bool, default: false, carry: true, doc: Has made a Cleave attack this turn. }
       packTactics: { type: bool, default: false, doc: Advantage on an attack roll when an able ally is within 5 feet of the target. }
       nimbleEscape: { type: bool, default: false, doc: Can Disengage as a Bonus Action. }
+      bonusAt: { type: int, default: -1, carry: true, doc: "The actions it had left at the Bonus Action it has just taken, or -1. Kept for one that `followsBonus`." }
+      bonusBy: { type: string, default: "", carry: true, doc: What that Bonus Action gave it attacks as. }
       disengaged: { type: bool, default: false, carry: true, doc: Its movement provokes no Opportunity Attacks this turn. }
     derived:
-      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
-      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
-      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
-      curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
-      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
+      curClimb: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.climb : (self.guise.size() > 0 && self.guise[0].climb >= 0 ? self.guise[0].climb : self.statBlock.size() > 0 ? self.statBlock[0].climb : self.climbSpeed)", effects: "([0] + self.effects.map(e, e.grantsClimb)).max()" } }
+      curSwim: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.swim : (self.guise.size() > 0 && self.guise[0].swim >= 0 ? self.guise[0].swim : self.statBlock.size() > 0 ? self.statBlock[0].swim : self.swimSpeed)", effects: "([0] + self.effects.map(e, e.grantsSwim)).max()" } }
+      curFly: { type: int, combine: max, sources: { own: "self.shaped ? self.wears[0].form.fly : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].fly : self.statBlock.size() > 0 ? self.statBlock[0].fly : self.flySpeed)", effects: "([0] + self.effects.map(e, e.grantsFly)).max()" } }
+      curBurrow: { type: int, value: "self.shaped ? self.wears[0].form.burrow : (self.guise.size() > 0 && self.guise[0].burrow >= 0 ? self.guise[0].burrow : self.statBlock.size() > 0 ? self.statBlock[0].burrow : self.burrowSpeed)" }
+      canHover: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.hover : (self.guise.size() > 0 && self.guise[0].fly >= 0 ? self.guise[0].hover : self.statBlock.size() > 0 ? self.statBlock[0].hover : self.hovers)", effects: "self.effects.exists(e, e.grantsHover)" } }
       spider: { type: bool, combine: any, sources: { own: "self.shaped ? self.wears[0].form.spiderClimb : (self.statBlock.size() > 0 ? self.statBlock[0].spiderClimb : self.spiderClimb)" } }
       toHit: { type: int, combine: max, sources: { own: "-1000" }, doc: "An attack bonus its stat block's attacks use in place of their own. A module that sets one adds a source." }
+      quietBy:
+        type: "map<moveMode,bool>"
+        each: m
+        combine: any
+        doc: The ways of moving that provoke no Opportunity Attack from it. A module that has such a trait adds a source.
+        sources: { none: "false" }
       noOpportunity: { type: bool, combine: any, sources: { none: "false" }, doc: "It can't make Opportunity Attacks. A module that stops it adds a source." }
       surfaceWalker: { type: bool, combine: any, sources: { none: "false" }, doc: "It stands on a liquid's surface and so is not in it. A module adds a source." }
       underwater: { type: bool, value: "!self.surfaceWalker && submerged(self.pos, self.takes)" }
@@ -992,6 +1013,8 @@ kinds:
       # What features change of what it may do on its turn.
       bonusActs: { type: bool, combine: any, sources: { none: "false" }, doc: "It takes some kinds of action as a Bonus Action, those of `bonusTakes`, which are looked at only then." }
       bonusTakes: { type: "map<actionKind,bool>", each: k, combine: any, sources: { none: "false" }, doc: The kinds of action it may take as a Bonus Action. }
+      followsBonus: { type: bool, combine: any, sources: { none: "false" }, doc: "Something may come right after a Bonus Action of its own, so `bonus.taken` is emitted and `justBonus` is kept." }
+      justBonus: { type: bool, value: "self.bonusAt >= 0 && self.bonusAt == self.action", doc: "It has taken a Bonus Action and nothing since, neither movement, an action nor an attack that the Bonus Action didn't give." }
       eitherAct: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.eitherAct)" }, doc: "On its turn it takes an action or a Bonus Action, not both. Looked at only for one with an effect on it." }
       oneDeed: { type: bool, combine: any, sources: { effects: "self.effects.exists(e, e.oneDeed)" }, doc: "On its turn it moves, takes an action or takes a Bonus Action, and does only one of them. Looked at only for one with an effect on it." }
       barsActions: { type: bool, combine: any, sources: { none: "false" }, doc: "It can take no action, so it is given no additional one, and having none left doesn't mean it took one." }
@@ -1045,7 +1068,7 @@ kinds:
         sources: { own: "self.attacksPerAction" }
       ownPackTactics: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].packTactics : self.packTactics" }
       ownNimbleEscape: { type: bool, value: "self.statBlock.size() > 0 ? self.statBlock[0].nimbleEscape : self.nimbleEscape" }
-      curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : self.ownSpeed" }
+      curSpeed: { type: int, value: "self.shaped ? self.wears[0].form.speed : (self.guise.size() > 0 && self.guise[0].speed >= 0 ? self.guise[0].speed : self.ownSpeed)" }
       curAttacksPerAction: { type: int, value: "self.shaped ? 1 : self.ownAttacksPerAction" }
       curMultiattack: { type: "list<list<list<string>>>", value: "self.shaped ? self.wears[0].form.multiattack : self.statBlock.size() > 0 ? self.statBlock[0].multiattack : []" }
       curPackTactics: { type: bool, value: "self.shaped ? self.wears[0].form.packTactics : self.ownPackTactics" }
@@ -1143,6 +1166,9 @@ reports:
       held: "list<string>"
       hands: int
       stowed: "list<string>"
+      commandable: "list<string>"
+      lit: "list<string>"
+      spread: int
       room: int
       hindered: bool
       emptied: "list<string>"
@@ -1300,6 +1326,7 @@ signals:
   attack.dealt:
     params: { attacker: creature, target: creature, weapon: weapon, ranged: bool, natural: int, edge: int }
     doc: A weapon attack has hit, and its damage has been dealt.
+  bonus.taken: { params: { who: creature }, doc: "A creature that `followsBonus` takes a Bonus Action, which it has paid for and not yet had." }
   attack.hit: { params: { attacker: creature, target: creature, weapon: weapon, critical: bool, edge: int } }
   blow.dealing:
     params: { attacker: creature, target: creature, form: attackForm, using: string, ability: ability, ranged: bool, critical: bool, edge: int, opportunity: bool, damageType: damageType }
@@ -1362,25 +1389,36 @@ signals:
     doc: A creature has been told what it can know now. A module with more to tell tells it here.
 
 reactions:
+  - on: wound.taken
+    doc: Damage ends what a displacing item does until its bearer's next turn starts.
+    when: "amount > 0 && target.activeItems.exists(i, i.hampersAttacks)"
+    do:
+      - set: { target.displacementLost: "true" }
+  - on: turn.start
+    when: "actor.displacementLost"
+    do:
+      - set: { actor.displacementLost: "false" }
   - on: form.taking
     doc: >-
       A creature whose new size doesn't fit where it is moves its anchor to the first place where it fits and covers all
       it covered. With none, the change does not happen.
     do:
-      - let:
-          side: "tables.squaresBySize[form.size]"
-          burrows: "form.burrow > 0"
-      - if: "!fits(creature.pos, side, burrows) || walled(creature.pos, side)"
-        then:
-          - let:
-              spots: >-
-                cellsWithin(creature.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
-                  && spaceAt(creature.pos, creature.takes).all(c, within(c, p, side)))
-          - if: "spots.size() > 0"
-            then:
-              - set: { creature.pos: "spots[0]" }
-            else:
-              - let: { refused: true }
+      - call: makeRoom
+        with: { who: creature, side: "tables.squaresBySize[form.size]", burrows: "form.burrow > 0" }
+        as: { fit: fit }
+      - let: { refused: "refused || !fit" }
+  - on: guise.taking
+    doc: So does one that takes a form of its own.
+    when: "guise.size.size() > 0 && tables.squaresBySize[guise.size[0]] > creature.squares"
+    do:
+      - call: makeRoom
+        with: { who: creature, side: "tables.squaresBySize[guise.size[0]]", burrows: "guise.burrow > 0 || (guise.burrow < 0 && creature.digs)" }
+        as: { fit: fit }
+      - let: { refused: "refused || !fit" }
+  - on: guise.changed
+    doc: A form with no Fly Speed leaves a flyer to fall.
+    do:
+      - call: settle
   - on: condition.gained
     doc: A rider or mount knocked Prone, the rider saves or falls off.
     when: "condition == 'prone' && (target.riding || target.riders.size() > 0)"
@@ -1583,7 +1621,7 @@ reactions:
       The Frightened have Disadvantage on checks and attacks while they can see what they fear. The Grappled have it on
       attacks against anyone but the grappler, which `attackRoll` gives.
     when: >-
-      test != 'save' && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
+      test in ['check', 'attack'] && roller.effects.exists(e, e.condition == 'frightened' && 'frightened' in roller.conditions
         && sees(roller, e.source))
     do:
       - let: { disadvantage: true }
@@ -1619,7 +1657,7 @@ procedures:
       creature a referee adds during play is told before it is asked anything.
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.map(w, w.id)", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
+      - let: { weapons: "who.wields.map(w, w.id).filter(id, !(id in who.hilts))", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
       - if: >-
           !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
             && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
@@ -1653,6 +1691,26 @@ procedures:
                 strMod: who.mod['str']
                 rank: rank
 
+  makeRoom:
+    doc: >-
+      Moves the anchor of a creature that is to be `side` squares across, where that doesn't fit where it is, to the first place
+      where it fits and covers all it covered. `fit` is false where there is none.
+    params: { who: creature, side: int, burrows: bool }
+    returns: { fit: bool }
+    do:
+      - let: { fit: true }
+      - if: "!fits(who.pos, side, burrows) || walled(who.pos, side)"
+        then:
+          - let:
+              spots: >-
+                cellsWithin(who.pos, side * 5).filter(p, fits(p, side, burrows) && !walled(p, side)
+                  && spaceAt(who.pos, who.takes).all(c, within(c, p, side)))
+          - if: "spots.size() > 0"
+            then:
+              - set: { who.pos: "spots[0]" }
+            else:
+              - let: { fit: false }
+
   settle:
     doc: >-
       Puts right what a change of place or condition leaves: a grapple whose grappler is Incapacitated or too far off
@@ -1673,7 +1731,7 @@ procedures:
         do:
           - if: >-
               hider.effects.exists(h, h.hiding && all.creature.exists(e, e.side != hider.side && e.able
-                && openTo(e, hider) && e.passive['perception'] - (dimTo(e, hider) ? 5 : 0) >= h.dc))
+                && openTo(e, hider) && e.passive['perception'] - (dimTo(e, hider) || hider.elusive ? 5 : 0) >= h.dc))
             then:
               - call: reveal
                 with: { who: hider }
@@ -1787,10 +1845,10 @@ procedures:
   leaveReach:
     doc: >-
       The Opportunity Attacks a creature's own movement gives, just before it takes a step to `to`: from each enemy that
-      can see it and would have it out of reach there. A mount's rider may be struck in its place.
-    params: { mover: creature, to: cell }
+      can see it and would have it out of reach there. `mode` is how it moves. A mount's rider may be struck in its place.
+    params: { mover: creature, to: cell, mode: moveMode }
     do:
-      - let: { from: mover.pos, side: "max(1, roomAt(to, mover.squares, mover.digs))", quiet: mover.disengaged }
+      - let: { from: mover.pos, side: "max(1, roomAt(to, mover.squares, mover.digs))", quiet: "mover.disengaged || mover.quietBy[mode]" }
       - each: foe
         in: >-
           all.creature.filter(c, !quiet && c.id != mover.id && !yoked(mover, c) && c.side != mover.side && c.able
@@ -1834,6 +1892,27 @@ procedures:
         then:
           - set:
               { who.deed: "''", who.still: false, who.extras: "[]", who.extraKinds: "[]", who.extraAttacks: "[]", who.routine: "[]", who.granted: "[]", who.grantedBy: "[]" }
+      - call: busy
+        with: { who: who }
+
+  takeBonus:
+    doc: Pays for a Bonus Action. Whatever takes one pays with it.
+    params: { who: creature }
+    do:
+      - set: { who.bonus: "who.bonus - 1" }
+      - if: who.followsBonus
+        then:
+          - set: { who.bonusAt: who.action, who.bonusBy: "''" }
+          - emit: bonus.taken
+            with: { who: who }
+
+  busy:
+    doc: What a creature does now is not the Bonus Action it has just taken, so nothing comes right after that any more.
+    params: { who: creature }
+    do:
+      - if: "who.bonusAt >= 0"
+        then:
+          - set: { who.bonusAt: -1 }
 
   grantAction:
     doc: >-
@@ -1867,6 +1946,9 @@ procedures:
       - if: "who.attacksLeft == 0 && who.routine.size() == 0"
         then:
           - set: { who.fired: "[]" }
+      - if: "who.justBonus"
+        then:
+          - set: { who.bonusBy: by }
       - set: { who.granted: "who.granted + range(count).map(i, parts)", who.grantedBy: "who.grantedBy + range(count).map(i, by)" }
 
   ration:
@@ -1909,6 +1991,8 @@ procedures:
     returns: { paid: bool, by: string, attacks: int }
     do:
       - let: { paid: false, by: "''", attacks: 0 }
+      - call: busy
+        with: { who: who }
       - if: "who.extras.size() == 0 && !who.bonusActs"
         then:
           - if: "who.action > 0"
@@ -1950,7 +2034,8 @@ procedures:
             else:
               - if: "by == 'bonus'"
                 then:
-                  - set: { who.bonus: "who.bonus - 1" }
+                  - call: takeBonus
+                    with: { who: who }
                 else:
                   - if: paid
                     then:
@@ -2023,6 +2108,10 @@ procedures:
         then:
           - set: { who.attacksLeft: "who.attacksLeft - 1" }
           - let: { paid: true }
+      # An attack that a Bonus Action gave is still part of it.
+      - if: "paid && who.followsBonus"
+        then:
+          - set: { who.bonusAt: "from != '' && from == who.bonusBy ? who.action : -1" }
       - if: "!paid"
         then:
           - call: takeAction
@@ -2199,6 +2288,8 @@ procedures:
     params: { mover: creature, mode: moveMode, to: cell }
     do:
       - let: { from: mover.pos, was: mover.takes }
+      - call: busy
+        with: { who: mover }
       - let:
           stop: "walledStep(from, to, max(1, roomAt(to, mover.squares, mover.digs)))"
           snagged: "snagsOn(from, to, mover.squares, mover.digs)"
@@ -2229,7 +2320,7 @@ procedures:
       - if: "!stop"
         then:
           - call: leaveReach
-            with: { mover: mover, to: to }
+            with: { mover: mover, to: to, mode: mode }
       # One moved by the attack, as by a Push, or stopped by it is no longer where the step began.
       - if: "!stop && !mover.defeated && mover.pos == from && !mover.halted && (mode == 'crawl' || !mover.prone)"
         then:
@@ -2300,6 +2391,7 @@ procedures:
               leg: who.leg
               modesWere: who.legModes
               towardWas: who.legToward
+              bonusWas: "who.justBonus ? who.bonusAt : -1"
           - set: { who.movement: feet, who.leg: feet, who.legModes: modes, who.legToward: toward, who.disengaged: "free || !provokes" }
           - call: refresh
             with: { who: who }
@@ -2308,6 +2400,10 @@ procedures:
               offer: [readiedMove]
               repeat: true
           - set: { who.movement: had, who.leg: leg, who.legModes: modesWere, who.legToward: towardWas, who.disengaged: free }
+          # A move that a Bonus Action gives is part of it.
+          - if: "bonusWas >= 0"
+            then:
+              - set: { who.bonusAt: bonusWas }
           - call: ration
             with: { who: who, doing: "who.pos != from ? 'move' : ''" }
           - call: refresh
@@ -2502,6 +2598,9 @@ procedures:
             held: who.held.map(w, w.id)
             hands: who.handsBusy
             stowed: who.stowed
+            commandable: "who.held.filter(w, w.command && w.id in who.attuned).map(w, w.id)"
+            lit: "who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
+            spread: who.sunSpread
             room: who.carryCapacity - who.carried
             hindered: who.untrainedArmor
             emptied: "['arrow', 'bolt', 'bullet', 'needle'].filter(k, who.ammo[k] <= 0)"
@@ -2686,7 +2785,7 @@ procedures:
           # Ranged attacks have Disadvantage beyond normal range, or with an able enemy within 5 feet. What the
           # attacker's own conditions do, `d20.prepare` adds.
           disadvantage: >-
-            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || target.activeItems.exists(i, i.hampersAttacks) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
+            (target.dodgeActive && sees(target, attacker)) || target.attackedWithDisadvantage || unwieldy || (!target.displacementLost && !target.halted && target.speedNow > 0 && target.activeItems.exists(i, i.hampersAttacks)) || (target.prone && span > 5) || (ranged && (span > normalRange || (there == '' ? attacker.threatened
               : all.creature.exists(c, c.side != attacker.side && c.able && feetBetween(spot, across, c.pos, c.takes) <= 5))))
               || !sees(attacker, target)
               || attacker.effects.exists(e, e.condition == 'grappled' && 'grappled' in attacker.conditions && e.source != target)
@@ -2824,6 +2923,7 @@ procedures:
           - set: { from.extra: kept }
         else:
           - unlink: { rel: wields, from: from, to: weapon }
+      - set: { from.ablaze: "from.ablaze.filter(i, i != weapon.id)" }
       - let: { floor: at }
       - while: "!rests(floor, 1) && !waterUnder(floor, 1)"
         do:
@@ -2994,7 +3094,7 @@ procedures:
             then:
               - roll: { as: more, n: "critical ? 2 : 1", d: weapon.advantageDie }
               - let: { extra: more }
-          - let: { laden: "weapon.extraDice > 0 && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
+          - let: { laden: "weapon.extraDice > 0 && (!weapon.command || weapon.id in attacker.ablaze) && (weapon.extraAgainst.size() == 0 || victim.ownCreatureType in weapon.extraAgainst)", magic: 0 }
           - if: laden
             then:
               - roll: { as: charged, n: "weapon.extraDice * (critical ? 2 : 1)", d: weapon.extraDie }
@@ -3367,6 +3467,8 @@ intents:
           cleared: false
           stopped: false
           fare: "actor.leapFeet > 0"
+      - call: busy
+        with: { who: actor }
       - if: fare
         then:
           - set: { actor.movement: "actor.movement - actor.leapCost" }
@@ -3383,7 +3485,7 @@ intents:
           - if: "!stopped && !actor.defeated && !actor.halted && !actor.prone"
             then:
               - call: leaveReach
-                with: { mover: actor, to: place }
+                with: { mover: actor, to: place, mode: "'walk'" }
               - if: "actor.pos == last && !actor.defeated && !actor.halted && !actor.prone"
                 then:
                   # A low obstacle passed over, no taller than a quarter of the jump.
@@ -3476,6 +3578,8 @@ intents:
         do:
           - if: "beast.riders.size() == 0"
             then:
+              - call: busy
+                with: { who: actor }
               - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
               - link: { rel: rides, from: actor, to: beast }
               - set: { actor.pos: beast.pos, actor.mounted: true, actor.steering: "control == 'controlled'", actor.hold: "'ground'" }
@@ -3497,6 +3601,8 @@ intents:
             && !overlaps(to, side, me.pos, me.takes) && feetBetween(me.pos, me.takes, to, side) <= 5
             && !reports.contact.exists(c, c.key != kn.self && c.key != me.riding && overlaps(to, side, c.fields.pos, c.fields.takes)))))
     effects:
+      - call: busy
+        with: { who: actor }
       - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
       - if: "walled(to, actor.squares)"
         then:
@@ -3820,7 +3926,8 @@ intents:
       - set: { actor.offHanded: true }
       - if: "!(weapon.mastery == 'nick' && weapon.id in actor.masteries)"
         then:
-          - set: { actor.bonus: "actor.bonus - 1" }
+          - call: takeBonus
+            with: { who: actor }
       - each: victim
         in: "targets(target)"
         do:
@@ -3917,7 +4024,8 @@ intents:
       !reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0
         && !reports.me[0].fields.hidden && reports.me[0].fields.mayHide
     effects:
-      - set: { actor.bonus: "actor.bonus - 1" }
+      - call: takeBonus
+        with: { who: actor }
       - call: tryHide
         with: { who: actor }
       - call: refresh
@@ -3943,7 +4051,7 @@ intents:
           skills: "['perception']"
           dc: 0
           advantage: false
-          disadvantage: "hiders.size() > 0 && hiders.all(c, dimTo(actor, c))"
+          disadvantage: "hiders.size() > 0 && hiders.all(c, dimTo(actor, c) || c.elusive)"
         as: { rolled: total }
       - each: hider
         in: hiders
@@ -4175,7 +4283,9 @@ intents:
     actor: creature
     gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.known[0].fields.nimbleEscape && reports.me[0].fields.bonus > 0 && !reports.me[0].fields.disengaged"
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.disengaged: true }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.disengaged: true }
       - call: refresh
         with: { who: actor }
 
@@ -4190,6 +4300,8 @@ intents:
         in: "actor.effects.filter(e, e.condition == 'prone')"
         do:
           - destroy: down
+      - call: busy
+        with: { who: actor }
       - set: { actor.movement: "actor.movement - ceilDiv(actor.curSpeed, 2)" }
       - call: refresh
         with: { who: actor }
@@ -4221,7 +4333,7 @@ intents:
     effects:
       - call: interact
         with: { who: actor }
-      - set: { actor.stowed: "actor.stowed + [weapon.id]" }
+      - set: { actor.stowed: "actor.stowed + [weapon.id]", actor.ablaze: "actor.ablaze.filter(i, i != weapon.id)" }
       - call: refresh
         with: { who: actor }
 

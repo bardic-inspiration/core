@@ -42,7 +42,7 @@ entries:
   # An evil caster's guardians, which `modules/spells-5.yaml` takes in place of `spirit-guardians`.
   spirit-guardians-fiend:
     kind: spell
-    fields: { name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true, triggers: [enter, endTurn, moved], save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: necrotic, half: true, concentration: true, lasts: 600 }
+    fields: { name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true, triggers: [enter, endTurn, moved], halves: true, save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: necrotic, half: true, concentration: true, lasts: 600 }
   stone-shape:
     kind: spell
     fields: { classes: [cleric, druid, wizard], name: Stone Shape, level: 4, school: transmutation, form: own, reach: touch, material: true }
@@ -176,15 +176,17 @@ entries:
     fields: { classes: [sorcerer, wizard], name: Time Stop, level: 9, school: transmutation, form: special, reach: self, somatic: false, stopsTime: true }
   true-polymorph:
     kind: spell
-    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: shape, range: 30, material: true, variants: [wolf-stats], anyForm: true, save: wis, crLimit: true, holdsShape: true, staysIfHeld: true, concentration: true, lasts: 3600 }
+    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: shape, range: 30, material: true, variants: [wolf-stats, true-polymorph-statue], anyForm: true, save: wis, crLimit: true, holdsShape: true, staysIfHeld: true, concentration: true, lasts: 3600 }
     links:
       - { rel: calls, to: wolf-stats }
+      - { rel: forms, to: true-polymorph-object }
+      - { rel: forms, to: true-polymorph-statue }
   true-polymorph-object:
     kind: spell
-    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: own, range: 30, material: true, anyForm: true, frees: true, staysIfHeld: true, concentration: true, lasts: 3600 }
+    fields: { name: True Polymorph, level: 9, school: transmutation, form: own, range: 30, material: true, anyForm: true, frees: true, staysIfHeld: true, concentration: true, lasts: 3600 }
   true-polymorph-statue:
     kind: spell
-    fields: { classes: [bard, warlock, wizard], name: True Polymorph, level: 9, school: transmutation, form: save, range: 30, material: true, save: wis, toPlane: away, staysIfHeld: true, concentration: true, lasts: 3600 }
+    fields: { name: True Polymorph, level: 9, school: transmutation, form: save, range: 30, material: true, save: wis, toPlane: away, staysIfHeld: true, concentration: true, lasts: 3600 }
   tsunami:
     kind: spell
     fields: { classes: [druid], name: Tsunami, level: 8, school: conjuration, form: own, range: 5280, castSeconds: 60, concentration: true, lasts: 36 }

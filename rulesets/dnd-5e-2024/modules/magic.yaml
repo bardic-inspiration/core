@@ -15,7 +15,7 @@ enums:
   componentNeed: [all, immaterial, none]
   # How a spell resolves. Spells are content; these are the parts the rules know, each with its numbers left open. A
   # `special` spell does nothing by itself: a rule of its own reacts to `spell.aimed`.
-  spellForm: [attack, save, darts, heal, temporary, bestow, area, wall, ward, counter, step, ground, summon, shape, special]
+  spellForm: [attack, save, darts, heal, temporary, bestow, area, wall, ward, counter, step, summon, shape, special]
   spellReach: [feet, touch, self]
   school: [none, abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, transmutation]
   # What a casting is paid with: a Spellcasting slot, a Pact Magic slot, one of the casts a day the creature has of the
@@ -573,7 +573,7 @@ kinds:
       rangeByTier: { type: bool, default: false, public: true, doc: "A cantrip whose range doubles at caster levels 5, 11 and 17." }
       ownDice: { type: bool, default: false, public: true, doc: "A rule of its own rolls its damage dice, by `spell.rolling`." }
       watched: { type: bool, default: false, public: true, doc: "A rule of its own reads what its damage does, by `spell.wounding` and `spell.wounded`." }
-      leaves: { type: terrain, default: open, public: true, doc: The terrain a ground spell turns open squares into. }
+      leaves: { type: terrain, default: open, public: true, doc: "The terrain its area turns open squares into, while it lasts." }
       save: { type: ability, default: dex, public: true, doc: The saving throw it calls for. }
       noCover: { type: bool, default: false, public: true, doc: Cover adds nothing to its saving throw. }
       magical: { type: bool, default: true, public: true, doc: "Its save is against magic. An entry that stands for a breath weapon or the like says `false`." }
@@ -622,7 +622,7 @@ kinds:
       - { that: "self.form != 'area' || (self.shape != 'none' && self.size > 0)", message: an area spell needs a shape and a size }
       - { that: "self.form != 'wall' || self.lasts > 0", message: a wall lasts }
       - { that: "self.reach == 'self' || !(self.shape in ['emanation', 'block', 'cone', 'line'])", message: "a shape that comes from the caster needs a reach of self" }
-      - { that: "self.form == 'ground' ? self.leaves != 'open' : self.leaves == 'open' || (self.form in ['area', 'wall'] && self.lasts > 0)", message: a ground spell or a lasting area leaves a terrain behind }
+      - { that: "self.leaves == 'open' || (self.form in ['area', 'wall'] && self.lasts > 0)", message: only a lasting area leaves a terrain behind }
       - { that: "!self.component || self.material", message: a component with a cost is a Material component }
 
   effect:
@@ -684,6 +684,8 @@ relations:
   # What a lasting spell keeps up, and the spell whose lasting effect an effect is.
   upholds: { from: ongoing, to: effect, inverse: upheldBy, carry: true }
   gives: { from: effect, to: spell, inverse: givenBy, carry: true }
+  # Another effect of the same spell, with an entry of its own that is on no class's list. Whoever has the spell casts it so.
+  forms: { from: spell, to: spell, inverse: formOf }
   # What a creature has prepared, what it has learned to prepare, and what it always has prepared. Play changes the first
   # alone, so an import proves the other two.
   knows: { from: creature, to: spell, inverse: casters, carry: true }
@@ -1493,7 +1495,8 @@ procedures:
     do:
       - if: "time == 'bonus'"
         then:
-          - set: { caster.bonus: "caster.bonus - 1" }
+          - call: takeBonus
+            with: { who: caster }
       - if: "time == 'action'"
         then:
           - set: { caster.action: "caster.action - 1" }
@@ -1664,7 +1667,7 @@ procedures:
               spell: spell
               level: level
               damageType: "turned(caster.castTurns, caster.castPicked.size() > 0 ? caster.castPicked[0] : spell.damageType)"
-              heals: "spell.form in ['heal', 'temporary']"
+              heals: "spell.form in ['heal', 'temporary'] || (spell.form == 'special' && spell.friendly)"
               dice: faces
               moreDice: others
               bonus: 0
@@ -1894,6 +1897,15 @@ procedures:
             in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
             do:
               - set: { work.choices: "spell.options", work.spell: picked }
+
+  castAs:
+    doc: The spell a caster has just cast has the effect of one of its `forms`, which the casting keeps up.
+    params: { caster: creature, spell: spell, form: spell }
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - set: { work.spell: form }
 
   reach:
     doc: Gives a target's own magic its chance against a spell. `struck` is who it affects, the caster where it is turned back.
@@ -2453,54 +2465,6 @@ intents:
     gate: "!reports.me[0].fields.crowded"
     effects: *areaCast
 
-  castGround:
-    doc: >-
-      Cast a spell that changes the ground under an enemy it can see, such as Grease: every open square within its
-      radius becomes the terrain it leaves. It takes the lowest slot that will do. The change lasts the match; a
-      duration is not modelled. The terrain is public, so every creature learns of the change.
-    actor: creature
-    params:
-      spell:
-        type: spell
-        in: >-
-          all.spell.filter(s, s.form == 'ground' && !reports.me[0].fields.blinded && mayCast(s))
-      via:
-        type: string
-        in: "castWays(spell)"
-      slot:
-        type: int
-        in: "lowestOf(castLevels(spell, via))"
-      pool:
-        type: slotPool
-        in: "castPools(spell, via, slot)"
-      at:
-        type: cell
-        in: >-
-          reports.contact.filter(c, c.fields.side != reports.known[0].fields.side
-            && feetBetween(castPos(), castTakes(), c.fields.pos, c.fields.takes) <= castFeet(spell, via)
-            && cellAt(c.fields.pos).terrain == 'open').map(c, c.fields.pos)
-    gate: "!reports.me[0].fields.crowded && lineOfSight(castPos(), at)"
-    effects:
-      - call: source
-        with: { caster: actor, via: via, spell: spell }
-        as: { time: time, heard: heard, shown: shown, was: was, had: had }
-      - call: payCasting
-        with: { caster: actor, spell: spell, via: via, time: time }
-      - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
-        as: { works: works, level: cast }
-      - if: works
-        then:
-          - each: square
-            in: "cellsWithin(at, spell.size).filter(p, cellAt(p).terrain == 'open')"
-            do:
-              - at: square
-                set: { terrain: spell.leaves }
-      - call: finish
-        with: { caster: actor, via: via, was: was, had: had }
-      - call: refresh
-        with: { who: actor }
-
   castStep:
     doc: Cast a spell that teleports the caster to an empty square it can see, such as Misty Step. It takes the lowest slot that will do.
     actor: creature
@@ -2738,6 +2702,6 @@ intents:
 
 menus:
   # What `castNow` offers: every way to cast a spell on one's own accord. A module with one of its own adds it.
-  casting: [cast, castAt, castAtPoint, castGround, castStep]
+  casting: [cast, castAt, castAtPoint, castStep]
   ward: [castWard, holdReaction]
   counter: [counterspell, holdReaction]

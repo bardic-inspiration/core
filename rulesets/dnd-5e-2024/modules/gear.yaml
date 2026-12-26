@@ -151,6 +151,7 @@ kinds:
       shackles: { type: bool, default: false, doc: The bound have Disadvantage on attack rolls. }
       fixed: { type: bool, default: false, doc: "It is attached to something fixed, which Restrains." }
       bindsUpTo: { type: size, default: gargantuan }
+      bindsFrom: { type: size, default: tiny, doc: The smallest it binds. }
       burns: { type: bool, default: false, doc: It is lit and burns for a time. }
       burnSeconds: { type: int, default: 0, carry: true }
       usesOil: { type: bool, default: false }
@@ -235,8 +236,17 @@ kinds:
 
   creature:
     derived:
-      shineBright: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && !i.cone && !i.hooded).map(i, i.brightRadius)).max()" } }
-      shineReach: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && !i.cone).map(i, i.hooded ? 5 : i.brightRadius + i.dimRadius)).max()" } }
+      lamps:
+        type: list<weapon>
+        value: "self.held.filter(w, w.id in self.ablaze && (w.brightRadius > 0 || w.dimRadius > 0))"
+      shineBright:
+        sources:
+          lamps: "([0] + self.holds.filter(i, i.lit && !i.cone && !i.hooded).map(i, i.brightRadius)).max()"
+          blades: "([0] + self.lamps.map(w, w.brightRadius + (w.sunlight ? self.sunSpread : 0))).max()"
+      shineReach:
+        sources:
+          lamps: "([0] + self.holds.filter(i, i.lit && !i.cone).map(i, i.hooded ? 5 : i.brightRadius + i.dimRadius)).max()"
+          blades: "([0] + self.lamps.map(w, w.brightRadius + w.dimRadius + (w.sunlight ? 2 * self.sunSpread : 0))).max()"
       coneBright: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius)).max()" } }
       coneReach: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius + i.dimRadius)).max()" } }
       abilityScore:
@@ -462,9 +472,15 @@ reactions:
           - let: { bonus: "bonus + roller.nockBonus" }
           - set: { roller.nockBonus: "0" }
 
+  - on: spell.cast
+    doc: A shot that was never rolled leaves no bonus behind it.
+    when: "caster.nockBonus > 0"
+    do:
+      - set: { caster.nockBonus: "0" }
   - on: attack.aimed
     doc: Magic ammunition is in the air, and a shield may draw the shot.
     do:
+      - set: { attacker.nockBonus: "0" }
       - if: ranged
         then:
           - each: quiver
@@ -619,6 +635,10 @@ reactions:
           - if: "running.durationLeft == 0"
             then:
               - set: { running.active: false }
+              - each: spent
+                in: "all.effect.filter(e, e.item == running.id)"
+                do:
+                  - destroy: spent
       - each: flame
         in: "all.item.filter(i, i.lit)"
         do:
@@ -628,7 +648,8 @@ reactions:
               - set: { flame.lit: false }
               - if: flame.consumable
                 then:
-                  - destroy: flame
+                  - call: discard
+                    with: { item: flame }
       # A light set down goes out with what sheds it.
       - each: dead
         in: "all.glow.filter(g, g.item != '' && !all.item.exists(i, i.id == g.item && i.lit))"
@@ -642,7 +663,7 @@ reactions:
             do:
               - set: { hurt.mendClock: "hurt.mendClock - 300", hurt.hp: "hurt.hp + 1" }
       - each: vault
-        in: "all.item.filter(i, i.air > 0 && i.shuts.size() > 0)"
+        in: "all.item.filter(i, i.air >= 0 && i.shuts.size() > 0)"
         do:
           - set: { vault.air: "max(0, vault.air - seconds * vault.shuts.size())" }
           - if: "vault.air == 0"
@@ -717,7 +738,8 @@ procedures:
       - let: { paid: "cost != 'bonus' || who.bonus > 0" }
       - if: "paid && cost == 'bonus'"
         then:
-          - set: { who.bonus: "who.bonus - 1" }
+          - call: takeBonus
+            with: { who: who }
       - if: "cost == 'magic' || cost == 'utilize'"
         then:
           - call: takeAction
@@ -867,7 +889,7 @@ procedures:
           - call: mixPotions
             with: { drinker: target }
             as: { half: half, forever: forever }
-      - if: "item.stabilizes"
+      - if: "item.stabilizes && half > 0"
         then:
           - call: stabilize
             with: { target: target }
@@ -890,19 +912,19 @@ procedures:
           - call: grantTemp
             with: { creature: target, amount: "floorDiv(buffer * half, 2)" }
       - each: ended
-        in: "target.effects.filter(e, e.condition != 'none' && e.condition in item.removes)"
+        in: "target.effects.filter(e, half > 0 && e.condition != 'none' && e.condition in item.removes)"
         do:
           - destroy: ended
       - each: stopped
-        in: item.removes
+        in: "half > 0 ? item.removes : []"
         do:
           - emit: condition.ended
             with: { target: target, condition: stopped }
-      - if: "item.exhaustionChange > 0"
+      - if: "item.exhaustionChange > 0 && half > 0"
         then:
           - call: exhaust
             with: { creature: target, levels: item.exhaustionChange }
-      - if: "item.exhaustionChange < 0"
+      - if: "item.exhaustionChange < 0 && half > 0"
         then:
           - set: { target.exhaustion: "max(0, target.exhaustion + item.exhaustionChange)" }
       - if: "half > 0 && (item.imposes != 'none' || item.saveAdvantage.size() > 0 || item.perfumes)"
@@ -1056,6 +1078,7 @@ procedures:
       - let:
           skilled: "skills.size() > 0 ? skills.map(s, who.skillProficiency[s]).max() : 0"
           both: "tool in who.ownTools && skills.exists(s, who.proficiencyHalves[s] >= 2)"
+      - set: { game.tool: string(tool) }
       - call: d20Test
         with:
           roller: who
@@ -1067,6 +1090,7 @@ procedures:
           disadvantage: false
           dc: dc
         as: { total: total, success: success }
+      - set: { game.tool: "''" }
       - call: answer
         with: { creature: who, total: total, dc: dc, success: success }
 
@@ -1078,7 +1102,7 @@ procedures:
           kind: effect
           as: tie
           fields:
-            condition: "(legs || item.fixed) ? 'restrained' : 'none'"
+            condition: "((legs && !item.shackles) || item.fixed) ? 'restrained' : 'none'"
             source: by
             bond: true
             item: item.id
@@ -1095,7 +1119,7 @@ procedures:
         do:
           - unlink: { rel: holds, from: owner, to: item }
           - withdraw: { to: owner, report: gear, key: item.id }
-      - if: "legs || item.fixed"
+      - if: "(legs && !item.shackles) || item.fixed"
         then:
           - emit: condition.gained
             with: { target: target, condition: "'restrained'" }
@@ -1296,8 +1320,11 @@ intents:
                           - roll: { as: dealt, n: blade.dice, d: blade.die }
                           - let: { rolled: dealt }
                       - let: { damage: "damage + rolled" }
+                  - emit: thing.dealing
+                    with: { attacker: actor, ability: "'str'", weapon: blade.id, critical: "natural == 20", damageType: blade.damageType, amount: damage }
+                    as: { full: amount }
                   - call: harmThing
-                    with: { thing: it, amount: damage, damageType: blade.damageType }
+                    with: { thing: it, amount: full, damageType: blade.damageType }
 
   improvise:
     doc: >-
@@ -1586,6 +1613,7 @@ intents:
                   mayAct(actor, 'utilize') && atFeet(actor, victim, 5)
                     && ('grappled' in victim.conditions || victim.incapacitated || victim.restrained)
                     && tables.sizeRank[victim.curSize] <= tables.sizeRank[thing.bindsUpTo]
+                    && tables.sizeRank[victim.curSize] >= tables.sizeRank[thing.bindsFrom]
                 then:
                   - call: takeAction
                     with: { who: actor, kind: "'utilize'" }
@@ -1721,8 +1749,11 @@ intents:
             as: { natural: natural, success: success }
           - if: "natural != 1 && (natural == 20 || success)"
             then:
+              - emit: thing.dealing
+                with: { attacker: actor, ability: "'str'", weapon: "''", critical: "natural == 20", damageType: damageType, amount: amount }
+                as: { dealt: amount }
               - call: harmItem
-                with: { item: it, amount: amount, damageType: damageType }
+                with: { item: it, amount: dealt, damageType: damageType }
 
   utilize:
     doc: One task with a tool or piece of gear it holds, as a Utilize action.
@@ -1809,7 +1840,9 @@ intents:
         do:
           - if: "actor.bonus > 0"
             then:
-              - set: { actor.bonus: "actor.bonus - 1", lamp.hooded: "!lamp.hooded" }
+              - call: takeBonus
+                with: { who: actor }
+              - set: { lamp.hooded: "!lamp.hooded" }
       - call: refresh
         with: { who: actor }
 
@@ -1841,7 +1874,9 @@ intents:
         do:
           - if: "actor.bonus > 0 && flame.burnSeconds > 0 && actor.holds.exists(i, i.lightsFire)"
             then:
-              - set: { actor.bonus: "actor.bonus - 1", flame.lit: true }
+              - call: takeBonus
+                with: { who: actor }
+              - set: { flame.lit: true }
       - call: refresh
         with: { who: actor }
 
@@ -1926,7 +1961,8 @@ intents:
         do:
           - if: "actor.bonus > 0"
             then:
-              - set: { actor.bonus: "actor.bonus - 1" }
+              - call: takeBonus
+                with: { who: actor }
               - create:
                   kind: effect
                   as: venom
@@ -2016,6 +2052,37 @@ intents:
                   - let: { back: "back + rolled" }
               - set: { it.charges: "min(it.chargesMax, it.charges + back)" }
 
+  commandWeapon:
+    doc: A Bonus Action starts the magic of a weapon in hand, or ends it, for one attuned to it.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.commandable)" }
+    effects:
+      - if: "actor.bonus > 0 && weapon.command && actor.held.exists(w, w.id == weapon.id) && weapon.id in actor.attuned"
+        then:
+          - let: { on: "!(weapon.id in actor.ablaze)" }
+          - call: takeBonus
+            with: { who: actor }
+          - set:
+              actor.ablaze: "on ? actor.ablaze + [weapon.id] : actor.ablaze.filter(i, i != weapon.id)"
+              actor.sunSpread: "weapon.sunlight ? 0 : actor.sunSpread"
+      - call: refresh
+        with: { who: actor }
+
+  tuneBlade:
+    doc: A Magic action widens or narrows a blade of sunlight's light by 5 feet, from 10 to 30.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.action > 0 && reports.me[0].fields.lit.size() > 0"
+    params:
+      feet: { type: int, in: "[-5, 5].filter(f, reports.me[0].fields.spread + f >= -5 && reports.me[0].fields.spread + f <= 15)" }
+    effects:
+      - if: "actor.action > 0 && actor.lamps.exists(w, w.sunlight)"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.sunSpread: "max(-5, min(15, actor.sunSpread + feet))" }
+      - call: refresh
+        with: { who: actor }
+
   kindle:
     doc: >-
       Light something that is not exposed fuel: a minute with a tinderbox, or about five with a magnifying glass in bright
@@ -2104,7 +2171,9 @@ intents:
       !reports.me[0].fields.crowded && !reports.me[0].fields.handless && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
         && reports.gait.filter(g, g.key == 'self')[0].fields.anchor.size() > 0
     effects:
-      - set: { actor.bonus: "actor.bonus - 1", actor.anchor: "[]" }
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.anchor: "[]" }
       # What the rope alone held up falls.
       - call: settle
       - call: refresh
@@ -2211,7 +2280,7 @@ intents:
     params:
       dc: { type: int, range: { min: 0, max: 40 } }
     effects:
-      - if: "!actor.holds.exists(i, i.coldImmune && !(i.id in actor.doffed)) && !actor.resisting['cold'] && !actor.immuneTo['cold']"
+      - if: "!actor.holds.exists(i, i.coldImmune && !(i.id in actor.doffed) && (!i.attunement || i.id in actor.attuned)) && !actor.resisting['cold'] && !actor.immuneTo['cold']"
         then:
           - set: { game.saveAgainst: "'exhaustion'" }
           - call: savingThrow

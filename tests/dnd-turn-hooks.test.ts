@@ -157,7 +157,7 @@ describe('a kind of action taken as a Bonus Action', () => {
 
   it('lets Fast Hands use a magic item that takes a Magic action, and cast nothing', () => {
     const match = pair({ knows: ['bolt'], fields: { castsAs: 5, ...gifts('fastHands') } }, { at: [6, 2] },
-      { entities: [{ id: 'horn', from: 'horn-of-three' }], links: [{ rel: 'holds', from: 'a', to: 'horn' }] });
+      { entities: [{ id: 'horn', kind: 'item', fields: { name: 'Horn of Three', category: 'wondrous', useCost: 'magic', chargesMax: 3, charges: 3, tempDice: 1, tempDie: 10 } }], links: [{ rel: 'holds', from: 'a', to: 'horn' }] });
     act(match, 'dodge');
     expect([may(match, 'use'), may(match, 'cast')]).toEqual([true, false]);
     act(match, 'use', { item: 'horn', target: 'a' });
@@ -645,5 +645,63 @@ describe('a jump', () => {
     act(passed, 'bound');
     act(passed, 'endReadied');
     expect(me(passed, 'pos', 'movement')).toEqual([cell(0), 30]);
+  });
+});
+
+describe('what comes right after a Bonus Action', () => {
+  const monk = (...more: string[]) => pair({ at: [1, 2], fields: gifts('fleet', ...more) }, { at: [2, 2] });
+  const fleet = (match: Match) => may(match, 'fleetStep');
+
+  it('is offered once one is taken, and tells which creature took it', () => {
+    const match = monk();
+    expect(fleet(match)).toBe(false);
+    act(match, 'warPriest');
+    expect([fleet(match), signals(match, 'bonus.taken').map((s) => s.who)]).toEqual([true, ['a']]);
+    act(match, 'fleetStep');
+    expect([fleet(match), me(match, 'movement')]).toEqual([false, [60]]);
+  });
+
+  it('passes with a step, an action or an attack', () => {
+    for (const does of ['move', 'dodge', 'attack']) {
+      const match = monk();
+      act(match, 'surge');
+      if (does === 'attack') act(match, 'attack', { weapon: 'club', target: 'b' });
+      act(match, 'windBonus');
+      expect([does, fleet(match)]).toEqual([does, true]);
+      if (does === 'move') step(match, 0);
+      else act(match, does, does === 'attack' ? { weapon: 'club', target: 'b' } : {});
+      expect([does, fleet(match)]).toEqual([does, false]);
+    }
+  });
+
+  it('waits for the attacks and the movement that the Bonus Action gives', () => {
+    const match = monk();
+    act(match, 'flurry');
+    act(match, 'punch', { target: 'b' });
+    expect(fleet(match)).toBe(true);
+    step(match, 1, 1);
+    expect(fleet(match)).toBe(false);
+    act(match, 'punch', { target: 'b' });
+    expect(fleet(match)).toBe(true);
+    const shifted = monk();
+    act(shifted, 'tacticalShift');
+    step(shifted, 0);
+    act(shifted, 'endReadied');
+    expect(fleet(shifted)).toBe(true);
+  });
+
+  it('comes after an action taken as a Bonus Action, and ends with the turn', () => {
+    const match = monk('cunning');
+    act(match, 'dash');
+    act(match, 'payWith', { way: 'bonus' });
+    expect(fleet(match)).toBe(true);
+    act(match, 'endTurn');
+    expect(me(match, 'bonusAt')).toEqual([-1]);
+  });
+
+  it('keeps nothing for a creature it means nothing to', () => {
+    const match = pair({}, { at: [2, 2] });
+    act(match, 'warPriest');
+    expect([me(match, 'bonusAt'), signals(match, 'bonus.taken')]).toEqual([[-1], []]);
   });
 });

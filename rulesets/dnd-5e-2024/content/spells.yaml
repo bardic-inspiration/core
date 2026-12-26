@@ -7,61 +7,62 @@ entries:
   # Cantrips, as a caster of this level casts them.
   fire-bolt:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Fire Bolt, level: 0, form: attack, range: 120, dice: 1, die: 10, damageType: fire }
+    fields: { classes: [sorcerer, wizard], name: Fire Bolt, level: 0, school: evocation, form: attack, range: 120, dice: 1, die: 10, damageType: fire, ignites: true }
   ray-of-frost:
     kind: spell
     fields:
-      { classes: [sorcerer, wizard], name: Ray of Frost, level: 0, form: attack, range: 60, dice: 1, die: 8, damageType: cold,
+      { classes: [sorcerer, wizard], name: Ray of Frost, level: 0, school: evocation, form: attack, range: 60, dice: 1, die: 8, damageType: cold,
         applies: slowed, ends: sourceTurnStart, slow: 10 }
   # Level 1.
   magic-missile:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Magic Missile, level: 1, form: darts, range: 120, count: 3, countPerLevel: 1, dice: 1, die: 4, flat: 1, damageType: force }
-  # Grease, as far as the ground goes: a 15-foot square of Difficult Terrain. Its saving throw is not written.
+    fields: { classes: [sorcerer, wizard], name: Magic Missile, level: 1, school: evocation, form: darts, range: 120, count: 3, countPerLevel: 1, dice: 1, die: 4, flat: 1, damageType: force }
   grease:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Grease, level: 1, form: ground, range: 60, size: 5, material: true, leaves: difficult }
+    fields:
+      { classes: [sorcerer, wizard], name: Grease, level: 1, school: conjuration, form: area, shape: cube, size: 10, range: 60, material: true, leaves: difficult, save: dex, applies: prone,
+        triggers: [enter, endTurn], lasts: 60 }
   shield:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Shield, level: 1, form: ward, time: reaction, reach: self }
+    fields: { classes: [sorcerer, wizard], name: Shield, level: 1, school: abjuration, form: ward, time: reaction, reach: self }
   # A spell with a rule of its own, in modules/ice-knife.yaml, and the burst it reads.
   ice-knife:
     kind: spell
     fields: { classes: [druid, sorcerer, wizard], name: Ice Knife, level: 1, school: conjuration, form: attack, range: 60, verbal: false, material: true, dice: 1, die: 10, damageType: piercing }
   ice-knife-burst:
     kind: spell
-    fields: { name: Ice Knife burst, level: 1, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
+    fields: { name: Ice Knife burst, level: 1, school: conjuration, form: area, shape: sphere, size: 5, dice: 2, die: 6, dicePerLevel: 1, damageType: cold }
   # Level 2.
   scorching-ray:
     kind: spell
-    fields: { classes: [sorcerer, wizard], name: Scorching Ray, level: 2, form: attack, range: 120, count: 3, countPerLevel: 1, dice: 2, die: 6, damageType: fire }
+    fields: { classes: [sorcerer, wizard], name: Scorching Ray, level: 2, school: evocation, form: attack, range: 120, count: 3, countPerLevel: 1, dice: 2, die: 6, damageType: fire }
   hold-person:
     kind: spell
     fields:
-      { classes: [bard, cleric, druid, sorcerer, warlock, wizard], name: Hold Person, level: 2, form: save, range: 60, material: true, targetsPerLevel: 1, types: [humanoid], save: wis, applies: paralyzed, ends: saveAtTurnEnd, concentration: true, lasts: 60 }
+      { classes: [bard, cleric, druid, sorcerer, warlock, wizard], name: Hold Person, level: 2, school: enchantment, form: save, range: 60, material: true, targetsPerLevel: 1, types: [humanoid], save: wis, applies: paralyzed, ends: saveAtTurnEnd, concentration: true, lasts: 60 }
   misty-step:
     kind: spell
-    fields: { classes: [sorcerer, warlock, wizard], name: Misty Step, level: 2, form: step, time: bonus, somatic: false, range: 30 }
+    fields: { classes: [sorcerer, warlock, wizard], name: Misty Step, level: 2, school: conjuration, form: step, time: bonus, somatic: false, range: 30 }
   # Level 3.
   counterspell:
     kind: spell
-    fields: { classes: [sorcerer, warlock, wizard], name: Counterspell, level: 3, form: counter, time: reaction, verbal: false, range: 60, save: con }
+    fields: { classes: [sorcerer, warlock, wizard], name: Counterspell, level: 3, school: abjuration, form: counter, time: reaction, verbal: false, range: 60, save: con }
   fireball:
     kind: spell
     fields:
-      { classes: [sorcerer, wizard], name: Fireball, level: 3, form: area, shape: sphere, size: 20, range: 150, material: true, save: dex, dice: 8, die: 6, dicePerLevel: 1,
-        damageType: fire, half: true }
+      { classes: [sorcerer, wizard], name: Fireball, level: 3, school: evocation, form: area, shape: sphere, size: 20, range: 150, material: true, save: dex, dice: 8, die: 6, dicePerLevel: 1,
+        damageType: fire, half: true, ignites: true }
   # Cleric spells.
   sacred-flame:
     kind: spell
-    fields: { classes: [cleric], name: Sacred Flame, level: 0, form: save, range: 60, save: dex, dice: 1, die: 8, damageType: radiant }
+    fields: { classes: [cleric], name: Sacred Flame, level: 0, school: evocation, form: save, range: 60, save: dex, dice: 1, die: 8, damageType: radiant, noCover: true }
   healing-word:
     kind: spell
-    fields: { classes: [bard, cleric, druid], name: Healing Word, level: 1, form: heal, time: bonus, somatic: false, range: 60, dice: 2, die: 4, dicePerLevel: 2, addsModifier: true }
+    fields: { classes: [bard, cleric, druid], name: Healing Word, level: 1, school: abjuration, form: heal, time: bonus, somatic: false, range: 60, dice: 2, die: 4, dicePerLevel: 2, addsModifier: true }
   # Spells that last.
   light:
     kind: spell
-    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light, level: 0, form: bestow, reach: touch, somatic: false, material: true, sheds: 20, shedsDim: 20, lasts: 3600, endsOnRecast: true }
+    fields: { classes: [bard, cleric, sorcerer, wizard], name: Light, level: 0, school: evocation, form: bestow, reach: touch, somatic: false, material: true, sheds: 20, shedsDim: 20, lasts: 3600, endsOnRecast: true }
   bless:
     kind: spell
     fields:
@@ -91,7 +92,7 @@ entries:
     kind: spell
     fields:
       { classes: [cleric], name: Spirit Guardians, level: 3, school: conjuration, form: area, shape: emanation, reach: self, size: 15, material: true, chooses: true, follows: true,
-        triggers: [enter, endTurn, moved], save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: radiant, half: true, concentration: true, lasts: 600 }
+        triggers: [enter, endTurn, moved], halves: true, save: wis, dice: 3, die: 8, dicePerLevel: 1, damageType: radiant, half: true, concentration: true, lasts: 600 }
   polymorph:
     kind: spell
     fields:
@@ -112,7 +113,7 @@ entries:
     kind: spell
     fields:
       { classes: [bard, sorcerer, wizard], name: Silent Image, level: 1, school: illusion, form: area, shape: cube, size: 15, range: 60, material: true, illusory: true, onAppear: false,
-        moveFeet: 60, moveTime: action, concentration: true, lasts: 600 }
+        moveFeet: 120, moveTime: action, concentration: true, lasts: 600 }
   arcane-eye:
     kind: spell
     fields:
@@ -121,5 +122,4 @@ entries:
   alarm:
     kind: spell
     fields:
-      { classes: [ranger, wizard], name: Alarm, level: 1, school: abjuration, form: area, shape: sphere, size: 10, range: 30, material: true, ritual: true, designates: true, springs: true,
-        triggers: [enter], onAppear: false, lasts: 28800 }
+      { classes: [ranger, wizard], name: Alarm, level: 1, school: abjuration, form: area, shape: cube, size: 20, range: 30, material: true, ritual: true, designates: true, triggers: [enter], onAppear: false, lasts: 28800, castSeconds: 60 }

@@ -44,7 +44,7 @@ entries:
       ends: saveAtTurnEnd, concentration: true, lasts: 60 }
   ray-of-enfeeblement-weak:
     kind: spell
-    fields: { classes: [warlock, wizard], name: Ray of Enfeeblement, level: 2, school: necromancy, form: special, disadvantageOn: [attack], once: true, ends: sourceTurnStart, lasts: 60 }
+    fields: { name: Ray of Enfeeblement, level: 2, school: necromancy, form: special, disadvantageOn: [attack], once: true, ends: sourceTurnStart, lasts: 60 }
   # Level 4 and up.
   phantasmal-killer:
     kind: spell
@@ -76,7 +76,7 @@ entries:
     fields: { classes: [bard, sorcerer, warlock, wizard], name: Power Word Kill, level: 9, school: enchantment, form: special, range: 60, somatic: false }
   regenerate:
     kind: spell
-    fields: { classes: [bard, cleric, druid], name: Regenerate, level: 7, school: transmutation, form: heal, reach: touch, material: true, dice: 4, die: 8, flat: 15, friendly: true, lasts: 3600 }
+    fields: { classes: [bard, cleric, druid], name: Regenerate, level: 7, school: transmutation, form: heal, reach: touch, material: true, dice: 4, die: 8, flat: 15, friendly: true, lasts: 3600, castSeconds: 60 }
   remove-curse:
     kind: spell
     fields: { classes: [cleric, paladin, warlock, wizard], name: Remove Curse, level: 3, school: abjuration, form: special, reach: touch, friendly: true, removesCurse: true }
@@ -111,33 +111,33 @@ entries:
     fields: { classes: [wizard], name: Passwall, level: 5, school: transmutation, form: own, range: 30, material: true, lasts: 3600 }
   scrying:
     kind: spell
-    fields: { classes: [bard, cleric, druid, warlock, wizard], name: Scrying, level: 5, school: divination, form: own, reach: self, material: true, save: wis, castSeconds: 600,
+    fields: { classes: [bard, cleric, druid, warlock, wizard], name: Scrying, level: 5, school: divination, form: own, reach: self, material: true, component: true, save: wis, castSeconds: 600,
       concentration: true, lasts: 600 }
   secret-chest:
     kind: spell
-    fields: { classes: [wizard], name: Secret Chest, level: 4, school: conjuration, form: own, reach: touch, material: true, lasts: 31536000 }
+    fields: { classes: [wizard], name: Secret Chest, level: 4, school: conjuration, form: own, reach: touch, material: true, component: true, lasts: 31536000 }
   move-earth:
     kind: spell
     fields: { classes: [druid, sorcerer, wizard], name: Move Earth, level: 6, school: transmutation, form: own, range: 120, material: true, concentration: true, lasts: 7200 }
   programmed-illusion:
     kind: spell
-    fields: { classes: [bard, wizard], name: Programmed Illusion, level: 6, school: illusion, form: area, shape: cube, size: 30, range: 120, material: true, onAppear: false, lasts: 31536000 }
+    fields: { classes: [bard, wizard], name: Programmed Illusion, level: 6, school: illusion, form: area, shape: cube, size: 30, range: 120, material: true, component: true, onAppear: false, lasts: 31536000 }
   mirage-arcane:
     kind: spell
     fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, castSeconds: 600, lasts: 864000,
       options: [mirage-arcane-hinder, mirage-arcane-smooth] }
   mirage-arcane-hinder:
     kind: spell
-    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, leaves: difficult, lasts: 864000 }
+    fields: { name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, leaves: difficult, lasts: 864000 }
   mirage-arcane-smooth:
     kind: spell
-    fields: { classes: [bard, druid, wizard], name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, lasts: 864000 }
+    fields: { name: Mirage Arcane, level: 7, school: illusion, form: area, shape: cube, size: 100, range: 5280, onAppear: false, lasts: 864000 }
   plane-shift:
     kind: spell
-    fields: { classes: [cleric, druid, sorcerer, warlock, wizard], name: Plane Shift, level: 7, school: conjuration, form: own, reach: touch, material: true }
+    fields: { classes: [cleric, druid, sorcerer, warlock, wizard], name: Plane Shift, level: 7, school: conjuration, form: own, reach: touch, material: true, component: true }
   project-image:
     kind: spell
-    fields: { classes: [bard, wizard], name: Project Image, level: 7, school: illusion, form: area, shape: cube, size: 5, range: 2640000, material: true, illusory: true, sensor: true,
+    fields: { classes: [bard, wizard], name: Project Image, level: 7, school: illusion, form: area, shape: cube, size: 5, range: 2640000, material: true, component: true, illusory: true, sensor: true,
       onAppear: false, moveFeet: 60, moveTime: action, concentration: true, lasts: 86400 }
   reverse-gravity:
     kind: spell
@@ -145,7 +145,7 @@ entries:
       concentration: true, lasts: 60 }
   prismatic-wall:
     kind: spell
-    fields: { classes: [bard, wizard], name: Prismatic Wall, level: 9, school: abjuration, form: wall, range: 60, length: 90, tall: 6, chooses: true, shroud: heavy, undispellable: true,
+    fields: { classes: [bard, wizard], name: Prismatic Wall, level: 9, school: abjuration, form: wall, range: 60, length: 90, tall: 30, chooses: true, shroud: heavy, undispellable: true,
       triggers: [enter], onAppear: false, save: dex, lasts: 600 }
   # Creatures, and what is done for and to them.
   mending:
@@ -162,7 +162,7 @@ entries:
     fields: { classes: [cleric, druid, paladin], name: Purify Food and Drink, level: 1, school: transmutation, form: own, range: 10, ritual: true }
   pass-without-trace:
     kind: spell
-    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: self, friendly: true, material: true, checkBonus: 10, skills: [stealth],
+    fields: { classes: [druid, ranger], name: Pass without Trace, level: 2, school: abjuration, form: special, reach: feet, range: 30, targets: 99, friendly: true, material: true, checkBonus: 10, skills: [stealth],
       concentration: true, lasts: 3600 }
   prayer-of-healing:
     kind: spell
@@ -190,10 +190,10 @@ entries:
   reincarnate:
     kind: spell
     fields: { classes: [druid], name: Reincarnate, level: 5, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600,
-      longCast: true, deadWithin: 864000, needsBody: false, restoresParts: true }
+      longCast: true, deadWithin: 864000, needsBody: false, restoresParts: true, types: [humanoid] }
   seeming:
     kind: spell
-    fields: { classes: [bard, sorcerer, wizard], name: Seeming, level: 5, school: illusion, form: special, range: 30, lasts: 28800 }
+    fields: { classes: [bard, sorcerer, wizard], name: Seeming, level: 5, school: illusion, form: special, range: 30, lasts: 28800, save: cha, unwillingSave: true, targets: 99 }
   resurrection:
     kind: spell
     fields: { classes: [bard, cleric], name: Resurrection, level: 7, school: necromancy, form: revive, reach: touch, material: true, component: true, consumesComponent: true, castSeconds: 3600,
