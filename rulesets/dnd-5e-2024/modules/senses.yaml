@@ -200,9 +200,10 @@ intents:
     actor: creature
     params:
       at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 60)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'study'" }
       - each: work
         in: "all.ongoing.filter(w, at in w.imaged && w.spell.illusory)"
         do:

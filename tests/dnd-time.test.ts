@@ -386,7 +386,7 @@ describe('a changed form', () => {
   const bear = {
     id: 'bear', kind: 'statBlock',
     fields: {
-      name: 'Bear', size: 'large', cr: '5', hitDice: 8, ac: 17, speed: 40, attacksPerAction: 2, packTactics: true, nimbleEscape: true,
+      name: 'Bear', size: 'large', cr: '5', hitDice: 8, ac: 17, speed: 40, multiattack: [[['claw'], ['claw']]], packTactics: true, nimbleEscape: true,
       ability: { str: 20, dex: 8, con: 18, int: 2, wis: 6, cha: 4 }, saves: ['wis'], skills: ['stealth'], resists: ['cold'],
       vulnerable: ['fire'], immune: ['poison'], conditionImmunities: ['charmed'],
     },
@@ -398,7 +398,7 @@ describe('a changed form', () => {
   const assume = (match: Match, keeps: string, temporary = 3, lasts = 0) => rule(match, 'a', 'assumeShape', { form: 'bear', keeps, temporary, lasts });
   const read = (match: Match) => ({
     size: value(match, 'a', 'curSize'), mod: value(match, 'a', 'mod'), speed: value(match, 'a', 'curSpeed'), ac: value(match, 'a', 'armorClass'),
-    attacks: value(match, 'a', 'curAttacksPerAction'), traits: [value(match, 'a', 'curPackTactics'), value(match, 'a', 'curNimbleEscape')],
+    attacks: value(match, 'a', 'curMultiattack'), traits: [value(match, 'a', 'curPackTactics'), value(match, 'a', 'curNimbleEscape')],
     damage: ['curResists', 'curVulnerable', 'curImmune', 'curConditionImmunities'].map((path) => value(match, 'a', path)),
     wis: value(match, 'a', 'save').wis, int: value(match, 'a', 'save').int, stealth: value(match, 'a', 'skillBonus').stealth,
     perception: value(match, 'a', 'skillBonus').perception, hpMax: value(match, 'a', 'hpMax'),
@@ -409,7 +409,7 @@ describe('a changed form', () => {
     const own = read(match);
     assume(match, 'wildShape');
     expect(read(match)).toEqual({
-      size: 'large', mod: { str: 5, dex: -1, con: 4, int: 0, wis: 1, cha: -1 }, speed: 40, ac: 17, attacks: 2, traits: [true, true],
+      size: 'large', mod: { str: 5, dex: -1, con: 4, int: 0, wis: 1, cha: -1 }, speed: 40, ac: 17, attacks: [[['claw'], ['claw']]], traits: [true, true],
       damage: [['cold'], ['fire'], ['poison'], ['charmed']],
       // The form is proficient in Wisdom saves and Stealth, which the creature then adds its own Proficiency Bonus to.
       wis: 3, int: 2, stealth: 2, perception: 3, hpMax: own.hpMax,

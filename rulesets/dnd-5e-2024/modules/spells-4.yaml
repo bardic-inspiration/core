@@ -635,9 +635,10 @@ intents:
     actor: creature
     params:
       which: { type: string, in: "reports.phantasm.map(r, r.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'study'" }
       - each: work
         in: "all.ongoing.filter(w, w.id == which)"
         do:

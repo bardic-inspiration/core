@@ -314,9 +314,10 @@ intents:
     actor: creature
     params:
       item: { type: string, contact: gear, in: "reports.breakable.map(r, r.fields.item)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'magicItem'" }
       - each: thing
         in: "targets(item).filter(i, i.retributive > 0)"
         do:
@@ -351,7 +352,7 @@ intents:
     params:
       item: { type: string, contact: gear, in: "reports.talismans.map(r, r.fields.item)" }
       target: { type: string, contact: contact, in: "reports.contact.filter(c, c.fields.side != reports.known[0].fields.side && c.fields.seen).map(c, c.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)"
     effects:
       - each: thing
         in: "targets(item).filter(i, i.talisman && i.charges > 0)"
@@ -359,7 +360,8 @@ intents:
           - each: victim
             in: "targets(target).filter(c, c.morals == thing.opposes && feetBetween(actor.pos, actor.takes, c.pos, c.takes) <= 120)"
             do:
-              - set: { actor.action: "actor.action - 1" }
+              - call: takeAction
+                with: { who: actor, kind: "'magicItem'" }
               - call: spendCharges
                 with: { who: actor, item: thing, count: 1 }
               - set: { game.saveMagic: true, game.saveBy: actor.id }

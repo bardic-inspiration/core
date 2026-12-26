@@ -139,7 +139,7 @@ intents:
           cel.bind(me, reports.me[0].fields,
             (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
               : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus) || (r.fields.time == 'action' && 'magicItem' in me.may))).map(r, r.fields.item))
       slot:
         type: int
         in: >-
@@ -194,7 +194,7 @@ intents:
           cel.bind(me, reports.me[0].fields,
             (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
               : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus) || (r.fields.time == 'action' && 'magicItem' in me.may))).map(r, r.fields.item))
       slot:
         type: int
         in: >-

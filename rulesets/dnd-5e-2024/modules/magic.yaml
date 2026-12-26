@@ -1113,6 +1113,20 @@ procedures:
         else:
           - set: { caster.action: "caster.action - 1" }
 
+  spendFrom:
+    doc: >-
+      Pays the casting time of a spell cast from `via`, which is a source of the caster's own, or nothing, or an item. From an
+      item, an action is a Magic action that uses one.
+    params: { caster: creature, via: string, time: castTime }
+    do:
+      - if: "time == 'action' && via != '' && !(via in caster.castingAs)"
+        then:
+          - call: takeAction
+            with: { who: caster, kind: "'magicItem'" }
+        else:
+          - call: spend
+            with: { caster: caster, time: time }
+
   payCasting:
     doc: >-
       Pays the casting time of a spell cast from `via`. A long casting of its own that has finished has paid it already,
@@ -1126,8 +1140,8 @@ procedures:
         then:
           - destroy: done[0]
         else:
-          - call: spend
-            with: { caster: caster, time: time }
+          - call: spendFrom
+            with: { caster: caster, via: via, time: time }
       - if: "time == 'action' && caster.actsTold"
         then:
           - emit: action.taken
@@ -1886,7 +1900,7 @@ intents:
           cel.bind(me, reports.me[0].fields,
             (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
               : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus) || (r.fields.time == 'action' && 'magicItem' in me.may))).map(r, r.fields.item))
       slot:
         type: int
         in: >-
@@ -1955,7 +1969,7 @@ intents:
           cel.bind(me, reports.me[0].fields,
             (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
               : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus) || (r.fields.time == 'action' && 'magicItem' in me.may))).map(r, r.fields.item))
       slot:
         type: int
         in: >-
@@ -2029,7 +2043,7 @@ intents:
           cel.bind(me, reports.me[0].fields,
             (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
               : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus) || (r.fields.time == 'action' && 'magicItem' in me.may))).map(r, r.fields.item))
       slot:
         type: int
         in: >-
@@ -2085,7 +2099,7 @@ intents:
           cel.bind(me, reports.me[0].fields,
             (!(spell.id in reports.spellbook[0].fields.spells) ? [] : spell.id in reports.magicState[0].fields.ready ? [reports.magicState[0].fields.readyVia]
               : spell.castSeconds > 0 || !hasTime(spell.time, me.action, me.bonus) ? [] : reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id))
-              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && hasTime(r.fields.time, me.action, me.bonus)).map(r, r.fields.item))
+              + reports.itemSpell.filter(r, spell.castSeconds == 0 && r.fields.spell == spell.id && (hasTime(r.fields.time, me.action, me.bonus) || (r.fields.time == 'action' && 'magicItem' in me.may))).map(r, r.fields.item))
       slot:
         type: int
         in: >-

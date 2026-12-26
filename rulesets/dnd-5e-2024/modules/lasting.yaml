@@ -230,9 +230,10 @@ intents:
         in: >-
           reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.key != reports.known[0].fields.self
             && !c.fields.able && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'other'" }
       - each: sleeper
         in: "targets(target)"
         do:
@@ -250,13 +251,14 @@ intents:
     params:
       spell: { type: spell, in: "reports.afflicted.size() == 0 ? [] : all.spell.filter(s, s.id in reports.afflicted[0].fields.spells)" }
     gate: >-
-      reports.me[0].fields.able && (spell.throwOffTime == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0)
+      reports.me[0].fields.able && (spell.throwOffTime == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may)
     effects:
       - if: "spell.throwOffTime == 'bonus'"
         then:
           - set: { actor.bonus: "actor.bonus - 1" }
         else:
-          - set: { actor.action: "actor.action - 1" }
+          - call: takeAction
+            with: { who: actor, kind: "'other'" }
       - each: own
         in: "actor.effects.filter(e, e.gives.exists(s, s.id == spell.id))"
         do:

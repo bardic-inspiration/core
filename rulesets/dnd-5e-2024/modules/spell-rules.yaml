@@ -339,9 +339,10 @@ intents:
     actor: creature
     params:
       target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
-    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
     effects:
-      - set: { actor.action: "actor.action - 1" }
+      - call: takeAction
+        with: { who: actor, kind: "'study'" }
       - call: abilityTest
         with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: 15, advantage: false, disadvantage: false }
         as: { known: success }
