@@ -439,6 +439,7 @@ intents:
                         also: "cowed && stilled ? 'incapacitated' : 'none'"
                         source: actor
                         timeLeft: 60
+                        apart: true
                         compels: "'away'"
                         onIncapacity: true
                         undeadTurned: true

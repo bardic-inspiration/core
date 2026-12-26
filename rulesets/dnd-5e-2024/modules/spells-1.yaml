@@ -110,7 +110,7 @@ procedures:
           dx: "way.endsWith('east') ? 1 : (way.endsWith('west') ? -1 : 0)"
           dy: "way.startsWith('south') ? 1 : (way.startsWith('north') ? -1 : 0)"
           going: true
-      - while: "going && who.able && who.movement >= 5"
+      - while: "going && who.able && !who.halted && who.movement >= 5"
         do:
           - let:
               mode: "who.prone ? 'crawl' : (who.hold == 'flying' ? 'fly' : 'walk')"
@@ -237,28 +237,12 @@ reactions:
             with: { by: held.source, target: actor, amount: burn, damageType: "'acid'" }
           - destroy: held
 
-  - on: turn.start
-    doc: And a chill waits for its caster's next turn.
-    when: "all.effect.exists(e, e.s1Tag == 'chill' && e.source == actor)"
-    do:
-      - each: held
-        in: "all.effect.filter(e, e.s1Tag == 'chill' && e.source == actor)"
-        do:
-          - set: { held.s1Due: "true" }
-
-  # Chill Touch: no healing until the end of the caster's next turn.
+  # Chill Touch: no healing until the end of the caster's next turn, which a caster that dies has none of.
   - on: spell.aimed
     when: "spell.id == 'chill-touch' && hit && !target.defeated"
     do:
-      - call: s1Mark
-        with: { caster: caster, target: target, tag: "'chill'", text: "''", num: "0" }
-  - on: turn.end
-    when: "all.effect.exists(e, e.s1Tag == 'chill' && e.source == actor && e.s1Due)"
-    do:
-      - each: held
-        in: "all.effect.filter(e, e.s1Tag == 'chill' && e.source == actor && e.s1Due)"
-        do:
-          - destroy: held
+      - create: { kind: effect, as: chill, fields: { source: caster, s1Tag: "'chill'", ends: "'sourceTurnEnd'" } }
+      - link: { rel: affects, from: chill, to: target }
 
   # Beacon of Hope.
   - on: d20.prepare
@@ -310,10 +294,11 @@ reactions:
     when: "actor.effects.size() > 0"
     do:
       - each: held
-        in: "actor.effects.filter(e, e.gives.exists(s, s.curse == 'dodge'))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.curse == 'dodge'))"
         do:
           - if: "actor.able"
             then:
+              - set: { game.saveMagic: true, game.saveBy: held.source.id }
               - call: savingThrow
                 with: { creature: actor, ability: "'wis'", dc: held.dc }
                 as: { saved: saved }
@@ -366,6 +351,7 @@ reactions:
                   - each: still
                     in: "[held]"
                     do:
+                      - set: { game.saveAgainst: still.condition, game.saveMagic: true, game.saveBy: still.source.id }
                       - call: savingThrow
                         with: { creature: whom, ability: still.save, dc: still.dc }
                         as: { saved: saved }
@@ -551,7 +537,7 @@ reactions:
       - each: order
         in: "actor.effects.filter(e, e.s1Tag == 'compelled')"
         do:
-          - if: "actor.able"
+          - if: "actor.able && actor.inForce.exists(e, e.source == order.source && e.gives.exists(s, s.id == 'compulsion'))"
             then:
               - let: { master: order.source }
               - call: march
@@ -559,6 +545,7 @@ reactions:
               - each: held
                 in: "actor.effects.filter(e, e.source == master && e.gives.exists(s, s.id == 'compulsion'))"
                 do:
+                  - set: { game.saveAgainst: "'charmed'", game.saveMagic: true, game.saveBy: held.source.id }
                   - call: savingThrow
                     with: { creature: actor, ability: "'wis'", dc: held.dc }
                     as: { saved: saved }
@@ -594,6 +581,7 @@ reactions:
   - on: spell.aimed
     when: "spell.id == 'contact-other-plane' && !(caster.id in caster.castSpares)"
     do:
+      - set: { game.saveAgainst: "'incapacitated'", game.saveMagic: true }
       - call: savingThrow
         with: { creature: caster, ability: "'int'", dc: 15 }
         as: { saved: saved }
@@ -622,21 +610,17 @@ reactions:
       - each: held
         in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
         do:
-          - set: { held.also: "'poisoned'", held.s1Tag: "'contagion'" }
+          - set: { held.also: "'poisoned'", held.hangs: "'poisoned'", held.s1Tag: "'contagion'" }
       - emit: condition.gained
         with: { target: target, condition: "'poisoned'" }
-  - on: spell.aimed
-    when: "hit && spell.removes.size() > 0 && 'poisoned' in spell.removes"
+  - on: condition.lifting
+    when: "condition == 'poisoned' && held.s1Tag == 'contagion'"
     do:
-      - each: held
-        in: "target.effects.filter(e, e.s1Tag == 'contagion')"
-        do:
-          - call: savingThrow
-            with: { creature: target, ability: "'con'", dc: held.dc }
-            as: { saved: saved }
-          - if: saved
-            then:
-              - destroy: held
+      - set: { game.saveMagic: true }
+      - call: savingThrow
+        with: { creature: target, ability: "'con'", dc: held.dc }
+        as: { saved: saved }
+      - let: { stays: "stays || !saved" }
 
 
 intents:

@@ -138,7 +138,7 @@ procedures:
       - create:
           kind: effect
           as: mark
-          fields: { source: caster, condition: condition, stops: stops, untilTurnEnd: true }
+          fields: { source: caster, condition: condition, apart: true, stops: stops, untilTurnEnd: true }
       - link: { rel: affects, from: mark, to: target }
       - if: "condition != 'none'"
         then:
@@ -160,7 +160,7 @@ reactions:
           - call: grantAction
             with: { who: actor, name: "'haste'", kinds: "['attack', 'dash', 'disengage', 'hide', 'utilize']", attacks: 1 }
       - each: brave
-        in: "actor.effects.filter(e, e.gives.exists(s, s.fortifies))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.fortifies))"
         do:
           - call: grantTemp
             with:
@@ -251,7 +251,7 @@ reactions:
     doc: One that dances has Disadvantage on Dexterity saving throws.
     when: "test == 'save' && ability == 'dex' && roller.effects.size() > 0"
     do:
-      - if: "roller.effects.exists(e, e.gives.exists(s, s.dances))"
+      - if: "roller.inForce.exists(e, e.gives.exists(s, s.dances))"
         then:
           - let: { disadvantage: true }
 
@@ -389,9 +389,10 @@ reactions:
                     with: { caster: caster, spell: spell, level: level, target: hurt, amount: amount }
                   - let: { pool: "pool - amount", healed: "healed + [hurt.id]" }
                   - each: ail
-                    in: "hurt.effects.filter(e, e.condition in ['blinded', 'deafened', 'poisoned'])"
+                    in: "['blinded', 'deafened', 'poisoned']"
                     do:
-                      - destroy: ail
+                      - call: liftCondition
+                        with: { target: hurt, condition: ail }
 
   # Heroes' Feast.
   - on: spell.aimed
@@ -537,7 +538,7 @@ reactions:
           - observe: { to: who, report: leaper, key: "'leaper'", with: { feet: who.springFeet } }
         else:
           - withdraw: { to: who, report: leaper, key: "'leaper'" }
-      - if: "who.effects.exists(e, e.gives.exists(s, s.dances))"
+      - if: "who.inForce.exists(e, e.gives.exists(s, s.dances))"
         then:
           - observe: { to: who, report: dancing, key: "'dancing'", with: { dc: "who.effects.filter(e, e.gives.exists(s, s.dances))[0].dc" } }
         else:

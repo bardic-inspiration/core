@@ -593,7 +593,7 @@ intents:
                   - let:
                       mine: "who.id == actor.id"
                       feet: "abs(by)"
-                  - if: "mine ? actor.movement >= feet : actor.action > 0 && atFeet(actor, who, reach)"
+                  - if: "mine ? !actor.halted && actor.movement >= feet : actor.action > 0 && atFeet(actor, who, reach)"
                     then:
                       - if: mine
                         then:

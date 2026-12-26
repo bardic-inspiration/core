@@ -421,6 +421,7 @@ procedures:
                       # What one save sets off may end it before the next.
                       - if: "all.effect.exists(e, e.id == aura.id)"
                         then:
+                          - set: { game.saveAgainst: "aura.s1Tag == 'antipathy' ? 'frightened' : 'charmed'", game.saveMagic: true, game.saveBy: aura.source.id }
                           - call: savingThrow
                             with: { creature: c, ability: "'wis'", dc: aura.dc }
                             as: { saved: saved }
@@ -454,6 +455,7 @@ procedures:
     params: { who: creature, held: effect }
     do:
       - let: { source: held.source }
+      - set: { game.saveAgainst: held.condition, game.saveMagic: true, game.saveBy: source.id }
       - call: savingThrow
         with: { creature: who, ability: "'wis'", dc: held.dc }
         as: { saved: saved }

@@ -173,7 +173,7 @@ reactions:
     when: "!actor.defeated && actor.effects.size() > 0"
     do:
       - each: mark
-        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'phantasmal-killer'))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.id == 'phantasmal-killer'))"
         do:
           - call: resave
             with: { target: actor, held: mark }
@@ -297,12 +297,12 @@ reactions:
         do:
           - set: { mark.wardType: chose }
   - on: wound.incoming
-    when: "target.effects.size() > 0 && target.effects.exists(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
+    when: "target.effects.size() > 0 && target.inForce.exists(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
     do:
       - roll: { as: less, d: 4 }
       - let: { amount: "max(0, amount - less)" }
       - each: mark
-        in: "target.effects.filter(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
+        in: "target.inForce.filter(e, !e.used && e.wardType == damageType && e.gives.exists(s, s.id == 'resistance'))"
         do:
           - set: { mark.used: true }
 
@@ -334,7 +334,7 @@ reactions:
     when: "actor.effects.size() > 0 && afflictedBy(actor, 'searing-smite')"
     do:
       - each: mark
-        in: "actor.effects.filter(e, e.gives.exists(s, s.id == 'searing-smite'))"
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.id == 'searing-smite'))"
         do:
           - let: { by: mark.source }
           - each: work

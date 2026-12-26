@@ -11,7 +11,7 @@ entries:
     fields: { classes: [bard, cleric, ranger], name: Silence, level: 2, school: illusion, form: area, shape: sphere, size: 20, range: 120, hush: true, onAppear: false, ritual: true, concentration: true, lasts: 600 }
   sleep:
     kind: spell
-    fields: { classes: [bard, sorcerer, wizard], name: Sleep, level: 1, school: enchantment, form: area, shape: sphere, size: 5, range: 60, material: true, chooses: true, save: wis, applies: incapacitated, drowses: true, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
+    fields: { classes: [bard, sorcerer, wizard], name: Sleep, level: 1, school: enchantment, form: area, shape: sphere, size: 5, range: 60, material: true, chooses: true, save: wis, applies: incapacitated, slumber: true, tires: true, drowses: true, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
   sleet-storm:
     kind: spell
     fields: { classes: [druid, sorcerer, wizard], name: Sleet Storm, level: 3, school: conjuration, form: area, shape: cylinder, size: 20, height: 40, range: 150, material: true, shroud: heavy, leaves: difficult, douses: true, onAppear: false, triggers: [enter, startTurn], save: dex, applies: prone, stays: true, breaksFocus: true, concentration: true, lasts: 60 }
@@ -155,7 +155,7 @@ entries:
       - { rel: forms, to: symbol-discord-open }
   symbol-discord-open:
     kind: spell
-    fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: charmed, disadvantageOn: [attack, check], holdsFor: 60 }
+    fields: { name: Symbol of Discord, level: 7, school: abjuration, form: area, shape: sphere, size: 60, symbol: true, onAppear: false, triggers: [enter, endTurn], lasts: 600, save: wis, applies: charmed, apart: true, disadvantageOn: [attack, check], holdsFor: 60 }
   symbol-fear:
     kind: spell
     fields: { name: Symbol of Fear, level: 7, school: abjuration, form: area, shape: sphere, size: 5, range: 5, onAppear: false, hidden: true, onObject: true, symbol: true, triggers: [enter], lasts: 315360000, save: wis }

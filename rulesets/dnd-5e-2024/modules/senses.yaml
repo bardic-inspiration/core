@@ -334,7 +334,7 @@ intents:
       - each: whom
         in: "targets(puppet)"
         do:
-          - if: "whom.effects.exists(e, e.source == actor && e.gives.exists(s, s.commands)) && whom.reaction > 0 && whom.plane == actor.plane"
+          - if: "whom.inForce.exists(e, e.source == actor && e.gives.exists(s, s.commands)) && whom.reaction > 0 && whom.plane == actor.plane"
             then:
               - set: { actor.reaction: "actor.reaction - 1", whom.readyDo: "'attack'" }
               - call: refresh

@@ -91,14 +91,10 @@ reactions:
     when: "hit"
     do:
       - each: ended
-        in: "target.effects.filter(e, e.condition != 'none' && e.condition in spell.removes)"
-        do:
-          - destroy: ended
-      - each: stopped
         in: spell.removes
         do:
-          - emit: condition.ended
-            with: { target: target, condition: stopped }
+          - call: liftCondition
+            with: { target: target, condition: ended }
       - if: "spell.removesExhaustion > 0"
         then:
           - set: { target.exhaustion: "max(0, target.exhaustion - spell.removesExhaustion)" }
