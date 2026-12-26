@@ -63,7 +63,6 @@ kinds:
 
   creature:
     fields:
-      spare: { type: int, default: 0, carry: true, doc: Extra actions a spell gives it this turn. }
       leapt: { type: bool, default: false, carry: true, doc: It has made its jump this turn. }
       drainMark: { type: int, default: 0, doc: Its Hit Points and Temporary Hit Points before a draining spell. }
     derived:
@@ -95,10 +94,6 @@ reports:
   choosing:
     recall: false
     fields: { about: string, options: "list<string>" }
-  # The extra action a creature still has this turn.
-  quickened:
-    recall: false
-    fields: { left: int }
   # The jump it may make this turn.
   leaper:
     recall: false
@@ -153,16 +148,17 @@ procedures:
 reactions:
   - on: turn.start
     doc: What lasts to the end of its creature's next turn is armed, and what renews each turn does.
-    when: "actor.effects.size() > 0 || actor.spare > 0 || actor.leapt"
+    when: "actor.effects.size() > 0 || actor.leapt"
     do:
-      - set: { actor.spare: "0", actor.leapt: false }
+      - set: { actor.leapt: false }
       - each: waiting
         in: "actor.effects.filter(e, e.untilTurnEnd)"
         do:
           - set: { waiting.armed: "true" }
       - if: "actor.effects.exists(e, e.gives.exists(s, s.hastens))"
         then:
-          - set: { actor.spare: "1" }
+          - call: grantAction
+            with: { who: actor, name: "'haste'", kinds: "['attack', 'dash', 'disengage', 'hide', 'utilize']", attacks: 1 }
       - each: brave
         in: "actor.effects.filter(e, e.gives.exists(s, s.fortifies))"
         do:
@@ -197,9 +193,10 @@ reactions:
 
   # Haste.
   - on: spell.aimed
-    when: "hit && spell.hastens && !target.defeated"
+    when: "hit && spell.hastens && target.acting && !target.defeated"
     do:
-      - set: { target.spare: "1" }
+      - call: grantAction
+        with: { who: target, name: "'haste'", kinds: "['attack', 'dash', 'disengage', 'hide', 'utilize']", attacks: 1 }
   - on: spell.ended
     doc: As Haste ends, a wave of lethargy holds what it quickened until the end of its next turn.
     when: "spell.hastens"
@@ -209,7 +206,8 @@ reactions:
       - each: who
         in: "all.creature.filter(c, !c.defeated && c.effects.exists(e, e.upheldBy.exists(u, u.id == work.id)))"
         do:
-          - set: { who.spare: "0" }
+          - call: barActions
+            with: { who: who }
           - call: laidBy
             with: { caster: caster, spell: spell, target: who, condition: "'incapacitated'", stops: "true" }
 
@@ -527,11 +525,6 @@ reactions:
     doc: What a creature under one of these spells, or near their berries, can do with it.
     when: "game.ongoings > 0 || who.effects.size() > 0"
     do:
-      - if: "who.spare > 0"
-        then:
-          - observe: { to: who, report: quickened, key: "'quickened'", with: { left: who.spare } }
-        else:
-          - withdraw: { to: who, report: quickened, key: "'quickened'" }
       - if: "who.springFeet > 0 && !who.leapt"
         then:
           - observe: { to: who, report: leaper, key: "'leaper'", with: { feet: who.springFeet } }
@@ -571,37 +564,6 @@ intents:
     effects:
       - let: { option: choice }
 
-  quickAction:
-    doc: >-
-      The extra action of Haste: one weapon attack, or a Dash, Disengage, Hide or one more object interaction (the
-      Utilize action).
-    actor: creature
-    params:
-      what: { type: string, in: "['attack', 'dash', 'disengage', 'hide', 'utilize']" }
-    gate: >-
-      reports.quickened.size() > 0 && reports.me[0].fields.able && !reports.me[0].fields.crowded
-        && (what != 'hide' || (reports.me[0].fields.mayHide && !reports.me[0].fields.hidden))
-    effects:
-      - set: { actor.spare: "actor.spare - 1" }
-      - if: "what == 'attack'"
-        then:
-          - set: { actor.attacksLeft: "actor.attacksLeft + 1" }
-      - if: "what == 'dash'"
-        then:
-          - set: { actor.movement: "actor.movement + (actor.halted ? 0 : actor.pace)" }
-      - if: "what == 'disengage'"
-        then:
-          - set: { actor.disengaged: true }
-      - if: "what == 'hide'"
-        then:
-          - call: tryHide
-            with: { who: actor }
-      - if: "what == 'utilize'"
-        then:
-          - set: { actor.grabs: "actor.grabs + 1" }
-      - call: refresh
-        with: { who: actor }
-
   collectSelf:
     doc: Take an action to stop dancing, with the save again.
     actor: creature
@@ -624,48 +586,19 @@ intents:
         with: { who: actor }
 
   leap:
-    doc: The jump of the Jump spell, once a turn, for 10 feet of movement, to a place it sees that holds it.
+    doc: >-
+      The jump of the Jump spell, once a turn: a jump of up to its feet for 10 feet of movement, which `jump` then makes,
+      or `endReadied` lets pass.
     actor: creature
-    params:
-      to:
-        type: cell
-        in: >-
-          reports.leaper.size() == 0 ? [] : cel.bind(me, reports.me[0].fields,
-            cellsWithin(me.pos, reports.leaper[0].fields.feet).filter(p, p != me.pos && inBounds(p) && fits(p, me.takes, false)
-              && rests(p, me.takes) && !reports.contact.exists(c, overlaps(p, me.takes, c.fields.pos, c.fields.takes))))
     gate: >-
-      reports.me[0].fields.able && !reports.me[0].fields.prone && reports.me[0].fields.movement >= 10
-        && lineOfSight(reports.me[0].fields.pos, to)
-        && (reports.balked.size() == 0 || !reports.balked.exists(r, r.fields.to == to))
+      reports.leaper.size() > 0 && reports.me[0].fields.able && !reports.me[0].fields.prone
+        && reports.me[0].fields.movement >= 10
     effects:
-      # What bars a step bars the leap over any cell of its line, and then nothing is spent.
-      - let: { from: actor.pos, stopped: false }
-      - each: over
-        in: "lineCells(actor.pos, to) + [to]"
-        do:
-          - if: "!stopped && (game.ongoings > 0 || actor.effects.size() > 0)"
-            then:
-              - emit: creature.stepping
-                with: { mover: actor, from: from, to: over, barred: "false" }
-                as: { no: barred }
-              - let: { stopped: no }
-      - if: stopped
-        then:
-          - call: balk
-            with: { mover: actor, to: to }
-      - if: "!stopped"
-        then:
-          - set: { actor.leapt: true, actor.movement: "actor.movement - 10" }
-          - call: leaveReach
-            with: { mover: actor, to: to }
-      - if: "!stopped && actor.pos == from && !actor.defeated && !actor.halted"
-        then:
-          - set: { actor.pos: to, actor.hold: "'ground'" }
-          - call: carry
-            with: { mount: actor }
-          - emit: creature.entered
-            with: { creature: actor, from: from }
-          - call: settle
+      # A jump something bars is not the turn's jump, and its cell isn't offered again.
+      - let: { had: actor.movement, barred: "actor.balked.size()", feet: actor.springFeet }
+      - call: leap
+        with: { who: actor, feet: feet, cost: 10 }
+      - set: { actor.leapt: "actor.balked.size() == barred || actor.movement < had" }
       - call: refresh
         with: { who: actor }
 
@@ -713,4 +646,4 @@ intents:
         with: { who: actor }
 
 menus:
-  turn: [quickAction, collectSelf, leap, eatBerry, spew]
+  turn: [collectSelf, leap, eatBerry, spew]

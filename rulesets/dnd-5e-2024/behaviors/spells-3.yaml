@@ -14,20 +14,19 @@ behaviors:
             : them.size() == 0 ? (choice == reports.choosing[0].fields.options[0] ? 10 : 5)
             : them[0].fields.side != reports.known[0].fields.side ? -1
             : 110 - floorDiv(100 * them[0].fields.hp, max(1, them[0].fields.hpMax)))
-      # Haste's extra action: an attack on an enemy in reach, or else a Dash toward one.
-      quickAction: &haste >-
-        cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
-          cel.bind(near, reports.contact.exists(c, c.fields.side != kn.side && !c.fields.unconscious
-              && feetBetween(me.pos, me.takes, c.fields.pos, c.fields.takes) <= kn.reach),
-            what == 'attack' ? (near ? 120 : -1) : what == 'dash' && !near && me.movement <= 0 ? 30 : -1)))
       collectSelf: &shake 200
-      # A leap that closes with the nearest enemy, by the feet it gains.
+      # Takes Jump's jump to close with an enemy out of reach, and then lands as near it as it can.
       leap: >-
         cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
           cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && !c.fields.unconscious).map(c, c.fields),
-            foes.size() == 0 || foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min() <= kn.reach ? -1
-              : (foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min()
-                - foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min()) * 3 - 1)))
+            foes.size() > 0 && foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min() > kn.reach ? 30 : -1)))
+      # A jump with a price of its own is Jump's. Any other scores as the default does.
+      jump: >-
+        cel.bind(me, reports.me[0].fields, cel.bind(kn, reports.known[0].fields,
+          cel.bind(foes, reports.contact.filter(c, c.fields.side != kn.side && !c.fields.unconscious).map(c, c.fields),
+            !reports.gait.exists(g, g.key == 'self' && g.fields.fare >= 0) || foes.size() == 0 ? -1
+              : 2 + foes.map(c, feetBetween(me.pos, me.takes, c.pos, c.takes)).min()
+                - foes.map(c, feetBetween(to, me.takes, c.pos, c.takes)).min())))
       eatBerry: &berry "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax ? 250 : -1"
       spew: &venom 130
       seekExit: &exit 300
@@ -51,7 +50,6 @@ behaviors:
   sniper:
     scores: &ranged
       choosePart: *choice
-      quickAction: *haste
       collectSelf: *shake
       leap: *never
       eatBerry: *berry

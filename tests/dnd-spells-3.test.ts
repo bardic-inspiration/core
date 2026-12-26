@@ -1,7 +1,7 @@
 // The spells from Gate to Meld into Stone (SRD 5.2): `modules/spells-3*.yaml` and `content/spells-3.yaml`.
 
 import { describe, expect, it } from 'vitest';
-import type { Match } from '../src/index.ts';
+import { bindSeats, type Match } from '../src/index.ts';
 import { readYaml } from '../src/load.ts';
 import { behaviorsFor, choose, read, rollSaves } from './helpers.ts';
 import { d20s, fields, offers, registry, rule, signals, table, targets, value, withModule, type Table, type Who } from './dnd-table.ts';
@@ -82,12 +82,14 @@ describe('Haste', () => {
     act(match, 'a', 'cast', { spell: 'haste', target: 'a' });
     return match;
   };
-  it('gives an extra action for one attack, a Dash, Disengage, Hide or Utilize', () => {
+  it('gives an additional action for one attack, a Dash, Disengage, Hide or Utilize', () => {
     const match = hasted();
     act(match, 'a', 'endTurn');
     act(match, 'b', 'endTurn');
-    act(match, 'a', 'quickAction', { what: 'dash' });
-    expect([fields(match, 'a').movement, fields(match, 'a').action, offers(match).includes('quickAction')]).toEqual([120, 1, false]);
+    expect(fields(match, 'a').extraKinds).toEqual([['attack', 'dash', 'disengage', 'hide', 'utilize']]);
+    expect(fields(match, 'a').extraAttacks).toEqual([1]);
+    act(match, 'a', 'dash');
+    expect([fields(match, 'a').movement, fields(match, 'a').action, fields(match, 'a').extras]).toEqual([120, 1, []]);
   });
 
   it('holds what it quickened in lethargy until the end of its next turn', () => {
@@ -189,10 +191,19 @@ describe('Irresistible Dance', () => {
 
 describe('Jump', () => {
   it('lets the target jump 30 feet once a turn for 10 feet of movement', () => {
-    const match = duel(['jump'], {}, { at: [9, 0] });
+    const match = duel(['jump'], {}, { at: [12, 2] });
     act(match, 'a', 'cast', { spell: 'jump', target: 'a' });
-    act(match, 'a', 'leap', { to: cell(6, 2) });
-    expect([fields(match, 'a').pos, fields(match, 'a').movement, offers(match).includes('leap')]).toEqual([cell(6, 2), 20, false]);
+    act(match, 'a', 'leap');
+    act(match, 'a', 'jump', { to: cell(7, 2) });
+    expect([fields(match, 'a').pos, fields(match, 'a').movement, offers(match).includes('leap')]).toEqual([cell(7, 2), 20, false]);
+  });
+  it('has an AI seat that closes on an enemy take the jump', () => {
+    const match = duel(['jump'], {}, { at: [12, 2] });
+    act(match, 'a', 'cast', { spell: 'jump', target: 'a' });
+    const seats = bindSeats(match.scenario, behaviorsFor(registry), { a: 'hunter' });
+    for (let i = 0; i < 2; i++) match.step(seats);
+    match.advance();
+    expect([fields(match, 'a').pos.x, fields(match, 'a').movement]).toEqual([7, 20]);
   });
 });
 
@@ -208,11 +219,14 @@ describe('a jump against what guards a place', () => {
   };
   it('stops a leap from Jump into a ward, spending nothing', () => {
     const match = circled();
+    const jumps = () => match.request().options.filter((o) => o.intent === 'jump').map((o) => o.params.to);
     act(match, 'b', 'cast', { spell: 'jump', target: 'b' });
-    act(match, 'b', 'leap', { to: { x: 5, y: 2, z: 0 } });
+    act(match, 'b', 'leap');
+    act(match, 'b', 'jump', { to: { x: 6, y: 2, z: 0 } });
     expect([fields(match, 'b').pos, fields(match, 'b').movement]).toEqual([{ x: 9, y: 2, z: 0 }, 30]);
-    expect(match.request().options.filter((o) => o.intent === 'leap').map((o) => o.params.to)).not.toContainEqual({ x: 5, y: 2, z: 0 });
-    act(match, 'b', 'leap', { to: { x: 7, y: 2, z: 0 } });
+    act(match, 'b', 'leap');
+    expect(jumps()).not.toContainEqual({ x: 6, y: 2, z: 0 });
+    act(match, 'b', 'jump', { to: { x: 7, y: 2, z: 0 } });
     expect(fields(match, 'b').pos).toEqual({ x: 7, y: 2, z: 0 });
   });
   it('doesn’t offer a step it barred again until the next turn, so that no seat tries it forever', () => {
@@ -238,7 +252,11 @@ describe('a jump against what guards a place', () => {
     const guard = (Object.values(match.state.entities).find((e: any) => e.kind === 'ongoing') as any).fields.aim;
     act(match, 'a', 'endTurn');
     act(match, 'b', 'cast', { spell: 'jump', target: 'b' });
-    act(match, 'b', 'leap', { to: guard });
+    act(match, 'b', 'leap');
+    const into = match.request().options.filter((o) => o.intent === 'jump').map((o) => o.params.to as any)
+      .find((to) => to.x >= guard.x && to.x <= guard.x + 1 && to.y >= guard.y && to.y <= guard.y + 1);
+    expect(into).toBeDefined();
+    act(match, 'b', 'jump', { to: into });
     expect(fields(match, 'b').pos).toEqual({ x: 8, y: 2, z: 0 });
   });
 });

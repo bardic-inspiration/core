@@ -27,9 +27,8 @@ on a loose object of 500 pounds or less. A `thing` that is `fixed` is not loose.
 
 | Intent | From |
 |---|---|
-| `quickAction` | Haste |
 | `collectSelf` | Irresistible Dance |
-| `leap` | Jump |
+| `leap`, then `jump` | Jump: 30 feet for 10 of movement, along one of the eight directions or up, as other jumps go |
 | `eatBerry` | Goodberry |
 | `spew` | A Giant Insect centipede |
 | `turnWind` | Gust of Wind |
@@ -39,6 +38,8 @@ on a loose object of 500 pounds or less. A `thing` that is `fixed` is not loose.
 | `moveHand` | Mage Hand |
 | `crushSapphire` | Instant Summons |
 | `enterDoor`, `leaveDoor` | Magnificent Mansion |
+
+Haste gives its action with `grantAction` at the start of each turn: one attack, or a Dash, Disengage, Hide or Utilize.
 
 ## Wards and movement
 
@@ -66,4 +67,3 @@ container) and `leadBetween` (lead between a Locate spell and what it seeks). He
 - Dispel Magic cast from a level 9 slot opens every Imprisonment to dispelling until the next spell is cast.
 - Greater Restoration also offers to end mental stress, the Toolbox's rule.
 - Heroes' Feast is cast over 70 minutes, its casting time and the feast's hour together.
-- Haste's Utilize action is one more object interaction.
