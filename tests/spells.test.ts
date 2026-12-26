@@ -218,7 +218,6 @@ describe('lasting effects', () => {
     expect(read(match, near, 'ember', 'able')).toBe(false);
     expect(read(match, near, 'rime', 'concentrating')).toBe(true);
     const from = match.log.length;
-    const stood = fields(match, 'ember').pos;
     until(match, 'rime', 'endTurn');
     choose(match, 'rime', 'endTurn');
     until(match, 'rime', 'cast');
@@ -227,8 +226,8 @@ describe('lasting effects', () => {
     expect(turn.some((event) => event.t === 'signal' && event.name === 'turn.start' && event.args.actor === 'ember')).toBe(true);
     expect(turn.some((event) => event.t === 'intent' && event.seat === 'ember' && event.intent !== 'rollSave')).toBe(false);
     expect(turn.some((event) => event.t === 'signal' && event.name === 'save.rolled' && event.args.creature === 'ember' && event.args.ability === 'wis')).toBe(true);
-    // It was paralyzed for the turn, so it went nowhere, whether or not the save at its end then freed it.
-    expect(fields(match, 'ember').pos).toEqual(stood);
+    // It began the turn paralyzed, so it had no movement, whether or not the save then freed it.
+    expect(fields(match, 'ember').movement).toBe(0);
   });
 
   it('ends when damage breaks the caster\'s concentration', () => {

@@ -2871,7 +2871,7 @@ procedures:
           with:
             pos: who.pos
             hp: who.hp
-            # A held creature keeps the movement it may use once it is free, and has none to use till then.
+            # One held during its turn keeps what it had left, and has none to use until it is free.
             movement: "who.halted ? 0 : who.movement"
             halted: who.halted
             blinded: who.blinded

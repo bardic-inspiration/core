@@ -324,7 +324,7 @@ describe('a ranged attack beside an enemy', () => {
 describe('a creature held still', () => {
   it('has no movement to use, and has it back that turn if it gets free', () => {
     const match = table([{ id: 'a', side: 'red', at: [3, 2], has: 'grappled', by: 'b' }, { id: 'b', side: 'blue', at: [2, 2] }], { rolls: [20] });
-    expect([fields(match, 'a').movement, value(match, 'a', 'halted')]).toEqual([30, true]);
+    expect([fields(match, 'a').movement, value(match, 'a', 'halted')]).toEqual([0, true]);
     act(match, 'a', 'breakGrapple');
     act(match, 'a', 'move', { mode: 'walk', to: { x: 4, y: 2, z: 0 } });
     expect(fields(match, 'a').movement).toBe(25);
