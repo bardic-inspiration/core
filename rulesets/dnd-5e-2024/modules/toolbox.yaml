@@ -802,7 +802,7 @@ reactions:
           - call: fall
             with: { who: actor }
       - each: hex
-        in: "actor.effects.filter(e, e.curse == 'demonic' && e.controlled)"
+        in: "actor.effects.filter(e, !actor.defeated && e.curse == 'demonic' && e.controlled)"
         do:
           - if: hex.fresh
             then:

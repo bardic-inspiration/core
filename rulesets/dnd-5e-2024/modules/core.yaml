@@ -297,7 +297,14 @@ kinds:
       ownConMod: { type: int, value: "floorDiv(self.ownAbility['con'] - self.abilityDrain['con'] - 10, 2)" }
       # Its current numbers: a form's while it is in one, as the form's kind says, and its own otherwise.
       shaped: { type: bool, value: "self.wears.size() > 0" }
-      formMute: { type: bool, value: "self.wears.size() > 0 && self.wears[0].keeps != 'shapechange'", doc: A new form that cannot cast spells. }
+      formMute: { type: bool, value: "self.wears.size() > 0 && self.wears[0].keeps != 'shapechange' && !self.castsShaped", doc: A new form that cannot cast spells. }
+      castsShaped:
+        type: bool
+        combine: any
+        sources: { none: "false" }
+        doc: >-
+          It is in a form that casts its spells, all but those with a Material component that has a cost or is consumed. A
+          source says which form.
       polymorphed: { type: bool, value: "self.wears.exists(f, f.keeps == 'polymorph')" }
       curSize: { type: size, value: "self.shaped ? self.wears[0].form.size : self.enlarged ? 'large' : self.ownSize" }
       enlarged: { type: bool, combine: any, sources: { none: "false" }, doc: "It is Large for a time. A module that makes it so adds a source." }
@@ -519,7 +526,7 @@ kinds:
         type: "map<hitDie,int>"
         each: d
         value: "self.hitDicePool[d] - (string(d) in self.hitDiceSpentBy ? self.hitDiceSpentBy[string(d)] : 0)"
-      breathSeconds: { type: int, value: "max(30, (1 + self.mod['con']) * 60)" }
+      breathSeconds: { type: int, combine: max, sources: { own: "max(30, (1 + self.mod['con']) * 60)" }, doc: "How long it holds its breath. A module whose creature holds it longer adds a source." }
       hampered: { type: bool, combine: any, sources: { none: "false" }, doc: "Its Speed is halved or worse, which slows whoever travels with it." }
     checks:
       - { that: "self.statBlock.size() <= 1", message: a creature has at most one stat block }

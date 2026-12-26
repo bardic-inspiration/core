@@ -151,7 +151,7 @@ reactions:
             with: { who: who }
   - on: turn.end
     doc: And again at the end of each turn it still holds it.
-    when: "actor.holds.size() > 0 && actor.holds.exists(i, i.opposes != '' && i.opposes == actor.morals)"
+    when: "!actor.defeated && actor.holds.size() > 0 && actor.holds.exists(i, i.opposes != '' && i.opposes == actor.morals)"
     do:
       - call: scorch
         with: { who: actor }
@@ -180,7 +180,6 @@ reactions:
         in: "all.stored.filter(s, s.ring == via && s.spell == spell.id)"
         do:
           - set: { caster.castDc: held.dc, caster.castAttack: held.attack, caster.castMod: held.modifier }
-          - let: { time: spell.time, heard: false, shown: false }
   - on: spell.drawn
     do:
       - let: { taken: false }
@@ -192,9 +191,9 @@ reactions:
               - let: { taken: true }
               - destroy: held
 
-  - on: creature.told
-    doc: What an item stores is told as what it can cast.
-    when: "!who.muted && all.stored.size() > 0 && who.holds.size() > 0 && who.holds.exists(i, i.stores > 0)"
+  - on: spell.lending
+    doc: An item lends what is stored in it.
+    when: "all.stored.size() > 0 && who.holds.exists(i, i.stores > 0)"
     do:
       - each: thing
         in: "who.holds.filter(i, i.stores > 0 && usable(who, i))"
@@ -202,16 +201,18 @@ reactions:
           - each: one
             in: "all.spell.filter(s, all.stored.exists(h, h.ring == thing.id && h.spell == s.id))"
             do:
-              - observe:
-                  to: who
-                  report: itemSpell
-                  key: "thing.id + '/' + one.id"
-                  with:
-                    item: thing.id
-                    spell: one.id
+              - call: offerSpell
+                with:
+                    who: who
+                    via: thing.id
+                    from: "''"
+                    spell: one
                     levels: "range(10).filter(l, all.stored.exists(h, h.ring == thing.id && h.spell == one.id && h.level == l))"
                     time: one.time
                     alone: false
+                    needs: "'none'"
+                    told: told
+                as: { told: keys }
 
 procedures:
   scorch:
@@ -265,19 +266,15 @@ intents:
       spell:
         type: spell
         in: >-
-          reports.storing.size() == 0 ? [] : all.spell.filter(s, s.level >= 1 && s.level <= 5 && s.id in reports.spellbook[0].fields.spells && reports.me[0].fields.able
-            && s.castSeconds == 0 && hasTime(s.time, reports.me[0].fields.action, reports.me[0].fields.bonus))
-      via: { type: string, in: "reports.spellbook[0].fields.twice.size() == 0 ? [''] : viasOf(reports.spellbook[0].fields.twice, reports.spellbook[0].fields.from, spell.id)" }
+          reports.storing.size() == 0 ? [] : all.spell.filter(s, s.level >= 1 && s.level <= 5 && s.id in reports.spellbook[0].fields.spells && mayCast(s)
+            && !(s.id in reports.magicState[0].fields.ready) && s.castSeconds == 0 && hasTime(quickly(s.time), reports.me[0].fields.action, reports.me[0].fields.bonus))
+      via: { type: string, in: "ownWays(spell)" }
       slot:
         type: int
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            slotsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level))
+        in: "castLevels(spell, via)"
       pool:
         type: slotPool
-        in: >-
-          cel.bind(m, reports.magicState[0].fields,
-            poolsFor(m.slotCounts, m.pactLeft, m.pactAt, m.slotSpent, m.free, via == '' ? spell.id : castKey(via, spell.id), spell.level, slot))
+        in: "castPools(spell, via, slot)"
       item: { type: string, contact: gear, in: "reports.storing.map(r, r.fields.item)" }
     gate: "!reports.me[0].fields.crowded"
     effects:
@@ -285,10 +282,10 @@ intents:
         with: { caster: actor, via: via, spell: spell }
         as: { time: time, heard: heard, shown: shown, was: was, had: had }
       - call: spend
-        with: { caster: actor, time: spell.time }
+        with: { caster: actor, time: time }
       - set: { game.inert: true }
       - call: declare
-        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: spell.verbal, shown: true }
+        with: { caster: actor, spell: spell, level: slot, pool: pool, via: via, heard: heard, shown: shown }
         as: { works: works }
       - set: { game.inert: false }
       - if: works
