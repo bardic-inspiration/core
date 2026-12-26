@@ -64,13 +64,15 @@ function percentile(sorted: number[], p: number): number {
 function matchHeap(scenario: Scenario, behaviors: Behaviors, seed: number, every: number): number {
   const seats = bindSeats(scenario, behaviors);
   const before = heapInUse();
-  const match = new Match(behaviors.registry, scenario, seed);
+  let match: Match | undefined = new Match(behaviors.registry, scenario, seed);
   let most = 0;
   for (let made = 1; match.step(seats); made++) if (made % every === 0) most = Math.max(most, heapInUse(false) - before);
-  most = Math.max(most, heapInUse() - before);
-  // Held to the end, so that the last measure has it.
   if (match.outcome === null) throw new Error('the match did not end');
-  return most;
+  const held = heapInUse();
+  most = Math.max(most, held - before);
+  // And what letting go of it frees: what was freed meanwhile of an earlier match's can hide a small one in the difference from before.
+  match = undefined;
+  return Math.max(most, held - heapInUse());
 }
 
 export function benchmarkShipped(options: { seeds?: number[]; heapSamples?: number } = {}): BenchRow[] {

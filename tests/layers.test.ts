@@ -213,6 +213,10 @@ describe('the open list', () => {
       expect(opened('intents.+', entry)).toMatch(/ruleset\.open\.1: /);
     });
 
+  it('takes a section\'s name alone, which opens adding it where the base has none', () => {
+    expect(opened('relations', 'tables')).toBe('');
+  });
+
   it('takes what the base declares, a `*` that any one key of it answers to, and `+` after it', () => {
     expect(opened('intents.+', 'intents.bump.effects', 'kinds.*.fields.+', 'kinds.token', 'enums.*.+', 'flow')).toBe('');
   });

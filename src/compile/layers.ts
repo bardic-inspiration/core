@@ -4,6 +4,7 @@
 
 import type { ExtensionDoc, KitDoc, ModuleDoc, PatternUse, RulesBody, RulesetDoc } from '../format.ts';
 import { own } from '../runtime/state.ts';
+import { body as sections } from '../schemas/ruleset.ts';
 import { refuse, type Issue } from '../validate.ts';
 import { mergeModules, orderModules, refuseUnsourced, type Ownership } from './modules.ts';
 
@@ -118,8 +119,8 @@ function isOpen(open: string[], path: string, change: Change): boolean {
 }
 
 /**
- * Whether a base declares what an `open` entry names: the whole path, less a `+` at its end, where `*` stands for any
- * key that leads on. An entry that names nothing opens nothing that was meant.
+ * Whether a base declares what an `open` path names, where `*` stands for any key that leads on. An entry that names
+ * nothing opens nothing that was meant.
  */
 function namesSomething(said: Json | undefined, parts: string[]): boolean {
   const [part, ...rest] = parts;
@@ -274,6 +275,8 @@ export function layer(input: LayerInput, issues: Issue[]): Layered | undefined {
   // Held to the whole base, before any extension adds to it.
   open.forEach((entry, index) => {
     const parts = entry.split('.');
+    // A section's name alone also opens adding that section, where the base has none.
+    if (parts.length === 1 && Object.hasOwn(sections, parts[0])) return;
     if (parts[parts.length - 1] === '+') parts.pop();
     if (!namesSomething(merged, parts)) {
       issues.push({ code: 'unknown', path: `ruleset.open.${index}`, message: `"${entry}" names nothing the base ruleset declares` });

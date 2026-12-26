@@ -1435,8 +1435,9 @@ open:
 `x` opens everything at or under x. `x.+` allows only additions directly
 under x: a new key, or a new item when x is a list. `*` is any one key.
 Everything else is closed. The path of an entry, less a `+` at its end, names
-something the base declares, `*` standing for any key that leads on; one that
-names nothing is refused (`unknown`). An extension names the base and version it
+something the base declares, `*` standing for any key that leads on, or is a
+section's name alone, which opens adding that section; one that names nothing is
+refused (`unknown`). An extension names the base and version it
 extends, and holds the same sections as a ruleset
 ([example](../rulesets/dnd-5e-2024/extensions/rally.yaml)).
 A version a document names is **compatible** with the one that is loaded when
