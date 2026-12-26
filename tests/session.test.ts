@@ -110,6 +110,50 @@ describe('a write', () => {
   });
 });
 
+describe('entities and links', () => {
+  it('come and go in order, however many there are', () => {
+    const kinds = ['token', 'other'];
+    const model = { entities: [] as string[], links: [] as string[] };
+    let state = emptyState();
+    const write = (event: Write) => { state = apply(state, event); };
+    const check = () => {
+      expect(Object.keys(state.entities)).toEqual(model.entities);
+      expect((state.links.likes ?? []).map(([from, to]) => `${from} ${to}`)).toEqual(model.links);
+      expect(kinds.flatMap((kind) => idsOf(state, kind)).sort()).toEqual([...model.entities].sort());
+      expect([state, state.entities, state.links, state.kindIds].every(Object.isFrozen)).toBe(true);
+    };
+    for (let i = 0; i < 200; i++) {
+      write({ t: 'create', id: `e${i}`, kind: kinds[i % 2], fields: { i } });
+      model.entities.push(`e${i}`);
+      write({ t: 'link', rel: 'likes', from: `e${i}`, to: `e${i >> 1}` });
+      model.links.push(`e${i} e${i >> 1}`);
+      if (i % 40 === 0) check();
+    }
+    expect([state.nextId, state.kindIds]).toEqual([201, { token: 100, other: 100 }]);
+    for (let i = 0; i < 200; i += 3) {
+      const before = state;
+      write({ t: 'destroy', id: `e${i}` });
+      expect(before.entities[`e${i}`]).toEqual({ kind: kinds[i % 2], fields: { i } });
+      model.entities = model.entities.filter((id) => id !== `e${i}`);
+      model.links = model.links.filter((link) => !link.split(' ').includes(`e${i}`));
+      if (i % 30 === 0) check();
+    }
+    check();
+    // An id that was used can be again, and it comes last.
+    write({ t: 'create', id: 'e0', kind: 'token', fields: {} });
+    expect(Object.keys(state.entities).at(-1)).toBe('e0');
+    expect(state.nextId).toBe(202);
+  });
+
+  it('take what an entity that is destroyed held of evidence with it', () => {
+    const state = [
+      ...['x', 'y'].map((id) => ({ t: 'create', id, kind: 'token', fields: {} })), ...['x', 'y'].map((agent) => ({ t: 'observe', agent, report: 'seen', key: 'k', fields: { n: 1 } })),
+      { t: 'destroy', id: 'x' },
+    ].reduce<State>((at, event) => apply(at, event as Write), emptyState());
+    expect(Object.keys(state.experience)).toEqual(['y']);
+  });
+});
+
 describe('what a rule can read of a state', () => {
   const tell = (value: Record<string, unknown>, more = {}) => ({ t: 'observe', agent: 'x', report: 'seen', key: 'k', fields: value, ...more }) as Write;
   const start = [
