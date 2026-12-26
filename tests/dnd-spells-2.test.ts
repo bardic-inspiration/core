@@ -1097,7 +1097,7 @@ describe('Forcecage', () => {
   it('traps a creature wholly inside', () => {
     const match = cage('forcecage-box');
     const walls = ongoing(match)[0].cells;
-    expect(walls.some((c: any) => c.x === value(match, 'b', 'pos.x') && c.y === value(match, 'b', 'pos.y'))).toBe(false);
+    expect(walls.some((c: any) => c.x === value(match, 'b', 'pos.x') && c.y === value(match, 'b', 'pos.y') && c.z === value(match, 'b', 'pos.z'))).toBe(false);
   });
   it('takes a Charisma save to teleport out of', () => {
     const leave = (roll: number) => {

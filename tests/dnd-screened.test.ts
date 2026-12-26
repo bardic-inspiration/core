@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
+import { readProject } from '../src/node.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
 import { fields, offers, registry, rule, table, value, type Table, type Who } from './dnd-table.ts';
 
@@ -190,15 +191,13 @@ describe('the Magic action where it is barred', () => {
   });
 
   it('is asked about by every rule that says it takes one', () => {
-    const silent: string[] = [];
-    for (const [name, intent] of registry.intents) {
-      if (!/\bMagic action\b/.test(intent.doc ?? '')) continue;
-      if (/another|Ruled by the GM/.test(intent.doc!) && name === 'shiftHeight') continue;
-      const reads = JSON.stringify(intent, (key, held) => (typeof held === 'function' || key === 'effects' ? undefined : held)) ?? '';
-      if (!/\.magic\b/.test(reads)) silent.push(name);
-    }
-    // These start a casting, which is barred with every other casting, or say which of the two they are.
-    expect(silent.sort()).toEqual([]);
+    // A compiled intent keeps no `doc`, so this reads the modules as they are written.
+    const intents = Object.values(readProject('rulesets/dnd-5e-2024').modules as Record<string, { intents?: Record<string, { doc?: string }> }>)
+      .flatMap((module) => Object.entries(module.intents ?? {})).filter(([, intent]) => /\bMagic action\b/.test(intent.doc ?? ''));
+    expect(intents.length).toBeGreaterThan(30);
+    const silent = intents.filter(([, intent]) => !/\b(me|fields)\.magic\b|barsMagic/.test(JSON.stringify(intent))).map(([name]) => name);
+    // Two only name it. The third starts a casting, which is barred where every other is.
+    expect(silent.sort()).toEqual(['actionSurge', 'beginCast', 'blinkStep']);
   });
 });
 

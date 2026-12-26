@@ -1446,7 +1446,7 @@ intents:
         contact: gear
         in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbits && !g.fields.orbiting && !g.fields.contained).map(g, g.key) : []"
     gate: >-
-      !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)
+      !reports.me[0].fields.handless && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)
         && reports.gear.filter(g, g.fields.orbiting).size() < 3
     effects:
       - each: stone

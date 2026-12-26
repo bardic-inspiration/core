@@ -626,7 +626,7 @@ intents:
         type: string
         contact: contact
         in: "reports.jarred.size() == 0 ? [] : reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && feetBetween(reports.jarred[0].fields.at, 1, c.fields.pos, c.fields.takes) <= 100).map(c, c.key)"
-    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready && reports.me[0].fields.magic"
     effects:
       - set: { actor.soulActs: "0" }
       - each: casting
@@ -705,7 +705,7 @@ intents:
   jarLeave:
     doc: As a Magic action from the container, go back to its own living body, which ends the spell.
     actor: creature
-    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready"
+    gate: "reports.jarred.size() > 0 && reports.jarred[0].fields.ready && reports.me[0].fields.magic"
     effects:
       - set: { actor.soulActs: "0" }
       - each: work

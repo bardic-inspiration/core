@@ -85,9 +85,10 @@ reactions:
     do:
       - call: hush
   - on: creature.summoned
-    when: "game.nulls > 0"
+    when: "game.nulls > 0 && creature.inNull && !work.spell.instant"
     do:
-      - call: hush
+      - call: winkOut
+        with: { gone: creature }
   - on: spell.arriving
     doc: No teleport or planar travel crosses into or out of the field.
     when: "game.nulls > 0"
@@ -346,6 +347,17 @@ reactions:
                 with: { work: work }
 
 procedures:
+  winkOut:
+    doc: Takes a creature a spell brought off its plane, until no field takes in its space.
+    params: { gone: creature }
+    do:
+      - create:
+          kind: effect
+          as: winked
+          fields: { condition: "'incapacitated'", source: gone, stops: "true", s1Tag: "'winked'", s1Text: string(gone.plane) }
+      - link: { rel: affects, from: winked, to: gone }
+      - set: { gone.plane: "'away'" }
+
   hush:
     doc: >-
       Suppresses what magic goes on doing to a creature an Antimagic Field takes in, winks out one a spell brought, and
@@ -355,12 +367,8 @@ procedures:
       - each: gone
         in: "all.creature.filter(c, c.raisedBy.exists(w, !w.spell.instant) && !c.defeated && c.plane != 'away' && c.inNull)"
         do:
-          - create:
-              kind: effect
-              as: winked
-              fields: { condition: "'incapacitated'", source: gone, stops: "true", s1Tag: "'winked'", s1Text: string(gone.plane) }
-          - link: { rel: affects, from: winked, to: gone }
-          - set: { gone.plane: "'away'" }
+          - call: winkOut
+            with: { gone: gone }
       - each: back
         in: "all.creature.filter(c, c.effects.size() > 0 && c.effects.exists(e, e.s1Tag == 'winked') && !c.inNull)"
         do:
