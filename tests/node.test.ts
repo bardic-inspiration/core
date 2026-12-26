@@ -160,7 +160,8 @@ describe('simulateInWorkers', () => {
   it.each([
     ['of a scenario\'s own drivers and random ones', ['worg-vs-scout'], ['default', 'random']],
     ['of another scenario\'s own drivers and random ones', ['mage-duel'], ['default', 'random']],
-    ['of drivers a function makes for each match', ['worg-vs-scout', 'mage-duel'], ['custom']],
+    ['of drivers a function makes for each match', ['worg-vs-scout'], ['custom']],
+    ['of another scenario with drivers a function makes for each match', ['mage-duel'], ['custom']],
   ])('yields the exact same SimResult sequence as serial simulate across multiple workers: matches %s', async (_what, scenarios, names) => {
     const dir = makeTempDir('core-workers-');
     const nodeEntry = pathToFileURL(join(repoRoot, 'src', 'node.ts')).href;
