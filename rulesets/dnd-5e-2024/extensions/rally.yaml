@@ -1,0 +1,48 @@
+# A homebrew layer: any creature can rally itself and those beside it once. Nothing in the SRD lets everyone do that.
+# It adds a field, a report, an intent, and a menu entry, all of which the base marks open. It could not change how
+# the base derives or resolves anything. The creature is told how many it has left at the start of each of its turns
+# and after it uses one, as it is told everything else about itself. The scores that make the AI seats use it are a
+# behavior set of their own (behaviors/rally.yaml).
+format: 4
+extension: { id: rally, version: 0.1.0, title: A rallying shout for everyone }
+extends: { id: dnd-5e-2024, version: 0.22.0 }
+
+kinds:
+  creature:
+    fields:
+      rallies: { type: int, default: 1, carry: true }
+
+reports:
+  rallying:
+    recall: false
+    fields: { left: int }
+
+reactions:
+  - on: turn.start
+    do:
+      - observe: { to: actor, report: rallying, key: "'rallying'", with: { left: actor.rallies } }
+
+intents:
+  rally:
+    doc: >-
+      Once bloodied, spend the action to shout: the creature and each ally within 10 feet gain 1d6 + 2 Temporary Hit
+      Points.
+    actor: creature
+    gate:
+      - "!reports.me[0].fields.crowded"
+      - "!reports.me[0].fields.defeated && reports.me[0].fields.action > 0 && reports.rallying[0].fields.left > 0"
+      - "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax"
+    effects:
+      - roll: { as: heart, d: 6 }
+      - set: { actor.action: "actor.action - 1", actor.rallies: "actor.rallies - 1" }
+      - each: friend
+        in: "all.creature.filter(c, c.side == actor.side && !c.defeated && within(c.pos, actor.pos, 2))"
+        do:
+          - call: grantTemp
+            with: { creature: friend, amount: "heart + 2" }
+      - observe: { to: actor, report: rallying, key: "'rallying'", with: { left: actor.rallies } }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [rally]

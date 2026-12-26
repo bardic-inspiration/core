@@ -41,6 +41,8 @@ entries:
     kind: spell
     fields:
       { classes: [sorcerer, wizard], name: Delayed Blast Fireball, level: 7, school: evocation, form: area, shape: sphere, size: 5, range: 150, material: true, onAppear: false, concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: delayed-blast-fireball-burst }
   delayed-blast-fireball-burst:
     kind: spell
     fields:
@@ -97,6 +99,8 @@ entries:
     kind: spell
     fields:
       { name: "Dragon's Breath (acid)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: dragons-breath-acid-cone }
   dragons-breath-acid-cone:
     kind: spell
     fields:
@@ -105,6 +109,8 @@ entries:
     kind: spell
     fields:
       { name: "Dragon's Breath (cold)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: dragons-breath-cold-cone }
   dragons-breath-cold-cone:
     kind: spell
     fields:
@@ -113,6 +119,8 @@ entries:
     kind: spell
     fields:
       { name: "Dragon's Breath (fire)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: dragons-breath-fire-cone }
   dragons-breath-fire-cone:
     kind: spell
     fields:
@@ -121,6 +129,8 @@ entries:
     kind: spell
     fields:
       { name: "Dragon's Breath (lightning)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: dragons-breath-lightning-cone }
   dragons-breath-lightning-cone:
     kind: spell
     fields:
@@ -129,6 +139,8 @@ entries:
     kind: spell
     fields:
       { name: "Dragon's Breath (poison)", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: dragons-breath-poison-cone }
   dragons-breath-poison-cone:
     kind: spell
     fields:
@@ -137,6 +149,12 @@ entries:
     kind: spell
     fields:
       { classes: [sorcerer, wizard], name: "Dragon's Breath", willing: true, level: 2, school: transmutation, form: bestow, time: bonus, reach: touch, material: true, concentration: true, lasts: 60, options: [dragons-breath-acid, dragons-breath-cold, dragons-breath-fire, dragons-breath-lightning, dragons-breath-poison] }
+    links:
+      - { rel: forms, to: dragons-breath-acid }
+      - { rel: forms, to: dragons-breath-cold }
+      - { rel: forms, to: dragons-breath-fire }
+      - { rel: forms, to: dragons-breath-lightning }
+      - { rel: forms, to: dragons-breath-poison }
   dream:
     kind: spell
     fields:
@@ -169,6 +187,9 @@ entries:
     kind: spell
     fields:
       { classes: [bard, druid, sorcerer, wizard], name: Enlarge/Reduce, level: 2, school: transmutation, form: resize, range: 30, material: true, save: con, options: [enlarge-reduce-enlarge, enlarge-reduce-reduce], concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: enlarge-reduce-enlarge }
+      - { rel: forms, to: enlarge-reduce-reduce }
   ensnaring-strike:
     kind: spell
     fields:
@@ -184,7 +205,7 @@ entries:
   eyebite-asleep:
     kind: spell
     fields:
-      { name: Eyebite (asleep), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: unconscious, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
+      { name: Eyebite (asleep), level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, applies: unconscious, slumber: true, endsOn: [anyDamage, shaken], concentration: true, lasts: 60 }
   eyebite-panicked:
     kind: spell
     fields:
@@ -197,6 +218,10 @@ entries:
     kind: spell
     fields:
       { classes: [bard, sorcerer, warlock, wizard], name: Eyebite, level: 6, school: necromancy, form: special, range: 60, save: wis, unwillingSave: true, options: [eyebite-asleep, eyebite-panicked, eyebite-sickened], concentration: true, lasts: 60 }
+    links:
+      - { rel: forms, to: eyebite-asleep }
+      - { rel: forms, to: eyebite-panicked }
+      - { rel: forms, to: eyebite-sickened }
   fabricate:
     kind: spell
     fields:
@@ -263,6 +288,9 @@ entries:
     kind: spell
     fields:
       { classes: [druid, sorcerer, wizard], name: Fire Shield, level: 4, school: evocation, form: bestow, reach: self, material: true, options: [fire-shield-warm, fire-shield-chill], lasts: 600 }
+    links:
+      - { rel: forms, to: fire-shield-warm }
+      - { rel: forms, to: fire-shield-chill }
   fire-storm:
     kind: spell
     fields:
@@ -299,6 +327,9 @@ entries:
     kind: spell
     fields:
       { classes: [bard, warlock, wizard], name: Forcecage, level: 7, school: evocation, form: area, shape: cube, size: 20, range: 100, material: true, component: true, consumesComponent: true, onAppear: false, options: [forcecage-cage, forcecage-box], undispellable: true, concentration: true, lasts: 3600 }
+    links:
+      - { rel: forms, to: forcecage-cage }
+      - { rel: forms, to: forcecage-box }
   freedom-of-movement:
     kind: spell
     fields:
@@ -307,6 +338,8 @@ entries:
     kind: spell
     fields:
       { classes: [sorcerer, wizard], name: Freezing Sphere, level: 6, school: evocation, form: area, shape: sphere, size: 60, range: 300, material: true, save: con, dice: 10, die: 6, dicePerLevel: 1, damageType: cold, half: true }
+    links:
+      - { rel: forms, to: freezing-sphere-ice }
   freezing-sphere-ice:
     kind: spell
     fields:

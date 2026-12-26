@@ -476,8 +476,16 @@ reactions:
   - on: turn.start
     when: "actor.effects.size() > 0 && afflictedBy(actor, 'regenerate')"
     do:
-      - call: heal
-        with: { target: actor, amount: 1 }
+      # Two castings on one creature restore no more than one.
+      - let: { mended: false }
+      - each: work
+        in: "all.ongoing.filter(w, w.spell.id == 'regenerate' && actor.effects.exists(e, e.upheldBy.exists(u, u.id == w.id)))"
+        do:
+          - if: "!mended"
+            then:
+              - let: { mended: true }
+              - call: healBySpell
+                with: { caster: work.caster, spell: work.spell, level: work.level, target: actor, amount: 1 }
   - on: time.passed
     when: "game.ongoings > 0"
     do:

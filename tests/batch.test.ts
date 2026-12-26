@@ -81,19 +81,19 @@ describe('an experiment file', () => {
   });
 
   it('loads the extensions it names, with the behavior sets written for them', async () => {
-    const winds = { worg: { secondWinds: 0 }, scout: { secondWinds: 0 } };
+    const spent = { worg: { rallies: 0 }, scout: { rallies: 0 } };
     const rows = await rowsOf(write({
-      ...slice, extensions: ['second-wind'], seeds: 5, variants: { one: {}, none: winds },
-      measures: { left: 'all.creature.map(c, c.secondWinds).sum()' },
+      ...slice, extensions: ['rally'], seeds: 5, variants: { one: {}, none: spent },
+      measures: { left: 'all.creature.map(c, c.rallies).sum()' },
     }));
     const taken = (variant: string) => rows.filter((row) => row.variant === variant)
-      .reduce((sum, { record }) => sum + Object.values(record!.seats).reduce((n, seat) => n + (seat.intents.secondWind ?? 0), 0), 0);
+      .reduce((sum, { record }) => sum + Object.values(record!.seats).reduce((n, seat) => n + (seat.intents.rally ?? 0), 0), 0);
     expect(rows.flatMap((row) => row.failures)).toEqual([]);
     expect(taken('one')).toBeGreaterThan(0);
     expect(taken('none')).toBe(0);
     expect(rows.filter((row) => row.variant === 'one').reduce((sum, row) => sum + row.measures!.left, 0)).toBe(10 - taken('one'));
     // The field is the extension's: without it, the variant is refused.
-    expect(refusal({ ...slice, seeds: 1, variants: { none: winds } }).length).toBeGreaterThan(0);
+    expect(refusal({ ...slice, seeds: 1, variants: { none: spent } }).length).toBeGreaterThan(0);
   });
 
   it('reads measures on the final state, counting a bool as 1 or 0', async () => {
@@ -147,8 +147,8 @@ describe('an experiment file', () => {
     // `wild` is a seat of the first scenario, and not of the second.
     expect(refusal({ ...slice, seeds: 1, variants: { a: {}, b: 'mage-duel' }, drivers: { x: { wild: 'hunter' } } }))
       .toEqual(['unknown drivers.x.bind.wild']);
-    expect(refusal({ ...slice, seeds: 1, extensions: 'second-wind' })).toEqual(['invalid extensions']);
-    expect(refusal({ ...slice, seeds: 1, extensions: ['third-wind', 'second-wind', 'toString'] })).toEqual(['unknown extensions.0', 'unknown extensions.2']);
+    expect(refusal({ ...slice, seeds: 1, extensions: 'rally' })).toEqual(['invalid extensions']);
+    expect(refusal({ ...slice, seeds: 1, extensions: ['third-rally', 'rally', 'toString'] })).toEqual(['unknown extensions.0', 'unknown extensions.2']);
     expect(refusal({ ...slice, seeds: 1, variants: {} })).toEqual(['invalid variants']);
   });
 });

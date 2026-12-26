@@ -8,7 +8,7 @@ its rule units in the [ledger](../dnd-5e-2024.md#coverage-ledger) names its test
 ## Creation and levels
 
 - `quickPaladin` takes a level in the class. It chooses Athletics and Persuasion, the Chain Mail, Shield, Longsword and
-  Javelins with the mastery of both weapons, and at level 2 the Defense Fighting Style.
+  Javelins with the mastery of both weapons, and at level 2 the Defense Fighting Style, or, for one who has it already, a choice of another.
 - The equipment package gives an amulet as the Holy Symbol and what a catalogue in the match offers of a Priest's Pack.
 - Level 3 gives the Oath of Devotion's features with no question, as it is the one subclass.
 - An Oath of Devotion spell, Divine Smite or Find Steed is learned where a catalogue in the match has it at that level.

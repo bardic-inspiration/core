@@ -310,6 +310,15 @@ describe('the Wild Companion’s familiar', () => {
     return { match, familiarId };
   };
 
+  it('is offered as Fey alone, with the lowest slot that can pay', () => {
+    const match = duel(5, [10]);
+    for (const via of ['wildCompanionShape', 'wildCompanionSlot']) {
+      const options = pending(match).filter((one) => one.intent === 'callFamiliar' && one.params.via === via);
+      expect([via, [...new Set(options.map((one) => one.params.kindred))], [...new Set(options.map((one) => one.params.slot))]])
+        .toEqual([via, ['fey'], [1]]);
+    }
+  });
+
   it('is Fey, costs a use or a slot, and is gone after a Long Rest', () => {
     const used = called('wildCompanionShape');
     expect([value(used.match, used.familiarId, 'ownCreatureType'), spent(used.match)]).toEqual(['fey', 1]);

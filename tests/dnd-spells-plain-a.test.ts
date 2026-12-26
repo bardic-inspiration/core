@@ -216,6 +216,17 @@ describe('areas', () => {
     expect([has(match, 'a'), has(match, 'b'), has(match, 'c')]).toEqual([[], ['restrained'], []]);
   });
 
+  it('Grease lies flat, so one flying above it saves against nothing', () => {
+    const match = cast('grease', { a: { at: [1, 2] }, b: { at: [5, 2] }, others: [{ id: 'c', side: 'blue', at: [5, 2, 1], fields: { flySpeed: 30, hold: 'flying' } }], rolls: [1] });
+    over(match, 'grease', 1);
+    expect([has(match, 'b'), has(match, 'c')]).toEqual([['prone'], []]);
+  });
+
+  it('gives every spell the SRD lays out as a square that flat shape', () => {
+    const squares = ['black-tentacles', 'entangle', 'grease', 'mirage-arcane', 'mirage-arcane-hinder', 'mirage-arcane-smooth'];
+    expect(squares.map((id) => [id, content.entries.get(id)!.fields.shape])).toEqual(squares.map((id) => [id, 'square']));
+  });
+
   it('Black Tentacles deal 3d6 and Restrain, and strike again one that ends its turn there', () => {
     const match = cast('black-tentacles', { rolls: [2, 2, 2, 1, 3, 3, 3, 1] });
     over(match, 'black-tentacles', 4);

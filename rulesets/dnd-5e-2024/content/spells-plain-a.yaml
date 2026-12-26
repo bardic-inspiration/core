@@ -31,6 +31,9 @@ entries:
   blindness-deafness:
     kind: spell
     fields: { classes: [bard, cleric, sorcerer, wizard], name: Blindness/Deafness, level: 2, school: transmutation, form: save, range: 120, somatic: false, save: con, options: [blindness-deafness-blinded, blindness-deafness-deafened], targetsPerLevel: 1, lasts: 60 }
+    links:
+      - { rel: forms, to: blindness-deafness-blinded }
+      - { rel: forms, to: blindness-deafness-deafened }
   blindness-deafness-blinded:
     kind: spell
     fields: { name: "Blindness/Deafness: Blinded", level: 2, school: transmutation, form: save, range: 120, somatic: false, save: con, applies: blinded, ends: saveAtTurnEnd, targetsPerLevel: 1, lasts: 60 }
@@ -85,6 +88,12 @@ entries:
   enhance-ability:
     kind: spell
     fields: { classes: [bard, cleric, druid, ranger, sorcerer, wizard], name: Enhance Ability, level: 2, school: transmutation, form: special, reach: touch, friendly: true, material: true, targetsPerLevel: 1, concentration: true, lasts: 3600 }
+    links:
+      - { rel: forms, to: enhance-ability-str }
+      - { rel: forms, to: enhance-ability-dex }
+      - { rel: forms, to: enhance-ability-int }
+      - { rel: forms, to: enhance-ability-wis }
+      - { rel: forms, to: enhance-ability-cha }
   enhance-ability-str:
     kind: spell
     fields: { name: "Enhance Ability: Strength", level: 2, school: transmutation, form: bestow, advantageOn: [check], abilities: [str], concentration: true, lasts: 3600 }

@@ -19,22 +19,22 @@ const extension = (body: Record<string, unknown>, wants = '0.22.0') => ({
 
 describe('extensions', () => {
   it('adds what the base marks open, and the addition plays', () => {
-    const registry = loadRuleset('dnd-5e-2024', ['second-wind']);
-    expect(registry.layers.map((layer) => layer.id)).toEqual(['dnd-5e-2024', 'second-wind']);
-    expect(registry.addresses.has('creature.secondWinds')).toBe(true);
+    const registry = loadRuleset('dnd-5e-2024', ['rally']);
+    expect(registry.layers.map((layer) => layer.id)).toEqual(['dnd-5e-2024', 'rally']);
+    expect(registry.addresses.has('creature.rallies')).toBe(true);
     // The scores that make the AI use it are a behavior set of their own, laid over the default.
-    expect(unplaced(behaviorsFor(registry).sets)).toEqual(['default', 'second-wind']);
+    expect(unplaced(behaviorsFor(registry).sets)).toEqual(['default', 'rally']);
     const scenario = loadScenarioFile(registry, 'dnd-5e-2024', 'worg-vs-scout');
     const used = [1, 2, 3, 4, 5, 6].some((seed) => {
       const { log, state } = play(registry, scenario, seed);
       expect(fold(log)).toEqual(state);
-      return log.some((event) => event.t === 'intent' && event.intent === 'secondWind');
+      return log.some((event) => event.t === 'intent' && event.intent === 'rally');
     });
     expect(used).toBe(true);
   });
 
   it('leaves the base untouched when no extension is loaded', () => {
-    expect(loadRuleset('dnd-5e-2024').addresses.has('creature.secondWinds')).toBe(false);
+    expect(loadRuleset('dnd-5e-2024').addresses.has('creature.rallies')).toBe(false);
   });
 
   const closed: [string, Record<string, unknown>, RegExp][] = [

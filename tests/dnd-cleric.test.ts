@@ -312,6 +312,51 @@ describe('the Life Domain', () => {
   });
 });
 
+describe('Disciple of Life with a spell that heals by rules of its own', () => {
+  it('adds to each share of Mass Heal', () => {
+    const match = pair(17, { spells: [real('mass-heal')], b: { side: 'a', fields: { hp: 1 } } });
+    act(match, 'a', 'cast', { spell: 'mass-heal', target: 'b' });
+    for (const choice of ['b', '10', '']) act(match, 'a', 'choosePart', { choice });
+    // 10 of the pool, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 10 + 2 + 9);
+  });
+
+  it('gives the highest number of each die of Prayer of Healing with Supreme Healing', () => {
+    const match = pair(17, { spells: [real('prayer-of-healing')], b: { side: 'a', fields: { hp: 1 } }, rolls: [1, 1] });
+    act(match, 'a', 'beginCast', { spell: 'prayer-of-healing' });
+    rule(match, 'a', 'advanceTime', { seconds: 600 });
+    act(match, 'a', 'cast', { spell: 'prayer-of-healing', target: 'b' });
+    act(match, 'a', 'stopAiming');
+    if (offers(match).includes('keepHitDice')) act(match, 'b', 'keepHitDice');
+    // 2d8 at their highest, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 16 + 2 + 2);
+  });
+
+  it('adds to the light of a Conjure Celestial pillar', () => {
+    const match = pair(13, { spells: [real('conjure-celestial')], entities: [real('conjure-celestial-light')], b: { side: 'a', fields: { hp: 1 } }, far: 3, rolls: [1, 1, 1, 1] });
+    act(match, 'a', 'castAt', { spell: 'conjure-celestial', mark: 'b' });
+    act(match, 'a', 'nameKind', { kind: 'healing' });
+    // 4d12 of 1s and Wisdom 3, then 2 and the slot's level.
+    expect(fields(match, 'b').hp).toBe(1 + 4 + 3 + 2 + 7);
+  });
+});
+
+describe('Disciple of Life later on the turn of the casting', () => {
+  const eaten = (turns: number) => {
+    const berry = real('goodberry');
+    const match = pair(3, { spells: [{ ...berry, fields: { ...berry.fields, classes: ['cleric'] } }], a: { fields: { hp: 1, noMaterial: true } } });
+    act(match, 'a', 'cast', { spell: 'goodberry', target: 'a' });
+    for (let i = 0; i < turns; i++) {
+      act(match, 'a', 'endTurn');
+      act(match, 'b', 'endTurn');
+    }
+    act(match, 'a', 'eatBerry', { which: Object.keys(match.state.entities).find((id) => match.state.entities[id].kind === 'ongoing')! });
+    return fields(match, 'a').hp;
+  };
+  // The berry's 1, then 2 and the slot's level.
+  it('adds to a Goodberry eaten on that turn, and to none eaten later', () => expect([eaten(0), eaten(1)]).toEqual([5, 2]));
+});
+
 describe('Divine Intervention', () => {
   const big = real('flame-strike');
   const great = spell('harm', { level: 6 });

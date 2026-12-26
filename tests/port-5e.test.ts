@@ -33,8 +33,8 @@ describe('the 5e ruleset, as recorded', () => {
   const records = [...readRecords(RECORDS_DIR).values()].filter((record) => record.ruleset === NAME);
 
   it('has a record for every scenario and seed, and every match ends', () => {
-    expect(records).toHaveLength(160);
-    for (const scenario of ['gatehouse', 'mage-duel', 'pack-ambush', 'worg-vs-scout']) {
+    expect(records).toHaveLength(280);
+    for (const scenario of ['devils-court', 'gatehouse', 'mage-duel', 'pack-ambush', 'ravine-bridge', 'sunken-crypt', 'worg-vs-scout']) {
       expect(records.filter((record) => record.scenario === scenario).map((record) => Number(record.seed)).sort((a, b) => a - b))
         .toEqual(Array.from({ length: 40 }, (_, at) => at + 1));
     }
@@ -398,19 +398,19 @@ describe('INV-6: a fact it has not been told', () => {
   });
 });
 
-describe('the Second Wind extension', () => {
-  const project = loadProject(DIR, { extensions: ['second-wind'] });
+describe('the rally extension', () => {
+  const project = loadProject(DIR, { extensions: ['rally'] });
 
   it('adds an intent that reads its own report, and the seats that score it use it', () => {
     let taken = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const { log } = measure(project.registry, project.scenarios['worg-vs-scout'], project.behaviors, seed);
-      const winds = entriesOf(log, 'intent').filter((entry) => (entry as { intent: string }).intent === 'secondWind');
-      taken += winds.length;
+      const shouts = entriesOf(log, 'intent').filter((entry) => (entry as { intent: string }).intent === 'rally');
+      taken += shouts.length;
       // It is told how many it has left at the start of each of its turns and after it uses one, and nobody else is.
-      const told = (log.filter((entry) => entry.t === 'observe' && (entry as { report: string }).report === 'wind') as unknown as { agent: string; fields: { left: number } }[]);
+      const told = (log.filter((entry) => entry.t === 'observe' && (entry as { report: string }).report === 'rallying') as unknown as { agent: string; fields: { left: number } }[]);
       expect(told.every((entry) => ['worg', 'scout'].includes(entry.agent))).toBe(true);
-      expect(told.some((entry) => entry.fields.left === 0)).toBe(winds.length > 0);
+      expect(told.some((entry) => entry.fields.left === 0)).toBe(shouts.length > 0);
     }
     expect(taken).toBeGreaterThan(0);
   });
