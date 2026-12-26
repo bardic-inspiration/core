@@ -569,6 +569,7 @@ behaviors:
       readyDodge: 1
       readyMove: -1
       endReadied: 1
+      holdJump: 1
       pushTarget: 1
       holdPush: 0
       # Whoever is about to fall is struck down, not spared.

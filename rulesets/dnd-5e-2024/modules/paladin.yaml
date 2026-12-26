@@ -217,9 +217,9 @@ procedures:
         do:
           - if: >-
               sensing && c.id != who.id && !c.defeated && c.plane == who.plane
-                && c.ownCreatureType in ['celestial', 'fiend', 'undead'] && atFeet(who, c, 60)
+                && c.magicType in ['celestial', 'fiend', 'undead'] && atFeet(who, c, 60)
             then:
-              - observe: { to: who, report: divined, key: c.id, with: { kind: c.ownCreatureType, at: c.pos } }
+              - observe: { to: who, report: divined, key: c.id, with: { kind: c.magicType, at: c.pos } }
             else:
               - withdraw: { to: who, report: divined, key: c.id }
 

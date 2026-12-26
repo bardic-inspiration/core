@@ -643,8 +643,8 @@ describe('a jump', () => {
     expect([me(match, 'pos', 'movement', 'leapFeet'), may(match, 'bound')]).toEqual([[cell(6), 20, 0], false]);
     const passed = pair({ at: [0, 2] }, { at: [15, 4] });
     act(passed, 'bound');
-    act(passed, 'endReadied');
-    expect(me(passed, 'pos', 'movement')).toEqual([cell(0), 30]);
+    act(passed, 'holdJump');
+    expect([me(passed, 'pos', 'movement'), may(passed, 'endTurn')]).toEqual([[cell(0), 30], true]);
   });
 });
 

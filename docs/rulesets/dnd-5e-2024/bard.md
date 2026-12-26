@@ -1,8 +1,15 @@
 # Bard
 
-Part of [D&D 5e](../dnd-5e-2024.md). `modules/bard.yaml` is the Bard from level 1 to 20 with the College of Lore, and
-`content/bard.yaml` holds the Musical Instruments as its Spellcasting Focus. `quickLore` is its
-[preset](../dnd-5e-2024.md#presets): a level with its choices made, which replaces no spell it has.
+Part of [D&D 5e](../dnd-5e-2024.md). [`modules/bard.yaml`](../../../rulesets/dnd-5e-2024/modules/bard.yaml) is the
+Bard, levels 1 to 20, with the College of Lore.
+[`behaviors/bard.yaml`](../../../rulesets/dnd-5e-2024/behaviors/bard.yaml) scores its intents for AI seats, and the
+[ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickLore` is its
+[preset](../dnd-5e-2024.md#presets). [`content/bard.yaml`](../../../rulesets/dnd-5e-2024/content/bard.yaml) holds the
+Musical Instruments as its Spellcasting Focus, which the catalogue `bard-supplies` brings into a match.
+
+## Creation and levels
+
+`quickLore` takes a level with its choices made, and replaces no spell the Bard has.
 
 ## Bardic Inspiration
 
@@ -30,4 +37,6 @@ It prepares from the spells in the match whose `classes` has `bard`, and from le
 Wizard too (Magical Secrets). A spell of the Bard list that no content holds cannot be prepared. Magical Discoveries are
 always prepared, and Words of Creation names Power Word Heal and Power Word Kill in `twoTargets`.
 
-Equipment package A has no Entertainer's Pack: the content has no packs.
+## What is left out
+
+The Entertainer's Pack of the starting equipment is not given: no content holds it.

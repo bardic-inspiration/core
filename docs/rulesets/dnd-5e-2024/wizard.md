@@ -1,9 +1,11 @@
 # Wizard
 
 Part of [D&D 5e](../dnd-5e-2024.md). [`modules/wizard.yaml`](../../../rulesets/dnd-5e-2024/modules/wizard.yaml) is the
-Wizard from level 1 to 20, with the Evoker, and [`content/wizard.yaml`](../../../rulesets/dnd-5e-2024/content/wizard.yaml)
+Wizard, levels 1 to 20, with the Evoker.
+[`behaviors/wizard.yaml`](../../../rulesets/dnd-5e-2024/behaviors/wizard.yaml) scores its intents for AI seats, and
+the [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickEvoker` is its
+[preset](../dnd-5e-2024.md#presets). [`content/wizard.yaml`](../../../rulesets/dnd-5e-2024/content/wizard.yaml) holds
 its spellbook and staff, which the catalogue `wizard-supplies` brings into a match.
-[`tests/dnd-wizard.test.ts`](../../../tests/dnd-wizard.test.ts) is its tests. Its preset is `quickEvoker`.
 
 ## Spells
 
@@ -23,8 +25,6 @@ its spellbook and staff, which the catalogue `wizard-supplies` brings into a mat
 - **Overchannel** is asked at the first damage roll of a Wizard spell with a slot of level 1 to 5 (`overchannelSpell`,
   `holdBack`), and maximizes the rolls of that casting. A later turn's damage is rolled.
 
-## Stubbed
+## What is left out
 
 A second spellbook, and replacing a lost one.
-
-The spells of the Wizard's list that no content has yet can't be learned.

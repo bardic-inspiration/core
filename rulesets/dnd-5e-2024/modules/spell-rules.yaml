@@ -408,9 +408,9 @@ intents:
             in: "targets(target)"
             do:
               - each: mark
-                in: "whom.effects.filter(e, e.spell != '')"
+                in: "whom.effects.filter(e, e.spell != '' || e.gives.size() > 0)"
                 do:
-                  - observe: { to: actor, report: identified, key: mark.id, with: { effect: mark.id, spell: mark.spell } }
+                  - observe: { to: actor, report: identified, key: mark.id, with: { effect: mark.id, spell: "mark.spell != '' ? mark.spell : mark.gives[0].id" } }
 
   locate:
     doc: >-

@@ -142,7 +142,7 @@ kinds:
       ownTruesight: { sources: { witch: "warlockHas(self, 'witchSight') ? 30 : 0" } }
       gloomSight: { sources: { warlock: "warlockHas(self, 'devilsSight') ? 120 : 0" } }
       # What Gaze of Two Minds borrows: the other's own senses, never what it borrows in turn.
-      curDarkvision: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownDarkvision)).max()" } }
+      curDarkvision: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownDarkvision + c.moreDarkvision)).max()" } }
       curBlindsight: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownBlindsight)).max()" } }
       curTremorsense: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownTremorsense)).max()" } }
       curTruesight: { sources: { gaze: "self.gazeOn == '' ? 0 : ([0] + all.creature.filter(c, c.id == self.gazeOn).map(c, c.ownTruesight)).max()" } }

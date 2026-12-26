@@ -109,6 +109,7 @@ behaviors:
       stepThrough: -1
       wishSpell: -1
       wishPlace: -1
+      wishCasting: -1
       wishResist: -1
       wishImmunity: -1
       wishAt: 0

@@ -1,12 +1,10 @@
 # Spells, Create or Destroy Water to Gaseous Form
 
-Part of [D&D 5e](../dnd-5e-2024.md). The spells from Create or Destroy Water to
-Gaseous Form with a rule of their own are in
-[`content/spells-2.yaml`](../../../rulesets/dnd-5e-2024/content/spells-2.yaml),
-and their rules in
-[`modules/spells-2.yaml`](../../../rulesets/dnd-5e-2024/modules/spells-2.yaml),
-which finds each spell by its id. Rule by rule, with its tests:
-[the ledger](../../../rulesets/dnd-5e-2024/ledger.yaml).
+Part of [D&D 5e](../dnd-5e-2024.md). The spells of this range, but for those in [`spells-plain-a`](spells-plain-a.md),
+most of them content alone, and those in [`content/spells.yaml`](../../../rulesets/dnd-5e-2024/content/spells.yaml).
+Their entries are in [`content/spells-2.yaml`](../../../rulesets/dnd-5e-2024/content/spells-2.yaml), their rules in
+[`modules/spells-2.yaml`](../../../rulesets/dnd-5e-2024/modules/spells-2.yaml), and the
+[ledger](../dnd-5e-2024.md#coverage-ledger) says which rule of each is modelled.
 
 A spell cast from one of several sources keeps that source's numbers for all it
 does later: its saves, its attacks and its damage.
@@ -51,7 +49,7 @@ its space when it goes. So does a magic item of a creature Disintegrate turns to
 dust. An item lies as a `parcel`, which a creature within 5 feet takes up with
 `gatherItem`.
 
-## Where a spell does less than the SRD
+## Where play is simpler than at a table
 
 | Spell | Not done |
 |---|---|

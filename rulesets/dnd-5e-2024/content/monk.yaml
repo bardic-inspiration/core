@@ -1,5 +1,5 @@
 # The Monk's choice of tool: the Artisan's Tools of the SRD that gear.yaml has not got. An instrument is one of the Bard's
-# supplies. Needs content/gear.yaml.
+# supplies. Its rules are in modules/monk.yaml. Needs content/gear.yaml.
 format: 4
 content: { id: monk, version: 0.1.0, title: Monk }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }

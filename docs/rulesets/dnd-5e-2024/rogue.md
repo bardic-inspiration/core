@@ -1,15 +1,17 @@
 # Rogue
 
 Part of [D&D 5e](../dnd-5e-2024.md). [`modules/rogue.yaml`](../../../rulesets/dnd-5e-2024/modules/rogue.yaml) is the
-Rogue from level 1 to 20 with its Thief subclass, tested in [`dnd-rogue.test.ts`](../../../tests/dnd-rogue.test.ts). A
-creature has a feature by its `rogueLevel`, and a Thief's by its `rogueSubclass` as well.
+Rogue, levels 1 to 20, with the Thief. [`behaviors/rogue.yaml`](../../../rulesets/dnd-5e-2024/behaviors/rogue.yaml)
+scores its intents for AI seats, and the [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it
+models. `quickRogue` is its [preset](../dnd-5e-2024.md#presets). A creature has a feature by its `rogueLevel`, and a
+Thief's by its `rogueSubclass` as well.
 
-## Building one
+## Creation and levels
 
-The class is chosen at a level as any other is (`takeClass`), or by the [preset](../dnd-5e-2024.md#presets)
-`quickRogue`, which takes the level with its choices made: skills Stealth, Sleight of Hand, Perception and Acrobatics
-(Stealth alone for a multiclass), Expertise in the first two and at level 6 the others, the Thief, and the starting
-package, with Abyssal for the other language of Thieves’ Cant. It asks Weapon Mastery and feats as usual.
+The class is chosen at a level as any other is (`takeClass`), or by `quickRogue`, which takes the level with its
+choices made: skills Stealth, Sleight of Hand, Perception and Acrobatics (Stealth alone for a multiclass), Expertise
+in the first two and at level 6 the others, the Thief, and the starting package, with Abyssal for the other language of
+Thieves’ Cant. It asks Weapon Mastery and feats as usual.
 
 Only a character whose first class is Rogue is proficient with Finesse and Light Martial weapons by it.
 
@@ -29,6 +31,6 @@ offers a Poisoner's Kit and needs `content/gear.yaml`. The Burglar's Pack is one
 | Stroke of Luck | Asked (`strokeOfLuck`) when a D20 Test of its own is failing. |
 | Stealth Attack | A Cunning Strike effect for one that attacked while hidden. The hiding is checked for cover at the end of the turn. |
 
-## Left to the GM, or not built
+## What the GM rules
 
-- Picking a pocket: what is in it and the DC are the GM's. The GM calls for a Sleight of Hand check.
+- Picking a pocket: what is in it, and the DC of the Sleight of Hand check the GM calls for.

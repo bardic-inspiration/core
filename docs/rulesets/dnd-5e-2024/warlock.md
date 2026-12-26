@@ -1,10 +1,14 @@
 # Warlock
 
-Part of [D&D 5e](../dnd-5e-2024.md). `modules/warlock.yaml`: levels 1 to 20 with the Fiend Patron, from pages 70 to 76 of
-the SRD. `content/warlock.yaml` has its starting items and the stat blocks of the Pact of the Chain's special forms, and
-`warlock-supplies` brings them into a match. Its tests are [`dnd-warlock.test.ts`](../../../tests/dnd-warlock.test.ts).
+Part of [D&D 5e](../dnd-5e-2024.md). [`modules/warlock.yaml`](../../../rulesets/dnd-5e-2024/modules/warlock.yaml) is
+the Warlock, levels 1 to 20, with the Fiend Patron.
+[`behaviors/warlock.yaml`](../../../rulesets/dnd-5e-2024/behaviors/warlock.yaml) scores its intents for AI seats, and
+the [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickFiend` is its
+[preset](../dnd-5e-2024.md#presets). [`content/warlock.yaml`](../../../rulesets/dnd-5e-2024/content/warlock.yaml)
+holds its starting items, which the catalogue `warlock-supplies` brings into a match, and the stat blocks of the Pact
+of the Chain's special forms, which a scenario places.
 
-## Building one
+## Creation and levels
 
 The class is [built as any other](../dnd-5e-2024.md#writing-a-class). `quickFiend` takes a level with its choices made.
 An invocation is an entry of `invocations`. One taken more than once names what it was taken for, as
@@ -21,13 +25,13 @@ offered and not prepared.
 Pact of the Tome's three cantrips and two Rituals are a source of their own, `warlockTome`, chosen again at a Short or Long
 Rest, when the book is conjured anew.
 
-## Features in play
+## In play
 
 | Feature | How it is played |
 |---|---|
-| Magical Cunning | `magicalCunning`, with no enemy in sight, while it has the use left and a slot spent (`cunning`). The minute it takes is not counted. |
+| Magical Cunning | `magicalCunning`, while it knows of no creature of another side, and it has the use left and a slot spent (`cunning`). The minute it takes is not counted. |
 | Pact of the Blade | `conjurePact` bonds a Melee weapon, a magic one only where the Warlock holds it; one not already in hand needs a free hand, which a conjured weapon it replaces leaves. `pactDamageType` sets what it deals until changed. The bond ends on another use and on death. |
-| Eldritch Smite, Lifedrinker, Repelling Blast, Hurl Through Hell | Asked on a hit. Each is not asked about a target the hit drops. One hurled is Incapacitated and goes nowhere until it is back. |
+| Eldritch Smite, Lifedrinker, Repelling Blast, Hurl Through Hell | Asked on a hit. None is asked about a target the hit drops. One hurled is Incapacitated and goes nowhere until it is back. |
 | Pact of the Chain | `pactStrike` gives up an attack for the familiar's, with its Reaction. `commandFamiliar` is Quick Attack. A special form's attacks are made only this way. A Pseudodragon's Sting poisons for an hour, and puts to sleep one who fails by 5 or more. |
 | Gaze of Two Minds | `gazeConnect` connects and holds. `gazeOrigin` casts from the other's space. The special senses borrowed are the other's own, never what it borrows in turn. |
 | Gift of the Protectors | `writeName` takes an action beside the Warlock, who allows it. `eraseName` takes an action. |

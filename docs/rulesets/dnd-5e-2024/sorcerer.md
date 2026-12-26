@@ -1,9 +1,15 @@
 # Sorcerer
 
-Part of [D&D 5e](../dnd-5e-2024.md). Levels 1 to 20 with Draconic Sorcery, in
-[`modules/sorcerer.yaml`](../../../rulesets/dnd-5e-2024/modules/sorcerer.yaml).
+Part of [D&D 5e](../dnd-5e-2024.md). [`modules/sorcerer.yaml`](../../../rulesets/dnd-5e-2024/modules/sorcerer.yaml) is
+the Sorcerer, levels 1 to 20, with the Draconic Sorcery subclass.
+[`behaviors/sorcerer.yaml`](../../../rulesets/dnd-5e-2024/behaviors/sorcerer.yaml) scores its intents for AI seats,
+and the [ledger](../dnd-5e-2024.md#coverage-ledger) names the test of each rule it models. `quickSorcerer` is its
+[preset](../dnd-5e-2024.md#presets).
 
-It requires `core`, `equipment`, `combat`, `magic` and `characters`.
+## Creation and levels
+
+`quickSorcerer` takes Arcana and Persuasion, a Spear, two Daggers, a focus and 28 GP, and the recommended cantrips and
+spells. Those the catalogue lacks are asked for.
 
 ## Sorcery Points
 
@@ -25,15 +31,7 @@ of the first payment on each of the Sorcerer's turns.
 
 ## Draconic Sorcery
 
-Draconic Spells are always prepared, those of them the match's catalogue holds. Elemental Affinity adds Charisma to the
-first damage roll of each casting of its type. `unbindDragon` has the next Summon Dragon take no Concentration and last
-a minute. Dragon Companion's casting with no slot is lent as `dragonCompanion`, with no Material component.
-
-## Stubbed
-
-- **Summon Dragon with a slot still needs its Material component.** No hook waives a costly component of one spell.
-
-## Preset
-
-`quickSorcerer`: Arcana and Persuasion, a Spear, two Daggers, a focus and 28 GP, and the recommended cantrips and
-spells. Those the catalogue lacks are asked for.
+Draconic Spells are always prepared, those of them the match's catalogue holds. Elemental Affinity adds Charisma to
+the first damage roll of each casting of its type. `unbindDragon` has the next Summon Dragon take no Concentration and
+last a minute. Dragon Companion's casting with no slot is lent as `dragonCompanion`. From level 18 no Summon Dragon it
+casts needs the Material component.

@@ -91,6 +91,7 @@ procedures, the flow, the space — is defined in [`format.md`](format.md) "The 
 | Module | A document holding part of a ruleset, which names only what it `requires` ([Modules](format.md#modules)). |
 | Extension | A document that changes what its base ruleset leaves `open`, and nothing else. |
 | Kit, pattern | The kit holds named templates; a ruleset or extension uses a pattern with arguments, and it expands into ordinary declarations. |
+| Content document | Named entries, each an instance of a declared kind, that scenarios place. It declares nothing ([Content documents](format.md#content-documents)). |
 | Registry | A compiled ruleset, its modules included, with its extensions: every declaration resolved, every expression type-checked, every address listed. |
 | Entity | An instance of a kind, with an id. |
 | State | The facts at a point in play, including entities, links, globals, ground, each agent's reports, counters, random streams and any outcome. |
@@ -110,6 +111,7 @@ procedures, the flow, the space — is defined in [`format.md`](format.md) "The 
 | Decision | The agent, its seat and its ordered options. |
 | Option | An offered intent with discrete parameters bound, gates passed and valid bounds for any ranged parameters. |
 | Choice | The selected option and any required ranged values. Resolution determines what happens next. |
+| Export | What a match gives of an entity, for another match to take in. A build is proved by replaying it ([Exports](format.md#exports)). |
 | Match | A registry, a scenario, a seed, and the decisions made; it produces a log. |
 | Log | The ordered entries of a match: every write, roll, decision, and signal, setup included. |
 | Snapshot | A match at a pending decision, as plain data. |
@@ -167,6 +169,14 @@ two games with it and without it: can the author vary one fact in the table
 without changing unrelated rules, and can a reviewer trace the consequences
 through a match log? If existing constructs already answer both, the primitive
 adds nothing.
+
+**Genre-neutral names.** No concept, effect, type or function of core is named
+for a genre or a single game, and a mechanism enters core when at least two
+shipped rulesets of different genres can use it. Where one genre is the reason
+for a mechanism, its design in the spec names the other ruleset that uses it.
+This is a goal of design beside `INV-1`, which binds the runtime.
+Why: 5e is the largest ruleset shaping the format, and nothing else stops its
+vocabulary from becoming core's.
 
 | Responsibility | Owner |
 |---|---|
@@ -317,6 +327,7 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   `npm run bench` measures them in Node for every shipped scenario and prints
   each against its target, with how long a match took, and `npm run browser`
   measures them in a browser worker where one is installed.
+  Why: a gate on wall-clock time fails at random.
 - **Bounds.** A match takes at most `limits.maxDecisions` decisions, and the
   flow at most a million steps between two decisions. A behavior gives an
   intent at most 32 terms, and reads at most 256
