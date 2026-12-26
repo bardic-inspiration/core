@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Match } from '../src/index.ts';
-import { fields, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
+import { BASE, fields, offers, rule, signals, table, value, withModule, type Table, type Who } from './dnd-table.ts';
 import { choose, read, rollSaves } from './helpers.ts';
 
 const act = (match: Match, seat: string, intent: string, params: Record<string, unknown> = {}) => {
@@ -47,6 +47,17 @@ describe('faults', () => {
     expect(value(match, 'a', 'defeated')).toBe(true);
     expect(signals(match, 'turn.end').map((args) => args.actor)).toContain('a');
     expect(fields(match, 'a').acting).toBe(false);
+  });
+
+  it('ends the turn of a creature that waited at 0 Hit Points and dies as its turn starts', () => {
+    const waits = withModule({ requires: ['core', 'combat'], kinds: { creature: { derived: { waitsAtZero: { sources: { troll: "self.statBlock.exists(b, b.name == 'troll')" } } } } } });
+    const block = { id: 'hill', kind: 'statBlock', fields: { name: 'troll', ac: 10, hitDice: 4, speed: 30, cr: '1', size: 'medium', ability: BASE.ability } };
+    const match = table([{ id: 'a' }, { id: 'b', at: [5, 2], fields: { statBlock: ['hill'] } }], { reg: waits, blocks: [block] });
+    rule(match, 'b', 'hurt', { amount: 1000, damageType: 'fire' });
+    expect([value(match, 'b', 'defeated'), value(match, 'b', 'hp')]).toEqual([false, 0]);
+    act(match, 'a', 'endTurn');
+    expect(value(match, 'b', 'defeated')).toBe(true);
+    expect(signals(match, 'turn.end').map((args) => args.actor)).toContain('b');
   });
 
   it('no longer offers or counts a long casting once it is released', () => {

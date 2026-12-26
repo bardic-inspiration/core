@@ -1,0 +1,49 @@
+# A test class for what an expert keeps, as a Rogue does: Weapon Mastery of any weapon it is proficient with, all of it
+# changed on a Long Rest, a language from either table, and at level 13 a knack with magic items.
+format: 4
+module: { id: cutpurse, title: Cutpurse }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, gear, trade, item-spells, characters]
+
+enums:
+  className: [cutpurse]
+
+kinds:
+  creature:
+    fields:
+      cutpurseLevel: { type: int, default: 0 }
+    derived:
+      classLevels: { sources: { cutpurse: "c == 'cutpurse' ? self.cutpurseLevel : 0" } }
+      classHitDie: { sources: { cutpurse: "c == 'cutpurse' ? 8 : 0" } }
+      classPrimary: { sources: { cutpurse: "c == 'cutpurse' && self.ability['dex'] >= 13" } }
+      # Martial weapons with either property.
+      martialWith: { sources: { cutpurse: "self.cutpurseLevel > 0 && p in ['finesse', 'light']" } }
+      masteryMax: { sources: { cutpurse: "c == 'cutpurse' && self.cutpurseLevel > 0 ? 2 : 0" } }
+      masterySwaps: { sources: { cutpurse: "c == 'cutpurse' ? 99 : 0" } }
+      attuneMax: { sources: { cutpurse: "self.cutpurseLevel >= 13 ? 4 : 0" } }
+      savesCharges: { sources: { cutpurse: "self.cutpurseLevel >= 13" } }
+      readsScrolls: { sources: { cutpurse: "self.cutpurseLevel >= 13" } }
+
+reactions:
+  - on: class.gained
+    when: "cls == 'cutpurse'"
+    do:
+      - set: { creature.cutpurseLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple']" }
+          - call: grantLanguage
+            with: { creature: creature, language: "'thievesCant'" }
+          - call: chooseLanguages
+            with: { creature: creature, count: 1, rare: true }
+      - call: chooseMasteries
+        with: { creature: creature, cls: "'cutpurse'" }
+  - on: charges.spending
+    doc: On a 6 the item works without spending them.
+    when: "who.cutpurseLevel >= 13"
+    do:
+      - roll: { as: luck, d: 6 }
+      - if: "luck == 6"
+        then:
+          - let: { count: 0 }
