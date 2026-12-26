@@ -112,7 +112,7 @@ functions:
     params: { caster: creature, c: creature }
     type: bool
     value: >-
-      c.dead && c.plane == caster.plane && c.ownCreatureType == 'humanoid' && c.curSize in ['small', 'medium']
+      c.dead && c.plane == caster.plane && c.magicType == 'humanoid' && c.curSize in ['small', 'medium']
         && feetBetween(caster.pos, caster.takes, c.pos, c.takes) <= 10
   undeadCount:
     doc: How many of an undead a slot of the level raises or holds.
@@ -443,7 +443,7 @@ reactions:
             with: { who: target }
   - on: spell.aimed
     doc: A Humanoid it kills rises at the start of its caster's next turn.
-    when: "hit && spell.id == 'finger-of-death' && target.hp == 0 && target.ownCreatureType == 'humanoid'"
+    when: "hit && spell.id == 'finger-of-death' && target.hp == 0 && target.magicType == 'humanoid'"
     do:
       - create: { kind: effect, as: rot, fields: { source: caster, hiding: false } }
       - link: { rel: gives, from: rot, to: spell }
@@ -467,7 +467,7 @@ reactions:
 
   # ---- Dispel Evil and Good -----------------------------------------------------------------------------------
   - on: attack.prepare
-    when: "target.effects.size() > 0 && attacker.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead']"
+    when: "target.effects.size() > 0 && attacker.magicType in ['celestial', 'elemental', 'fey', 'fiend', 'undead']"
     do:
       - if: "granting(target, ['dispel-evil-and-good'])"
         then:
@@ -475,7 +475,7 @@ reactions:
 
   # ---- Divine Smite and Divine Word ---------------------------------------------------------------------------
   - on: spell.riding
-    when: "spell.id == 'divine-smite' && target.ownCreatureType in ['fiend', 'undead'] && !target.defeated"
+    when: "spell.id == 'divine-smite' && target.magicType in ['fiend', 'undead'] && !target.defeated"
     do:
       - roll: { as: extra, n: "critical ? 2 : 1", d: 8 }
       - set: { game.sameHit: "true" }
@@ -503,7 +503,7 @@ reactions:
             then:
               - call: impose
                 with: { target: target, condition: "'stunned'", source: caster, ends: "'never'", lasts: 3600, knockedOut: false, asleep: false }
-      - if: "!target.defeated && target.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend']"
+      - if: "!target.defeated && target.magicType in ['celestial', 'elemental', 'fey', 'fiend']"
         then:
           - set: { target.plane: "'away'" }
 
@@ -844,7 +844,7 @@ reactions:
   # ---- Flesh to Stone --------------------------------------------------------------------------------------------
   - on: spell.aimed
     doc: A success still holds it still until its caster's next turn.
-    when: "!hit && spell.id == 'flesh-to-stone' && target.creatureType != 'construct'"
+    when: "!hit && spell.id == 'flesh-to-stone' && target.magicType != 'construct'"
     do:
       - create: { kind: effect, as: stiff, fields: { source: caster, stops: true, ends: "'sourceTurnStart'" } }
       - link: { rel: affects, from: stiff, to: target }
@@ -910,7 +910,7 @@ reactions:
                 then:
                   - set: { work.choices: "work.choices + [kind]" }
   - on: spell.area
-    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'forbiddance' && string(target.ownCreatureType) in work.choices"
+    when: "all.ongoing.exists(w, w.id == work.id) && work.spell.id == 'forbiddance' && string(target.magicType) in work.choices"
     do:
       - roll: { as: burn, n: 5, d: 10 }
       - call: harm
@@ -1136,9 +1136,9 @@ reactions:
       - if: "granting(who, ['detect-evil-and-good'])"
         then:
           - each: c
-            in: "near.filter(c, c.ownCreatureType in ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead'])"
+            in: "near.filter(c, c.magicType in ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead'])"
             do:
-              - observe: { to: who, report: sensed, key: c.id, with: { what: "string(c.ownCreatureType)" } }
+              - observe: { to: who, report: sensed, key: c.id, with: { what: "string(c.magicType)" } }
       - if: "granting(who, ['detect-magic'])"
         then:
           - each: c
@@ -1345,8 +1345,8 @@ intents:
         in: "castPools(spell, via, slot)"
     gate: "!reports.me[0].fields.crowded"
     effects:
-      - call: askPlace
-        with: { who: actor, what: spell.id, from: actor.pos, feet: spell.range, needs: "[]" }
+      - call: askSpellPlace
+        with: { caster: actor, spell: spell, via: via, needs: "[]" }
         as: { to: where, went: went }
       - if: went
         then:
@@ -1440,7 +1440,7 @@ intents:
         in: "targets(target).filter(c, atFeet(actor, c, 5))"
         do:
           - each: hold
-            in: "victim.effects.filter(e, e.condition in ['charmed', 'frightened'] && e.source.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
+            in: "victim.effects.filter(e, e.condition in ['charmed', 'frightened'] && e.source.magicType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
             do:
               - destroy: hold
       - each: work
@@ -1462,7 +1462,7 @@ intents:
         in: "all.ongoing.filter(w, w.caster == actor && w.spell.id == 'dispel-evil-and-good')"
         do:
           - each: outsider
-            in: "targets(target).filter(c, atFeet(actor, c, 5) && c.ownCreatureType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
+            in: "targets(target).filter(c, atFeet(actor, c, 5) && c.magicType in ['celestial', 'elemental', 'fey', 'fiend', 'undead'])"
             do:
               - call: lingeringSave
                 with: { work: work, target: outsider, ability: "'cha'" }
@@ -1650,7 +1650,6 @@ intents:
         in: "castPools(spell, via, slot)"
       thing: { type: string, in: "['']" }
       lit: { type: bool, in: "spell.id == 'druidcraft' ? [true, false] : [true]" }
-    gate: "reports.me[0].fields.action > 0"
     effects:
       - call: source
         with: { caster: actor, via: via, spell: spell }
@@ -2507,8 +2506,8 @@ intents:
             in: "actor.effects.filter(e, e.condition in ['grappled', 'restrained'] && e.gives.size() == 0)"
             do:
               - destroy: bond
-              # A grapple left it no movement to spend, so the feet come out of what its Speed gives back.
-              - set: { actor.movement: "max(0, (actor.movement > 0 ? actor.movement : actor.pace) - 5)" }
+              # One that was held as its turn started pays out of what it gets back once it is free.
+              - set: { actor.movement: "actor.heldAtStart ? actor.movement - 5 : max(0, actor.movement - 5)" }
       - call: refresh
         with: { who: actor }
   holdGlobe:

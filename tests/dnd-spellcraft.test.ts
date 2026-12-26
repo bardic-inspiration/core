@@ -2,9 +2,9 @@
 // it covers in the ledger by its title.
 
 import { describe, expect, it } from 'vitest';
-import type { Match } from '../src/index.ts';
+import { Match } from '../src/index.ts';
 import { choose, read as readState, rollSaves } from './helpers.ts';
-import { registry, rule, table, value, withModule, type Who } from './dnd-table.ts';
+import { inflict, offers, registry, rule, table, targets, value, withModule, type Who } from './dnd-table.ts';
 
 const spell = (id: string, more: Record<string, unknown> = {}) =>
   ({ id, kind: 'spell', fields: { name: id, level: 1, form: 'save', save: 'wis', range: 60, lasts: 600, applies: 'frightened', ...more } });
@@ -87,6 +87,30 @@ describe('changing a spell that lasts', () => {
     act(match, 'b', 'endTurn');
     act(match, 'a', 'useAgain', { target: 'b' });
     expect(value(match, 'b', 'hp')).toBe(13);
+  });
+
+  it.each([['action', {}], ['bonus', { atThing: true }]] as const)('is used again only with a %s left, by one who is able', (again, more) => {
+    const match = duel([spell('ray', { form: 'save', applies: 'none', dice: 1, die: 8, damageType: 'fire', again, ...more })], [4, 1, 5, 1]);
+    act(match, 'a', 'cast', { spell: 'ray', target: 'b' });
+    act(match, 'a', 'endTurn');
+    const dazed = Match.restore(match.registry, match.scenario, match.snapshot());
+    inflict(dazed, 'a', 'incapacitated');
+    act(dazed, 'b', 'endTurn');
+    expect(offers(dazed)).not.toContain('useAgain');
+    act(match, 'b', 'endTurn');
+    expect(offers(match)).toContain('useAgain');
+    act(match, 'a', 'useAgain', { target: 'b' });
+    expect(value(match, 'a', again)).toBe(0);
+    expect(offers(match)).not.toContain('useAgain');
+  });
+
+  it.each([[false, false], [true, true]])('is used again beyond its range only from the thing it conjured (%s)', (atThing, offered) => {
+    const match = duel([spell('ray', { form: 'save', applies: 'none', dice: 1, die: 8, damageType: 'fire', again: 'action', range: 25, atThing })], [4, 1]);
+    act(match, 'a', 'cast', { spell: 'ray', target: 'b' });
+    act(match, 'a', 'endTurn');
+    act(match, 'b', 'move', { to: { x: 7, y: 2, z: 0 } });
+    act(match, 'b', 'endTurn');
+    expect(targets(match, 'useAgain').includes('b')).toBe(offered);
   });
 
   it('is ended by dispelling unless it says it cannot be, and a curse is not dispelled', () => {
