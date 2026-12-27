@@ -25,7 +25,7 @@ export interface Shipped {
   ruleset: string;
   scenario: string;
   registry: Registry;
-  /** The ruleset's default behavior set, loaded apart from it. */
+  /** Every behavior set of the ruleset that needs no extension, the default first. */
   behaviors: Behaviors;
   loaded: Scenario;
 }
@@ -34,7 +34,7 @@ export interface Shipped {
 export function shipped(): Shipped[] {
   const out: Shipped[] = [];
   for (const ruleset of readdirSync(RULESETS_DIR).sort()) {
-    const project = loadProject(join(RULESETS_DIR, ruleset), { behaviorSets: ['default'] });
+    const project = loadProject(join(RULESETS_DIR, ruleset));
     for (const [scenario, loaded] of Object.entries(project.scenarios)) {
       out.push({ ruleset, scenario, registry: project.registry, behaviors: project.behaviors, loaded });
     }
@@ -48,17 +48,25 @@ export const extensionsOf = (ruleset: string): string[] => Object.keys(readProje
 /** The behavior sets of a ruleset, by name. */
 export const behaviorSetsOf = (ruleset: string): string[] => Object.keys(readProject(join(RULESETS_DIR, ruleset)).behaviors);
 
-/** The records of a `matches.jsonl`, by `ruleset/scenario/seed`. A missing file holds none. */
-export function readRecords(file: string): Map<string, MatchRecord> {
+/** The recorded matches, one `<ruleset>.jsonl` per ruleset. */
+export const RECORDS_DIR = fileURLToPath(new URL('../data/matches', import.meta.url));
+
+/** How a ruleset's records file is named in messages. */
+export const recordsName = (ruleset: string): string => `data/matches/${ruleset}.jsonl`;
+
+/** The records files under `dir`, by name. A missing directory holds none. */
+export const recordFiles = (dir: string): string[] =>
+  existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.jsonl')).sort() : [];
+
+/** The records under `dir`, by `ruleset/scenario/seed`. */
+export function readRecords(dir: string): Map<string, MatchRecord> {
   const records = new Map<string, MatchRecord>();
-  if (!existsSync(file)) return records;
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    if (!line) continue;
-    const record = JSON.parse(line) as MatchRecord;
-    records.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
+  for (const file of recordFiles(dir)) {
+    for (const line of readFileSync(join(dir, file), 'utf8').split('\n')) {
+      if (!line) continue;
+      const record = JSON.parse(line) as MatchRecord;
+      records.set(`${record.ruleset}/${record.scenario}/${record.seed}`, record);
+    }
   }
   return records;
 }
-
-/** The recorded matches, `data/matches.jsonl`. */
-export const RECORDS_FILE = fileURLToPath(new URL('../data/matches.jsonl', import.meta.url));

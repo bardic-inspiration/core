@@ -1,0 +1,32 @@
+# Items a creature holds, each an example of what an item can give. An item that needs Attunement says so.
+format: 4
+content: { id: items, version: 0.1.0, title: Items }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+entries:
+  ring-of-protection:
+    kind: item
+    fields: { name: Ring of Protection, category: ring, rarity: rare, slot: ring, attunement: true, acBonus: 1, saveBonus: 1 }
+  gauntlets-of-ogre-power:
+    kind: item
+    fields: { name: Gauntlets of Ogre Power, category: wondrous, rarity: uncommon, slot: gloves, attunement: true, setsAbility: str, setsScore: 19 }
+  ioun-stone-of-strength:
+    kind: item
+    fields: { name: Ioun Stone of Strength, category: wondrous, rarity: veryRare, attunement: true, orbits: true, raisesAbility: str, raisesBy: 2 }
+  ring-of-warmth:
+    kind: item
+    fields: { name: Ring of Warmth, category: ring, rarity: uncommon, slot: ring, attunement: true, reducesTypes: [cold], reducesDice: 2, reducesDie: 8, coldImmune: true }
+  periapt-of-proof-against-poison:
+    kind: item
+    fields: { name: Periapt of Proof against Poison, category: wondrous, rarity: rare, attunement: true, immune: [poison], conditionImmunities: [poisoned] }
+  cloak-of-elvenkind:
+    kind: item
+    fields: { name: Cloak of Elvenkind, category: wondrous, rarity: uncommon, slot: cloak, attunement: true, checkAdvantage: [stealth], eludes: true }
+  stone-of-good-luck:
+    kind: item
+    fields: { name: Stone of Good Luck, category: wondrous, rarity: uncommon, attunement: true, saveBonus: 1, checkBonus: 1 }
+  gloves-of-thievery:
+    kind: item
+    fields: { name: Gloves of Thievery, category: wondrous, rarity: uncommon, slot: gloves, checkBonus: 5, checkBonusSkills: [sleightOfHand] }
+  cloak-of-displacement:
+    kind: item
+    fields: { name: Cloak of Displacement, category: wondrous, rarity: rare, slot: cloak, attunement: true, hampersAttacks: true }

@@ -1,0 +1,378 @@
+# Illusions, sensors, planes and telepathy. An illusion's image is the map's private `image` layer, which hides what lies
+# behind it from a creature that has not seen through it. Such a creature is told of something `solid` there, as it is of
+# a real object, and one that has seen through it of a `figment`. A sensor is a place its caster also sees from. A creature on
+# another plane affects and is affected by nothing on this one, as `combat` and `core` hold.
+format: 4
+module: { id: senses, title: "Illusions, sensors, planes and telepathy" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, spell-move]
+
+globals:
+  links: { type: int, default: 0, doc: How many telepathic contacts are open. }
+
+kinds:
+  spell:
+    fields:
+      illusory: { type: bool, default: false, public: true, doc: Its area is filled with an image that only looks real. }
+      sensor: { type: bool, default: false, public: true, doc: Its area's point is a sensor its caster sees from. }
+      toPlane: { type: plane, default: material, public: true, doc: The plane it sends what it affects to. }
+      commands: { type: bool, default: false, public: true, doc: While it lasts its caster gives the one it affects telepathic orders. }
+    derived:
+      placeable: { sources: { seeming: "self.illusory || self.sensor" } }
+      keepsSecret: { sources: { seeming: "self.illusory || self.sensor" } }
+
+  creature:
+    fields:
+      telepathy: { type: int, default: 0, doc: "Feet of telepathy, or 0 for none." }
+      imagines: { type: list<cell>, default: [], carry: true, doc: The cells of what it alone perceives and takes for real. }
+      beholds: { type: bool, default: false, carry: true, doc: It holds a `solid` or `figment` report. }
+      speechless: { type: bool, default: false, doc: "It understands no language, as most Beasts don't." }
+    derived:
+      outOfPlay: { type: bool, value: "self.plane == 'away'" }
+
+  effect:
+    fields:
+      sent: { type: bool, default: false, carry: true, doc: "It sent its creature to another plane, and brings it back when it ends." }
+
+functions:
+  inOrder:
+    doc: Cells once each in the map's order, which says nothing of where they came from.
+    params: { cells: list<cell> }
+    type: list<cell>
+    value: >-
+      cel.bind(sorted, sortBy(cells, cells.map(c, c.x + space.width * (c.y + space.height * c.z))),
+        range(sorted.size()).filter(i, i == 0 || sorted[i] != sorted[i - 1]).map(i, sorted[i]))
+
+signals:
+  illusion.studied:
+    params: { who: creature, at: cell, total: int }
+    doc: A creature has studied something that looks solid, with an Investigation check of that total. What it imagines may end.
+
+relations:
+  contacts: { from: creature, to: creature, inverse: contactedBy, carry: true }
+
+reports:
+  # The creatures it can give telepathic orders to, by their ids. Told while a spell of its own lets it give them.
+  swayed:
+    recall: false
+    fields: { who: "list<string>" }
+  # A telepathic link, told to both ends and keyed by the other's id.
+  mindlink:
+    fields: { with: string, starter: bool }
+  # What Truesight discerns of a transformed or disguised creature, keyed by its id.
+  truth:
+    fields: { own: string }
+  # Where the creature sees something solid that the map doesn't say. Real or an image, it can't tell.
+  solid:
+    recall: false
+    fields: { cells: list<cell> }
+  # Where the creature sees an image that it knows for one.
+  figment:
+    recall: false
+    fields: { cells: list<cell> }
+
+reactions:
+  - on: initiative.set
+    doc: What it saw through or imagined on another map says nothing of this one.
+    do:
+      - each: who
+        in: "all.creature.filter(c, (c.seesThrough.size() > 0 || c.imagines.size() > 0) && game.illusions == 0)"
+        do:
+          - set: { who.seesThrough: "[]", who.imagines: "[]" }
+  - on: spell.placed
+    when: "spell.illusory"
+    do:
+      - call: drawImage
+        with: { work: work, cells: "work.spell.size > 0 ? zoneCells(work) : [work.aim]", knows: "[caster.id]" }
+  - on: spell.shifted
+    doc: An image keeps those who have seen through it as it moves.
+    when: "work.spell.illusory && work.imaged.size() > 0"
+    do:
+      - let: { knows: "all.creature.filter(c, work.imaged.all(p, p in c.seesThrough)).map(c, c.id)" }
+      - call: wipeImage
+        with: { work: work }
+      - call: drawImage
+        with: { work: work, cells: "work.spell.size > 0 ? zoneCells(work) : [work.aim]", knows: knows }
+  - on: spell.ended
+    when: "spell.illusory"
+    do:
+      - call: wipeImage
+        with: { work: work }
+  - on: creature.told
+    doc: What looks solid, and what it knows for an image. Touching an image shows it for what it is.
+    when: "game.illusions > 0 || who.beholds || who.imagines.size() > 0 || all.thing.size() > 0"
+    do:
+      - if: "game.illusions > 0 && spaceAt(who.pos, who.takes).exists(c, onMap(c) && cellAt(c).image > 0 && !(c in who.seesThrough))"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.imaged.exists(c, within(c, who.pos, who.takes) && cellAt(c).image > 0))"
+            do:
+              - set: { who.seesThrough: "who.seesThrough + work.imaged.filter(c, !(c in who.seesThrough))" }
+      - let: { imaged: "who.imagines.filter(c, false)" }
+      - if: "game.illusions > 0"
+        then:
+          - each: work
+            in: "all.ongoing.filter(w, w.imaged.size() > 0)"
+            do:
+              - let: { imaged: "imaged + work.imaged.filter(c, onMap(c) && cellAt(c).image > 0)" }
+      # What looks solid: an object of Medium size or larger, an image it takes for real, and what it alone imagines. One
+      # hides what is right behind it, whichever is real.
+      - let:
+          bulk: >-
+            all.thing.filter(t, !t.held && t.lies.size() > 0 && tables.sizeRank[t.size] >= tables.sizeRank['medium'] && onMap(t.lies[0]) && !solid(t.lies[0]))
+              .map(t, t.lies[0]) + imaged.filter(c, fools(who, c)) + who.imagines
+      - let:
+          shown: "inOrder(bulk.filter(c, spots(who, c) && !lineCells(who.pos, c).exists(x, x in bulk)))"
+          known: "inOrder(imaged.filter(c, !fools(who, c) && spots(who, c)))"
+      - if: "shown.size() > 0"
+        then:
+          - observe: { to: who, report: solid, key: "'solid'", with: { cells: shown } }
+        else:
+          - withdraw: { to: who, report: solid, key: "'solid'" }
+      - if: "known.size() > 0"
+        then:
+          - observe: { to: who, report: figment, key: "'figment'", with: { cells: known } }
+        else:
+          - withdraw: { to: who, report: figment, key: "'figment'" }
+      - if: "who.beholds != (shown.size() + known.size() > 0)"
+        then:
+          - set: { who.beholds: "shown.size() + known.size() > 0" }
+  - on: creature.told
+    doc: Whose minds it is linked to, whether or not they can obey. That one is immune shows when an order does nothing.
+    when: "game.ongoings > 0 && all.ongoing.exists(w, w.spell.commands && w.caster == who)"
+    do:
+      - observe:
+          to: who
+          report: swayed
+          key: "'swayed'"
+          with: { who: "all.creature.filter(c, c.plane == who.plane && c.effects.exists(e, e.source == who && e.gives.exists(s, s.commands))).map(c, c.id)" }
+  - on: spell.ended
+    when: "spell.commands && !all.ongoing.exists(w, w.id != work.id && w.spell.commands && w.caster == caster)"
+    do:
+      - withdraw: { to: caster, report: swayed, key: "'swayed'" }
+  - on: spell.placed
+    when: "spell.sensor"
+    do:
+      - set: { game.sensing: "game.sensing + 1" }
+      - set: { caster.sensors: "caster.sensors + [work.aim]", work.imaged: "[work.aim]" }
+  - on: spell.ended
+    when: "spell.sensor && work.imaged.size() > 0"
+    do:
+      - set: { caster.sensors: "caster.sensors.filter(p, p != work.imaged[0])" }
+  - on: spell.aimed
+    when: "spell.sensor && hit"
+    doc: A sensor on a creature sees as that creature.
+    do:
+      - set: { game.sensing: "game.sensing + 1" }
+      - link: { rel: watches, from: caster, to: target }
+  - on: spell.ended
+    when: "spell.sensor"
+    do:
+      - set: { game.sensing: "max(0, game.sensing - 1)" }
+      - each: seen
+        in: caster.watches
+        do:
+          - unlink: { rel: watches, from: caster, to: seen }
+  - on: spell.aimed
+    doc: Sent to another plane, a creature is there until the spell ends. Sent away, it can do nothing there.
+    when: "hit && spell.toPlane != 'material' && !target.defeated && !(spell.willing && target.planeBound)"
+    do:
+      - create:
+          kind: effect
+          as: mark
+          fields:
+            source: caster
+            sent: "true"
+            condition: "spell.toPlane == 'away' ? 'incapacitated' : 'none'"
+            stops: "spell.toPlane == 'away'"
+      - call: uphold
+        with: { caster: caster, spell: spell, mark: mark }
+      - link: { rel: affects, from: mark, to: target }
+      - call: shiftPlane
+        with: { who: target, plane: spell.toPlane, forced: "target.id != caster.id && spell.form == 'save'" }
+      - if: "spell.toPlane == 'away'"
+        then:
+          - emit: condition.gained
+            with: { target: target, condition: "'incapacitated'" }
+  - on: spell.ended
+    doc: One brought back appears where it left, or in the nearest free space.
+    when: "spell.toPlane != 'material'"
+    do:
+      - each: held
+        in: "work.upholds.filter(e, e.sent)"
+        do:
+          - each: who
+            in: held.affects
+            do:
+              - call: shiftPlane
+                with: { who: who, plane: "'material'", forced: false }
+              - call: arrive
+                with: { who: who, to: who.pos }
+  - on: creature.told
+    doc: Truesight discerns the true form of what has been transformed.
+    when: "who.curTruesight > 0"
+    do:
+      - each: other
+        in: "all.creature.filter(c, (c.shaped || c.guise.size() > 0) && atFeet(who, c, who.curTruesight) && sees(who, c))"
+        do:
+          - observe: { to: who, report: truth, key: other.id, with: { own: other.name } }
+  - on: turn.start
+    doc: Telepathic contact breaks when either is Incapacitated or they get farther apart than its range.
+    when: "game.links > 0"
+    do:
+      - call: breakContacts
+  - on: creature.entered
+    when: "creature.contacts.size() > 0 || creature.contactedBy.size() > 0"
+    do:
+      - call: breakContacts
+  - on: plane.changed
+    when: "who.contacts.size() > 0 || who.contactedBy.size() > 0"
+    do:
+      - call: breakContacts
+  - on: damage.landed
+    when: "target.contacts.size() > 0 || target.contactedBy.size() > 0"
+    do:
+      - call: breakContacts
+
+procedures:
+  drawImage:
+    doc: Fills cells with a casting's image, which looks real to all but those who know it, by their ids.
+    params: { work: ongoing, cells: list<cell>, knows: "list<string>" }
+    do:
+      - set: { game.illusions: "game.illusions + 1", work.imaged: cells }
+      - each: square
+        in: cells
+        do:
+          - at: square
+            set: { image: "cellAt(square).image + 1" }
+      - each: who
+        in: "all.creature.filter(c, c.id in knows || c.seesThrough.size() > 0)"
+        do:
+          - set: { who.seesThrough: "who.seesThrough.filter(p, !(p in cells)) + (who.id in knows ? cells : [])" }
+  wipeImage:
+    doc: Takes a casting's image away, if it has one, and with it what creatures knew of it.
+    params: { work: ongoing }
+    do:
+      - if: "work.imaged.size() > 0"
+        then:
+          - let: { cells: work.imaged }
+          - set: { game.illusions: "max(0, game.illusions - 1)", work.imaged: "[]" }
+          - each: square
+            in: cells
+            do:
+              - at: square
+                set: { image: "max(0, cellAt(square).image - 1)" }
+          - each: who
+            in: "all.creature.filter(c, c.seesThrough.size() > 0)"
+            do:
+              - set: { who.seesThrough: "who.seesThrough.filter(p, !(p in cells) || cellAt(p).image > 0)" }
+  breakContacts:
+    do:
+      - each: telepath
+        in: "all.creature.filter(c, c.contacts.size() > 0 && c.contacts.exists(o, c.incapacitated || o.incapacitated || !atFeet(c, o, c.telepathy) || c.plane != o.plane))"
+        do:
+          - call: hangUp
+            with: { telepath: telepath }
+  hangUp:
+    params: { telepath: creature }
+    do:
+      - each: other
+        in: telepath.contacts
+        do:
+          - withdraw: { to: telepath, report: mindlink, key: other.id }
+          - withdraw: { to: other, report: mindlink, key: telepath.id }
+          - set: { game.links: "max(0, game.links - 1)" }
+          - unlink: { rel: contacts, from: telepath, to: other }
+
+intents:
+  contactMind:
+    doc: >-
+      Start telepathic contact with a creature in range, seen or not, which understands a language or is telepathic. It
+      ends any contact it had. Only the one who started it may end it; the other may reply.
+    actor: creature
+    params:
+      target: { type: string, in: "['']" }
+    gate: "reports.me[0].fields.able"
+    effects:
+      - each: other
+        in: "all.creature.filter(c, c.id == target && c.id != actor.id && atFeet(actor, c, actor.telepathy) && (!c.speechless || c.telepathy > 0) && !actor.incapacitated && !c.incapacitated)"
+        do:
+          - call: hangUp
+            with: { telepath: actor }
+          - set: { game.links: "game.links + 1" }
+          - link: { rel: contacts, from: actor, to: other }
+          - observe: { to: actor, report: mindlink, key: other.id, with: { with: other.id, starter: "true" } }
+          - observe: { to: other, report: mindlink, key: actor.id, with: { with: actor.id, starter: "false" } }
+
+  endContact:
+    doc: End the telepathic contact it started.
+    actor: creature
+    gate: "reports.mindlink.exists(r, r.fields.starter)"
+    effects:
+      - call: hangUp
+        with: { telepath: actor }
+
+  studyIllusion:
+    doc: >-
+      Take the Study action to examine something that looks solid, with an Investigation check against the save DC of the
+      caster if it is an illusion. A real thing is studied and rolled for alike.
+    actor: creature
+    params:
+      at: { type: cell, in: "reports.solid.size() == 0 ? [] : reports.solid[0].fields.cells" }
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'study' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'study'" }
+      - call: abilityTest
+        with: { creature: actor, ability: "'int'", skills: "['investigation']", dc: 0, advantage: "false", disadvantage: "false" }
+        as: { rolled: total }
+      - each: work
+        in: "all.ongoing.filter(w, at in w.imaged && !(w.spell.sensor && !w.spell.illusory) && rolled >= w.spellDc)"
+        do:
+          - set: { actor.seesThrough: "actor.seesThrough + work.imaged.filter(c, !(c in actor.seesThrough))" }
+      - emit: illusion.studied
+        with: { who: actor, at: at, total: rolled }
+      - call: refresh
+        with: { who: actor }
+
+  order:
+    doc: Give a charmed creature it commands a telepathic order, at no action, which it obeys with its movement.
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.swayed.exists(r, true) ? reports.contact.filter(c, c.key in reports.swayed[0].fields.who).map(c, c.key) : []" }
+      way: { type: string, in: "['away', 'toward', 'halt']" }
+    gate: "reports.me[0].fields.able"
+    effects:
+      - each: whom
+        in: "targets(target)"
+        do:
+          - each: held
+            in: "whom.effects.filter(e, e.source == actor && e.gives.exists(s, s.commands) && whom.plane == actor.plane)"
+            do:
+              - set: { held.compels: "way == 'halt' ? 'none' : way", held.stops: "way == 'halt'" }
+
+  commandReaction:
+    doc: Spend its own Reaction to have the creature it commands spend its Reaction attacking the target.
+    actor: creature
+    params:
+      puppet: { type: string, contact: contact, in: "reports.swayed.exists(r, true) ? reports.contact.filter(c, c.key in reports.swayed[0].fields.who).map(c, c.key) : []" }
+      target: { type: string, contact: contact, in: "reports.contact.filter(c, c.key != puppet).map(c, c.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.reaction > 0"
+    effects:
+      - each: whom
+        in: "targets(puppet)"
+        do:
+          - if: "whom.inForce.exists(e, e.source == actor && e.gives.exists(s, s.commands)) && whom.reaction > 0 && whom.plane == actor.plane"
+            then:
+              - set: { actor.reaction: "actor.reaction - 1", whom.readyDo: "'attack'" }
+              - call: refresh
+                with: { who: whom }
+              - observe: { to: whom, report: leaving, key: "'leaving'", with: { who: target } }
+              - prompt:
+                  agent: whom
+                  offer: [readied]
+              - withdraw: { to: whom, report: leaving, key: "'leaving'" }
+              - set: { whom.readyDo: "''" }
+
+menus:
+  turn: [studyIllusion]

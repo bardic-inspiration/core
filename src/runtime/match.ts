@@ -6,7 +6,7 @@
 // decision and resumed.
 
 import { freeze } from 'immer';
-import { RuleError, TARGETS, type BehaviorSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
+import { RuleError, TARGETS, type BehaviorSpec, type SelectSpec, type Compiled, type Fx, type IntentSpec, type Registry, type SetTarget } from '../compile/program.ts';
 import { canonicalJson, hashMap, hashScenario } from '../hash.ts';
 import { cellKey, type HostCall } from '../lib/functions.ts';
 import type { ValueType } from '../types.ts';
@@ -14,14 +14,18 @@ import { CORE_VERSION } from '../version.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { isStepAligned } from './range.ts';
-import { chooseValues, evidenceOf, publicEntities, publicMapOf, scoreOptions, type Evidence, type Seat, type SeatRequest } from './request.ts';
+import {
+  chooseValues, evidenceOf, explainScores, publicEntities, publicGlobals, publicMapOf, scoreOptions, type Evidence, type ScoreParts, type Seat, type SeatRequest,
+} from './request.ts';
+import type { PredictionAsked, Predictions } from './predict.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
 import type { Scenario } from './scenario.ts';
-import { Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
+import { GROUND_DEP, Session, agentViewOf, dehydrate, experienceDep, invalid, viewOf, type DerivedCache } from './session.ts';
 import { captureBinding, contactKeys, resolveBinding, type Binding } from './recognition.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { checkMetadata } from './metadata.ts';
-import { apply, emptyState, fold, heldOf, own, recalled, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+import { apply, emptyState, fold, heldOf, own, recalled, sameFacts, type GameEvent, type Marker, type State, type Value, type Write } from './state.ts';
+import { optionNames, toldEntries, untoldEntries, withoutUntold } from './told.ts';
 
 /**
  * Refuses a snapshot that is not the match it claims to be, before anything runs: its format, its seed
@@ -87,7 +91,7 @@ function affectedDeps(prevState: State, event: Write | Marker): string[] {
     case 'unlink':
       return [`r:${event.rel}\u0000from\u0000${event.from}`, `r:${event.rel}\u0000to\u0000${event.to}`];
     case 'ground':
-      return [`m:${cellKey(event.at)}`];
+      return [`m:${cellKey(event.at)}`, GROUND_DEP];
     // What an agent holds or recalls of one report type, which `reports`, `recall` and `recallOf` read.
     case 'observe':
     case 'withdraw':
@@ -231,7 +235,7 @@ export interface Candidate {
 export interface DomainTrace {
   param: string;
   given: Record<string, Value>;
-  /** How many values the domain held. */
+  /** How many values the domain held, leaving out each that names a catalogue entry the agent has not been told of. */
   size: number;
   /** True when evaluating the domain read something hidden from the deciding agent. */
   hidden?: boolean;
@@ -249,6 +253,23 @@ export interface Explanation {
   seat: string;
   agent: string;
   intents: IntentExplanation[];
+}
+
+/** One option of a `ChoiceExplanation`. */
+export interface OptionScore extends Option, ScoreParts {
+  index: number;
+  /** The behavior's value for each ranged param of this option. */
+  chosenValues?: Record<string, number>;
+}
+
+/** How a behavior scores the pending decision: see `Match.explainChoice`. */
+export interface ChoiceExplanation {
+  seat: string;
+  agent: string;
+  selectionMode: SelectSpec['mode'];
+  options: OptionScore[];
+  /** What scoring asked `predict` and `predictTop` for, each target and intent once, in the order first asked. */
+  predictions: PredictionAsked[];
 }
 
 export interface Snapshot {
@@ -278,6 +299,12 @@ export type Authored =
   | { unlink: { rel: string; from: string; to: string } };
 
 const SEAT: ValueType = { k: 'seat' };
+
+function refuseShared(registry: Registry, id: string, entity: { kind: string }): void {
+  if (registry.kinds.get(entity.kind)!.shared) {
+    throw new RuleError('not-allowed', `"${id}" is of the shared kind ${entity.kind}: nothing writes it, destroys it, or links from it`);
+  }
+}
 const MAX_STEPS = 1_000_000;
 
 export interface MatchOptions {
@@ -425,7 +452,12 @@ export class Match {
       throw new RuleError('missing', `seat "${seat}" does not exist in this match`);
     }
     if (this.scenario.doc.seats[seat]?.referee) return this.state;
-    return viewOf(this.registry, this.state, this.scenario.world, seat);
+    const agents = Object.keys(this.state.entities).filter((id) => {
+      const { kind, fields } = this.state.entities[id];
+      const agent = this.registry.kinds.get(kind)!.agent;
+      return agent !== undefined && fields[agent.seat] === seat;
+    });
+    return withoutUntold(this.registry, viewOf(this.registry, this.state, this.scenario.world, seat), this.toldTo(agents));
   }
 
   /** What `agentId` may know: the state without entities, links, fields, and globals hidden from that agent. */
@@ -435,7 +467,13 @@ export class Match {
     if (!this.registry.kinds.get(entity.kind)?.agent) {
       throw new RuleError('invalid-value', `"${agentId}" (${entity.kind}) is not an agent`);
     }
-    return agentViewOf(this.registry, this.state, this.scenario.world, agentId);
+    return withoutUntold(this.registry, agentViewOf(this.registry, this.state, this.scenario.world, agentId), this.toldTo([agentId]));
+  }
+
+  /** The catalogue entries that `agents` have been told of, or that `options` or an offer to one of them that is pending names. */
+  private toldTo(agents: readonly string[], options: readonly Option[] = []): ReadonlySet<string> {
+    const offered = this.pending && this.pending.options !== options && agents.includes(this.pending.agent) ? this.pending.options : [];
+    return toldEntries(this.registry, this.state, agents, [...offered, ...options]);
   }
 
   /**
@@ -519,12 +557,21 @@ export class Match {
             for (const { local, returned } of top.as ?? []) this.bind(caller, local, top.args[returned]);
             break;
           }
-          const index = top.i++;
-          const reaction = reactions[index];
-          this.coverage?.reactionTriggered(top.signal, index);
-          if (reaction.when && this.sessionNow().eval(reaction.when, this.hydrated(top.args)) !== true) break;
-          this.coverage?.reactionMatched(top.signal, index);
-          this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: structuredClone(top.args), boundary: true, cause: top.seq, fromReaction: true });
+          // Nothing changes between one reaction that does not match and the next, so they share a scope. Each is a step.
+          const session = this.sessionNow();
+          let scope: Record<string, unknown> | undefined;
+          for (; ; steps++) {
+            const index = top.i++;
+            const reaction = reactions[index];
+            this.coverage?.reactionTriggered(top.signal, index);
+            if (reaction.when) scope ??= Object.assign(session.scope(), this.hydrated(top.args, session));
+            if (!reaction.when || session.evalIn(reaction.when, scope!) === true) {
+              this.coverage?.reactionMatched(top.signal, index);
+              this.stack.push({ f: 'block', block: reaction.do, pc: 0, vars: { ...top.args }, boundary: true, cause: top.seq, fromReaction: true });
+              break;
+            }
+            if (top.i >= reactions.length || steps >= MAX_STEPS) break;
+          }
           break;
         }
         case 'prompt': {
@@ -680,19 +727,21 @@ export class Match {
 
   /**
    * What a driver is given for the pending decision, built from the deciding agent's evidence alone: its reports
-   * and recall, the public entities and map, and the options. It goes stale when the decision is taken or discarded.
+   * and recall, the public entities, globals and map, and the options. It goes stale when the decision is taken or discarded.
    */
   request(): SeatRequest {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     const kind = this.registry.kinds.get(this.state.entities[decision.agent].kind)!;
     const map = this.scenario.mapAt(this.state);
+    const game = publicGlobals(this.registry, this.state);
     return freeze({
       ...evidenceOf(this.registry, this.state, decision.agent),
-      entities: publicEntities(this.registry, this.state),
+      entities: publicEntities(this.registry, this.state, this.toldTo([decision.agent])),
       ...(kind.public ? { actor: decision.agent } : {}),
+      ...(game ? { game } : {}),
       ...(map ? { map: publicMapOf(this.registry, map) } : {}),
-      options: structuredClone(decision.options),
+      options: decision.options,
       pick: (count: number) => {
         if (this.pending !== decision) throw new RuleError('no-decision', 'this request is stale: its decision has been taken');
         return this.pick(count);
@@ -719,7 +768,8 @@ export class Match {
     return { outcome: this.state.ended!, state: this.state, log: this.log };
   }
 
-  private behaviorContext(seat: string, agent: string | undefined, where: string): { session: Session; evidence: Record<string, unknown>; agentId?: string } {
+  /** The session `agent` of `seat`, or the seat itself, weighs `options` in: it holds no catalogue entry that a request would leave out. */
+  private behaviorContext(seat: string, agent: string | undefined, where: string, options: readonly Option[]): { session: Session; evidence: Record<string, unknown>; agentId?: string } {
     let agentId = agent;
     if (agentId !== undefined) {
       const resolved = this.resolveAgent(agentId, where);
@@ -731,42 +781,93 @@ export class Match {
     } else if (this.registry.secrets && !this.scenario.doc.seats[seat]?.referee) {
       throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
     }
-    const session = agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
+    const known = agentId === undefined && this.scenario.doc.seats[seat]?.referee
+      ? this.state : withoutUntold(this.registry, this.state, this.toldTo(agentId === undefined ? [] : [agentId], options));
+    const session = known !== this.state ? new Session(this.registry, known, this.scenario.world, this.registry.secrets ? agentId : undefined)
+      : agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
     return { session, evidence: (agentId !== undefined && this.registry.evidenceFor(session, agentId)) || {}, agentId };
   }
 
   /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
   scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
-    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
-    const { session, evidence, agentId } = this.behaviorContext(seat, agent, 'scores');
-    return scoreOptions(behavior, session, options, (option) => ({
-      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session),
-      ...evidence,
-    }));
+    this.requireOwn(behavior);
+    const { session, varsOf } = this.scoringContext(seat, agent, 'scores', options);
+    return scoreOptions(behavior, session, options, varsOf);
   }
 
   /** A behavior's chosen ranged parameter values for one option, clamped and snapped to step (ties toward min, never above max). */
   chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
-    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
+    this.requireOwn(behavior);
     if (!option?.ranges) return {};
-    const { session, evidence, agentId } = this.behaviorContext(seat, agent, 'chooseParams');
-    return chooseValues(behavior, session, option, () => ({
-      ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), ...evidence,
-    }));
+    const { session, varsOf } = this.scoringContext(seat, agent, 'chooseParams', [option]);
+    return chooseValues(behavior, session, option, () => varsOf(option));
+  }
+
+  /**
+   * How `behavior` scores the pending decision's options, term by term. It changes nothing in the match. `into`
+   * is given the distribution predicted for each target the behavior asked about.
+   */
+  explainChoice(behavior: BehaviorSpec, into?: Predictions): ChoiceExplanation {
+    this.requireOwn(behavior);
+    const decision = this.pending;
+    if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
+    const { session, varsOf } = this.scoringContext(decision.seat, decision.agent, 'explainChoice', decision.options);
+    const predictions: Predictions = new Map();
+    const asked = new Map<string, PredictionAsked>();
+    const parts = explainScores(behavior, session, decision.options, varsOf, predictions, (prediction) => {
+      asked.set(JSON.stringify([prediction.target, prediction.intent]), prediction);
+    });
+    predictions.forEach((found, target) => into?.set(target, found));
+    const options = decision.options.map((option, index): OptionScore => {
+      const scored = { index, ...structuredClone(option), ...parts[index] };
+      if (!option.ranges) return scored;
+      // As a driver takes one option: what its values predict is apart from what another option's do.
+      const own: Predictions = new Map(predictions);
+      const chosenValues = chooseValues(behavior, session, option, () => varsOf(option), own);
+      own.forEach((found, target) => into?.set(target, found));
+      return { ...scored, chosenValues };
+    });
+    return { seat: decision.seat, agent: decision.agent, selectionMode: behavior.select.mode, options, predictions: [...asked.values()] };
+  }
+
+  private requireOwn(behavior: BehaviorSpec): void {
+    if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
+  }
+
+  /** The session a behavior's expressions run in for `seat`'s agent, and the variables each option gives them. */
+  private scoringContext(seat: string, agent: string | undefined, where: string, options: readonly Option[]): { session: Session; varsOf: (option: Option) => Record<string, unknown> } {
+    const { session, evidence, agentId } = this.behaviorContext(seat, agent, where, options);
+    return {
+      session,
+      varsOf: (option) => ({
+        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), ...evidence,
+      }),
+    };
   }
 
   /**
    * Why the pending decision offers what it does: every candidate binding of
    * every offered intent, legal or not, with each gate's result and every
    * question put to the space host along the way. It changes nothing, and
-   * its legal candidates are the decision's options, in order.
+   * its legal candidates are the decision's options, in order. A binding that
+   * names a catalogue entry the agent has not been told of is left out.
    */
   explain(): Explanation {
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
     const frame = this.stack[this.stack.length - 1] as Extract<Frame, { f: 'prompt' }>;
     const intents: IntentExplanation[] = [];
-    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, decision.seat, decision.agent, intents);
+    const drawn = new Map<DomainTrace, readonly Value[]>();
+    this.enumerate(frame, this.effect(frame.at) as Extract<Fx, { op: 'prompt' }>, decision.seat, decision.agent, intents, undefined, drawn);
+    const hidden = untoldEntries(this.registry, this.state, this.toldTo([decision.agent]));
+    if (hidden.size > 0) {
+      for (const explained of intents) {
+        const names = (params: Record<string, Value>) => [...optionNames(this.registry, [{ intent: explained.intent, params }])].some((id) => hidden.has(id));
+        explained.candidates = explained.candidates.filter(({ params }) => !names(params));
+        explained.domains = explained.domains.filter(({ given }) => !names(given));
+        for (const domain of explained.domains) domain.size -= (drawn.get(domain) ?? []).filter((value) => names({ [domain.param]: value })).length;
+      }
+    }
     return { seat: decision.seat, agent: decision.agent, intents };
   }
 
@@ -786,6 +887,9 @@ export class Match {
     };
     for (const change of changes) {
       if ('create' in change) {
+        if (registry.kinds.get(change.create.kind)?.shared) {
+          throw new RuleError('not-allowed', `${change.create.kind} is a shared kind: play creates none`);
+        }
         const id = change.create.id ?? newEntityId(registry, scratch, change.create.kind);
         stage({ t: 'create', id, kind: change.create.kind, fields: instantiate(registry, world, scratch, change.create.kind, id, change.create.fields ?? {}) });
       } else if ('set' in change) {
@@ -793,6 +897,7 @@ export class Match {
         const entity = scratch.entities[id];
         const spec = entity && registry.kinds.get(entity.kind)!.fields.get(field);
         if (!spec) throw new RuleError('missing', `no such address "${id}.${field}"`);
+        refuseShared(registry, id, entity);
         const type = key === undefined ? spec.type : spec.type.k === 'map' ? spec.type.val : undefined;
         if (!type || (key !== undefined && invalid(registry, world, scratch, (spec.type as { key: ValueType }).key, key))) {
           throw new RuleError('missing', `no such address "${id}.${field}.${key}"`);
@@ -811,6 +916,7 @@ export class Match {
         if (event) stage(event);
       } else if ('destroy' in change) {
         if (!scratch.entities[change.destroy]) throw new RuleError('missing', `no entity "${change.destroy}"`);
+        refuseShared(registry, change.destroy, scratch.entities[change.destroy]);
         stage({ t: 'destroy', id: change.destroy });
       } else {
         const op = 'link' in change ? 'link' : 'unlink';
@@ -820,7 +926,11 @@ export class Match {
         if (scratch.entities[link.from]?.kind !== relation.from || scratch.entities[link.to]?.kind !== relation.to) {
           throw new RuleError('invalid-value', `${link.rel} joins a ${relation.from} to a ${relation.to}`);
         }
-        stage({ t: op, ...link });
+        refuseShared(registry, link.from, scratch.entities[link.from]);
+        // A link that exists is not made again, as with the `link` effect. A replay, which alone overrides rolls this
+        // way, makes what its log holds: a log of v2.0.0 may hold a repeat.
+        const exists = scratch.links[link.rel]?.some(([a, b]) => a === link.from && b === link.to);
+        if (!(op === 'link' && exists && this.replayRoll === null)) stage({ t: op, ...link });
       }
     }
     if (events.length === 0) return;
@@ -972,9 +1082,12 @@ export class Match {
     const prevState = this.state;
     this.state = apply(this.state, entry);
     this.log.push(entry);
-    this.invalidate(prevState, event);
-    this.session = null;
-    this.views.clear();
+    // A signal, a roll or a choice writes nothing a rule can read, so what is known of the state still stands.
+    if (!sameFacts(prevState, this.state)) {
+      this.invalidate(prevState, event);
+      this.session = null;
+      this.views.clear();
+    }
     return entry.seq;
   }
 
@@ -1110,8 +1223,28 @@ export class Match {
     return Object.fromEntries(Object.entries(vars).map(([name, { t, v }]) => [name, session.hydrate(v, t)]));
   }
 
+  /** A variable as `scope` gives it: the nearest frame's that binds the name. */
+  private lookup(name: string): Var | undefined {
+    if (name.startsWith(TARGETS)) return this.scope()[name];
+    for (let i = this.stack.length - 1; i >= 0; i--) {
+      const frame = this.stack[i];
+      if (frame.f !== 'block') continue;
+      if (Object.hasOwn(frame.vars, name)) return frame.vars[name];
+      if (frame.boundary) break;
+    }
+    return undefined;
+  }
+
+  /** Evaluates a rule's expression in the scope at the top of the stack, given the variables it reads. */
   private evaluate(compiled: Compiled): unknown {
-    return this.sessionNow().eval(compiled, this.hydrated(this.scope()));
+    const session = this.sessionNow();
+    if (!compiled.reads) return session.eval(compiled, this.hydrated(this.scope()));
+    const scope = session.scope();
+    for (const name of compiled.reads) {
+      const found = this.lookup(name);
+      if (found) scope[name] = session.hydrate(found.v, found.t);
+    }
+    return session.evalIn(compiled, scope);
   }
 
   /** Assigns to the nearest frame that already binds `name`, else declares it in `home`. */
@@ -1194,7 +1327,7 @@ export class Match {
    * With `explain`, every binding is reported there, legal or not, in a
    * session of its own with the host's answers traced.
    */
-  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[], offered?: Record<string, Binding>[]): Option[] {
+  private enumerate(frame: Extract<Frame, { f: 'prompt' }>, fx: Extract<Fx, { op: 'prompt' }>, seat: string, agent: string, explain?: IntentExplanation[], offered?: Record<string, Binding>[], drawn?: Map<DomainTrace, readonly Value[]>): Option[] {
     const session = explain
       ? new Session(this.registry, this.state, this.scenario.world, this.registry.secrets ? agent : undefined)
       : this.sessionFor(agent);
@@ -1213,7 +1346,8 @@ export class Match {
       const intent = this.registry.intents.get(name)!;
       const report: IntentExplanation | undefined = explain && { intent: name, domains: [], candidates: [] };
       if (report) explain!.push(report);
-      const context: Record<string, unknown> = { seat, ...this.registry.evidenceFor?.(session, agent) };
+      // One scope for the intent's expressions: each param is added to it as it is given a value.
+      const context: Record<string, unknown> = Object.assign(session.scope(), { seat }, this.registry.evidenceFor?.(session, agent));
       // The acting agent is in evidence when every agent knows its kind.
       if (intent.actor !== undefined && this.registry.kinds.get(intent.actor)?.public) context.actor = session.handle(agent, intent.actor);
       for (const param of intent.params) {
@@ -1230,17 +1364,17 @@ export class Match {
         for (const param of ranged) {
           const r = param.range!;
           try {
-            const min = Number(session.eval(r.min, context));
-            const max = Number(session.eval(r.max, context));
+            const min = Number(session.evalIn(r.min, context));
+            const max = Number(session.evalIn(r.max, context));
             if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return null;
             if (param.type.k === 'int') {
               if (!Number.isInteger(min) || !Number.isInteger(max)) return null;
-              const step = r.step !== undefined ? Number(session.eval(r.step, context)) : 1;
+              const step = r.step !== undefined ? Number(session.evalIn(r.step, context)) : 1;
               if (!Number.isFinite(step) || step <= 0 || !Number.isInteger(step)) return null;
               out[param.name] = { type: 'int', min, max, step };
             } else {
               if (r.step !== undefined) {
-                const step = Number(session.eval(r.step, context));
+                const step = Number(session.evalIn(r.step, context));
                 if (!Number.isFinite(step) || step <= 0) return null;
                 out[param.name] = { type: 'number', min, max, step };
               } else {
@@ -1259,7 +1393,7 @@ export class Match {
           if (!report) {
             const gatesPass = intent.gates.every((gate) => {
               try {
-                return session.eval(gate, context) === true;
+                return session.evalIn(gate, context) === true;
               } catch (error) {
                 if (error instanceof RuleError && error.code === 'hidden') return false;
                 throw error;
@@ -1274,7 +1408,7 @@ export class Match {
           }
           const gates = intent.gates.map((gate): GateResult => {
             try {
-              const { value, calls } = traced(() => session.eval(gate, context));
+              const { value, calls } = traced(() => session.evalIn(gate, context));
               return { source: gate.source, result: value === true ? 'pass' : 'fail', calls };
             } catch (error) {
               if (error instanceof RuleError && error.code === 'hidden') {
@@ -1303,13 +1437,14 @@ export class Match {
         let domain: { value: unknown[]; calls: HostCall[] };
         try {
           // A contact's domain is the keys the agent holds, in list order, which `in` can only narrow.
-          domain = traced(() => {
-            if (!param.contact) return session.eval(param.in!, context) as unknown[];
+          const values = () => {
+            if (!param.contact) return session.evalIn(param.in!, context) as unknown[];
             const keys = contactKeys(this.state, agent, param.contact.report);
             if (!param.in) return keys;
-            const named = new Set(session.eval(param.in, context) as unknown[]);
+            const named = new Set(session.evalIn(param.in, context) as unknown[]);
             return keys.filter((key) => named.has(key));
-          });
+          };
+          domain = report ? traced(values) : { value: values(), calls: [] };
         } catch (error) {
           if (error instanceof RuleError && error.code === 'hidden') {
             report?.domains.push({ param: param.name, given: bound(), size: 0, hidden: true, calls: [] });
@@ -1317,7 +1452,11 @@ export class Match {
           }
           throw error;
         }
-        report?.domains.push({ param: param.name, given: bound(), size: domain.value.length, calls: domain.calls });
+        if (report) {
+          const trace: DomainTrace = { param: param.name, given: bound(), size: domain.value.length, calls: domain.calls };
+          report.domains.push(trace);
+          drawn?.set(trace, domain.value.map(dehydrate));
+        }
         for (const candidate of domain.value) {
           context[param.name] = candidate;
           if (param.contact) {
@@ -1368,7 +1507,7 @@ export class Match {
     const key = dehydrate(this.evaluate(target.index!));
     const spec = target.owner === 'game'
       ? this.registry.globals.get(target.field)!
-      : this.registry.kinds.get(this.state.entities[this.scope()[target.owner].v as string]?.kind ?? '')?.fields.get(target.field);
+      : this.registry.kinds.get(this.state.entities[this.lookup(target.owner)!.v as string]?.kind ?? '')?.fields.get(target.field);
     if (spec?.type.k === 'map') this.checked(spec.type.key, key, where);
     return key as string;
   }
@@ -1513,7 +1652,7 @@ export class Match {
             if (same(this.state.game[target.field])) continue;
             this.write({ t: 'global', field: target.field, ...(key === undefined ? {} : { key }), value: next });
           } else {
-            const id = this.scope()[target.owner].v as string;
+            const id = this.lookup(target.owner)!.v as string;
             const entity = this.state.entities[id];
             if (!entity) throw new RuleError('missing', `${value.path}: "${id}" no longer exists`);
             if (same(entity.fields[target.field])) continue;
@@ -1577,8 +1716,10 @@ export class Match {
         break;
       }
       case 'done': {
-        const prompt = this.stack.findLast((candidate) => candidate.f === 'prompt') as Extract<Frame, { f: 'prompt' }> | undefined;
-        if (!prompt) throw new RuleError('not-allowed', `${frame.block}: done outside any prompt`);
+        // A prompt that does not repeat may still be open here, and has nothing to end.
+        const prompt = this.stack.findLast((candidate) => candidate.f === 'prompt'
+          && (this.effect(candidate.at) as Extract<Fx, { op: 'prompt' }>).repeat) as Extract<Frame, { f: 'prompt' }> | undefined;
+        if (!prompt) throw new RuleError('not-allowed', `${at[0]}.${at[1]}: "done" has no repeat: true prompt above it to end`);
         prompt.finished = true;
         break;
       }

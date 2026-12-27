@@ -11,9 +11,12 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   expression, or a `format` other than the one core reads is refused.
 - A refusal is a `CompileError` listing every reason found, each with the
   path of what it refuses, not only the first (`INV-2`).
+- A base ruleset may be split into [modules](format.md#modules), each naming
+  only what it `requires`.
 - An extension may change only what its base lists under `open`. Two
   declarations that disagree are a conflict, not a merge.
-- An extension, a behavior set, a map, and a scenario each name the ruleset
+- An extension, a behavior set, a map, a content document, and a scenario each
+  name the ruleset
   `id` and `version` they are written for. The ruleset satisfies a wanted
   version when its major number is the same and it is not older; below
   1.0.0, the minor number must be the same too. Anything else is refused.
@@ -48,7 +51,8 @@ A surface's own rules are in its file ([`README.md`](README.md)).
   settlement where a live entity fails a kind check, a value of the wrong
   type, a write to a cell off the map or one that leaves the cell failing a
   check, a `roll` of fewer
-  than zero dice or of a die with no sides, a `done` outside any prompt, and
+  than zero dice or of a die with no sides, a `done` with no repeating
+  prompt above it, and
   a flow that runs a million steps without reaching a decision.
 - A kind's checks are enforced when an instance is created, after a
   referee's changes, at every [settlement](format.md#settlement) and at
@@ -70,9 +74,9 @@ contract and a worked example.
 
 ## Hidden information
 
-- The rules see everything. An agent is told what [reports](format.md#reports)
-  and public kinds give it, and its options and a behavior's scores are worked
-  out from that evidence alone ([Visibility](format.md#visibility)).
+- The rules see everything. An agent is told what [reports](format.md#reports),
+  public kinds and public globals give it, and its options and a behavior's
+  scores are worked out from that evidence alone ([Visibility](format.md#visibility)).
 - A kind, field, or global may declare `visible` to say which agents see it,
   for an engine that inspects a match through `match.agentView(agent)` and
   `match.view(seat)`.
@@ -86,13 +90,15 @@ contract and a worked example.
 - `match.view(seat)` includes viewer-independent items always, and
   viewer-dependent items when any live agent of `seat` is aware of them. A
   referee seat sees the unfiltered `match.state`.
+- A view leaves out each [catalogue](format.md#catalogues) entry that no agent
+  of it has been told of, and its links, whether or not anything says `visible`.
 - The full log contains setup and hidden writes.
 
 **What an engine can share.** A view filters declared game data. It still
-carries runtime details such as `rng`, `streams`, and `nextId`. Entity
-references use match ids. A view leaves out only what a `visible` hides, not
-what is merely private. When a ruleset says `visible` nowhere, the view is the
-state itself, every agent's reports included. Treat these as engine interfaces. A client
+carries runtime details such as `rng`, `streams`, and `givenIds`. Entity
+references use match ids. A view leaves out what a `visible` hides and the
+reports of agents other than the viewer's own, not what is merely private. When a ruleset says `visible` nowhere, the view is the
+state itself but for those catalogue entries, every agent's reports included. Treat these as engine interfaces. A client
 that must keep secrets needs a deliberate selection of player-visible data.
 Keep the full log, snapshots, referee tools and gate diagnostics private.
 
@@ -150,11 +156,9 @@ Keep the full log, snapshots, referee tools and gate diagnostics private.
   from the next expression on.
 - A grid host answers pure geometry. A match's is built once per map, in
   `loadScenario`; the bundled strategy [builds its
-  own](host.md#when-a-strategy-measures) for each decision. A write to one cell updates only that cell's overlay and
-  recomputes `blocksMove` and `blocksSight` for that cell alone.
-- `scenario.mapAt(state)` is materialized lazily and memoized by
-  `state.ground` identity, returning the same object for the same
-  `state.ground`.
+  own](host.md#when-a-strategy-measures). What a write to a cell costs, and what
+  `scenario.mapAt(state)` returns, is in
+  [`host.md`](host.md#when-play-changes-the-map).
 - Two matches on one map do not see each other's writes.
 
 ## Limits
@@ -167,5 +171,3 @@ What core does not do.
   question of it, and no host is built for it.
 - The two space rules read one cell's layers and nothing else.
 - A log does not hold its map; it holds what play changed on it.
-- A write to one key of a map-typed global logs `{ t: 'global', field, key, value }` and `apply` updates only `draft.game[field][key]`; a whole-map write logs `{ t: 'global', field, value }`.
-- Core tracks read dependencies for cached derived values, scenario end conditions, settlement kind checks, and evidence settling so unaffected entries are carried across state transitions and only expressions whose dependencies changed are re-evaluated.

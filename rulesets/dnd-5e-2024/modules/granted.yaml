@@ -1,0 +1,34 @@
+# What an item gives its bearer while it is in use. Its `grants` name spells, and every lasting field of those reaches
+# the bearer, as it would from a casting: speeds, senses, resistances, what it shrugs off. `lasting` reads the fields of
+# its own; this module reads the speeds `spell-move` declares, and what a flying item adds.
+format: 4
+module: { id: granted, title: What items grant }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, gear, toolbox, spell-move]
+
+kinds:
+  item:
+    fields:
+      liftSlows: { type: int, default: 0, doc: "The pounds above which the flight it gives is halved, or 0." }
+
+  creature:
+    derived:
+      curFly:
+        sources:
+          boons: >-
+            ([0] + self.boons.map(b, b.grantsFly)).max() / (self.holds.size() > 0
+              && self.activeItems.exists(i, i.liftSlows > 0 && self.weight > i.liftSlows) ? 2 : 1)
+      curSwim: { sources: { boons: "([0] + self.boons.map(b, b.grantsSwim)).max()" } }
+      curClimb: { sources: { boons: "([0] + self.boons.map(b, b.grantsClimb)).max()" } }
+      canHover: { sources: { boons: "self.boons.exists(b, b.grantsHover)" } }
+
+reactions:
+  - on: turn.start
+    doc: What held a creature aloft may be gone, taken off or lost, and then it falls.
+    when: "actor.hold == 'flying'"
+    do:
+      - call: settle
+  - on: turn.end
+    when: "actor.hold == 'flying'"
+    do:
+      - call: settle

@@ -4,12 +4,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stringify } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CompileError, createGridHost, RandomSeat, simulate, type SpaceMap, compile } from '../src/index.ts';
+import { CompileError, createGridHost, loadScenario, RandomSeat, simulate, type DriverSpec, type SimulateOptions, type SpaceMap, compile } from '../src/index.ts';
 import { loadProject, readProject, readYaml, simulateInWorkers } from '../src/node.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
+import { unplaced } from './dnd-places.ts';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const rulesetDir = (name: string) => join(repoRoot, 'rulesets', name);
@@ -68,15 +70,15 @@ describe('readYaml, readProject, and loadProject', () => {
     expect(Object.keys(checkers.scenarios)).toEqual(['standard']);
     expect(checkers.behaviors.byName.has('simple')).toBe(true);
 
-    // dnd-5e-2024-slice has behaviors/second-wind.yaml requiring extension `second-wind`.
-    const baseDnd = loadProject(rulesetDir('dnd-5e-2024-slice'));
-    expect(baseDnd.registry.id).toBe('dnd-5e-2024-slice');
-    expect(baseDnd.behaviors.sets).toEqual(['default']);
-    expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['mage-duel', 'pack-ambush', 'worg-vs-scout']);
+    // dnd-5e-2024 has behaviors/rally.yaml requiring extension `rally`.
+    const baseDnd = loadProject(rulesetDir('dnd-5e-2024'));
+    expect(baseDnd.registry.id).toBe('dnd-5e-2024');
+    expect(unplaced(baseDnd.behaviors.sets)).toEqual(['default', 'feats', 'gear', 'spells']);
+    expect(Object.keys(baseDnd.scenarios).sort()).toEqual(['devils-court', 'gatehouse', 'mage-duel', 'pack-ambush', 'ravine-bridge', 'sunken-crypt', 'worg-vs-scout']);
 
-    const withExt = loadProject(rulesetDir('dnd-5e-2024-slice'), { extensions: ['second-wind'] });
-    expect(withExt.registry.intents.has('secondWind')).toBe(true);
-    expect(withExt.behaviors.sets).toEqual(['default', 'second-wind']);
+    const withExt = loadProject(rulesetDir('dnd-5e-2024'), { extensions: ['rally'] });
+    expect(withExt.registry.intents.has('rally')).toBe(true);
+    expect(unplaced(withExt.behaviors.sets)).toEqual(['default', 'feats', 'gear', 'rally', 'spells']);
   });
 
   it('loadProject merges behaviorSets with default first, supports explicit options, and passes host', () => {
@@ -153,59 +155,118 @@ describe('readYaml, readProject, and loadProject', () => {
   });
 });
 
+/** A project's scenario, with a draw once `rounds` have been played, if any are given. The setup file is handed its source. */
+function cut(load: typeof loadScenario, project: ReturnType<typeof loadProject>, name: string, rounds: number | null) {
+  const scenario = project.scenarios[name];
+  if (rounds === null) return scenario;
+  const over = { at: 'round', when: `game.round > ${rounds}`, outcome: { result: "'draw'", rounds: 'game.round' } };
+  return load(project.registry, { ...scenario.doc, end: [...scenario.doc.end!, over] }, { content: project.content });
+}
+
 describe('simulateInWorkers', () => {
-  it('yields the exact same SimResult sequence as serial simulate across multiple workers', async () => {
+  // Split so that no case is long. Two random drivers can wander the skirmish for hundreds of rounds, and what is
+  // asserted is not how long a match is, so theirs is cut off after 20 rounds. The case of another scenario crosses
+  // drivers and seeds in one run.
+  it.each([
+    ['of a scenario\'s own drivers', ['worg-vs-scout'], ['default'], [1, 2, 3], null],
+    ['of random drivers, seed 2', ['worg-vs-scout'], ['random'], [2], 20],
+    ['of random drivers, seeds 1 and 3', ['worg-vs-scout'], ['random'], [1, 3], 20],
+    ['of another scenario\'s own drivers and random ones', ['mage-duel'], ['default', 'random'], [1, 2, 3], null],
+    ['of drivers a function makes for each match, seed 2', ['worg-vs-scout'], ['custom'], [2], 20],
+    ['of drivers a function makes for each match, seeds 1 and 3', ['worg-vs-scout'], ['custom'], [1, 3], 20],
+    ['of another scenario with drivers a function makes for each match', ['mage-duel'], ['custom'], [1, 2, 3], null],
+  ])('yields the exact same SimResult sequence as serial simulate across multiple workers: matches %s', async (_what, scenarios, names, seeds, cutOff) => {
     const dir = makeTempDir('core-workers-');
     const nodeEntry = pathToFileURL(join(repoRoot, 'src', 'node.ts')).href;
     const indexEntry = pathToFileURL(join(repoRoot, 'src', 'index.ts')).href;
-    const dndPath = rulesetDir('dnd-5e-2024-slice');
+    const dndPath = rulesetDir('dnd-5e-2024');
 
     const setupFile = join(dir, 'setup.mjs');
     writeFileSync(setupFile, `
       import { loadProject } from ${JSON.stringify(nodeEntry)};
-      import { RandomSeat } from ${JSON.stringify(indexEntry)};
+      import { loadScenario, RandomSeat } from ${JSON.stringify(indexEntry)};
 
       export default async function setup() {
         const project = loadProject(${JSON.stringify(dndPath)});
+        const drivers = {
+          default: {},
+          random: 'random',
+          custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),
+        };
         return {
           registry: project.registry,
           behaviors: project.behaviors,
-          scenarios: [project.scenarios['worg-vs-scout'], project.scenarios['mage-duel']],
-          drivers: {
-            default: {},
-            random: 'random',
-            custom: {
-              adventurers: new RandomSeat(),
-              monsters: new RandomSeat(),
-            },
-          },
+          scenarios: ${JSON.stringify(scenarios)}.map((name) => (${cut.toString()})(loadScenario, project, name, ${cutOff})),
+          drivers: Object.fromEntries(${JSON.stringify(names)}.map((name) => [name, drivers[name]])),
           keepMatch: true,
         };
       }
-    `.replace('custom: {\n              adventurers: new RandomSeat(),\n              monsters: new RandomSeat(),\n            },', `custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),`), 'utf8');
+    `, 'utf8');
 
-    // Run serial reference (without keepMatch, since worker results omit `match`).
+    const collect = async () => {
+      const results: unknown[] = [];
+      for await (const result of simulateInWorkers({ setup: pathToFileURL(setupFile), seeds, workers: 3 })) {
+        expect('match' in result).toBe(false);
+        results.push(result);
+      }
+      return results;
+    };
+    const collected = collect();
+    // A failure is thrown where the results are awaited, after the serial run.
+    collected.catch(() => {});
+
+    // Run serial reference (without keepMatch, since worker results omit `match`), letting the workers' messages in after each match.
     const project = loadProject(dndPath);
-    const serial = [...simulate({
+    const drivers: Record<string, DriverSpec> = {
+      default: {},
+      random: 'random',
+      custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),
+    };
+    const serial: unknown[] = [];
+    for (const result of simulate({
       registry: project.registry,
       behaviors: project.behaviors,
-      scenarios: [project.scenarios['worg-vs-scout'], project.scenarios['mage-duel']],
-      drivers: {
-        default: {},
-        random: 'random',
-        custom: (sc) => Object.fromEntries(Object.keys(sc.doc.seats).map((s) => [s, new RandomSeat()])),
-      },
-      seeds: 3,
-    })];
-
-    const parallel: unknown[] = [];
-    for await (const result of simulateInWorkers({ setup: pathToFileURL(setupFile), seeds: 3, workers: 3 })) {
-      expect('match' in result).toBe(false);
-      parallel.push(result);
+      scenarios: scenarios.map((name) => cut(loadScenario, project, name, cutOff)),
+      drivers: Object.fromEntries(names.map((name) => [name, drivers[name]])),
+      seeds,
+    })) {
+      serial.push(result);
+      await setImmediate();
     }
+    const parallel = await collected;
 
+    expect(serial).toHaveLength(scenarios.length * names.length * seeds.length);
     expect(parallel).toEqual(serial);
     expect(JSON.stringify(parallel)).toBe(JSON.stringify(serial));
+  });
+
+  it('gives every scenario with every driver on every seed, in the order of serial simulate', async () => {
+    const setupFile = join(makeTempDir('core-workers-matrix-'), 'setup.mjs');
+    const docs = ['one', 'two', 'three'].map((id, index) => {
+      const doc = { ...tinyScenario(), scenario: { id } };
+      doc.entities[0].fields.value = index;
+      return doc;
+    });
+    writeFileSync(setupFile, `
+      import { compile, loadScenario, RandomSeat } from ${JSON.stringify(pathToFileURL(join(repoRoot, 'src', 'index.ts')).href)};
+      export default function setup() {
+        const registry = compile({ base: ${JSON.stringify(tiny())} });
+        return {
+          registry,
+          scenarios: ${JSON.stringify(docs)}.map((doc) => loadScenario(registry, doc)),
+          drivers: { random: 'random', made: () => ({ a: new RandomSeat(), b: new RandomSeat() }) },
+        };
+      }
+    `, 'utf8');
+    const { default: setup } = await import(pathToFileURL(setupFile).href) as { default: () => Omit<SimulateOptions, 'seeds'> };
+    const serial = [...simulate({ ...setup(), seeds: 3 })].map(({ match: _match, ...result }) => result);
+    const parallel = [];
+    for await (const result of simulateInWorkers({ setup: setupFile, seeds: 3, workers: 3 })) parallel.push(result);
+
+    expect(serial.map((result) => `${result.scenario}/${result.driver}/${result.seed}`)).toEqual(
+      ['one', 'two', 'three'].flatMap((scenario) => ['random', 'made'].flatMap((driver) => [1, 2, 3].map((seed) => `${scenario}/${driver}/${seed}`))),
+    );
+    expect(parallel).toEqual(serial);
   });
 
   it('works with a string path, explicit seed list, workers: 1, and RuleError capture', async () => {

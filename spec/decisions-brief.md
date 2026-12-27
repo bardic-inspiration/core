@@ -1,6 +1,6 @@
-# Brief: decisions beyond v2.1.0
+# Brief: where drivers could go
 
-Exploratory directions beyond the [decision system](decisions.md). No plan
+Exploratory directions beyond the [decision system](../docs/decisions.md). No plan
 builds them. Each needs a spike and a separate design before it becomes
 contract.
 
@@ -25,14 +25,14 @@ Only evidence the rules convey can correct the guess during play.
   agent's hidden data: a creature that hits often against an Armor Class is
   taken to have a high attack bonus; a caster seen to cast Shield is taken to
   have it prepared and likely to hold its reaction for it.
-- Where a path reaches something unknown (a roll, another agent's decision, a
-  hidden value), weights blend a profile default with what memory has taught
-  the agent.
+- Where a path reaches something unknown (a roll or a hidden value), weights
+  blend a profile default with what memory has taught the agent, as
+  [prediction](../docs/format.md#prediction) does for another agent's choice.
 
 ## Reflection, dynamic profiles, and campaign memory
 
 - **Prediction accuracy and credit assignment:** scoring predictions against
-  perceived outcomes (Brier, log loss) and feeding calibration back into model
+  perceived outcomes during play ([`analyzeMatch`](../docs/decisions.md#measuring) does it after) and feeding calibration back into model
   trust or prior strength, guarded against runaway feedback, self-fulfilling
   predictions, and baiting.
 - **Dynamic profiles:** profile parameters stored as agent fields updated by a

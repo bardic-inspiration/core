@@ -1,13 +1,14 @@
 // Plays every shipped scenario over a range of seeds and writes one record
-// per match to data/matches.jsonl, for later analysis.
+// per match to data/matches/<ruleset>.jsonl, for later analysis.
 //   npm run sim -- [--seeds 40] [--only <ruleset>/<scenario>] [--logs]
-// `--only` plays a subset and prints its summary without touching the file.
+// `--only` plays a subset and prints its summary without touching the files.
 // `--logs` also writes each full event log to data/logs/ (not committed).
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CompileError } from '../src/index.ts';
-import { measure, shipped, type MatchRecord } from './measure.ts';
+import { measure, recordFiles, RECORDS_DIR, recordsName, shipped, type MatchRecord } from './measure.ts';
 
 const args = process.argv.slice(2);
 const option = (name: string): string | undefined => {
@@ -55,10 +56,16 @@ try {
     });
   }
   console.table(rows);
-  if (only) console.log('A subset was played, so the records file was left as it is.');
+  if (only) console.log('A subset was played, so the records files were left as they are.');
   else {
-    writeFileSync(`${data}matches.jsonl`, records.map((record) => JSON.stringify(record)).join('\n') + '\n');
-    console.log(`Wrote ${records.length} records to data/matches.jsonl.`);
+    const byRuleset = new Map<string, MatchRecord[]>();
+    for (const record of records) byRuleset.set(record.ruleset, [...(byRuleset.get(record.ruleset) ?? []), record]);
+    mkdirSync(RECORDS_DIR, { recursive: true });
+    for (const file of recordFiles(RECORDS_DIR)) rmSync(join(RECORDS_DIR, file));
+    for (const [ruleset, own] of byRuleset) {
+      writeFileSync(join(RECORDS_DIR, `${ruleset}.jsonl`), own.map((record) => JSON.stringify(record)).join('\n') + '\n');
+      console.log(`Wrote ${own.length} records to ${recordsName(ruleset)}.`);
+    }
   }
 } catch (error) {
   if (!(error instanceof CompileError)) throw error;

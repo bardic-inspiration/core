@@ -1,0 +1,266 @@
+# Spells that move creatures or change how they move: forced and compelled movement, Speed, and taking companions
+# along on a teleport. Each acts on `spell.aimed`, so a spell's content says what it does and no part changes.
+format: 4
+module: { id: spell-move, title: Spells and movement }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, gear]
+
+enums:
+  compel: [none, away, toward]
+
+kinds:
+  spell:
+    fields:
+      push: { type: int, default: 0, public: true, doc: "Feet it pushes what it affects straight away from the caster, or pulls it closer when negative." }
+      compels: { type: compel, default: none, public: true, doc: "What it affects moves away from the caster, or toward it, by the safest way." }
+      compelsAt: { type: string, default: turn, public: true, doc: "`now`, with its Reaction, or `turn`, on its own turns while the effect lasts." }
+      doublesSpeed: { type: bool, default: false, public: true }
+      halvesSpeed: { type: bool, default: false, public: true }
+      stops: { type: bool, default: false, public: true, doc: "What it affects has Speed 0." }
+      grantsFly: { type: int, default: 0, public: true }
+      grantsSwim: { type: int, default: 0, public: true }
+      grantsClimb: { type: int, default: 0, public: true }
+      grantsHover: { type: bool, default: false, public: true }
+      companions: { type: int, default: 0, public: true, doc: "How many willing creatures a teleport may take along." }
+      companionRange: { type: int, default: 5, public: true, doc: How near the caster a companion must be. }
+    checks:
+      - { that: "self.compelsAt in ['now', 'turn']", message: a compelled creature moves now or on its turns }
+      - { that: "self.compels == 'none' || self.compelsAt == 'now' || self.ends != 'never' || self.concentration", message: a creature compelled on its turns is so for a time }
+
+  effect:
+    fields:
+      compels: { type: compel, default: none, doc: "On its turns it spends its movement on getting away from the source, or closer, an Incapacitated creature too." }
+
+functions:
+  lasting:
+    doc: Whether a spell leaves something on a creature that moves or speeds it for a while.
+    params: { compelled: bool, doubles: bool, halves: bool, stops: bool, fly: int, swim: int, climb: int, hover: bool }
+    type: bool
+    value: "compelled || doubles || halves || stops || fly > 0 || swim > 0 || climb > 0 || hover"
+
+  clearOf:
+    doc: Whether a space there has nothing spread or set on the ground in it.
+    params: { at: cell, side: int }
+    type: bool
+    value: "!all.patch.exists(g, g.cells.exists(x, overlaps(at, side, x, 1)))"
+
+procedures:
+  runAmok:
+    doc: >-
+      The turn of a creature that attacks whatever is nearest to it, friend or foe, that it sees or hears: it moves as close
+      as it can and takes the Attack action, with a weapon of `arms` where it can use one. `prey` is whom it is after, which
+      it leaves only when that one is dead or lost to it, and '' for no one yet. A turn that reaches no one is over.
+    params: { who: creature, arms: list<weapon>, prey: string }
+    returns: { prey: string }
+    do:
+      - let: { going: "!who.defeated && who.able", struck: false }
+      - while: going
+        do:
+          - let: { going: false, about: "all.creature.filter(c, c.id != who.id && !c.defeated && knowsOf(who, c))" }
+          - if: "about.size() > 0 && !about.exists(c, c.id == prey)"
+            then:
+              - let: { least: "about.map(c, feetBetween(who.pos, who.takes, c.pos, c.takes)).min()" }
+              - let: { nearest: "about.filter(c, feetBetween(who.pos, who.takes, c.pos, c.takes) == least)", pick: 1 }
+              - if: "nearest.size() > 1"
+                then:
+                  - roll: { as: chance, d: "nearest.size()" }
+                  - let: { pick: chance }
+              - let: { prey: "nearest[pick - 1].id" }
+          - each: victim
+            in: "about.filter(c, c.id == prey)"
+            do:
+              - call: drive
+                with: { who: who, from: victim, toward: true }
+              - let:
+                  blades: "who.shaped ? [] : arms.filter(w, who.wields.exists(o, o.id == w.id) && !(w.id in who.hilts) && !(bothHands(w, who.mounted) && who.shieldHeld))"
+                  own: "who.attacks.filter(a, !a.ranged)"
+                  barred: "who.inForce.exists(e, e.condition == 'charmed' && 'charmed' in who.conditions && e.source == victim)"
+              - let: { reach: "blades.size() > 0 ? blades[0].meleeReach : own.size() > 0 ? own[0].reach : 5" }
+              - if: >-
+                  !who.defeated && who.able && !victim.defeated && !barred && atFeet(who, victim, reach)
+                    && clearLine(who.pos, who.takes, victim.pos, victim.takes)
+                    && (who.attacksLeft > 0 || who.routine.size() > 0 || mayAct(who, 'attack'))
+                then:
+                  - let: { going: true, struck: true }
+                  - call: payAttack
+                    with: { who: who, parts: "blades.size() > 0 ? [blades[0].id, 'weapon'] : own.size() > 0 ? [own[0].id, 'own'] : ['unarmed']" }
+                    as: { paid: paid }
+                  - if: "!paid"
+                    then:
+                      - let: { going: false }
+                    else:
+                      - if: "blades.size() > 0"
+                        then:
+                          - call: ready
+                            with: { who: who, weapon: "blades[0]" }
+                          - call: strike
+                            with: { attacker: who, weapon: "blades[0]", target: victim, bare: false }
+                        else:
+                          - if: "own.size() > 0"
+                            then:
+                              - call: maul
+                                with: { attacker: who, attack: "own[0]", target: victim }
+                            else:
+                              - call: unarmedStrike
+                                with: { attacker: who, target: victim }
+      - if: "all.creature.exists(c, c.id == prey && !c.defeated)"
+        then:
+          - set: { who.movement: 0 }
+      - set: { who.action: 0, who.attacksLeft: 0 }
+      - if: "!struck"
+        then:
+          - set: { who.bonus: 0 }
+
+  drive:
+    doc: >-
+      Moves a creature as far from another as its movement takes it, or as near to it, by the cheapest way there that
+      crosses no patch on the ground. The steps are its own, so they can be struck at. It needs no action, so one that is
+      Incapacitated moves too, while nothing holds it. A creature that can fly does where that takes it farther.
+    params: { who: creature, from: creature, toward: bool }
+    do:
+      - let:
+          # A flyer that is Incapacitated and can't hover would fall.
+          mode: >-
+            who.prone ? 'crawl' : who.speeds[4] > 0 && (who.canHover || !who.incapacitated)
+              && (who.hold == 'flying' || who.speeds[4] > who.speeds[0]) ? 'fly' : 'walk'
+          going: "!who.defeated && !who.halted"
+      - let: { left: "who.movement + who.speeds[tables.modeRank[mode]] - who.pace" }
+      # Stopped by force it did not know of, it looks for another way.
+      - while: "mode != 'fly' && going"
+        do:
+          - let: { now: "feetBetween(who.pos, who.takes, from.pos, from.takes)", met: who.feels.size() }
+          - let:
+              ends: >-
+                reachable('way', who.pos, left, who, mode).filter(p, (toward ? feetBetween(p, who.takes, from.pos, from.takes) < now
+                    : feetBetween(p, who.takes, from.pos, from.takes) > now)
+                  && !all.creature.exists(c, c.id != who.id && !c.defeated && !yoked(who, c) && overlaps(p, who.takes, c.pos, c.takes)))
+          - let: { ends: "sortBy(ends, ends.map(p, (toward ? 1 : -1) * feetBetween(p, who.takes, from.pos, from.takes)))" }
+          - if: "all.patch.size() > 0"
+            then:
+              - let:
+                  ends: >-
+                    ends.filter(p, pathCells('way', who.pos, p, who, mode, left).all(n, clearOf(n, who.takes)))
+          - each: next
+            in: "ends.size() == 0 ? [] : pathCells('way', who.pos, ends[0], who, mode, left)"
+            do:
+              - if: "going && !who.defeated && !who.halted"
+                then:
+                  - call: step
+                    with: { mover: who, mode: mode, to: next }
+                  - let: { going: "who.pos == next" }
+          - let: { going: "who.feels.size() > met && !who.defeated && !who.halted", left: "who.movement + who.speeds[tables.modeRank[mode]] - who.pace" }
+      # In the air there is little in the way, and too much of it to search.
+      - while: "mode == 'fly' && going && !who.defeated && !who.halted && left >= 5"
+        do:
+          - let: { away: "feetBetween(who.pos, who.takes, from.pos, from.takes)" }
+          - let:
+              steps: >-
+                cellsWithin(who.pos, 5).filter(p, p != who.pos && mayStep(who.pos, p, 'fly', who.squares, who.digs, who.spider)
+                  && (toward ? feetBetween(p, who.takes, from.pos, from.takes) < away : feetBetween(p, who.takes, from.pos, from.takes) > away)
+                  && !stepMeets(who.feels, who.pos, p, who.takes) && clearOf(p, who.takes)
+                  && !all.creature.exists(c, c.id != who.id && !c.defeated && overlaps(p, who.takes, c.pos, c.takes)))
+          - if: "steps.size() == 0"
+            then:
+              - let: { going: false }
+            else:
+              - let:
+                  best: "sortBy(steps, steps.map(p, (toward ? 1 : -1) * feetBetween(p, who.takes, from.pos, from.takes))).first()"
+                  before: who.pos
+                  had: who.movement
+              - call: step
+                with: { mover: who, mode: mode, to: best }
+              - let: { left: "left - (had - who.movement)" }
+              # Stopped by force it did not know of, it looks for another way.
+              - if: "who.pos == before && who.movement == had"
+                then:
+                  - let: { going: false }
+
+reactions:
+  - on: spell.aimed
+    when: "hit && spell.push != 0 && !target.defeated && target.id != caster.id"
+    do:
+      - call: thrust
+        with: { by: caster, target: target, feet: spell.push }
+  - on: spell.aimed
+    doc: What moves or speeds it for a while is left on it.
+    when: "hit && !target.defeated && lasting(spell.compels != 'none' && spell.compelsAt == 'turn', spell.doublesSpeed, spell.halvesSpeed, spell.stops, spell.grantsFly, spell.grantsSwim, spell.grantsClimb, spell.grantsHover)"
+    do:
+      # It is on the effect the spell has left already, so that whatever ends the one ends the other. With a condition
+      # kept off, there is none, and nothing for this to hang on.
+      - if: "(spell.applies == 'none' || spell.apart) && !target.effects.exists(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+        then:
+          - create: { kind: effect, as: made, fields: { source: caster, ends: spell.ends, save: spell.save, dc: caster.spellDc } }
+          - call: uphold
+            with: { caster: caster, spell: spell, mark: made }
+          - link: { rel: affects, from: made, to: target }
+      - let: { marks: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))" }
+      - each: mark
+        in: "marks.size() > 0 ? [marks[0]] : marks"
+        do:
+          - set:
+              mark.doublesSpeed: spell.doublesSpeed
+              mark.halvesSpeed: spell.halvesSpeed
+              mark.stops: "mark.stops || spell.stops"
+              mark.grantsFly: spell.grantsFly
+              mark.grantsSwim: spell.grantsSwim
+              mark.grantsClimb: spell.grantsClimb
+              mark.grantsHover: spell.grantsHover
+              mark.compels: "spell.compelsAt == 'turn' ? spell.compels : 'none'"
+  - on: spell.aimed
+    when: "hit && spell.compels != 'none' && spell.compelsAt == 'now' && target.able && target.reaction > 0"
+    do:
+      - set: { target.reaction: "target.reaction - 1", target.movement: "target.pace" }
+      - call: drive
+        with: { who: target, from: caster, toward: "spell.compels == 'toward'" }
+      - set: { target.movement: "0" }
+  - on: spell.stepping
+    when: "spell.companions > 0"
+    do:
+      - let: { more: true, n: 0 }
+      - while: "more && n < spell.companions"
+        do:
+          - call: refresh
+            with: { who: caster }
+          - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: took, distinct: true } }
+          - prompt:
+              agent: caster
+              offer: [takeAlong, stopAiming]
+              as: { one: next }
+              default: { next: "''" }
+          - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+          - if: "one == ''"
+            then:
+              - let: { more: false }
+            else:
+              - let: { took: "took + [one]", n: "n + 1" }
+  - on: turn.start
+    doc: A compelled creature spends its movement on getting away or closer.
+    when: "actor.inForce.exists(e, e.compels != 'none')"
+    do:
+      - each: order
+        in: "actor.inForce.filter(e, e.compels != 'none')"
+        do:
+          - call: drive
+            with: { who: actor, from: order.source, toward: "order.compels == 'toward'" }
+  - on: turn.start
+    doc: What a spell held aloft falls once nothing holds it up.
+    when: "all.creature.exists(c, c.hold == 'flying' && !c.heldUp)"
+    do:
+      - call: settle
+
+intents:
+  takeAlong:
+    doc: Name a willing creature near the caster to teleport with it.
+    actor: creature
+    returns: { next: string }
+    params:
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.fields.side == reports.known[0].fields.side && c.key != reports.known[0].fields.self
+            && !(c.key in reports.aiming[0].fields.chosen)
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes)
+              <= all.spell.filter(s, s.id == reports.aiming[0].fields.spell)[0].companionRange).map(c, c.key)
+    effects:
+      - let: { next: target }

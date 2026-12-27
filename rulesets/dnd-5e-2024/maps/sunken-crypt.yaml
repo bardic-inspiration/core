@@ -1,0 +1,44 @@
+# A vault under a chapel: a floor, a gallery 10 feet above its east end with a stair up to it, two pillars, the rubble
+# of a fallen arch, and a dim light. 14 by 10 squares of 5 feet.
+format: 4
+map: { id: sunken-crypt, title: Sunken crypt }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+levels: 6
+legend:
+  '.': { terrain: rock, levels: 1, light: dim }   # the floor
+  '^': { terrain: rock, levels: 3, light: dim }   # the gallery
+  'o': { terrain: rock, levels: 4 }               # a pillar
+  '"': { terrain: difficult, light: dim }         # rubble
+  '-': {}                                         # keeps what is below
+  '/': { terrain: stairs, light: dim }
+rows:
+  - - '...........^^^'
+    - '...........^^^'
+    - '....o......^^^'
+    - '...........^^^'
+    - '...........^^^'
+    - '...........^^^'
+    - '...........^^^'
+    - '....o......^^^'
+    - '..............'
+    - '..............'
+  - - '--------------'
+    - '--------------'
+    - '--------------'
+    - '---""---------'
+    - '---""-----/---'
+    - '--------------'
+    - '--------------'
+    - '--------------'
+    - '-----------/--'
+    - '--------------'
+  - - '--------------'
+    - '--------------'
+    - '--------------'
+    - '--------------'
+    - '--------------'
+    - '--------------'
+    - '--------------'
+    - '-----------/--'
+    - '--------------'
+    - '--------------'

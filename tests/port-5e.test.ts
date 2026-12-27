@@ -1,4 +1,4 @@
-// In the 5e slice each creature acts on what it has been told: its own state, the creatures it can see, and what a
+// In the 5e ruleset each creature acts on what it has been told: its own state, the creatures it can see, and what a
 // reaction tells it (docs/format.md "The rulesets"). These plays a ward, an opportunity attack and a nested counter from
 // a restore at their decisions, and pairs of matches that differ in one thing a creature cannot see.
 
@@ -7,15 +7,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileBehaviors, loadMap, loadScenario, Match, UtilitySeat, type Behaviors, type GameEvent, type Registry, compile } from '../src/index.ts';
 import { loadProject, readProject } from '../src/node.ts';
-import { measure, readRecords, RECORDS_FILE, RULESETS_DIR } from '../scripts/measure.ts';
+import { measure, readRecords, RECORDS_DIR, RULESETS_DIR } from '../scripts/measure.ts';
 import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
+import { fields, table as field } from './dnd-table.ts';
 import { choose, entriesOf, play } from './helpers.ts';
 
-const NAME = 'dnd-5e-2024-slice';
+const NAME = 'dnd-5e-2024';
 const DIR = join(RULESETS_DIR, NAME);
 const project = loadProject(DIR);
 
-describe('the 5e slice', () => {
+describe('the 5e ruleset', () => {
   it('makes no entity for damage or a spell in flight: the damage and the spell are returned values', () => {
     expect([...project.registry.kinds.keys()].filter((kind) => ['wound', 'casting'].includes(kind))).toEqual([]);
     expect(project.registry.signals.get('wound.incoming')!.returns.get('amount')).toBeDefined();
@@ -29,12 +30,12 @@ describe('the 5e slice', () => {
   });
 });
 
-describe('the 5e slice, as recorded', () => {
-  const records = [...readRecords(RECORDS_FILE).values()].filter((record) => record.ruleset === NAME);
+describe('the 5e ruleset, as recorded', () => {
+  const records = [...readRecords(RECORDS_DIR).values()].filter((record) => record.ruleset === NAME);
 
   it('has a record for every scenario and seed, and every match ends', () => {
-    expect(records).toHaveLength(120);
-    for (const scenario of ['mage-duel', 'pack-ambush', 'worg-vs-scout']) {
+    expect(records).toHaveLength(280);
+    for (const scenario of ['devils-court', 'gatehouse', 'mage-duel', 'pack-ambush', 'ravine-bridge', 'sunken-crypt', 'worg-vs-scout']) {
       expect(records.filter((record) => record.scenario === scenario).map((record) => Number(record.seed)).sort((a, b) => a - b))
         .toEqual(Array.from({ length: 40 }, (_, at) => at + 1));
     }
@@ -49,14 +50,14 @@ describe('the 5e slice, as recorded', () => {
 interface Who { id: string; seat: string; side: string; at: [number, number]; fields?: Record<string, unknown>; wields?: string[]; knows?: string[] }
 
 const ITEMS = [
-  { id: 'sword', kind: 'weapon', fields: { name: 'Sword', ability: 'str', dice: 1, die: 8, damageType: 'slashing' } },
+  { id: 'sword', kind: 'weapon', fields: { name: 'Sword', dice: 1, die: 8, damageType: 'slashing' } },
   { id: 'fire-bolt', kind: 'spell', fields: { name: 'Fire Bolt', level: 0, form: 'attack', range: 120, dice: 2, die: 10, damageType: 'fire' } },
   { id: 'magic-missile', kind: 'spell', fields: { name: 'Magic Missile', level: 1, form: 'darts', range: 120, count: 3, countPerLevel: 1, dice: 1, die: 4, flat: 1, damageType: 'force' } },
   { id: 'shield', kind: 'spell', fields: { name: 'Shield', level: 1, form: 'ward', time: 'reaction' } },
   { id: 'counterspell', kind: 'spell', fields: { name: 'Counterspell', level: 3, form: 'counter', time: 'reaction', range: 60, save: 'con' } },
 ];
 
-const BASE = { size: 'medium', cr: '1', ac: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 10, con: 10, int: 16, wis: 10, cha: 10 } };
+const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 30, ability: { str: 16, dex: 10, con: 10, int: 16, wis: 10, cha: 10 } };
 
 interface Table {
   registry: Registry;
@@ -67,21 +68,21 @@ interface Table {
 
 function table(): Table {
   const docs = readProject(DIR);
-  const registry = compile({ kit: standardKit, base: docs.ruleset, extensions: [] });
+  const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
-    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.7.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
-    rows: Array.from({ length: 5 }, () => '.....#......'),
+    format: 4, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.22.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
+    rows: [Array.from({ length: 5 }, () => '.....#......')],
   };
   loadMap(registry, wall as never);
   return {
     registry, behaviors,
     scenario: (who, options = {}) => loadScenario(registry, {
-      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.7.0' },
+      format: 4, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.22.0' },
       seats: { ...Object.fromEntries(who.map((one) => [one.seat, options.behaviors?.[one.seat] ? { behavior: options.behaviors[one.seat] } : {}])), referee: { referee: true } },
-      ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5 } }),
+      ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5, levels: 1 } }),
       entities: [
-        ...who.map((one) => ({ id: one.id, kind: 'creature', fields: { name: one.id, seat: one.seat, side: one.side, ...BASE, pos: one.at, ...one.fields } })),
+        ...who.map((one) => ({ id: one.id, kind: 'creature', fields: { name: one.id, seat: one.seat, side: one.side, ...BASE, pos: [...one.at, 0], ...one.fields } })),
         ...ITEMS, ...(options.items ?? []),
       ],
       links: who.flatMap((one) => [
@@ -134,14 +135,14 @@ describe('a contact', () => {
     ]), 1, { rolls: [20, 1] });
     expect(agent(match)).toBe('a');
     expect(contactsTold(match, 'a', 'b')).toHaveLength(1);
-    choose(match, 'a', 'move', { to: { x: 2, y: 2 } });
+    choose(match, 'a', 'move', { to: { x: 2, y: 2, z: 0 } });
     match.advance();
     // It moved, so its own contact changed. The other creature did nothing.
     expect(contactsTold(match, 'a', 'a')).toHaveLength(2);
     expect(contactsTold(match, 'a', 'b')).toHaveLength(1);
     expect(reportsOf(match, 'contact').map((report) => report.key)).toEqual(['a', 'b']);
     match.author('referee', [{ set: { id: 'b', field: 'hp', value: 3 } }]);
-    choose(match, 'a', 'move', { to: { x: 3, y: 2 } });
+    choose(match, 'a', 'move', { to: { x: 3, y: 2, z: 0 } });
     match.advance();
     expect(contactsTold(match, 'a', 'b')).toHaveLength(2);
   });
@@ -151,14 +152,14 @@ describe('a contact', () => {
       { id: 'a', seat: 'a', side: 'red', at: [1, 2] }, { id: 'b', seat: 'b', side: 'blue', at: [8, 2] },
     ]), 1, { rolls: [20, 1] });
     match.advance();
-    const terrain = (value: string) => match.author('referee', [{ ground: { at: [5, 2], layer: 'terrain', value } }]);
+    const terrain = (value: string) => match.author('referee', [{ ground: { at: [5, 2, 0], layer: 'terrain', value } }]);
     const keys = () => reportsOf(match, 'contact').map((report) => report.key);
     terrain('rock');
-    choose(match, 'a', 'move', { to: { x: 2, y: 2 } });
+    choose(match, 'a', 'move', { to: { x: 2, y: 2, z: 0 } });
     match.advance();
     expect(keys()).toEqual(['a']);
     terrain('open');
-    choose(match, 'a', 'move', { to: { x: 3, y: 2 } });
+    choose(match, 'a', 'move', { to: { x: 3, y: 2, z: 0 } });
     match.advance();
     expect(keys()).toEqual(['a', 'b']);
   });
@@ -178,10 +179,11 @@ describe('a ward', () => {
   it('asks the creature that was hit, and tells it the roll that hit before it chooses', () => {
     const match = play();
     expect(agent(match)).toBe('w');
-    expect(reportsOf(match, 'incoming')).toEqual([{ key: 'hit', fields: { total: 17 } }]);
+    expect(reportsOf(match, 'incoming')).toEqual([{ key: 'hit', fields: { total: 17, sure: false } }]);
     expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['s', 'w']);
-    expect(reportsOf(match, 'me')[0].fields).toMatchObject({ wardReady: true, armorClass: 10, slotLevels: [1], reaction: 1 });
-    expect(optionsOf(match)).toEqual(['castWard{"spell":"shield","slot":1}', 'holdReaction{}']);
+    expect(reportsOf(match, 'me')[0].fields).toMatchObject({ armorClass: 10, reaction: 1 });
+    expect(reportsOf(match, 'magicState')[0].fields).toMatchObject({ wardReady: true, slotLevels: [1] });
+    expect(optionsOf(match)).toEqual(['castWard{"spell":"shield","via":"","slot":1,"pool":"slot"}', 'holdReaction{}']);
     // Nobody else has been told of the roll.
     expect(match.log.filter((entry) => entry.t === 'observe' && (entry as { report: string }).report === 'incoming')).toHaveLength(1);
   });
@@ -201,7 +203,7 @@ describe('a ward', () => {
 
 describe('an opportunity attack', () => {
   // The foe goes first and ends its turn, having seen the mover across the ground. The mover then walks up to it and away.
-  const walk = (match: Match, to: { x: number; y: number }[]): void => {
+  const walk = (match: Match, to: { x: number; y: number; z: number }[]): void => {
     for (const step of to) choose(match, 'm', 'move', { to: step });
   };
   const play = (): Match => {
@@ -210,7 +212,7 @@ describe('an opportunity attack', () => {
       { id: 'f', seat: 'f', side: 'red', at: [2, 2], wields: ['sword'] },
     ]), 1, { rolls: [1, 20] });
     choose(match, 'f', 'endTurn');
-    walk(match, [{ x: 4, y: 2 }, { x: 3, y: 2 }, { x: 4, y: 2 }]);
+    walk(match, [{ x: 4, y: 2, z: 0 }, { x: 3, y: 2, z: 0 }, { x: 4, y: 2, z: 0 }]);
     return match;
   };
 
@@ -219,8 +221,8 @@ describe('an opportunity attack', () => {
     expect(agent(match)).toBe('f');
     expect(reportsOf(match, 'leaving')).toEqual([{ key: 'leaving', fields: { who: 'm' } }]);
     // The mover is next to the foe, one step into its reach: not at x = 5, where the foe last saw it.
-    expect(reportsOf(match, 'contact').find((contact) => contact.key === 'm')!.fields).toMatchObject({ pos: { x: 3, y: 2 }, side: 'blue' });
-    expect(optionsOf(match)).toEqual(['opportunityAttack{"target":"m","weapon":"sword"}', 'holdReaction{}']);
+    expect(reportsOf(match, 'contact').find((contact) => contact.key === 'm')!.fields).toMatchObject({ pos: { x: 3, y: 2, z: 0 }, side: 'blue' });
+    expect(optionsOf(match)).toEqual(['opportunityAttack{"target":"m","weapon":"sword"}', 'opportunityPunch{"target":"m"}', 'holdReaction{}']);
   });
 
   it('continues the same way from a restore at its decision, attacking or letting it go', () => {
@@ -255,12 +257,12 @@ describe('a nested counter', () => {
     // Rime is told of a cantrip, and not of Ember's slots.
     expect(agent(first)).toBe('rime');
     expect(reportsOf(first, 'casting')).toEqual([{ key: 'casting', fields: { caster: 'ember', level: 0 } }]);
-    expect(optionsOf(first)).toEqual(['counterspell{"caster":"ember","spell":"counterspell","slot":3}', 'holdReaction{}']);
+    expect(optionsOf(first)).toEqual(['counterspell{"caster":"ember","spell":"counterspell","via":"","slot":3,"pool":"slot"}', 'holdReaction{}']);
     choose(first, 'rime', 'counterspell', { caster: 'ember', spell: 'counterspell', slot: 3 });
     // And now Ember, who is told of Rime's Counterspell, which is level 3.
     expect(agent(first)).toBe('ember');
     expect(reportsOf(first, 'casting')).toEqual([{ key: 'casting', fields: { caster: 'rime', level: 3 } }]);
-    expect(optionsOf(first)).toEqual(['counterspell{"caster":"rime","spell":"counterspell","slot":3}', 'holdReaction{}']);
+    expect(optionsOf(first)).toEqual(['counterspell{"caster":"rime","spell":"counterspell","via":"","slot":3,"pool":"slot"}', 'holdReaction{}']);
     // The fire bolt has not landed: Rime has taken nothing, and Ember, who cast a cantrip, has spent no slot.
     expect(first.state.entities.rime.fields.hp).toBe(18);
     expect(first.state.entities.ember.fields.slotSpent).toBe(false);
@@ -308,7 +310,7 @@ function seen(who: Who[], seatOfInterest: string, plan: [string, Record<string, 
 describe('INV-6: a creature it cannot see', () => {
   const OBSERVER: Who = { id: 'a', seat: 'a', side: 'blue', at: [1, 2], wields: ['sword'] };
   const FOE: Who = { id: 'b', seat: 'b', side: 'red', at: [3, 2], wields: ['sword'] };
-  const plan: [string, Record<string, unknown>?][] = [['move', { to: { x: 1, y: 1 } }], ['endTurn'], ['move', { to: { x: 1, y: 2 } }], ['endTurn']];
+  const plan: [string, Record<string, unknown>?][] = [['move', { to: { x: 1, y: 1, z: 0 } }], ['endTurn'], ['move', { to: { x: 1, y: 2, z: 0 } }], ['endTurn']];
   const run = (lurker: Partial<Who>) => seen(
     [OBSERVER, FOE, { id: 'c', seat: 'c', side: 'red', at: [8, 2], wields: ['sword'], ...lurker }],
     'a', plan, { walled: true, behaviors: { a: 'hunter' }, decisions: 8 },
@@ -320,7 +322,7 @@ describe('INV-6: a creature it cannot see', () => {
     // Moved, stronger, an ally, with spells and slots of its own: nothing of it reaches the observer.
     for (const other of [
       { at: [10, 4] as [number, number] },
-      { fields: { hitDice: 12, ac: 18, hp: 3 } },
+      { fields: { hitDice: 12, statedAc: 18, hp: 3 } },
       { side: 'blue' },
       { fields: { slots: { 1: 4 } }, knows: ['magic-missile', 'shield'] },
     ]) {
@@ -335,7 +337,9 @@ describe('INV-6: a creature it cannot see', () => {
   it('gives the observer different requests once a rule reports it: the creature in sight is a contact and a target', () => {
     const hidden = run({});
     const shown = run({ at: [3, 4] });
-    const found = firstDifference(hidden.seen, shown.seen)!;
+    // What it is offered differs too, since a creature it has been told of stands in the way of some jumps.
+    const reports = (seen: CapturedDecision[]) => seen.map((decision) => ({ ...decision, request: { reports: decision.request.reports } }));
+    const found = firstDifference(reports(hidden.seen), reports(shown.seen))!;
     expect(found.index).toBe(0);
     expect(found.path[0]).toBe('request');
     expect(found.path[2]).toBe('contact');
@@ -348,20 +352,22 @@ describe('INV-6: a creature it cannot see', () => {
 
 describe('INV-6: a fact it has not been told', () => {
   const CASTER: Who = { id: 'a', seat: 'a', side: 'blue', at: [1, 2], knows: ['fire-bolt', 'magic-missile'] };
-  const sturdy = { ac: 5, hitDice: 8 };
+  /** One Hit Point more than half, so any hit leaves it Bloodied. */
+  const sturdy = { statedAc: 5, hitDice: 8, hp: 23 };
   const target = (change: Partial<Who>): Who => ({ id: 'b', seat: 'b', side: 'red', at: [4, 2], fields: sturdy, ...change });
   const plan: [string, Record<string, unknown>?][] = [
     ['cast', { spell: 'fire-bolt', slot: 0, target: 'b' }], ['endTurn'],
-    ['cast', { spell: 'magic-missile', slot: 1, target: 'b' }], ['endTurn'],
+    ['cast', { spell: 'magic-missile', slot: 1, target: 'b' }], ['aim', { target: 'b' }], ['aim', { target: 'b' }], ['endTurn'],
   ];
-  const run = (change: Partial<Who>) => seen([{ ...CASTER, fields: { slots: { 1: 3 } } }, target(change)], 'a', plan, { behaviors: { a: 'artillery' }, decisions: 6 });
+  const run = (change: Partial<Who>) => seen([{ ...CASTER, fields: { slots: { 1: 3 } } }, target(change)], 'a', plan, { behaviors: { a: 'artillery' }, decisions: 8 });
 
   it('gives the caster equal requests and scores whatever the target resists, can ward with, or has left', () => {
     const plain = run({});
     expect(plain.seen.length).toBeGreaterThanOrEqual(5);
-    // The bolt hits, so the caster has seen what the target does: hit points go down.
-    expect((plain.seen[1].request.reports as { contact: { fields: { hp: number } }[] }).contact.find((c) => (c as unknown as { key: string }).key === 'b')!.fields.hp).toBeLessThan(
-      (plain.seen[0].request.reports as { contact: { fields: { hp: number } }[] }).contact.find((c) => (c as unknown as { key: string }).key === 'b')!.fields.hp);
+    // The bolt hits, so the caster has seen what that did: the target is Bloodied.
+    const bloodied = (index: number) =>
+      (plain.seen[index].request.reports as { contact: { key: string; fields: { bloodied: boolean } }[] }).contact.find((c) => c.key === 'b')!.fields.bloodied;
+    expect([bloodied(0), bloodied(1)]).toEqual([false, true]);
     for (const change of [
       { fields: { ...sturdy, resists: ['cold'] } },
       { fields: { ...sturdy, slots: { 1: 2 } }, knows: ['shield'] },
@@ -374,14 +380,16 @@ describe('INV-6: a fact it has not been told', () => {
   });
 
   it('gives the caster different requests once a report tells it: a resistance it has seen at work', () => {
-    const plain = run({});
-    const resisting = run({ fields: { ...sturdy, resists: ['fire'] } });
+    // At full Hit Points neither is Bloodied by the bolt, so only the resistance tells them apart.
+    const whole = { statedAc: 5, hitDice: 12 };
+    const plain = run({ fields: whole });
+    const resisting = run({ fields: { ...whole, resists: ['fire'] } });
     const found = firstDifference(plain.seen, resisting.seen)!;
     // Nothing differs at the first decision, or before the bolt lands: the next decision is the first to see it.
     expect(found.index).toBe(1);
     expect(plain.seen.every((one) => (one.request.reports as { resist: unknown[] }).resist.length === 0)).toBe(true);
     expect(resisting.seen[0].request.reports).toEqual(plain.seen[0].request.reports);
-    expect((resisting.seen[1].request.reports as { resist: unknown[] }).resist).toEqual([{ key: 'b/fire', fields: { damageType: 'fire' } }]);
+    expect((resisting.seen[1].request.reports as { resist: unknown[] }).resist).toEqual([{ key: 'b/fire', fields: { to: 'fire', immune: false } }]);
     // At its next turn it scores a fire spell at the target by what it has seen, and a force spell as before.
     const score = (one: CapturedDecision, spell: string) => {
       const options = one.request.options as { intent: string; params: Record<string, unknown> }[];
@@ -393,26 +401,40 @@ describe('INV-6: a fact it has not been told', () => {
   });
 });
 
-describe('the Second Wind extension', () => {
-  const project = loadProject(DIR, { extensions: ['second-wind'] });
+describe('the rally extension', () => {
+  const project = loadProject(DIR, { extensions: ['rally'] });
 
   it('adds an intent that reads its own report, and the seats that score it use it', () => {
     let taken = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const { log } = measure(project.registry, project.scenarios['worg-vs-scout'], project.behaviors, seed);
-      const winds = entriesOf(log, 'intent').filter((entry) => (entry as { intent: string }).intent === 'secondWind');
-      taken += winds.length;
+      const shouts = entriesOf(log, 'intent').filter((entry) => (entry as { intent: string }).intent === 'rally');
+      taken += shouts.length;
       // It is told how many it has left at the start of each of its turns and after it uses one, and nobody else is.
-      const told = (log.filter((entry) => entry.t === 'observe' && (entry as { report: string }).report === 'wind') as unknown as { agent: string; fields: { left: number } }[]);
+      const told = (log.filter((entry) => entry.t === 'observe' && (entry as { report: string }).report === 'rallying') as unknown as { agent: string; fields: { left: number } }[]);
       expect(told.every((entry) => ['worg', 'scout'].includes(entry.agent))).toBe(true);
-      expect(told.some((entry) => entry.fields.left === 0)).toBe(winds.length > 0);
+      expect(told.some((entry) => entry.fields.left === 0)).toBe(shouts.length > 0);
     }
     expect(taken).toBeGreaterThan(0);
+  });
+
+  it('gives Temporary Hit Points to the creature and to each ally within 10 feet, on every side', () => {
+    const spots: Record<string, [number, number, number]> = {
+      west: [8, 10, 0], far: [12, 10, 0], north: [10, 8, 0], corner: [8, 12, 0], left: [7, 10, 0], above: [10, 10, 2], beyond: [13, 10, 0], outside: [10, 7, 0], high: [10, 10, 3],
+    };
+    const match = field([
+      { id: 'a', side: 'red', at: [10, 10], fields: { hp: 5 } }, { id: 'b', side: 'blue', at: [11, 11] },
+      ...Object.entries(spots).map(([id, at]) => ({ id, side: 'red', at, fields: at[2] > 0 ? { flySpeed: 30, hold: 'flying' } : {} })),
+    ], { reg: project.registry, rolls: [4], space: { width: 20, height: 20, levels: 5 } });
+    choose(match, 'a', 'rally', {});
+    match.advance();
+    const given = Object.keys(match.state.entities).filter((id) => match.state.entities[id].kind === 'creature' && fields(match, id).tempHp > 0);
+    expect(given.sort()).toEqual(['a', 'above', 'corner', 'far', 'north', 'west']);
   });
 });
 
 describe('what a creature out of sight does unseen', () => {
-  const GLAIVE = { id: 'glaive', kind: 'weapon', fields: { name: 'Glaive', ability: 'str', dice: 1, die: 10, damageType: 'slashing', reach: 10 } };
+  const GLAIVE = { id: 'glaive', kind: 'weapon', fields: { name: 'Glaive', dice: 1, die: 10, damageType: 'slashing', reach: 10 } };
 
   it('leaves the observer\'s memory of it as it was when it is defeated there', () => {
     /** The observer sees c, c is moved behind the wall, and then, in one run, c is defeated there. */
@@ -424,7 +446,7 @@ describe('what a creature out of sight does unseen', () => {
       ], { walled: true }), 1, { rolls: [20, 10, 1] });
       expect(agent(match)).toBe('a');
       expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['a', 'c']);
-      match.author('referee', [{ set: { id: 'c', field: 'pos', value: { x: 8, y: 2 } } }]);
+      match.author('referee', [{ set: { id: 'c', field: 'pos', value: { x: 8, y: 2, z: 0 } } }]);
       choose(match, 'a', 'endTurn');
       if (defeated) match.author('referee', [{ set: { id: 'c', field: 'defeated', value: true } }]);
       const out: CapturedDecision[] = [];
@@ -449,16 +471,16 @@ describe('what a creature out of sight does unseen', () => {
     ], { walled: true, items: [GLAIVE] }), 1, { rolls: [20, 1] });
     expect(agent(match)).toBe('m');
     expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['m']);
-    choose(match, 'm', 'move', { to: { x: 3, y: 2 } });
+    choose(match, 'm', 'move', { to: { x: 3, y: 2, z: 0 } });
     // The mover is asked again, having moved, and the foe was never told who left.
     expect(agent(match)).toBe('m');
-    expect(match.state.entities.m.fields.pos).toEqual({ x: 3, y: 2 });
+    expect(match.state.entities.m.fields.pos).toEqual({ x: 3, y: 2, z: 0 });
     expect(match.log.filter((entry) => entry.t === 'observe' && entry.report === 'leaving')).toEqual([]);
   });
 });
 
 describe('a behavior with no enemy in sight', () => {
-  const BOW = { id: 'bow', kind: 'weapon', fields: { name: 'Bow', ability: 'dex', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 80, longRange: 320 } };
+  const BOW = { id: 'bow', kind: 'weapon', fields: { name: 'Bow', dice: 1, die: 6, damageType: 'piercing', ranged: true, range: 80, longRange: 320 } };
 
   it.each(['sniper', 'skirmisher', 'medic'])('goes to where it last saw one, though it could shoot that far (%s)', (name) => {
     // a sees c across open ground, and then c is moved behind the wall: a still has a clear line to where c was.
@@ -467,7 +489,7 @@ describe('a behavior with no enemy in sight', () => {
       { id: 'c', seat: 'c', side: 'red', at: [4, 4], wields: ['sword'] },
     ], { walled: true, items: [BOW] }), 1, { rolls: [20, 1] });
     expect(agent(match)).toBe('a');
-    match.author('referee', [{ set: { id: 'c', field: 'pos', value: { x: 10, y: 2 } } }]);
+    match.author('referee', [{ set: { id: 'c', field: 'pos', value: { x: 10, y: 2, z: 0 } } }]);
     choose(match, 'a', 'endTurn');
     while (agent(match) !== 'a') idle(match);
     expect(reportsOf(match, 'contact').map((contact) => contact.key)).toEqual(['a']);

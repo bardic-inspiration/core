@@ -1,0 +1,35 @@
+# A test module above `combat` and `spellcraft`, with what a creature senses by a feature used as that feature would use
+# it. A creature has the features its `gifts` name. tests/dnd-sense-hooks.test.ts plays it.
+requires: [core, equipment, combat, magic, spellcraft]
+
+kinds:
+  creature:
+    fields:
+      gifts: { type: "list<string>", default: [] }
+    derived:
+      # Divine Sense
+      locatesType: { sources: { divine: "'feels' in self.gifts && t in ['celestial', 'fiend', 'undead'] ? 60 : 0" } }
+      # Holy Nimbus
+      inSunlight:
+        sources:
+          nimbus: >-
+            all.creature.exists(h, 'nimbus' in h.gifts && feetBetween(h.pos, h.takes, self.pos, self.takes) <= 10)
+
+intents:
+  senseAround:
+    actor: creature
+    gate: "reports.me[0].fields.able"
+    effects:
+      - set: { actor.gifts: "actor.gifts + ['feels']" }
+      - call: refresh
+        with: { who: actor }
+  # Stands for any feature aimed at a creature it knows of.
+  point:
+    actor: creature
+    params:
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate: "reports.me[0].fields.able"
+    effects: []
+
+menus:
+  turn: [senseAround, point]

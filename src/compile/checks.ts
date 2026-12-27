@@ -119,8 +119,44 @@ export function readsWholeCell(node: unknown, aliases: ReadonlySet<string> = new
   return ast.args !== undefined && readsWholeCell(ast.args, aliases);
 }
 
+/** Collects the name of every function a parsed CEL AST calls. */
+export function collectCalls(node: unknown, into: Set<string>): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectCalls(item, into);
+    return;
+  }
+  const ast = node as { op?: unknown; args?: unknown };
+  if (ast.op === 'call' && Array.isArray(ast.args) && typeof ast.args[0] === 'string') into.add(ast.args[0]);
+  if (ast.args !== undefined) collectCalls(ast.args, into);
+}
+
+/** Collects every name a parsed CEL AST reads that no macro in it binds. */
+export function collectFreeNames(node: unknown, into: Set<string>, bound: ReadonlySet<string> = new Set()): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectFreeNames(item, into, bound);
+    return;
+  }
+  const ast = node as { op?: unknown; args?: unknown };
+  if (ast.op === 'id' && typeof ast.args === 'string') {
+    if (!bound.has(ast.args)) into.add(ast.args);
+    return;
+  }
+  if (ast.op === 'rcall' && Array.isArray(ast.args) && ['bind', 'all', 'exists', 'exists_one', 'filter', 'map'].includes(ast.args[0] as string)) {
+    const [method, receiver, [variable, ...rest]] = ast.args as [string, unknown, { args?: unknown }[]];
+    const inner = new Set([...bound, String(variable?.args)]);
+    collectFreeNames(receiver, into, bound);
+    // What `cel.bind` binds a name to is outside the name's scope.
+    if (method === 'bind') collectFreeNames(rest.shift(), into, bound);
+    collectFreeNames(rest, into, inner);
+    return;
+  }
+  if (ast.args !== undefined) collectFreeNames(ast.args, into, bound);
+}
+
 /** Finds directed cycles in `graph`, returning each cycle as `[start, ..., start]`. */
-function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
+export function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][] {
   const color = new Map<string, 0 | 1 | 2>();
   const stack: string[] = [];
   const cycles: string[][] = [];
@@ -152,6 +188,7 @@ function findCycles(graph: ReadonlyMap<string, ReadonlySet<string>>): string[][]
 export function checkStatic(
   registry: Registry,
   derivedReads: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
+  initReads: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
   issue: Report,
 ): void {
   // 0. A ruleset with a `prompt` effect must declare at least one agent kind.
@@ -186,6 +223,18 @@ export function checkStatic(
     }
     for (const cycle of findCycles(graph)) {
       issue('cycle', `kinds.${kindName}.derived.${cycle[0]}`, `derived value cycle: ${cycle.join(' -> ')}`);
+    }
+  }
+
+  // A circle of `init`s, each read by the last, straight or through derived values: none of them can have a value first.
+  for (const [kindName, readsByField] of initReads) {
+    const derived = derivedReads.get(kindName);
+    const graph = new Map([...readsByField, ...(derived ?? [])].filter(([name]) => readsByField.has(name) || !registry.kinds.get(kindName)!.fields.has(name)));
+    for (const cycle of findCycles(graph)) {
+      const at = cycle.findIndex((name) => readsByField.has(name));
+      if (at < 0) continue;
+      const round = [...cycle.slice(at, -1), ...cycle.slice(0, at), cycle[at]];
+      issue('cycle', `kinds.${kindName}.fields.${cycle[at]}.init`, `init cycle: ${round.join(' -> ')}, so none of them can be worked out first`);
     }
   }
 
@@ -274,6 +323,34 @@ export function checkStatic(
     const procDone = findDone(proc.do);
     if (procDone) {
       issue('invalid', procDone, `"done" in procedure "${procName}" is reachable outside a repeat: true prompt`);
+    }
+  }
+
+  // What the flow reaches without passing through a repeating prompt: `done` there would have nothing to end.
+  const outside = new Set<string>();
+  const reached: { block: string; intent?: string; procedure?: string }[] = [{ block: 'flow' }];
+  const reachBlock = (block: string, from: { intent?: string; procedure?: string } = {}) => {
+    if (outside.has(block)) return;
+    outside.add(block);
+    reached.push({ block, ...from });
+  };
+  for (const { block, intent, procedure } of reached) {
+    walkBlock(block, (fx) => {
+      if (fx.op === 'call') reachBlock(registry.procedures.get(fx.procedure)!.do, { procedure: fx.procedure });
+      else if (fx.op === 'emit') for (const reaction of registry.signals.get(fx.signal)!.reactions) reachBlock(reaction.do);
+      else if (fx.op === 'prompt' && !fx.repeat) {
+        for (const offered of fx.offer) {
+          const spec = registry.intents.get(offered);
+          if (spec) reachBlock(spec.effects, { intent: offered });
+        }
+      }
+    });
+    // The checks above refuse one in the flow, in a reaction, in an intent no repeating prompt offers and in what those call.
+    const refused = intent !== undefined ? !repeatOfferedIntents.has(intent) : procedure === undefined || unsafeProcedures.has(procedure);
+    const stray = refused ? null : findDone(block);
+    if (stray) {
+      const what = intent !== undefined ? `intent "${intent}"` : `procedure "${procedure}"`;
+      issue('invalid', stray, `"done" in ${what} has no repeat: true prompt above it when a prompt that does not repeat leads to it from the flow`);
     }
   }
 

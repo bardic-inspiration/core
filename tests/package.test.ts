@@ -19,12 +19,16 @@ import {
   assertBrowserBundleClean,
   collectRuntimeDeps,
   expectedRecordedHash,
+  orcNotice,
+  SRD_ATTRIBUTION,
+  unwrapped,
+  validateNotices,
   validateTarballContents,
 } from '../scripts/package-check.ts';
 import { verifyReleaseVersion } from '../scripts/release-check.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'];
+const DOCUMENT_TYPES: DocumentType[] = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario', 'content', 'entityExport'];
 
 function walkFiles(dir: string): string[] {
   const out: string[] = [];
@@ -68,8 +72,8 @@ describe('package.json metadata and layout', () => {
     });
   });
 
-  it('ships only dist, schemas, docs, README.md, CHANGELOG.md, and LICENSE', () => {
-    expect(pkg.files).toEqual(['dist', 'schemas', 'docs', 'README.md', 'CHANGELOG.md', 'LICENSE']);
+  it('ships only dist, schemas, docs, README.md, CHANGELOG.md, LICENSE, and NOTICE.md', () => {
+    expect(pkg.files).toEqual(['dist', 'schemas', 'docs', 'README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE.md']);
   });
 
   it('keeps ajv in devDependencies and only runtime dependencies in dependencies', () => {
@@ -133,6 +137,7 @@ describe('package-check guards', () => {
     'README.md',
     'CHANGELOG.md',
     'LICENSE',
+    'NOTICE.md',
     'docs/api.md',
     'dist/index.js',
     'dist/index.d.ts',
@@ -151,9 +156,30 @@ describe('package-check guards', () => {
     expect(() => validateTarballContents(validTarball.filter((f) => f !== 'docs/api.md'))).toThrow(/missing docs/);
     expect(() => validateTarballContents([...validTarball, 'src/index.ts'])).toThrow(/must not contain/);
     expect(() => validateTarballContents([...validTarball, 'rulesets/checkers/ruleset.yaml'])).toThrow(/must not contain/);
-    expect(() => validateTarballContents([...validTarball, 'data/matches.jsonl'])).toThrow(/must not contain/);
+    expect(() => validateTarballContents([...validTarball, 'data/matches/checkers.jsonl'])).toThrow(/must not contain/);
     expect(() => validateTarballContents([...validTarball, 'dist/extra.js'])).toThrow(/missing declaration/);
     expect(() => validateTarballContents([...validTarball, 'dist/extra.ts'])).toThrow(/TypeScript source/);
+  });
+
+  it('refuses a package whose licensed text lacks its notice', () => {
+    const read = (file: string) => readFileSync(join(REPO_ROOT, file), 'utf8');
+    const files = [...validTarball, 'docs/rulesets/dnd-5e-2024.md', 'docs/rulesets/pathfinder-2e-slice.md'];
+    const without = (file: string, words: string) => (f: string) => (f === file ? read(f).replace(words, '') : read(f));
+    expect(() => validateTarballContents(validTarball.filter((f) => f !== 'NOTICE.md'))).toThrow(/NOTICE\.md/);
+    expect(() => validateNotices(files, read)).not.toThrow();
+    for (const file of ['README.md', 'NOTICE.md', 'docs/rulesets/dnd-5e-2024.md']) {
+      expect(() => validateNotices(files, without(file, 'https://www.dndbeyond.com/srd')), file).toThrow(/attribution of the SRD/);
+    }
+    expect(() => validateNotices(files, without('docs/rulesets/pathfinder-2e-slice.md', 'Logan Bonner'))).toThrow(/ORC Notice/);
+    expect(() => validateNotices(files, without('NOTICE.md', '**Attribution:**'))).toThrow(/Attribution/);
+  });
+
+  it('has the same notices in the rulesets, which are not in the package', () => {
+    const read = (file: string) => unwrapped(readFileSync(join(REPO_ROOT, 'rulesets', file), 'utf8'));
+    for (const file of ['ruleset.yaml', 'ledger.yaml', 'content/heroes.yaml']) {
+      expect(read(`dnd-5e-2024/${file}`), file).toContain(SRD_ATTRIBUTION);
+    }
+    expect(read('pathfinder-2e-slice/ORC-NOTICE.md')).toContain(orcNotice(readFileSync(join(REPO_ROOT, 'NOTICE.md'), 'utf8')));
   });
 
   it('checks browser bundles for new Function, eval, require, and node: built-ins (INV-5)', () => {
@@ -210,9 +236,9 @@ describe('package-check guards', () => {
   });
 
   it('throws when expectedRecordedHash cannot find the matches file or scenario record', () => {
-    expect(expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1)).toMatch(/^[0-9a-f]{8}$/);
-    expect(() => expectedRecordedHash('dnd-5e-2024-slice', 'no-such-scenario', 1)).toThrow(/no recorded match/);
-    expect(() => expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1, '/nonexistent/matches.jsonl')).toThrow(/missing/);
+    expect(expectedRecordedHash('dnd-5e-2024', 'worg-vs-scout', 1)).toMatch(/^[0-9a-f]{8}$/);
+    expect(() => expectedRecordedHash('dnd-5e-2024', 'no-such-scenario', 1)).toThrow(/no recorded match/);
+    expect(() => expectedRecordedHash('dnd-5e-2024', 'worg-vs-scout', 1, '/nonexistent/matches')).toThrow(/missing/);
   });
 
   it('enforces Node >=22.6 for repository scripts while allowing >=22 for consumers', () => {

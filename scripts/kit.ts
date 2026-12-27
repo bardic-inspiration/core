@@ -15,6 +15,12 @@ const HEADER = [
   '// Run `npm run kit` to regenerate after changing kit/patterns.yaml.',
 ].join('\n');
 
+/**
+ * A pattern may take a whole map as an argument, so its body has a placeholder where a `KitDoc` has a map. The map is
+ * checked once it is there, as all a pattern emits is; here only the placeholder is let past the type.
+ */
+const wholeMaps = (json: string): string => json.replace(/^( *"(?:let|with)": "\$\{\w+\}")/gm, '$1 as never');
+
 /** Renders `src/kit.ts` from the YAML kit document at `source`. */
 export function generateKit(source: string = KIT_SOURCE): string {
   const doc = parse(readFileSync(source, 'utf8'));
@@ -24,7 +30,7 @@ export function generateKit(source: string = KIT_SOURCE): string {
     "import type { KitDoc } from './format.ts';",
     '',
     '/** The standard pattern kit from `kit/patterns.yaml`, as parsed data. */',
-    `export const standardKit: KitDoc = ${JSON.stringify(doc, null, 2)};`,
+    `export const standardKit: KitDoc = ${wholeMaps(JSON.stringify(doc, null, 2))};`,
     '',
   ].join('\n');
 }

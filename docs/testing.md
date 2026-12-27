@@ -24,7 +24,7 @@ it can't talk its way past.
   rulesets (such as the tick fixture) are in `tests/fixtures/`.
 - The shipped rulesets under `rulesets/` are test data too. `npm run check`
   compiles every one, loads every map and scenario, plays every scenario, and
-  compares play with the recorded matches in `data/` before the tests run
+  compares play with the recorded matches in `data/`, beside the tests
   ([`scripts/check.ts`](../scripts/check.ts)).
 - A golden hash or a recorded match is never updated to hide a disclosure:
   regenerate one only for a change in play that was meant.
@@ -32,6 +32,41 @@ it can't talk its way past.
   empty", not "test_parse_2".
 - Shared test data lives in one fixtures directory. For each surface, provide
   a **minimal**, a **typical**, and a **maxed-out** case.
+
+## What a run costs
+
+Playing matches takes most of the time, and loading and compiling the big
+rulesets most of the rest. GitHub splits a run into
+[shares](ci.md#shares). Five things keep a run short, and
+[`vitest.config.ts`](../vitest.config.ts) sets the last four:
+
+- **A ruleset is loaded through [`src/load.ts`](../src/load.ts).**
+  `loadRuleset` and `readContent` compile and load each one once in a worker and
+  share it, so its cost doesn't grow with the number of test files. What is
+  shared is read, never changed: the ruleset's document is frozen, and a test
+  that needs other rules compiles its own (`compileWith`, or `withModule` in
+  [`tests/dnd-table.ts`](../tests/dnd-table.ts)).
+- **Test files that run in one worker share their modules.** A file must
+  leave nothing behind that another could notice: no global, no changed
+  prototype. A file that replaces a module, a global or the clock with `vi` is
+  found by its text and runs in a worker of its own.
+- **Long files start first.** A run can't be shorter than its longest
+  file. Split a file that takes more than about a minute into files that run
+  side by side, as the `determinism-*.test.ts` files do with the cases in
+  [`tests/determinism.ts`](../tests/determinism.ts), and give the long ones
+  their seconds in [`tests/sequencer.ts`](../tests/sequencer.ts), which orders
+  them and weighs the shares by them.
+- **A file that starts threads or processes of its own** (`node`, `batch`,
+  `batch-stats`) runs after the rest, one at a time: beside a worker on every
+  core it is starved, and its cases take several times as long.
+- **The tests use every core**, so on a machine with four, four workers hold
+  what one does. One 5e ruleset takes about 90 MB, and
+  [`tests/heap.ts`](../tests/heap.ts) keeps a worker's garbage to half of what
+  it has in use. A file that compiles its own rulesets lets each go when it is
+  done with it.
+
+A case that needs a match another case of its file has played can read that
+one. A case that compares two plays of a seed plays it again.
 
 ## Deterministic, always
 
@@ -44,6 +79,46 @@ it can't talk its way past.
   to `Match`, `playMatch`, or `replay` and inspect `tracker.report().uncovered`
   ([`api.md`](api.md) "Rule coverage").
 - A flaky test is a defect to fix, not a reason to re-run CI until it passes.
+
+## Random matches of 5e
+
+`npm run wild` plays 300 random matches of 5e by [`tests/dnd-wild.ts`](../tests/dnd-wild.ts), and exits 1 if one threw.
+It takes some forty minutes on four cores, so it is run by hand: before a release, and after a change to how 5e's turns, forms
+or lasting effects work. `npm run wild -- --from 17 --matches 1 --watch` plays one of them again and prints each choice.
+
+- **Who plays:** a character of each class in turn, at levels 1, 5, 11 and 20, a mage with 14 random spells and three
+  feats, each stat block in turn, two monsters and a hero, with random magic items on three of them. Their seats choose
+  at random, and the GM now and then lets time or a rest go by.
+- **What it looks for:** each intent on offer is also tried on a copy of the match, up to four times. A choice that stops
+  the match is a fault, and so is a creature that is asked a hundred times in a row with no turn to end. A choice after
+  which only its cost has changed is printed at the end, as an offer that did nothing.
+- **What it lets do nothing:** the list below.
+
+[`tests/dnd-ended.ts`](../tests/dnd-ended.ts) looks for what is left on offer after something has ended. It uses a spell,
+an item, a stat block or a class's features, ends it in every way that something ends (time, its caster, Dispel Magic,
+Banishment, death, an Antimagic Field, another form, being dropped), and takes whatever is still offered. `npm run ended`
+does so with every spell, item and stat block and each class at level 20, in some five minutes on four cores, and exits 1
+where it finds a fault. Run it after a change to a module that others of 5e build on, such as `combat`, `magic`, `gear`
+or `lasting`, and with a new class or batch of spells, items or monsters. `npm run ended -- flame-blade` does one.
+`check` holds a share to it (`tests/dnd-ended-*.test.ts`): each that was once at fault, one of each kind, and a part of
+each class.
+
+**What they let by, and why:**
+
+| Let by | Why |
+|---|---|
+| Shaking a sleeper awake, binding a creature, commanding a Reaction, compelling a direction | Whether it can work isn't told, or may have changed since. |
+| A breath, a charge, the attack of Conjure Fey's spirit, Detect Magic's look for auras, Mage Hand | They may find nobody, or nothing. |
+| Holding an item out, using a tool | The other may refuse, and the GM says what comes of a tool. |
+| A Celestial steed's touch | The edge of an Antimagic Field isn't told. |
+| Water Walk's dip where there is no liquid | A fault left as it is: it does nothing and costs nothing. |
+| Escaping, bursting or undoing a bond after what made it is gone | The bond is still there. |
+| Casting a spell again, dismissing it, or finishing a long casting | The spell is still known. |
+| Attacking with, drawing, stowing or binding with a magic thing in an Antimagic Field | It is still a weapon or a chain. |
+| What is on offer straight after a referee's ruling at a creature's own turn | It learns of it at the next thing it does. A throw there is still a fault. |
+| The fourth choice and on of one intent at one decision | Time. The first three of each are tried. |
+
+The names are in `VAIN` and `STAYS` in the two files.
 
 ## Reconstruction
 
@@ -116,11 +191,13 @@ The pairs that ship:
 |---|---|---|
 | [`battleship.test.ts`](../tests/battleship.test.ts) | A ship under the square or none; one ship under it or another, sinking neither; a second hit that sinks a ship or strikes another | The same ordered targets, scores and refusals before the shot, and one `hit` field at it; nothing that tells the ships apart, through every later request. At the hit that sinks a ship, its squares, told to the shooter alone. Controls: a report naming the ship, a count that moves only on a hit. |
 | [`spell-pair.test.ts`](../tests/spell-pair.test.ts) | A charm at a disguised dragon, or at a humanoid who saves | The same offer, slot spent, die rolled, report and next request; the log names the immunity and the save. |
+| [`pathfinder.test.ts`](../tests/pathfinder.test.ts) | A foe's Hit Points, its Reactive Strike, its shield's Hardness; a reaction spent or kept | Equal requests and scores. Control: where the foe stands. |
 | [`junkyard-pair.test.ts`](../tests/junkyard-pair.test.ts) | A rival machine's brain | Equal requests for the other seat; the brain's own seat is told it, which is the control. |
 | [`stolen-sword.test.ts`](../tests/stolen-sword.test.ts) | Each row of the [six distinctions](architecture.md#fact-event-observation-memory-inference-choice) alone, and testimony gated on recall | What the guard is given changes only where its row says; two forks keep their own evidence. |
 | [`familiar.test.ts`](../tests/familiar.test.ts) | A trap the familiar sees or none, and its route; a change of seat; two scouts' behaviors | The wizard's requests are equal until a warning; evidence moves with the familiar ([Who is behind a seat](decisions.md#who-is-behind-a-seat)). |
 | [`recognition.test.ts`](../tests/recognition.test.ts) | One masked stranger or two | The same, until a report reuses a key. |
 | [`public-kinds.test.ts`](../tests/public-kinds.test.ts) "ids that core assigns to a public entity" | A hidden creature made or not | The next public entity's id and place in its list are the same. |
+| [`catalogue.test.ts`](../tests/catalogue.test.ts), [`dnd-told.test.ts`](../tests/dnd-told.test.ts) "what an unseen enemy carries" | What an enemy nobody has seen use it carries, knows or can turn into | The same request, scores, views and explanations, until a report names the entry. |
 
 ## Tests that guard invariants
 
@@ -209,60 +286,61 @@ about an afternoon.
 6. Save the counts as JSON from a script in the repo, with the date and
    commit, so the next round can rerun it.
 
-#### Worked example: the five shipped rulesets
+#### Worked example: the shipped rulesets
 
 Counted by [`scripts/count-mechanics.ts`](../scripts/count-mechanics.ts) on
-2026-12-22, for the ruleset versions in the table. Run it with
+2026-12-26, for the ruleset versions in the table. Run it with
 `node --experimental-strip-types --no-warnings scripts/count-mechanics.ts`.
 
 How it counts:
 
 - **Written** is the number of entries of the kinds in step 2 in the
-  ruleset's own `ruleset.yaml` (parsed with `yaml`). Extensions, behavior
-  sets, maps and scenarios are not counted.
-- **Composed** is the compiled count (`loadProject`, standard kit, no
-  extensions) minus the written count, for each kind of entry. A ruleset with
-  no `uses:` composes 0, which the script's output shows for three of the five.
+  ruleset's own `ruleset.yaml` and modules. Extensions, behavior sets, maps,
+  content and scenarios are not counted, and neither are globals.
+- **Composed** is the compiled count (standard kit, no extensions) minus the
+  written count, for each kind of entry.
 - **By hand** is a short list in the script: the written entries that spell
   out what a pattern emits, each named. It is a judgement from reading the
-  files for the six patterns' shapes (`pool`, `budget`, `check`, `duration`,
-  `slots`, `stacking`), not a computation. Someone else could judge a
-  different entry to be a pattern's shape; the list is there to be disputed.
-  Those entries are taken out of Declared.
-- **Core change** cannot be counted from a ruleset's files. It is listed
-  below by name, from the history, not counted.
+  files, not a computation, and the list is there to be disputed. Those
+  entries are taken out of Declared.
+- **Core change** cannot be counted from a ruleset's files. It is named
+  below, not counted.
 
 | Ruleset @ version | Declared | Composed | By hand | Total |
 |---|---|---|---|---|
-| battleship@0.2.1 | 14 | 0 | 0 | 14 |
-| checkers@0.4.0 | 15 | 0 | 0 | 15 |
-| dnd-5e-2024-slice@0.6.2 | 141 | 29 | 0 | 170 |
-| holdem@0.5.1 | 41 | 0 | 0 | 41 |
-| junkyard@0.5.1 | 65 | 8 | 2 | 75 |
-| **All five** | **276** | **37** | **2** | **315** |
+| battleship@0.3.0 | 15 | 0 | 0 | 15 |
+| checkers@0.5.0 | 9 | 12 | 0 | 21 |
+| chess@0.1.2 | 17 | 12 | 0 | 29 |
+| dnd-5e-2024@0.22.0 | 5103 | 24 | 0 | 5127 |
+| gin-rummy@0.1.2 | 35 | 5 | 0 | 40 |
+| holdem@0.7.0 | 8 | 40 | 0 | 48 |
+| international-draughts@0.1.2 | 10 | 12 | 0 | 22 |
+| junkyard@0.5.2 | 62 | 11 | 2 | 75 |
+| pathfinder-2e-slice@0.2.0 | 115 | 14 | 0 | 129 |
+| seven-card-stud@0.2.0 | 17 | 45 | 0 | 62 |
+| spades@0.2.0 | 29 | 5 | 0 | 34 |
+| **All eleven** | **5420** | **180** | **2** | **5602** |
+| **All but 5e** | **317** | **156** | **2** | **475** |
 
 What the table does and does not say:
 
-- Two rulesets use the kit: the 5e slice (10 `uses:` entries, 29 composed
-  mechanics) and the junkyard (2 entries, 8 composed: its `charge` pool and its
-  `armor` stacking). The junkyard declares the pool's field again to make it
-  public, so that field counts as declared.
-- The junkyard writes its slots by hand (`mounts` and the check on it, 2). The
+- Ten of the eleven use the kit. Outside 5e the patterns made 156 of 475
+  mechanics (33%). The patterns were drawn from these rulesets, so this
+  measures what they share, not what the kit gives a game it has not seen.
+- 5e is 92% of the mechanics counted, and nearly all of it is declared: a class
+  feature, a spell with a rule of its own or a monster's action is written once,
+  for one game. Read the other ten apart from it.
+- The junkyard writes its slots by hand (`mounts` and the check on it). The
   `slots` pattern makes a relation, and an agent cannot read one
-  ([`format.md`](format.md) "Patterns"). Of the 39 mechanics
-  that have a pattern's shape (37 composed, 2 by hand), the patterns made 37.
-  That is the whole case for or against the kit in this set, from two
-  rulesets.
+  ([`format.md`](format.md) "Patterns").
+- By hand counts only what an existing pattern could have made. The Pathfinder
+  slice and 5e both write lasting effects and damage in a shape that no
+  pattern makes, and those count as declared.
 - One core change is named: public kinds, which Checkers needed (every piece
-  is public, and an offer reads the board directly; #137). This round did not
-  audit whether any other core change was driven by a ruleset, so the Core change bucket is
-  not a complete count, and no fraction "without a new primitive" is claimed
-  for this set.
-- Declared dominates (276 of 315), but most of it was never a candidate for a
-  pattern: intents, procedures and reports are written per game. The counts
-  say how the five were written, not how much of an unseen game would be.
-- The five are the baseline. The next round selects a larger, disjoint set
-  of rulesets, counts it the same way, and compares.
+  is public, and an offer reads the board directly; #137). No other core change
+  has been audited, so no fraction "without a new primitive" is claimed.
+- These rulesets are the baseline. The next round selects a disjoint set,
+  counts it the same way, and compares.
 
 ### 2. An AI author on unseen rules
 
@@ -341,11 +419,10 @@ would settle. A round is recorded as above, and none of them gates a release.
 
 | Experiment | What a round would settle |
 |---|---|
-| **Composing, next round.** Select a larger set of rulesets disjoint from the five, count it the way the worked example does, and compare ([above](#worked-example-the-five-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's six patterns serve them or only the 5e slice; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
-| **Composing, the core-change bucket.** Audit every core change of the plan for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
+| **Composing, next round.** Select a larger set of rulesets disjoint from those counted, count it the way the worked example does, and compare ([above](#worked-example-the-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's patterns serve them or only the rulesets they were drawn from; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
+| **Composing, the core-change bucket.** Audit every core change since format 4 for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
 | **Authoring.** Run each arm on cases with independent tests ([2](#2-an-ai-author-on-unseen-rules)); no arm has been run. | Whether an AI author needs fewer corrections with core than with a general-purpose tool, and how often a ruleset compiles and still plays wrongly. |
 | **Reading.** Run a reader through a trace ([3](#3-a-human-reader-checking-a-result)); no reader has been run. | Whether a person can say from the declarations alone who learns what and when, and which kinds of difference (offer, report, state, end, roll use) they miss. |
-| **Legality that looks ahead.** Write flying kings, castling, en passant and a choice of promotion as format 4 documents; the open question is in [`SPEC.md`](../SPEC.md) "Open questions". | Whether the rules' existing expressions and effects reach them, or the language needs a shared, parametrized expression. |
 
 ## Checking by hand
 

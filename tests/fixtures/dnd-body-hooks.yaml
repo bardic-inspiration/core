@@ -1,0 +1,52 @@
+# A test module above `combat`, with what may change a creature's body and how it moves used as a monster's trait or a class
+# feature would use it. A creature has the features its `gifts` name. tests/dnd-body-hooks.test.ts plays it.
+requires: [core, equipment, combat, magic]
+
+kinds:
+  creature:
+    fields:
+      gifts: { type: "list<string>", default: [] }
+      forms: { type: list<guise>, default: [], doc: What it may shape-shift to resemble. }
+    derived:
+      # Flyby
+      quietBy: { sources: { flyby: "m == 'fly' && 'flyby' in self.gifts" } }
+      # Darkvision unimpeded by magical Darkness
+      gloomSight: { sources: { devil: "'devil' in self.gifts ? self.curDarkvision : 0" } }
+      # A Swarm
+      barsTempHp: { sources: { swarm: "'swarm' in self.gifts" } }
+      # Self-Restoration
+      fasts: { sources: { restored: "'fasting' in self.gifts" } }
+
+reactions:
+  # Reliable Talent
+  - on: d20.rolled
+    when: "test == 'check' && 'reliable' in roller.gifts && game.tool != '' && roller.ownTools.exists(t, string(t) == game.tool)"
+    do:
+      - let: { first: "max(first, 10)", second: "mode == 0 ? second : max(second, 10)" }
+
+intents:
+  # Shape-Shift
+  shapeShift:
+    actor: creature
+    params:
+      into: { type: guise, in: "reports.me.size() > 0 ? all.guise : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: takeGuise
+        with: { creature: actor, guise: into }
+        as: { taken: taken }
+      - call: refresh
+        with: { who: actor }
+  trueForm:
+    actor: creature
+    gate: "reports.me[0].fields.able && reports.me[0].fields.action > 0"
+    effects:
+      - set: { actor.action: "actor.action - 1" }
+      - call: endGuise
+        with: { creature: actor }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [shapeShift, trueForm]

@@ -9,7 +9,7 @@
 # while the match runs.
 format: 4
 scenario: { id: yard, title: The yard }
-ruleset: { id: junkyard, version: 0.5.1 }
+ruleset: { id: junkyard, version: 0.5.2 }
 
 seats:
   rust: { behavior: wired }

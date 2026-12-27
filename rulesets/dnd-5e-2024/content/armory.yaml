@@ -1,0 +1,62 @@
+# Everything a shop has of the SRD's weapons and armor, for a scenario that builds a character: what it starts with, buys,
+# and may choose the mastery of.
+format: 4
+content: { id: armory, version: 0.1.0, title: Armory }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+entries:
+  armory:
+    kind: catalogue
+    fields: { name: Armory }
+    links:
+      - { rel: offersWeapons, to: club }
+      - { rel: offersWeapons, to: dagger }
+      - { rel: offersWeapons, to: greatclub }
+      - { rel: offersWeapons, to: handaxe }
+      - { rel: offersWeapons, to: javelin }
+      - { rel: offersWeapons, to: light-hammer }
+      - { rel: offersWeapons, to: mace }
+      - { rel: offersWeapons, to: quarterstaff }
+      - { rel: offersWeapons, to: sickle }
+      - { rel: offersWeapons, to: spear }
+      - { rel: offersWeapons, to: dart }
+      - { rel: offersWeapons, to: light-crossbow }
+      - { rel: offersWeapons, to: shortbow }
+      - { rel: offersWeapons, to: sling }
+      - { rel: offersWeapons, to: battleaxe }
+      - { rel: offersWeapons, to: flail }
+      - { rel: offersWeapons, to: glaive }
+      - { rel: offersWeapons, to: greataxe }
+      - { rel: offersWeapons, to: greatsword }
+      - { rel: offersWeapons, to: halberd }
+      - { rel: offersWeapons, to: lance }
+      - { rel: offersWeapons, to: longsword }
+      - { rel: offersWeapons, to: maul }
+      - { rel: offersWeapons, to: morningstar }
+      - { rel: offersWeapons, to: pike }
+      - { rel: offersWeapons, to: rapier }
+      - { rel: offersWeapons, to: scimitar }
+      - { rel: offersWeapons, to: shortsword }
+      - { rel: offersWeapons, to: trident }
+      - { rel: offersWeapons, to: warhammer }
+      - { rel: offersWeapons, to: war-pick }
+      - { rel: offersWeapons, to: whip }
+      - { rel: offersWeapons, to: blowgun }
+      - { rel: offersWeapons, to: hand-crossbow }
+      - { rel: offersWeapons, to: heavy-crossbow }
+      - { rel: offersWeapons, to: longbow }
+      - { rel: offersWeapons, to: musket }
+      - { rel: offersWeapons, to: pistol }
+      - { rel: offersWeapons, to: torch }
+      - { rel: offersArmor, to: padded-armor }
+      - { rel: offersArmor, to: leather }
+      - { rel: offersArmor, to: studded-leather }
+      - { rel: offersArmor, to: hide-armor }
+      - { rel: offersArmor, to: chain-shirt }
+      - { rel: offersArmor, to: scale-mail }
+      - { rel: offersArmor, to: breastplate }
+      - { rel: offersArmor, to: half-plate }
+      - { rel: offersArmor, to: ring-mail }
+      - { rel: offersArmor, to: chain-mail }
+      - { rel: offersArmor, to: splint-armor }
+      - { rel: offersArmor, to: plate-armor }
+      - { rel: offersArmor, to: shield-armor }

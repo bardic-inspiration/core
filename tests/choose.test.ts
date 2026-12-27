@@ -314,7 +314,7 @@ describe('registry.tables', () => {
   });
 
   it('exposes shipped ruleset tables as plain Values', () => {
-    const dnd = loadRuleset('dnd-5e-2024-slice');
+    const dnd = loadRuleset('dnd-5e-2024');
     expect(dnd.tables.hitDie).toEqual({ tiny: 4, small: 6, medium: 8, large: 10, huge: 12, gargantuan: 20 });
     expect((dnd.tables.proficiencyByCr as Record<string, number>)['1/2']).toBe(2);
 

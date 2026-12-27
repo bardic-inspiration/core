@@ -196,6 +196,14 @@ describe('the public map', () => {
     expect(refusal(() => compile((d) => { delete d.space.blocksMove; d.intents.trust.gate = 'neighbors(reports.here[0].fields.at).size() > 0'; }))).toBe('');
   });
 
+  it('refuses a space rule that does not parse with every other fault, at its own path', () => {
+    for (const rule of ['blocksMove', 'blocksSight']) {
+      const found = refusal(() => compile((d) => { d.space[rule] = 'cell.rock ||'; d.intents.trust.gate = 'nobody'; }));
+      expect(found).toMatch(new RegExp(`space\\.${rule}: `));
+      expect(found).toMatch(/intents\.trust\.gate/);
+    }
+  });
+
   it('refuses a cell whose type is lost, so that its layers cannot be named', () => {
     const here = 'cellAt(reports.here[0].fields.at)';
     for (const gate of [

@@ -1,0 +1,27 @@
+# Scores for the Paladin's intents, laid over the default set.
+format: 4
+behaviorSet: { id: paladin }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      layOnHands: "!friend(target) ? -5 : down(target) ? 880 : bloodied(target) ? 100 : -1"
+      liftNext: -1
+      liftNoMore: 1
+      # Itself, what it lacks. One that is down, enough to stand. Another, half of what is left, since it isn't told how much that one lacks.
+      pour: >-
+        cel.bind(c, reports.cleansing[0].fields,
+          amount == (c.who == reports.known[0].fields.self ? min(c.left, reports.known[0].fields.hpMax - reports.me[0].fields.hp) : max(1, ceilDiv(c.left, 2))) ? 10 : 0)
+      divineSense: -1
+      abjureFoes: "seen().filter(f, gap(reports.me[0].fields.pos, f) <= 60).size() >= 2 ? 100 : -1"
+      abjure: 10
+      abjureNoMore: 0
+      # For the weapon it fights with, as it closes in.
+      sacredWeapon: "seen().size() > 0 && near(reports.me[0].fields.pos) <= 30 && weapon.id in reports.me[0].fields.held ? 200 : -1"
+      sacredRadiance: -1
+      endSacredWeapon: -1
+      holyNimbus: "seen().size() > 0 ? 1100 : -1"
+      restoreHolyNimbus: -1
+      endHolyNimbus: -1
+      chooseAura: -1

@@ -9,7 +9,8 @@ import type { ValueType } from '../types.ts';
 import { showType } from '../types.ts';
 import { produce } from 'immer';
 import type { Ground } from './map.ts';
-import type { State, Value } from './state.ts';
+import { textKey, type GroundAnswers } from '../compile/memo.ts';
+import { idsOf, type State, type Value } from './state.ts';
 
 /** What stays fixed for a whole match: the space, its host, and the seats. */
 export interface World {
@@ -24,6 +25,12 @@ export interface World {
 interface Handle {
   id: string;
 }
+
+/**
+ * The lists of cells that state holds, as expressions see them. An area's cells are read again after every write to the
+ * ground, and a frozen list never changes, so each is made once, for as long as something holds it.
+ */
+const storedCells = new WeakMap<Value[], Cell[]>();
 
 /** Converts a CEL result into a stored value. Needs no type: the shapes are distinct. */
 export function dehydrate(value: unknown): Value {
@@ -101,15 +108,44 @@ export interface DerivedCache {
   byDep: Map<string, Set<string>>;
 }
 
-function containsRef(type: ValueType): boolean {
+/** Whether a value of this type can hold an entity. */
+export function containsRef(type: ValueType): boolean {
   if (type.k === 'ref') return true;
   if (type.k === 'list') return containsRef(type.of);
   if (type.k === 'map') return containsRef(type.val);
   return false;
 }
 
+/** What was read of the state: one dependency, or the finished list of them for something worked out. */
+export type Reads = string | Set<string>;
+
+export const globalDep = (name: string): string => `g:${name}`;
+export const kindDep = (kind: string): string => `k:${kind}`;
+export const fieldDep = (id: string, name: string): string => `f:${id}\u0000${name}`;
+export const relationDep = (rel: string, side: 'from' | 'to', id: string): string => `r:${rel}\u0000${side}\u0000${id}`;
+
 /** The dependency a read of what `agent` holds or recalls of `report` records. */
 export const experienceDep = (agent: string, report: string): string => `x:${agent}\u0000${report}`;
+
+/** The dependency a function that reads the ground records, whichever cells it read. */
+export const GROUND_DEP = 'm:';
+
+/** What an evaluation being tracked has read, and the finished lists of reads already added to it. */
+interface Tracker {
+  deps: Set<string>;
+  added: Set<Set<string>>;
+}
+
+/** A read of a field of an entity being made, whose `init` has not been worked out yet. `instantiate` works it out first and asks again. */
+export class NotYet extends RuleError {
+  readonly entity: string;
+  readonly field: string;
+  constructor(entity: string, kind: string, field: string) {
+    super('missing', `${kind}.${field} of "${entity}" has no value yet`);
+    this.entity = entity;
+    this.field = field;
+  }
+}
 
 export class Session {
   private readonly derived: Map<string, DerivedEntry>;
@@ -117,13 +153,17 @@ export class Session {
   private readonly computing = new Set<string>();
   private readonly handles = new Map<string, Handle>();
   private readonly globals: Record<string, unknown>;
-  private depTracker: Set<string> | null = null;
+  private tracker: Tracker | null = null;
   readonly registry: Registry;
   readonly state: State;
   readonly world: World;
   /** The agent entity id whose view this is. Absent: the session sees everything, as the rules do. */
   readonly viewer?: string;
   private unfiltered: Session | null = null;
+  /** What each function that reads the state gave here, by its arguments, and what it read to give it. */
+  private readonly calls = new Map<object, Map<string, { value: unknown; deps: Set<string> }>>();
+  /** What the functions that read only the map gave on this state's ground, once one is asked. */
+  groundAnswers?: GroundAnswers;
 
   constructor(registry: Registry, state: State, world: World, viewer?: string, derivedCache?: DerivedCache) {
     this.registry = registry;
@@ -137,18 +177,47 @@ export class Session {
 
   /** Records a state read dependency when an evaluation is being tracked. */
   noteDep(dep: string): void {
-    this.depTracker?.add(dep);
+    this.tracker?.deps.add(dep);
+  }
+
+  /** Records every read of something worked out before. Its list no longer grows, so one evaluation adds it once however often it asks. */
+  private noteAll(deps: Set<string>): void {
+    if (!this.tracker || this.tracker.added.has(deps)) return;
+    this.tracker.added.add(deps);
+    for (const dep of deps) this.tracker.deps.add(dep);
+  }
+
+  /** Records what something read before had read. */
+  note(reads: Reads): void {
+    if (typeof reads === 'string') this.noteDep(reads);
+    else this.noteAll(reads);
   }
 
   /** Evaluates an expression while recording all state read dependencies into `deps`. */
   evalTracked(compiled: Compiled, vars: Record<string, unknown>, deps: Set<string>): unknown {
-    const prev = this.depTracker;
-    this.depTracker = deps;
+    return this.tracking(deps, () => this.eval(compiled, vars));
+  }
+
+  /** Runs `run`, adding every state read it makes to `deps`, and all of `deps` to whatever tracks this one. */
+  tracking<T>(deps: Set<string>, run: () => T): T {
+    const outer = this.tracker;
+    this.tracker = { deps, added: new Set() };
     try {
-      return this.eval(compiled, vars);
+      return run();
     } finally {
-      this.depTracker = prev;
-      if (prev) for (const d of deps) prev.add(d);
+      this.tracker = outer;
+      if (outer) for (const dep of deps) outer.deps.add(dep);
+    }
+  }
+
+  /** Runs `run` with no state read recorded: the caller records what stands for all of them. */
+  untracked<T>(run: () => T): T {
+    const outer = this.tracker;
+    this.tracker = null;
+    try {
+      return run();
+    } finally {
+      this.tracker = outer;
     }
   }
 
@@ -234,12 +303,22 @@ export class Session {
     return false;
   }
 
+  /** The variables every expression has, as a new scope to add others to. */
+  scope(): Record<string, unknown> {
+    return { ...this.globals };
+  }
+
   /** Evaluates an expression with the given (already hydrated) variables. */
   eval(compiled: Compiled, vars: Record<string, unknown> = {}): unknown {
+    return this.evalIn(compiled, { ...this.globals, ...vars });
+  }
+
+  /** Evaluates an expression in a scope made with `scope`, which several can share. */
+  evalIn(compiled: Compiled, scope: Record<string, unknown>): unknown {
     const previous = this.registry.active;
     this.registry.active = this;
     try {
-      return compiled.run({ ...this.globals, ...vars });
+      return compiled.run(scope);
     } catch (error) {
       if (error instanceof RuleError) throw error;
       const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
@@ -258,7 +337,13 @@ export class Session {
         return new Cell(BigInt(cell.x), BigInt(cell.y), cell.z === undefined ? undefined : BigInt(cell.z));
       }
       case 'ref': return this.handle(value as string, type.kind);
-      case 'list': return (value as Value[]).map((item) => this.hydrate(item, type.of));
+      case 'list': {
+        const items = value as Value[];
+        if (type.of.k !== 'cell' || !Object.isFrozen(items)) return items.map((item) => this.hydrate(item, type.of));
+        let cells = storedCells.get(items);
+        if (!cells) storedCells.set(items, cells = items.map((item) => this.hydrate(item, type.of) as Cell));
+        return cells;
+      }
       case 'map':
         return new Map(Object.entries(value as Record<string, Value>).map(([key, item]) => [key, this.hydrate(item, type.val)]));
       default: return value;
@@ -275,14 +360,13 @@ export class Session {
   }
 
   entitiesOf(kind: string): Handle[] {
-    this.noteDep(`k:${kind}`);
-    return Object.entries(this.state.entities)
-      .filter(([id, entity]) => entity.kind === kind && (this.viewer === undefined || this.entityVisible(this.viewer, id)))
-      .map(([id]) => this.handle(id, kind));
+    this.noteDep(kindDep(kind));
+    const ids = idsOf(this.state, kind);
+    return (this.viewer === undefined ? ids : ids.filter((id) => this.entityVisible(this.viewer!, id))).map((id) => this.handle(id, kind));
   }
 
   readGlobal(name: string): unknown {
-    this.noteDep(`g:${name}`);
+    this.noteDep(globalDep(name));
     const spec = this.registry.globals.get(name)!;
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec)) {
       throw new RuleError('hidden', `game.${name} is hidden from agent "${this.viewer}"`);
@@ -291,7 +375,7 @@ export class Session {
   }
 
   readField(id: string, kind: KindSpec, name: string): unknown {
-    this.noteDep(`f:${id}\u0000${name}`);
+    this.noteDep(fieldDep(id, name));
     const entity = this.state.entities[id];
     if (!entity) throw new RuleError('missing', `${kind.name} "${id}" no longer exists`);
     if (this.viewer !== undefined && !this.entityVisible(this.viewer, id)) {
@@ -301,7 +385,9 @@ export class Session {
     if (this.viewer !== undefined && !this.visibleTo(this.viewer, spec, id, kind.name)) {
       throw new RuleError('hidden', `${kind.name}.${name} of "${id}" is hidden from agent "${this.viewer}"`);
     }
-    return this.hydrate(entity.fields[name], spec.type);
+    const value = entity.fields[name];
+    if (value === undefined && spec.init) throw new NotYet(id, kind.name, name);
+    return this.hydrate(value, spec.type);
   }
 
   readDerived(id: string, kind: KindSpec, name: string): unknown {
@@ -310,7 +396,7 @@ export class Session {
     const spec = kind.derived.get(name)!;
     const cached = this.derived.get(key);
     if (cached) {
-      if (this.depTracker) for (const d of cached.deps) this.depTracker.add(d);
+      this.noteAll(cached.deps);
       // A traced reader is shown the host calls the value was computed from, cached or not.
       if (outer && cached.calls) outer.push(...cached.calls);
       return cached.rebind ? this.hydrate(cached.value as Value, spec.type) : cached.value;
@@ -324,8 +410,8 @@ export class Session {
     const calls: HostCall[] = [];
     if (outer) this.registry.trace = calls;
     const deps = new Set<string>([`e:${id}`]);
-    const prevTracker = this.depTracker;
-    this.depTracker = deps;
+    const outerTracker = this.tracker;
+    this.tracker = { deps, added: new Set() };
     try {
       const self = this.handle(id, kind.name);
       const value = spec.each
@@ -351,8 +437,8 @@ export class Session {
       }
       return value;
     } finally {
-      this.depTracker = prevTracker;
-      if (prevTracker) for (const d of deps) prevTracker.add(d);
+      this.tracker = outerTracker;
+      this.noteAll(deps);
       this.computing.delete(key);
       if (outer) {
         this.registry.trace = outer;
@@ -361,12 +447,34 @@ export class Session {
     }
   }
 
+  /** What a derived value that has been read here read in turn. Undefined once a write has dropped it from what the match keeps. */
+  derivedDeps(id: string, name: string): Set<string> | undefined {
+    return this.derived.get(`${id}\u0000${name}`)?.deps;
+  }
+
+  /**
+   * What a function that reads the state gives for `args`: what it gave before in this session, whose facts never
+   * change. One that reads evidence gives it for the `agent` whose evidence that is. `run` works it out.
+   */
+  readCall(fn: object, params: Iterable<ValueType>, args: readonly unknown[], run: () => unknown, agent?: string): unknown {
+    let calls = this.calls.get(fn);
+    if (!calls) this.calls.set(fn, calls = new Map());
+    // An agent's evidence is one more argument. Every call of one function has it, or none does.
+    const key = agent === undefined ? textKey(params, args) : `${agent.length}:${agent};${textKey(params, args)}`;
+    let call = calls.get(key);
+    if (!call) {
+      const deps = new Set<string>();
+      calls.set(key, call = { value: this.tracking(deps, run), deps });
+    } else this.noteAll(call.deps);
+    return call.value;
+  }
+
   readRelation(id: string, kind: KindSpec, name: string): Handle[] {
     if (this.viewer !== undefined && !this.entityVisible(this.viewer, id)) {
       throw new RuleError('hidden', `${kind.name} "${id}" is hidden from agent "${this.viewer}"`);
     }
     const { rel, side, other } = kind.traversals.get(name)!;
-    this.noteDep(`r:${rel}\u0000${side}\u0000${id}`);
+    this.noteDep(relationDep(rel, side, id));
     const links = this.state.links[rel] ?? [];
     const ids = side === 'from'
       ? links.filter(([from]) => from === id).map(([, to]) => to)

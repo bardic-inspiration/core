@@ -417,11 +417,11 @@ describe('what changes the next offer', () => {
     const before = match.advance()!.options;
     match.author('ref', [{ create: { kind: 'ghost', fields: { n: 1 } } }]);
     expect(match.advance()!.options).toEqual(before);
-    match.author('ref', [{ set: { id: 'ghost#5', field: 'n', value: 2 } }]);
+    match.author('ref', [{ set: { id: 'ghost#1', field: 'n', value: 2 } }]);
     expect(match.advance()!.options).toEqual(before);
     match.author('ref', [{ set: { id: 'piece#1', field: 'mined', value: true } }]);
     expect(match.advance()!.options).toEqual(before);
-    match.author('ref', [{ destroy: 'ghost#5' }]);
+    match.author('ref', [{ destroy: 'ghost#1' }]);
     expect(match.advance()!.options).toEqual(before);
     expect(replay(registry, scenario, match.log).advance()!.options).toEqual(before);
   });
@@ -479,12 +479,12 @@ describe('ids that core assigns to a public entity', () => {
     expect(Object.keys(restored.state.entities)).toContain('piece#4');
   });
 
-  it('count every creation in a private kind, as before', () => {
+  it('count the ids core gave in a private kind, whatever else was made before', () => {
     const registry = compile();
     const match = new Match(registry, load(registry), 'seed');
-    expect(Object.keys(match.state.entities).filter((id) => id.startsWith('ghost'))).toEqual(['ghost#5']);
+    expect(Object.keys(match.state.entities).filter((id) => id.startsWith('ghost'))).toEqual(['ghost#1']);
     match.author('ref', [{ create: { kind: 'ghost', fields: {} } }]);
-    expect(Object.keys(match.state.entities).filter((id) => id.startsWith('ghost'))).toEqual(['ghost#5', 'ghost#6']);
+    expect(Object.keys(match.state.entities).filter((id) => id.startsWith('ghost'))).toEqual(['ghost#1', 'ghost#2']);
   });
 
 });

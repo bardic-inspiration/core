@@ -2,29 +2,38 @@
 // projects from disk, and running batch simulations across Node worker threads.
 // Nothing in `src/index.ts` or `src/kit.ts` imports this module (INV-5).
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { parse } from 'yaml';
 import { compileBehaviors, type Behaviors } from './compile/behaviors.ts';
 import { CompileError, type CompileIssue, type Registry } from './compile/program.ts';
 import { compile } from './compile/resolve.ts';
+import { listedModules } from './compile/modules.ts';
+import type { ExportDoc, ScenarioDoc } from './format.ts';
 import { standardKit } from './kit.ts';
 import type { SpaceMap } from './lib/functions.ts';
+import { extensionsLoaded, loadContent, type ContentLibrary } from './runtime/content.ts';
 import { loadMap } from './runtime/map.ts';
-import { loadScenario, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
+import { loadScenario } from './runtime/export.ts';
+import { waitsForEntrant, type Scenario, type ScenarioOptions } from './runtime/scenario.ts';
 import { normalizeSeeds, type SimulateOptions, type SimResult } from './simulate.ts';
 import type { MainToWorkerMessage, WorkerInitData, WorkerToMainMessage } from './worker.ts';
+import { parsedFiles, readYaml } from './yaml.ts';
+
+export { readYaml };
 
 /** Plain parsed documents of a ruleset directory, keyed by file name without `.yaml`. */
 export interface ProjectDocs {
   ruleset: unknown;
+  /** Every module file there, whether or not the ruleset lists it. */
+  modules: Record<string, unknown>;
   extensions: Record<string, unknown>;
   behaviors: Record<string, unknown>;
   maps: Record<string, unknown>;
   scenarios: Record<string, unknown>;
+  content: Record<string, unknown>;
 }
 
 export interface LoadProjectOptions {
@@ -42,12 +51,22 @@ export interface LoadProjectOptions {
   host?: ScenarioOptions['host'];
 }
 
-/** A compiled ruleset directory: registry, behaviors, maps by id, and scenarios by id. */
+/** A scenario with slots, which loads once it is given what fills them. */
+export interface SlottedScenario {
+  doc: ScenarioDoc;
+  /** Loads it with the project's maps, content and host, and an export for each slot, by name. */
+  load(entrants: Record<string, ExportDoc>): Scenario;
+}
+
+/** A compiled ruleset directory: registry, behaviors, content, maps by id, and scenarios by id. */
 export interface Project {
   registry: Registry;
   behaviors: Behaviors;
   maps: Record<string, SpaceMap>;
   scenarios: Record<string, Scenario>;
+  /** The scenarios with slots, by id. */
+  slotted: Record<string, SlottedScenario>;
+  content: ContentLibrary;
 }
 
 /** Default export signature of a setup module passed to `simulateInWorkers`. */
@@ -62,11 +81,6 @@ export interface WorkerSimulateOptions {
   workers?: number;
 }
 
-/** Parses one YAML file from disk. */
-export function readYaml(path: string): unknown {
-  return parse(readFileSync(path, 'utf8'));
-}
-
 function readYamlDir(dir: string): Record<string, unknown> {
   if (!existsSync(dir)) return {};
   const files = readdirSync(dir)
@@ -77,19 +91,22 @@ function readYamlDir(dir: string): Record<string, unknown> {
 
 /**
  * Reads a ruleset directory laid out with `ruleset.yaml` and optional
- * `extensions/`, `behaviors/`, `maps/`, and `scenarios/` subdirectories.
+ * `modules/`, `extensions/`, `behaviors/`, `maps/`, `scenarios/`, and `content/`
+ * subdirectories.
  */
 export function readProject(dir: string): ProjectDocs {
   return {
     ruleset: readYaml(join(dir, 'ruleset.yaml')),
+    modules: readYamlDir(join(dir, 'modules')),
     extensions: readYamlDir(join(dir, 'extensions')),
     behaviors: readYamlDir(join(dir, 'behaviors')),
     maps: readYamlDir(join(dir, 'maps')),
     scenarios: readYamlDir(join(dir, 'scenarios')),
+    content: readYamlDir(join(dir, 'content')),
   };
 }
 
-/** Compiles what `readProject` reads into a `Registry`, `Behaviors`, `SpaceMap`s, and `Scenario`s. */
+/** Compiles what `readProject` reads into a `Registry`, `Behaviors`, a `ContentLibrary`, `SpaceMap`s, and `Scenario`s. */
 export function loadProject(dir: string, options: LoadProjectOptions = {}): Project {
   const docs = readProject(dir);
   const kit = 'kit' in options ? options.kit : standardKit;
@@ -106,6 +123,7 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
   const registry = compile({
     kit,
     base: docs.ruleset,
+    modules: listedModules(docs.ruleset, docs.modules),
     extensions: extensionNames.map((name) => docs.extensions[name]),
   });
 
@@ -122,15 +140,10 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
   } else {
     const names = Object.keys(docs.behaviors);
     const ordered = names.includes('default') ? ['default', ...names.filter((name) => name !== 'default')] : names;
-    const loadedLayers = new Set(registry.layers.map((layer) => layer.id));
-    const fits = (raw: unknown): boolean => {
-      if (typeof raw !== 'object' || raw === null) return true;
-      const needed = (raw as { extensions?: unknown }).extensions;
-      return !Array.isArray(needed) || needed.every((id) => typeof id === 'string' && loadedLayers.has(id));
-    };
-    behaviorDocs = ordered.map((name) => docs.behaviors[name]).filter(fits);
+    behaviorDocs = ordered.map((name) => docs.behaviors[name]).filter((raw) => extensionsLoaded(registry, raw));
   }
   const behaviors = compileBehaviors(registry, behaviorDocs);
+  const content = loadContent(registry, Object.values(docs.content).filter((raw) => extensionsLoaded(registry, raw)));
 
   const maps: Record<string, SpaceMap> = {};
   const rawMapsById: Record<string, unknown> = {};
@@ -145,16 +158,29 @@ export function loadProject(dir: string, options: LoadProjectOptions = {}): Proj
   }
 
   const scenarios: Record<string, Scenario> = {};
+  const slotted: Record<string, SlottedScenario> = {};
   for (const rawScenario of Object.values(docs.scenarios)) {
-    const scenario = loadScenario(registry, rawScenario, { maps: rawMapsById, host: options.host });
-    const id = scenario.doc.scenario.id;
-    if (id in scenarios) {
+    const load = (entrants?: Record<string, ExportDoc>) =>
+      loadScenario(registry, rawScenario, { maps: rawMapsById, content, host: options.host, ...(entrants ? { entrants } : {}) });
+    let scenario: Scenario | undefined;
+    try {
+      scenario = load();
+    } catch (error) {
+      if (!(error instanceof CompileError)) throw error;
+      // Empty slots are all that may be wrong with a scenario that waits for its entrants.
+      const issues = error.issues.filter((issue) => !waitsForEntrant(issue));
+      if (issues.length > 0) throw new CompileError(issues);
+    }
+    const doc = rawScenario as ScenarioDoc;
+    const { id } = doc.scenario;
+    if (id in scenarios || id in slotted) {
       throw new CompileError([{ code: 'duplicate', path: `scenarios.${id}`, message: `duplicate scenario id "${id}"` }]);
     }
-    scenarios[id] = scenario;
+    if (scenario) scenarios[id] = scenario;
+    else slotted[id] = { doc, load };
   }
 
-  return { registry, behaviors, maps, scenarios };
+  return { registry, behaviors, maps, scenarios, slotted, content };
 }
 
 function workerExecArgv(workerUrl: URL, setupUrl: string): string[] | undefined {
@@ -194,7 +220,7 @@ export async function* simulateInWorkers(options: WorkerSimulateOptions): AsyncG
     import.meta.url,
   );
   const execArgv = workerExecArgv(workerUrl, setupUrl);
-  const initData: WorkerInitData = { setupUrl, seeds };
+  const initData: WorkerInitData = { setupUrl, seeds, parsed: parsedFiles() };
 
   const pool: Worker[] = [];
   const spawn = (): Worker => {

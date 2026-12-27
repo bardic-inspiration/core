@@ -1,0 +1,17 @@
+# Scores for the Ranger's intents, laid over the default set.
+format: 4
+behaviorSet: { id: ranger }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      rangerMoveMark: 130
+      rangerTireless: "hurt() ? 60 : -1"
+      rangerVeil: "seen().size() > 0 ? 1050 : -1"
+      rangerBreak: 100
+      rangerSpill: 100
+      rangerWard: 100
+      rangerKeepHunt: 1
+      rangerChangePrey: -1
+      rangerChangeTactic: -1

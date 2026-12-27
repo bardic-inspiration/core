@@ -16,6 +16,9 @@ Node 22.6 or later (`.nvmrc`); TypeScript runs directly, with no build step.
 | Play a match and print its log | `npm run play -- <ruleset> <scenario> <seed>` |
 | Regenerate the recorded matches | `npm run sim` |
 | Print how they differ from `main`'s, for a PR | `npm run sim:diff` |
+| Count chess positions past the depths `check` runs (minutes) | `npm run perft` |
+| Hold the shipped 5e scenarios to [what scoring is held to](docs/decisions.md#what-scoring-is-held-to) (minutes) | `npm run properties` |
+| Hold random 5e matches (forty minutes), and what is left after each thing ends (minutes), to [offering nothing that stops a match](docs/testing.md#random-matches-of-5e) | `npm run wild`; `npm run ended` |
 | Play many seeds, then summarize | `npm run batch -- <experiment.yaml>`, `npm run stats -- <rows.jsonl>` |
 | Regenerate the validators; `src/kit.ts` from core's pattern kit (not agent-kit) | `npm run validators`; `npm run kit` |
 | Build the package; benchmark in Node or a browser worker | `npm run build`; `npm run bench`, `npm run browser` |
@@ -97,4 +100,4 @@ The full statements are in [`docs/architecture.md`](docs/architecture.md#invaria
 
 ## Skills
 
-The shared skills (`write-spec`, `next-subissue`, `sentinel`, `review-build`, `evaluate`, `ask-me`, `grill-me`) come from [agent-kit](https://github.com/bardic-inspiration/agent-kit#install). Skills for this project alone live in `.agents/skills/`, with `.claude/skills` as a link to it.
+The shared skills (`write-spec`, `next-subissue`, `sentinel`, `review-build`, `evaluate`, `ask-me`, `grill-me`) come from [agent-kit](https://github.com/bardic-inspiration/agent-kit#install). A skill for this project alone goes in `.agents/skills/`, with `.claude/skills` as a link to it. There is none yet.

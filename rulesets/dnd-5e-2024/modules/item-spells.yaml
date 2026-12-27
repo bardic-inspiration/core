@@ -1,0 +1,282 @@
+# Spells cast from items, and Spell Scrolls (SRD 5.2 "Spells Cast from Items", "Spell Scroll"). `magic` offers
+# what `itemSpell` says an item can cast among a creature's other spells, under `via`, the item's id. This module
+# says what it can cast, gives the casting the item's own numbers, and takes its charges or the scroll.
+format: 4
+module: { id: item-spells, title: Spells from items }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, characters, gear, trade]
+
+tables:
+  # A Spell Scroll's saving throw DC and attack bonus, by the level of its spell.
+  scrollDc: { "0": 13, "1": 13, "2": 13, "3": 15, "4": 15, "5": 17, "6": 17, "7": 18, "8": 18, "9": 19 }
+  scrollAttack: { "0": 5, "1": 5, "2": 5, "3": 7, "4": 7, "5": 9, "6": 9, "7": 10, "8": 10, "9": 11 }
+
+functions:
+  itemLevels:
+    doc: >-
+      The levels an item can cast a spell at: its own, and one higher for each charge past `cost`, up to `more`. With no
+      charges (`max` 0) it costs none.
+    params: { base: int, cost: int, more: int, charges: int, max: int }
+    type: list<int>
+    value: "base == 0 ? (max == 0 || cost <= charges ? [0] : []) : range(10).filter(l, l >= base && l <= base + more && (max == 0 || cost + l - base <= charges))"
+
+  onItsList:
+    doc: Whether a spell is on a creature's spell list, so that it can read a scroll of it.
+    params: { who: creature, spell: spell }
+    type: bool
+    value: >-
+      spell.id in who.listed || who.prepared.exists(s, s.id == spell.id) || who.learned.exists(s, s.id == spell.id)
+        || spell.classes.exists(c, c in who.spellLists || who.classed[c])
+
+  copies:
+    doc: "Whether a creature may copy a spell into the spellbook of a source: one of its class it lacks, of a level it can prepare."
+    params: { who: creature, source: string, spell: spell }
+    type: bool
+    value: >-
+      who.keepsBook[source] && spell.level > 0 && spell.level <= who.prepareLevel[source]
+        && spell.classes.exists(c, string(c) == classOf(who, source)) && !(spell.id in idsOf(who.learnedBy, source))
+
+kinds:
+  item:
+    fields:
+      spellCost: { type: "map<string,int>", default: {}, doc: "Charges each takes, 1 where not said. 0 casts it freely." }
+      spellLevel: { type: "map<string,int>", default: {}, doc: "The level each is cast at, the spell's own where not said." }
+      spellUpcast: { type: "map<string,int>", default: {}, doc: "Levels above that extra charges buy, one a charge." }
+      spellTime: { type: "map<string,castTime>", default: {}, doc: A casting time the item changes. }
+      spellsAlone: { type: list<string>, default: [], doc: "Those it casts on its user alone." }
+      itemDc: { type: int, default: 0, doc: "The save DC it casts with, or 0 for its user's." }
+      itemAttack: { type: int, default: 0, doc: "The spell attack bonus it casts with, or 0 for its user's." }
+      itemModifier: { type: int, default: -99, doc: "The spellcasting modifier it casts with, or -99 for its user's." }
+      unheld: { type: list<string>, default: [], doc: Those of its spells that take no Concentration from their user. }
+      needsComponents: { type: bool, default: false, doc: Its spells need their components. }
+    derived:
+      casts: { type: list<string>, value: "self.scrollSpell == '' ? self.spells : [self.scrollSpell]" }
+
+  creature:
+    fields:
+      moreCasting: { type: list<ability>, default: [], doc: "Its other spellcasting abilities, for one written without the sources of its spells." }
+      spellLists: { type: list<className>, default: [], doc: "The class spell lists it casts from, for one written without class modules." }
+      listed: { type: list<string>, default: [], doc: Spells a feature has added to its spell list. }
+      illiterate: { type: bool, default: false, doc: It understands no written language. }
+    derived:
+      hasCasting: { type: bool, value: "self.spellcaster || self.casterLevel > 0 || self.pactLevel > 0 || self.statBlock.exists(b, b.castingAbility != 'int')" }
+      readsScrolls:
+        type: bool
+        combine: any
+        sources: { none: "false" }
+        doc: >-
+          It can cast from any Spell Scroll with Intelligence, one of level 2 or higher with an Arcana check. A module that
+          lets it adds a source.
+      userModifier:
+        type: int
+        doc: What an item that uses its user's ability adds, the best of them, and nothing for one with none.
+        value: "self.hasCasting ? ([self.ownCastingAbility] + self.moreCasting).map(a, self.mod[a]).max() : 0"
+      isLent: { sources: { item: "self.holds.size() > 0" } }
+      itemWard: { sources: { item: "self.holds.exists(i, !i.mundane && i.casts.exists(c, all.spell.exists(s, s.id == c && s.form == 'ward')))" } }
+      itemCounter: { sources: { item: "self.holds.exists(i, !i.mundane && i.casts.exists(c, all.spell.exists(s, s.id == c && s.form == 'counter')))" } }
+
+reactions:
+  - on: spell.lending
+    doc: Each item a creature holds lends it the spells it can cast now. A form's equipment is part of the form, and lends none.
+    when: "who.holds.size() > 0 && !who.castsShaped"
+    do:
+      - each: thing
+        in: "who.holds.filter(i, i.casts.size() > 0 && !i.mundane && !i.used && i.readyIn == 0 && usable(who, i))"
+        do:
+          - each: one
+            in: "all.spell.filter(s, s.id in thing.casts)"
+            do:
+              - let:
+                  levels: >-
+                    thing.scrollSpell != '' ? [one.level] : itemLevels(
+                      one.id in thing.spellLevel ? thing.spellLevel[one.id] : one.level,
+                      one.id in thing.spellCost ? thing.spellCost[one.id] : 1,
+                      one.id in thing.spellUpcast ? thing.spellUpcast[one.id] : 0,
+                      thing.charges, thing.chargesMax)
+              # A scroll is unintelligible to one whose spell list does not have it.
+              - if: >-
+                  thing.scrollSpell == '' || (!who.blinded && !who.illiterate && (who.readsScrolls || onItsList(who, one)))
+                then:
+                  # One of a minute or more takes that long, unless the item changes its time.
+                  - set: { game.lendsLong: "one.castSeconds > 0 && !(one.id in thing.spellTime)" }
+                  - call: offerSpell
+                    with:
+                      who: who
+                      via: thing.id
+                      from: "''"
+                      spell: one
+                      levels: levels
+                      time: "one.id in thing.spellTime ? thing.spellTime[one.id] : one.time"
+                      alone: "one.id in thing.spellsAlone"
+                      # A scroll spares only the Material component.
+                      needs: "thing.scrollSpell != '' ? 'immaterial' : thing.needsComponents ? 'all' : 'none'"
+                      told: told
+                    as: { told: keys }
+                  - set: { game.lendsLong: "false" }
+  - on: spell.sourced
+    doc: The item gives the casting its numbers, and the lowest caster level.
+    do:
+      - each: thing
+        in: "caster.holds.filter(i, i.id == via)"
+        do:
+          - set: { game.unheld: "spell.id in thing.unheld" }
+          - if: "thing.scrollSpell != ''"
+            then:
+              - set:
+                  caster.castDc: "thing.scrollDc > 0 ? thing.scrollDc : tables.scrollDc[string(spell.level)]"
+                  caster.castAttack: "thing.scrollAttack > 0 ? thing.scrollAttack : tables.scrollAttack[string(spell.level)]"
+                  caster.castMod: "caster.readsScrolls && !(onItsList(caster, spell) && caster.hasCasting) ? caster.mod['int'] : caster.userModifier"
+                  caster.castTier: thing.scrollTier
+            else:
+              - set:
+                  caster.castDc: thing.itemDc
+                  caster.castAttack: thing.itemAttack
+                  caster.castMod: "thing.itemModifier > -99 ? thing.itemModifier : caster.userModifier"
+                  caster.castTier: "1"
+  - on: spell.drawn
+    doc: >-
+      The casting costs the item its charges. A scroll crumbles once its spell is cast, and is kept when the casting is
+      interrupted. A spell of a level the reader cannot cast takes a check, and is lost on a failure.
+    do:
+      - each: thing
+        in: "caster.holds.filter(i, i.id == via)"
+        do:
+          - if: "thing.scrollSpell != ''"
+            then:
+              - if: "!countered"
+                then:
+                  - let: { able: "onItsList(caster, spell) && range(10).exists(l, l >= spell.level && (caster.slotsTotal[l] > 0 || (caster.pactLevel > 0 && l == caster.pactAt)))" }
+                  - if: "!able && spell.level > (caster.readsScrolls ? 1 : 0)"
+                    then:
+                      - call: abilityTest
+                        with:
+                          creature: caster
+                          ability: "caster.readsScrolls ? 'int' : caster.ownCastingAbility"
+                          skills: "cel.bind(own, ['arcana'], caster.readsScrolls ? own : [])"
+                          dc: "10 + spell.level"
+                          advantage: false
+                          disadvantage: false
+                        as: { read: success }
+                      - let: { failed: "!read" }
+                  - call: discard
+                    with: { item: thing }
+            else:
+              - if: "thing.recharge != 'none'"
+                then:
+                  - set: { thing.used: "thing.recharge != 'cooldown'", thing.readyIn: "thing.recharge == 'cooldown' ? thing.cooldown : 0" }
+              - if: "thing.chargesMax > 0"
+                then:
+                  - call: spendCharges
+                    with:
+                      who: caster
+                      item: thing
+                      count: >-
+                        (spell.id in thing.spellCost ? thing.spellCost[spell.id] : 1)
+                          + max(0, level - (spell.id in thing.spellLevel ? thing.spellLevel[spell.id] : spell.level))
+                else:
+                  - if: thing.consumable
+                    then:
+                      - call: discard
+                        with: { item: thing }
+  - on: spell.done
+    do:
+      - set: { caster.castDc: "0", caster.castAttack: "0", caster.castMod: "-99", caster.castTier: "0", game.unheld: "false" }
+
+  - on: downtime.due
+    doc: >-
+      One that keeps a spellbook may copy into it what the Spell Scrolls it holds have on them: a spell of its class, of a
+      level it can prepare. It costs 50 GP a level.
+    when: "creature.castingAs.exists(k, creature.keepsBook[k]) && creature.holds.exists(i, i.scrollSpell != '')"
+    do:
+      - let: { more: true }
+      - while: more
+        do:
+          - let:
+              open: >-
+                creature.holds.filter(i, all.spell.exists(s, s.id == i.scrollSpell && creature.wealth >= 5000 * s.level
+                  && creature.castingAs.exists(k, copies(creature, k, s)))).map(i, i.id)
+          - let: { more: "open.size() > 0" }
+          - if: more
+            then:
+              - observe: { to: creature, report: pages, key: "'pages'", with: { items: open } }
+              - prompt:
+                  agent: creature
+                  offer: [doneCopying, copyPage]
+                  as: { chose: again }
+                  default: { again: false }
+              - let: { more: chose }
+      - withdraw: { to: creature, report: pages, key: "'pages'" }
+
+reports:
+  # The Spell Scrolls it holds that it may copy into its spellbook.
+  pages:
+    recall: false
+    fields: { items: "list<string>" }
+
+intents:
+  copyPage:
+    doc: >-
+      Copy the spell on a Spell Scroll into its spellbook, with an Arcana check, DC 10 plus its level. The cost is paid and
+      the scroll destroyed either way.
+    actor: creature
+    returns: { again: bool }
+    params:
+      item: { type: string, in: "reports.pages[0].fields.items" }
+    effects:
+      - let: { again: true }
+      - each: thing
+        in: "actor.holds.filter(i, i.id == item)"
+        do:
+          - each: written
+            in: "all.spell.filter(s, s.id == thing.scrollSpell)"
+            do:
+              - call: pay
+                with: { who: actor, cp: "5000 * written.level" }
+                as: { paid: paid }
+              - call: abilityTest
+                with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: "10 + written.level", advantage: false, disadvantage: false }
+                as: { copied: success }
+              - if: "paid && copied"
+                then:
+                  - each: book
+                    in: "actor.keepsBook.filter(k, string(k) in actor.castingAs && copies(actor, string(k), written))"
+                    do:
+                      - call: learnSpell
+                        with: { creature: actor, source: book, id: written.id, how: "'spellbook'" }
+              - call: discard
+                with: { item: thing }
+
+  doneCopying:
+    actor: creature
+    returns: { again: bool }
+    effects:
+      - let: { again: false }
+
+  copyScroll:
+    doc: >-
+      A Wizard copies the Wizard spell on a Spell Scroll into its spellbook with an Arcana check, DC 10 plus its level.
+      The scroll is destroyed either way. A character with class levels does it with `copyPage` between adventures, where a
+      build proves it, and for one of those this does nothing.
+    actor: creature
+    params:
+      item: { type: string, contact: gear, in: "reports.itemSpell.map(r, r.fields.item)" }
+    gate: "!reports.me[0].fields.crowded"
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - each: written
+            in: "all.spell.filter(s, s.id == thing.scrollSpell && s.level > 0 && 'wizard' in s.classes)"
+            do:
+              - if: "'wizard' in actor.spellLists && !actor.leveled"
+                then:
+                  - call: abilityTest
+                    with: { creature: actor, ability: "'int'", skills: "['arcana']", dc: "10 + written.level", advantage: false, disadvantage: false }
+                    as: { copied: success }
+                  - if: copied
+                    then:
+                      - link: { rel: learned, from: actor, to: written }
+                  - call: discard
+                    with: { item: thing }
+      - call: refresh
+        with: { who: actor }

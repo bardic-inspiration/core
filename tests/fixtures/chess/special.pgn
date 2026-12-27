@@ -1,0 +1,19 @@
+; Made-up lines for the moves and endings the games of real play may not reach: capture en passant, an
+; underpromotion, castling on both sides, and a stalemate from a set position.
+; Source: written for this repository. License: MIT, as the repository (../../../LICENSE).
+
+[Event "En passant and underpromotion"]
+[Result "1/2-1/2"]
+
+1. e4 a6 2. e5 d5 3. exd6 Nf6 4. dxc7 Nc6 5. cxd8=N Kxd8 6. Nf3 e6 7. Be2 Bd6 8. O-O Ke7 1/2-1/2
+
+[Event "Castling long"]
+[Result "1/2-1/2"]
+
+1. d4 d5 2. Nc3 Nc6 3. Bf4 Bf5 4. Qd2 Qd7 5. O-O-O O-O-O 1/2-1/2
+
+[Event "Stalemate"]
+[FEN "7k/8/5QK1/8/8/8/8/8 w - - 0 1"]
+[Result "1/2-1/2"]
+
+1. Qf7 1/2-1/2

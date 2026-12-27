@@ -1,0 +1,54 @@
+# A worg, three wolves, and two goblin archers fall on a patrol of four.
+# Ten creatures share seven seats: each adventurer has its own, the beasts
+# share one, the goblins share another, and a referee watches. The six
+# playing seats use five behaviors between them.
+format: 4
+scenario: { id: pack-ambush, title: Pack ambush }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+seats:
+  vanguard: { behavior: defender }
+  sentry: { behavior: defender }
+  ranger: { behavior: skirmisher }
+  healer: { behavior: medic }
+  pack: { behavior: packHunter }
+  goblins: { behavior: sniper }
+  referee: { referee: true }
+
+# Boulders that block movement and line of sight, and scrub that slows: maps/rocky-pass.yaml.
+map: rocky-pass
+
+entities:
+  # The patrol.
+  - { id: tough, from: patrol-tough, fields: { seat: vanguard, side: adventurers, pos: [7, 6, 0] } }
+  - { id: guard, from: patrol-guard, fields: { seat: sentry, side: adventurers, pos: [7, 8, 0] } }
+  - { id: scout, from: patrol-scout, fields: { seat: ranger, side: adventurers, pos: [4, 5, 0] } }
+  - { id: acolyte, from: patrol-priest-acolyte, fields: { seat: healer, side: adventurers, pos: [5, 8, 0] } }
+
+  # The pack.
+  - { id: worg, from: worg, fields: { seat: pack, side: monsters, pos: [21, 7, 0] } }
+  - { id: wolf-a, from: wolf, fields: { seat: pack, side: monsters, pos: [20, 4, 0] } }
+  - { id: wolf-b, from: wolf, fields: { seat: pack, side: monsters, pos: [20, 10, 0] } }
+  - { id: wolf-c, from: wolf, fields: { seat: pack, side: monsters, pos: [22, 6, 0] } }
+
+  # The archers, on the flanks.
+  - { id: goblin-a, from: goblin-warrior, fields: { seat: goblins, side: monsters, pos: [18, 1, 0] } }
+  - { id: goblin-b, from: goblin-warrior, fields: { seat: goblins, side: monsters, pos: [18, 12, 0] } }
+
+end:
+  - when: game.truce
+    outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting)"
+    outcome: { result: "'draw'", rounds: game.round, standing: "0" }
+  - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
+    outcome:
+      result: "'win'"
+      winner: "all.creature.filter(c, c.fighting).map(c, c.side).first()"
+      rounds: game.round
+      standing: "all.creature.filter(c, c.fighting).size()"
+  # Nothing in the rules forces a fight to finish, so the scenario calls time.
+  - at: round
+    when: "game.round > 40"
+    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, c.fighting).size()" }
+
+limits: { maxDecisions: 6000 }

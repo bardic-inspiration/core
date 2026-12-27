@@ -2,7 +2,7 @@
 // change to state is one of them, appended to the log, and `fold` rebuilds
 // the state from the log alone (state is the log replayed).
 
-import { produce } from 'immer';
+import { freeze, produce } from 'immer';
 import { RuleError } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
 import { cellKey } from '../lib/functions.ts';
@@ -86,8 +86,8 @@ export interface State {
   game: Record<string, Value>;
   /** The random stream's position. */
   rng: number;
-  /** Counter for generated entity ids. */
-  nextId: number;
+  /** The highest number that an id core gave has had, by kind, such as 3 after `wolf#3`. */
+  givenIds: Record<string, number>;
   /** How many entities of each kind were ever created, which a public kind's generated ids count. */
   kindIds: Record<string, number>;
   /** Each seat's own random stream, by seat, once that seat has drawn from it. */
@@ -156,12 +156,161 @@ export type GameEvent = (Write | Marker) & { seq: number; cause?: number; by?: s
 
 /** The state before any entry. */
 export const emptyState = (): State => ({
-  entities: {}, links: {}, game: {}, rng: 0, nextId: 1, kindIds: {}, streams: {}, ground: {}, ended: null,
+  entities: {}, links: {}, game: {}, rng: 0, givenIds: {}, kindIds: {}, streams: {}, ground: {}, ended: null,
   experience: {},
 });
 
+/** The ids of each kind's live entities, in creation order, by the `entities` they are listed from. */
+const idsByKind = new WeakMap<State['entities'], Map<string, readonly string[]>>();
+const NONE: readonly string[] = [];
+
+/**
+ * The ids of a kind's live entities, in creation order. A match holds hundreds of entities and most rules ask for a few,
+ * so they are listed once. A state a caller made by hand could still change, so nothing is kept of one.
+ */
+export function idsOf({ entities }: State, kind: string): readonly string[] {
+  let known = idsByKind.get(entities);
+  if (!known) {
+    const lists = new Map<string, string[]>();
+    for (const id of Object.keys(entities)) {
+      const list = lists.get(entities[id].kind);
+      if (list) list.push(id);
+      else lists.set(entities[id].kind, [id]);
+    }
+    known = lists;
+    if (Object.isFrozen(entities)) idsByKind.set(entities, lists);
+  }
+  return known.get(kind) ?? NONE;
+}
+
+/**
+ * The size from which a map is copied as a table. V8 lays a small object out field by field, and copies one with more
+ * fields by growing that layout a few at a time, so the work and the garbage grow with the square of their number: 53 µs
+ * and 220 KB for an entity with 411 fields, at every write to one of them, where a table takes 26 µs and 56 KB.
+ */
+const LARGE = 160;
+
+/** A copy of `map` to change. Its entries are shared, and keep their order. */
+function copyOf<T>(map: Record<string, T>): Record<string, T> {
+  const names = Object.keys(map);
+  // Written by assignment, `__proto__` would be no key like any other.
+  if (names.length < LARGE || Object.hasOwn(map, '__proto__')) return { ...map };
+  // V8 makes an object a table when a property that is not its last is deleted.
+  const copy: Record<string, unknown> = { a: 0, b: 0 };
+  delete copy.a;
+  delete copy.b;
+  for (const name of names) copy[name] = map[name];
+  return copy as Record<string, T>;
+}
+
+/** `map` with one own key set, frozen. The key keeps its place, and the other entries are shared. */
+function withKey<T>(map: Record<string, T>, key: string, value: T): Record<string, T> {
+  if (key === '__proto__') return Object.freeze({ ...map, [key]: value });
+  const next = copyOf(map);
+  next[key] = value;
+  return Object.freeze(next);
+}
+
+/** `map` without one key, frozen. */
+function withoutKey<T>(map: Record<string, T>, key: string): Record<string, T> {
+  const next = copyOf(map);
+  delete next[key];
+  return Object.freeze(next);
+}
+/** Whether `map` holds `value` at `key` already, so that writing it changes nothing. */
+const holds = (map: Record<string, unknown>, key: string, value: unknown): boolean => Object.hasOwn(map, key) && Object.is(map[key], value);
+
+/** Whether two states hold the same of all that a rule can read: everything but random streams, counters and the outcome. */
+export const sameFacts = (a: State, b: State): boolean =>
+  a.entities === b.entities && a.links === b.links && a.game === b.game && a.ground === b.ground && a.experience === b.experience;
+
+/** Whether two values, plain data as state holds them, are the same. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every((key) => Object.hasOwn(b, key) && sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+}
+
 /** Applies one event. */
 export function apply(state: State, event: Write | Marker): State {
+  // The writes that make up most of a log copy what they change by hand: a draft of the whole state costs more than the write.
+  switch (event.t) {
+    case 'signal':
+      return state;
+    case 'intent':
+      return event.rng === undefined || holds(state.streams, event.seat, event.rng) ? state
+        : Object.freeze({ ...state, streams: withKey(state.streams, event.seat, event.rng) });
+    case 'roll':
+      return Object.freeze({ ...state, rng: event.rng });
+    case 'set': {
+      const entity = own(state.entities, event.id);
+      if (!entity) throw new Error(`set on missing entity "${event.id}"`);
+      const value = event.key === undefined ? event.value : put(entity.fields[event.field] as Record<string, Value>, event.key, event.value);
+      if (holds(entity.fields, event.field, value)) return state;
+      const next = Object.freeze({ ...entity, fields: withKey(entity.fields, event.field, freeze(value, true)) });
+      const entities = withKey(state.entities, event.id, next);
+      // No entity came or went, so what is listed by kind still stands.
+      const known = idsByKind.get(state.entities);
+      if (known) idsByKind.set(entities, known);
+      return Object.freeze({ ...state, entities });
+    }
+    case 'create': {
+      const entities = withKey(state.entities, event.id, freeze({ kind: event.kind, fields: event.fields }, true));
+      const kindIds = withKey(state.kindIds, event.kind, (own(state.kindIds, event.kind) ?? 0) + 1);
+      const number = event.id.startsWith(`${event.kind}#`) ? Number(event.id.slice(event.kind.length + 1)) : 0;
+      const given = Number.isSafeInteger(number) && number > (own(state.givenIds, event.kind) ?? 0);
+      return freeze({ ...state, entities, givenIds: given ? withKey(state.givenIds, event.kind, number) : state.givenIds, kindIds }, true);
+    }
+    case 'destroy': {
+      const links = { ...state.links };
+      for (const [rel, pairs] of Object.entries(links)) {
+        const left = pairs.filter(([from, to]) => from !== event.id && to !== event.id);
+        if (left.length < pairs.length) links[rel] = freeze(left);
+      }
+      return freeze({
+        ...state, entities: withoutKey(state.entities, event.id), links: Object.freeze(links),
+        ...(Object.hasOwn(state.experience, event.id) ? { experience: withoutKey(state.experience, event.id) } : {}),
+      }, true);
+    }
+    case 'link': {
+      const pair: [string, string] = [event.from, event.to];
+      return freeze({ ...state, links: withKey(state.links, event.rel, freeze([...own(state.links, event.rel) ?? [], freeze(pair)])) }, true);
+    }
+    case 'global': {
+      const value = event.key === undefined ? event.value : put(state.game[event.field] as Record<string, Value>, event.key, event.value);
+      if (holds(state.game, event.field, value)) return state;
+      return freeze({ ...state, game: withKey(state.game, event.field, freeze(value, true)) }, true);
+    }
+    case 'ground': {
+      const name = cellKey(event.at);
+      const written = own(state.ground, name);
+      const value = freeze(event.value, true);
+      if (written && holds(written, event.layer, value)) return state;
+      const cell = written ? withKey(written, event.layer, value) : Object.freeze({ [event.layer]: value });
+      return Object.freeze({ ...state, ground: withKey(state.ground ?? {}, name, cell) });
+    }
+    case 'observe': {
+      const held = heldOf(state, event.agent, event.report);
+      const known = own(held, event.key);
+      const current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
+      const entry: Experience = { ...known, current };
+      if (event.recall !== false) {
+        entry.base = event.fields;
+        delete entry.edit;
+      }
+      // Told again what it holds, an agent holds what it held.
+      if (known && sameValue(known, entry)) return state;
+      return freeze({ ...state, experience: withHeld(state, event.agent, event.report, put(held, event.key, entry)) }, true);
+    }
+    default:
+      return draft(state, event);
+  }
+}
+
+/** Applies an event of any other kind, through a draft of the state. */
+function draft(state: State, event: Write | Marker): State {
   // Immer's Draft type cannot follow the recursive Value type, so the recipe is typed by hand.
   // Map keys and report keys are any string, so these cases rebuild the map with `put` rather than write a key through the draft.
   const recipe = (draft: State): void => {
@@ -169,52 +318,9 @@ export function apply(state: State, event: Write | Marker): State {
       case 'seed':
         draft.rng = event.rng;
         break;
-      case 'global':
-        if (event.key === undefined) draft.game[event.field] = event.value;
-        else draft.game[event.field] = put(state.game[event.field] as Record<string, Value>, event.key, event.value);
-        break;
-      case 'create':
-        draft.entities[event.id] = { kind: event.kind, fields: event.fields };
-        draft.nextId += 1;
-        draft.kindIds[event.kind] = (draft.kindIds[event.kind] ?? 0) + 1;
-        break;
-      case 'set': {
-        const entity = draft.entities[event.id];
-        if (!entity) throw new Error(`set on missing entity "${event.id}"`);
-        if (event.key === undefined) entity.fields[event.field] = event.value;
-        else entity.fields[event.field] = put(state.entities[event.id].fields[event.field] as Record<string, Value>, event.key, event.value);
-        break;
-      }
-      case 'destroy':
-        delete draft.entities[event.id];
-        if (Object.hasOwn(state.experience, event.id)) draft.experience = put(state.experience, event.id, undefined);
-        for (const rel of Object.keys(draft.links)) {
-          draft.links[rel] = draft.links[rel].filter(([from, to]) => from !== event.id && to !== event.id);
-        }
-        break;
-      case 'ground':
-        ((draft.ground ??= {})[cellKey(event.at)] ??= {})[event.layer] = event.value;
-        break;
-      case 'link':
-        (draft.links[event.rel] ??= []).push([event.from, event.to]);
-        break;
       case 'unlink':
         draft.links[event.rel] = (draft.links[event.rel] ?? []).filter(([from, to]) => from !== event.from || to !== event.to);
         break;
-      case 'roll':
-        draft.rng = event.rng;
-        break;
-      case 'observe': {
-        const held = heldOf(state, event.agent, event.report);
-        const entry: Experience = { ...own(held, event.key) };
-        entry.current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
-        if (event.recall !== false) {
-          entry.base = event.fields;
-          delete entry.edit;
-        }
-        draft.experience = withHeld(state, event.agent, event.report, put(held, event.key, entry));
-        break;
-      }
       case 'withdraw': {
         let held: Held | undefined = heldOf(state, event.agent, event.report);
         if (!held) break;
@@ -241,11 +347,6 @@ export function apply(state: State, event: Write | Marker): State {
       }
       case 'end':
         draft.ended = event.outcome;
-        break;
-      case 'intent':
-        if (event.rng !== undefined) draft.streams[event.seat] = event.rng;
-        break;
-      case 'signal':
         break;
       default:
         // An entry of a kind this format has none of: perception and checkpoints went with format 3.

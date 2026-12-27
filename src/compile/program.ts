@@ -2,7 +2,7 @@
 // the merged document plus everything derived from it once, up front: parsed
 // types, type-checked expressions, effect blocks, and the address table.
 
-import type { RulesetDoc, SpaceDoc } from '../format.ts';
+import type { CurveDoc, RulesetDoc, SpaceDoc } from '../format.ts';
 import type { HostCall } from '../lib/functions.ts';
 import type { Session } from '../runtime/session.ts';
 import type { Value } from '../runtime/state.ts';
@@ -15,6 +15,8 @@ export interface Compiled {
   path: string;
   /** The CEL type the checker gave it. */
   type: string;
+  /** Every name it reads that nothing in it binds. Absent when it did not compile. */
+  reads?: readonly string[];
   run: (context: Record<string, unknown>) => unknown;
 }
 
@@ -39,8 +41,10 @@ export interface FieldSpec {
   init?: Compiled;
   /** Who may see the value; absent when every agent may. */
   visible?: VisibleSpec;
-  /** Whether every agent knows the value, in a public kind. */
+  /** Whether every agent knows the value: a public global's, or a public field's of a public kind. */
   public: boolean;
+  /** Whether an import takes an export's value as it is, where any other field must be as it was built. */
+  carry: boolean;
 }
 
 export interface DerivedSpec {
@@ -66,6 +70,8 @@ export interface KindSpec {
   agent?: AgentSpec;
   /** Whether every agent knows, at every moment, which of its entities are live. */
   public: boolean;
+  /** Whether a match has one instance of each of its entries, which nothing writes or destroys. */
+  shared: boolean;
   /** Who may see instances of this kind; absent when every agent may. */
   visible?: VisibleSpec;
   fields: Map<string, FieldSpec>;
@@ -165,10 +171,93 @@ export interface BehaviorSpec {
   name: string;
   /** The registry it was compiled against; it scores no other's matches. */
   registry: Registry;
+  /** How its scores become a choice. */
+  select: SelectSpec;
+  /** The intents scored by one expression. */
   scores: Map<string, Compiled>;
+  /** The intents scored by weighted considerations; none is also in `scores`. */
+  terms: Map<string, ScoredTerms>;
   chooseParam: Map<string, Map<string, Compiled>>;
   goals: { name: string; scale: Map<string, { when: Compiled; factor: number }> }[];
+  /** How the set reads precedents; absent when it reads none. */
+  precedents?: PrecedentSpec;
+  /** The entries of the set's `actors`, in the order written. */
+  actors: ActorSpec[];
+  memory: MemorySpec;
+  /** What it expects of others before it has seen them act; absent when it declares none. */
+  priors?: PriorsSpec;
 }
+
+/** Pseudo-counts by intent name. */
+export type Counts = ReadonlyMap<string, number>;
+
+export interface PriorsSpec {
+  default: Counts;
+  byArchetype: ReadonlyMap<string, Counts>;
+  byKind: ReadonlyMap<string, Counts>;
+  precedentWeight: number;
+  archetypeShare: number;
+}
+
+export interface PrecedentSpec {
+  each: string;
+  in: Compiled;
+  actor: Compiled;
+  intent: Compiled;
+  age?: Compiled;
+}
+
+export interface ActorSpec {
+  each: string;
+  in: Compiled;
+  key: Compiled;
+  archetype?: Compiled;
+  kind?: Compiled;
+}
+
+export interface MemorySpec {
+  /** Absent for `MAX_MEMORY_LENGTH`. */
+  length?: Compiled;
+  decay: DecaySpec;
+}
+
+export type DecaySpec =
+  | { kind: 'none' }
+  | { kind: 'linear' | 'exponential'; halfLife: number | Compiled; path: string }
+  | { kind: 'expression'; weight: Compiled };
+
+/** A behavior's `select`, with its temperature filled in. No `top` keeps every option. */
+export type SelectSpec = { mode: 'best' } | { mode: 'weighted'; top?: number; temperature: number };
+
+export interface ScoredTerms {
+  /** Where the intent's terms were written, for error messages. */
+  path: string;
+  combine: 'sum' | 'product';
+  terms: TermSpec[];
+}
+
+export interface TermSpec {
+  /** The consideration's name. */
+  use: string;
+  input: Compiled;
+  curve: CurveDoc;
+  weight: number | Compiled;
+}
+
+/** A function added to evidence scope, such as a behavior set's helper. */
+export interface ScopeFunction {
+  name: string;
+  params: ValueType[];
+  type: ValueType;
+  call: (args: unknown[]) => unknown;
+}
+
+/** Compiles one expression in an evidence scope, adding to `calls` the name of every function it calls. */
+export type ScopedCompile = (
+  // A string is a CEL type that no value type of the format names, such as an evidence entry's.
+  source: string | number | boolean, vars: ReadonlyMap<string, ValueType | string>, path: string,
+  issues: CompileIssue[], expected?: string[], calls?: Set<string>,
+) => Compiled;
 
 /** A typed attribute of every cell, declared under `space.layers`. */
 export interface CellLayerSpec {
@@ -179,6 +268,23 @@ export interface CellLayerSpec {
   mutable: boolean;
   /** Whether every agent knows its value in every cell. */
   public: boolean;
+}
+
+/** One kind of route, declared under `space.paths`. */
+export interface PathSpec {
+  name: string;
+  /** In the order declared, which is the order a call gives them in. */
+  params: { name: string; type: ValueType }[];
+  /** Absent for a path that steps to `neighbors(from)`. */
+  step?: Compiled;
+  cost: Compiled;
+  /** The least a step costs for each cell it covers, when the path says so. */
+  least?: number;
+  passable?: Compiled;
+  /** The small state a route carries, read as `route`. */
+  state?: { type: ValueType; init: Value };
+  /** Present with `state`. */
+  nextState?: Compiled;
 }
 
 export interface AddressInfo {
@@ -210,7 +316,7 @@ export interface Registry {
   hasSpace: boolean;
   globals: Map<string, FieldSpec>;
   kinds: Map<string, KindSpec>;
-  relations: Map<string, { from: string; to: string }>;
+  relations: Map<string, { from: string; to: string; carry: boolean }>;
   signals: Map<string, SignalSpec>;
   procedures: Map<string, ProcedureSpec>;
   intents: Map<string, IntentSpec>;
@@ -218,6 +324,8 @@ export interface Registry {
   cellLayers: Map<string, CellLayerSpec>;
   blocksMove?: Compiled;
   blocksSight?: Compiled;
+  /** Every kind of route `space.paths` declares. */
+  paths: Map<string, PathSpec>;
   /** The messages of every `space.checks` entry a cell with these layer values fails. */
   cellFails(values: Record<string, Value>): string[];
   /** Every effect list by id; `flow` is the scheduler. */
@@ -239,6 +347,10 @@ export interface Registry {
     source: string | number | boolean, vars: ReadonlyMap<string, ValueType>, path: string,
     issues: CompileIssue[], expected?: string[], options?: { evidence?: boolean },
   ): Compiled;
+  /** Evidence scope with `functions` in it as well. */
+  evidenceScope(functions: readonly ScopeFunction[]): ScopedCompile;
+  /** Every function evidence scope already has, so none is added under the same name. */
+  evidenceFunctions(): ReadonlySet<string>;
   /** A cell's layer values as expressions see them (`cellAt(c)`, and `cell` in the space rules). */
   cellData(values: Record<string, Value>): unknown;
   /** The variables every expression sees (`game`, `all`, `space`, `tables`, `seats`), bound to a session. */

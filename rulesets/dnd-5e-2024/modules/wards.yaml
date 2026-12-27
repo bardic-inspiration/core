@@ -1,0 +1,199 @@
+# Glyphs and alarms: a lasting area that waits for its trigger. `springs` ends it once it has gone off, after it has
+# affected whoever set it off. A creature its caster names as it is cast passes unaffected (`spell.spared`), one that is
+# `spotted` must be visible to set it off, and `onSound` goes off at a spell heard within it. A hidden one is found by a
+# Perception check against the caster's save DC. One set on an object breaks when the object is taken 10 feet away.
+# Rough ground that a hidden area leaves is camouflaged: it is on the map's private `snag` layer, and a creature knows of
+# it that saw it cast, has entered it or was stopped at its edge, or has searched it out.
+format: 4
+module: { id: wards, title: Glyphs and alarms }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones]
+
+kinds:
+  spell:
+    fields:
+      designates: { type: bool, default: false, public: true, doc: "Its caster names at casting whom it leaves alone, itself among them." }
+      onSound: { type: bool, default: false, public: true, doc: A spell cast aloud within it sets it off. }
+      onObject: { type: bool, default: false, public: true, doc: It is set on an object that the GM names. }
+
+  ongoing:
+    fields:
+      on: { type: string, default: "", carry: true, doc: The id of the object it is set on. }
+
+reports:
+  # A hidden glyph the creature has found, keyed by the casting's id.
+  glyphs:
+    fields: { at: cell }
+
+reactions:
+  - on: initiative.set
+    doc: What it knew of the ground of another map says nothing of this one.
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.snags.size() > 0 && !all.ongoing.exists(w, w.spell.hidden))"
+        do:
+          - set: { who.snags: "[]" }
+  - on: spell.placed
+    doc: Those its caster designates, or names with a password, are left alone.
+    when: "spell.designates"
+    do:
+      - set: { work.spared: "[caster.id]" }
+      - each: other
+        in: "all.creature.filter(c, c.id != caster.id && !c.defeated && caster.sees.exists(s, s.id == c.id))"
+        do:
+          - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[other.id]", distinct: true } }
+          - prompt:
+              agent: caster
+              offer: [include]
+              as: { chose: yes }
+              default: { yes: "!allied(caster, other)" }
+          - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+          - if: "!chose"
+            then:
+              - set: { work.spared: "work.spared + [other.id]" }
+  - on: spell.placed
+    doc: >-
+      The caster knows where a hidden area is. The rough ground of one is known to whoever sees any of the place as it is
+      cast.
+    when: "spell.hidden"
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.id == caster.id || (spell.leaves != 'open' && work.laid.exists(p, spots(c, p))))"
+        do:
+          - call: findArea
+            with: { who: who, work: work }
+  - on: creature.entered
+    doc: Setting foot on camouflaged ground shows it for what it is.
+    do:
+      - if: "spaceAt(creature.pos, creature.takes).exists(c, onMap(c) && cellAt(c).snag)"
+        then:
+          - emit: ground.found
+            with: { who: creature, cells: "spaceAt(creature.pos, creature.takes)" }
+  - on: ground.found
+    do:
+      - each: one
+        in: "[who] + who.riders + who.rides"
+        do:
+          - set: { one.snags: "one.snags + cells.filter(c, onMap(c) && cellAt(c).snag && !(c in one.snags))" }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.hidden && w.spell.leaves != 'open' && w.laid.exists(p, p in cells))"
+        do:
+          - each: one
+            in: "[who] + who.riders + who.rides"
+            do:
+              - call: findArea
+                with: { who: one, work: work }
+  - on: creature.told
+    doc: What it knew of has gone, if it sees the place or could touch it.
+    when: "recallOf(who).glyphs.size() > 0"
+    do:
+      - each: known
+        in: >-
+          recallOf(who).glyphs.filter(r, !all.ongoing.exists(w, w.id == r.key) && onMap(r.fields.at)
+            && (feetBetween(who.pos, who.takes, r.fields.at, 1) <= 5 || spots(who, r.fields.at))).map(r, r.key)
+        do:
+          - withdraw: { to: who, report: glyphs, key: known }
+          - forget: { to: who, report: glyphs, key: known }
+  - on: spell.ended
+    when: "spell.hidden"
+    do:
+      - set: { caster.snags: "caster.snags.filter(c, onMap(c) && cellAt(c).snag)" }
+      - withdraw: { to: caster, report: glyphs, key: work.id }
+      - if: "recallOf(caster).glyphs.exists(r, r.key == work.id)"
+        then:
+          - forget: { to: caster, report: glyphs, key: work.id }
+  - on: spell.cast
+    doc: A spell heard inside an alarm sets it off.
+    when: "heard"
+    do:
+      - each: work
+        in: >-
+          all.ongoing.filter(w, w.placed && w.spell.onSound && w.caster != caster
+            && takesIn(w, caster))
+        do:
+          - call: affectArea
+            with: { work: work, target: caster, when: "'enter'" }
+  - on: turn.start
+    doc: A glyph whose object has been carried more than 10 feet from where it was drawn breaks, and one that moves with its object moves.
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.on != '')"
+        do:
+          - each: it
+            in: "all.thing.filter(t, t.id == work.on && t.lies.size() > 0 && t.lies[0] != work.aim)"
+            do:
+              - if: "work.spell.hidden && distance(work.aim, it.lies[0]) > 10"
+                then:
+                  - call: endSpell
+                    with: { work: work }
+                else:
+                  - if: "!work.spell.hidden"
+                    then:
+                      - call: shiftArea
+                        with: { work: work, to: "it.lies[0]" }
+
+procedures:
+  findArea:
+    doc: A creature learns of a hidden area, and of the rough ground it leaves.
+    params: { who: creature, work: ongoing }
+    do:
+      - observe: { to: who, report: glyphs, key: work.id, with: { at: work.aim } }
+      - if: "work.spell.leaves != 'open'"
+        then:
+          - set: { who.snags: "who.snags + work.laid.filter(c, cellAt(c).snag && !(c in who.snags))" }
+
+intents:
+  setOnObject:
+    doc: Ruled by the GM. Set the caster's latest lasting area on an object.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.onObject && w.caster == actor && w.on == '')"
+        do:
+          - set: { work.on: thing }
+
+  coverObject:
+    doc: >-
+      Ruled by the GM. Put an opaque cover over an object a lasting area is set on, which blocks it, or take the cover
+      off again.
+    actor: creature
+    params:
+      thing: { type: string, in: "['']" }
+      shut: { type: bool, in: "[true, false]" }
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.on == thing && thing != '' && w.placed == shut)"
+        do:
+          - if: shut
+            then:
+              - call: liftArea
+                with: { work: work }
+              - each: still
+                in: "[work]"
+                do:
+                  - set: { still.placed: "false" }
+            else:
+              - set: { work.placed: "true" }
+              - call: layArea
+                with: { work: work }
+
+  searchGlyph:
+    doc: Take an action to search a place for hidden glyphs, with a Perception check.
+    actor: creature
+    params:
+      at: { type: cell, in: "cellsWithin(reports.me[0].fields.pos, 30)" }
+    gate: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'search' in reports.me[0].fields.may)"
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'search'" }
+      # It rolls once whatever is there, so that the roll itself tells nothing.
+      - call: abilityTest
+        with: { creature: actor, ability: "'wis'", skills: "['perception']", dc: 0, advantage: "false", disadvantage: "false" }
+        as: { rolled: total }
+      - each: work
+        in: "all.ongoing.filter(w, w.placed && w.spell.hidden && zoneHolds(w, w.origin, w.aim, at, 1) && rolled >= w.spellDc)"
+        do:
+          - call: findArea
+            with: { who: actor, work: work }

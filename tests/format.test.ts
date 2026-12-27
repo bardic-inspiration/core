@@ -1,6 +1,5 @@
 // The format: what a project of documents compiles to, and that each kind of fault is refused at the key it is about.
 
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +9,7 @@ import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
 import { schemas, type DocumentType } from '../src/schemas.ts';
 import * as standalone from '../src/validators.ts';
-import { checkValidatorsFresh, generateValidators, VALIDATORS_FILE } from '../scripts/validators.ts';
+import { checkValidatorsFresh, SRC_DIR } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 
@@ -251,12 +250,15 @@ describe('types, schemas, and generated validators', () => {
   });
 
   it('commits validators that match the schemas', () => {
-    expect(checkValidatorsFresh(VALIDATORS_FILE, schemas)).toBeNull();
-    expect(readFileSync(VALIDATORS_FILE, 'utf8')).toBe(generateValidators(schemas));
+    expect(checkValidatorsFresh(SRC_DIR, schemas)).toBeNull();
   });
 
   it('accepts and refuses the same documents as runtime Ajv', () => {
     const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false });
+    const content = { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token' } } };
+    const exported = {
+      format: 4, export: { ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [] }, entities: [{ id: 'a', kind: 'token', fields: {} }], links: [], build: { steps: [] },
+    };
     const docs: Record<DocumentType, any[]> = {
       ruleset: [
         tiny(), { ...tiny(), rules: 1 }, { ...tiny(), flow: 3 }, { format: 3 },
@@ -269,11 +271,17 @@ describe('types, schemas, and generated validators', () => {
           .map((field) => ({ ...tiny(), globals: { x: field } })),
         ...['true', true, ['a', 1], [[]], {}].map((gate) => ({ ...tiny(), intents: { go: { gate, params: { p: { type: 'int' }, q: 'int' }, effects: [] } } })),
       ],
+      module: [
+        { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, flow: [{ done: true }] },
+        { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, open: [] },
+      ],
       extension: [extension({}), extension({ enums: 1 }), { ...extension({}), format: 3 }],
       kit: [standardKit, { ...standardKit, patterns: { a: {} } }],
       behaviorSet: [tinyBehaviors(), tinyBehaviors({ bad: { nope: 1 } })],
       map: [map(), { ...map(), format: 3 }, { ...map(), rows: [''] }],
       scenario: [tinyScenario(), { ...tinyScenario(), seats: {} }, { ...tinyScenario(), limits: { maxDecisions: 0 } }],
+      content: [content, { ...content, entries: { a: {} } }, { ...content, format: 3 }],
+      entityExport: [exported, { ...exported, entities: [] }, { ...exported, format: 3 }],
     };
     for (const [type, list] of Object.entries(docs) as [DocumentType, any[]][]) {
       const generated = (standalone as unknown as Record<DocumentType, (doc: unknown) => boolean>)[type];

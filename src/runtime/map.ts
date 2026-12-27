@@ -51,7 +51,7 @@ export interface MapContent {
  */
 export function buildMap(registry: Registry, width: number, height: number, content: MapContent, issue: Report, id?: string, levels?: number): SpaceMap {
   const gridded = registry.space.grid === 'square';
-  const defaults = Object.fromEntries([...registry.cellLayers.values()].map((layer) => [layer.name, layer.default])) as CellValues;
+  const defaults = layerDefaults(registry);
   const vertical = levels !== undefined;
   const cells = new Map<string, Point & { values: CellValues }>();
   for (const { x, y, z, values, path } of content.cells ?? []) {
@@ -70,23 +70,7 @@ export function buildMap(registry: Registry, width: number, height: number, cont
       issue('duplicate', `${path}.at`, `${shown} is given twice`);
       continue;
     }
-    let sound = true;
-    for (const [name, value] of Object.entries(values)) {
-      const layer = registry.cellLayers.get(name);
-      const reason = layer ? invalid(registry, nowhere, emptyState(), layer.type, value) : 'the ruleset declares no such cell layer';
-      if (reason) issue(layer ? 'type' : 'unknown', `${path}.${name}`, reason);
-      sound &&= !reason;
-    }
-    const whole = { ...defaults, ...values } as CellValues;
-    // A check reads typed values, so a cell that is already refused is not checked.
-    if (sound) {
-      try {
-        for (const message of registry.cellFails(whole)) issue('invalid', path, message);
-      } catch (error) {
-        issue('invalid', path, (error as Error).message.split('\n')[0]);
-      }
-    }
-    cells.set(key(at), { ...at, values: whole });
+    cells.set(key(at), { ...at, values: checkCell(registry, defaults, values, path, issue) });
   }
 
   const places: SpaceMap['places'] = {};
@@ -245,6 +229,72 @@ export function fitsRuleset(registry: Registry, width: number, height: number, i
   return false;
 }
 
+const layerDefaults = (registry: Registry): CellValues =>
+  Object.fromEntries([...registry.cellLayers.values()].map((layer) => [layer.name, layer.default])) as CellValues;
+
+/** What a cell holds, given these values over its layers' defaults; reports each the ruleset refuses. */
+function checkCell(registry: Registry, defaults: CellValues, values: Record<string, unknown>, path: string, issue: Report): CellValues {
+  let sound = true;
+  for (const [name, value] of Object.entries(values)) {
+    const layer = registry.cellLayers.get(name);
+    const reason = layer ? invalid(registry, nowhere, emptyState(), layer.type, value) : 'the ruleset declares no such cell layer';
+    if (reason) issue(layer ? 'type' : 'unknown', `${path}.${name}`, reason);
+    sound &&= !reason;
+  }
+  const whole = { ...defaults, ...values } as CellValues;
+  // A check reads typed values, so a cell that is already refused is not checked.
+  if (sound) {
+    try {
+      for (const message of registry.cellFails(whole)) issue('invalid', path, message);
+    } catch (error) {
+      issue('invalid', path, (error as Error).message.split('\n')[0]);
+    }
+  }
+  return whole;
+}
+
+/**
+ * A legend entry's values, without its `levels` where that says how many levels its symbol fills; or `undefined` where
+ * `levels` says it wrongly, which is reported.
+ */
+function legendEntry(
+  registry: Registry, entry: Record<string, unknown>, vertical: boolean, path: string, issue: Report,
+): { levels: number; values: Record<string, unknown> } | undefined {
+  if (!vertical || registry.cellLayers.has('levels') || !Object.hasOwn(entry, 'levels')) return { levels: 1, values: entry };
+  const { levels, ...values } = entry;
+  const whole = Number.isInteger(levels) && (levels as number) >= 1;
+  if (whole && Object.keys(values).length > 0) return { levels: levels as number, values };
+  issue('invalid', `${path}.levels`, whole ? 'names no layer, so there is nothing for its levels to hold' : `${JSON.stringify(levels)} is not a whole number of 1 or more`);
+  return undefined;
+}
+
+/**
+ * The cells a picture's symbols fill, from the lowest level up. In a vertical space an entry's `levels` says how many
+ * levels its symbol fills, so a cell holds what the highest symbol that reaches it says. A `levels` that the ruleset
+ * declares as a layer is that layer.
+ */
+function fillColumns(
+  registry: Registry, drawn: readonly (Point & { symbol: string; entry: Record<string, unknown>; row: string })[], top: number | undefined, issue: Report,
+): GivenCell[] {
+  const cells = new Map<string, GivenCell>();
+  const refused = new Set<string>();
+  for (const { x, y, z, symbol, entry, row } of drawn) {
+    const path = `legend.${symbol}`;
+    if (refused.has(symbol)) continue;
+    const said = legendEntry(registry, entry, z !== undefined, path, issue);
+    if (!said) {
+      refused.add(symbol);
+    } else if (said.values === entry) {
+      cells.set(key({ x, y, z }), { x, y, ...(z === undefined ? {} : { z }), values: entry, path });
+    } else if (z! + said.levels > top!) {
+      issue('invalid', row, `"${symbol}" at column ${x} fills ${said.levels} levels from level ${z}, above the top of the map, which has ${top}`);
+    } else {
+      for (let at = z!; at < z! + said.levels; at++) cells.set(key({ x, y, z: at }), { x, y, z: at, values: said.values, path });
+    }
+  }
+  return [...cells.values()];
+}
+
 /**
  * Loads a map document against a compiled ruleset: the map as the plain data
  * a host is given, or a `CompileError` with every reason it was refused.
@@ -261,7 +311,7 @@ export function loadMap(registry: Registry, raw: unknown): SpaceMap {
 
   // The picture: one string per row, top row first, one symbol per cell. A vertical map's is a list of levels, lowest first, each such a picture.
   const vertical = isVertical(registry);
-  const given: GivenCell[] = [];
+  const drawn: (Point & { symbol: string; entry: Record<string, unknown>; row: string })[] = [];
   if (registry.hasSpace && registry.space.grid === 'none') {
     for (const part of ['rows', 'legend', 'cells'] as const) {
       if (doc[part]) issue('invalid', part, 'the ruleset has no grid, so its maps have no cells: give a width, a height, and places');
@@ -284,21 +334,31 @@ export function loadMap(registry: Registry, raw: unknown): SpaceMap {
       const symbols = [...row];
       if (symbols.length !== [...first[0] ?? ''].length) issue('invalid', at(y), `is ${symbols.length} cells wide, but the first row is ${[...first[0] ?? ''].length}`);
       symbols.forEach((symbol, x) => {
-        const values = doc.legend?.[symbol];
-        if (!values) {
+        const entry = doc.legend?.[symbol];
+        if (!entry) {
           if (doc.legend) issue('unknown', at(y), `"${symbol}" at column ${x} is not in the legend`);
-        } else if (Object.keys(values).length > 0) given.push({ x, y, ...(vertical ? { z } : {}), values, path: `legend.${symbol}` });
+        } else if (Object.keys(entry).length > 0) drawn.push({ x, y, ...(vertical ? { z } : {}), symbol, entry, row: at(y) });
       });
     });
   });
 
   const pictured = doc.rows !== undefined && issues.length === 0;
+  // An entry that no picture draws is held to what a drawn one is.
+  if (registry.hasSpace && registry.space.grid !== 'none') {
+    const used = new Set(levelRows.flat().flatMap((row) => [...row]));
+    for (const [symbol, entry] of Object.entries(doc.legend ?? {})) {
+      if (used.has(symbol)) continue;
+      const said = legendEntry(registry, entry, vertical, `legend.${symbol}`, issue);
+      if (said && Object.keys(entry).length > 0) checkCell(registry, layerDefaults(registry), said.values, `legend.${symbol}`, issue);
+    }
+  }
   const width = doc.width ?? (pictured ? [...first[0]].length : undefined);
   const height = doc.height ?? (pictured ? first.length : undefined);
   const levels = vertical ? (doc.levels ?? (pictured ? levelRows.length : undefined)) : undefined;
+  const given = pictured && !(vertical && levels! < levelRows.length) ? fillColumns(registry, drawn, levels, issue) : [];
   if (width === undefined || height === undefined || (vertical && levels === undefined)) {
     if (issues.length === 0) issue('invalid', 'rows', vertical ? 'a map gives rows, or a width, a height, and levels' : 'a map gives rows, or a width and a height');
-  } else if (pictured && (width !== [...first[0]].length || height !== first.length || (vertical && levels !== levelRows.length))) {
+  } else if (pictured && (width !== [...first[0]].length || height !== first.length || (vertical && levels! < levelRows.length))) {
     issue('invalid', 'rows', `the rows are ${[...first[0]].length} by ${first.length}${vertical ? ` by ${levelRows.length}` : ''}, but width and height${vertical ? ', and levels,' : ''} say ${width} by ${height}${vertical ? ` by ${levels}` : ''}`);
   } else if (fitsRuleset(registry, width, height, issue, 'ruleset', levels) && issues.length === 0) {
     // A symbol used many times is one mistake, not many: report each legend entry once.
