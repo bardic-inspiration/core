@@ -6,7 +6,7 @@ Line numbers are of `af177c6`.
 
 ## Format 5
 
-Plan: #464.
+Plan: #464, task #474.
 
 **What.** The format number is 5. The sections below change what a document may say and what a log and a snapshot hold, so core refuses the older ones by name instead of misreading them.
 
@@ -29,7 +29,7 @@ Why 5, and once: [`docs/workflow.md`](../docs/workflow.md#versioned-surfaces) ra
 
 ## One key for scores
 
-Plan: #464.
+Plan: #464, task #475.
 
 **What.** A behavior scores its intents under `intents` and nowhere else. `scores` took an expression for each intent; `intents` takes the same and [terms](../docs/format.md#considerations) as well, so an author had two keys for one thing and a rule that an intent may not be under both.
 
@@ -48,7 +48,7 @@ Plan: #464.
 
 ## Faults refused
 
-Plan: #464.
+Plan: #464, task #476.
 
 **What.** Three faults that load and then play wrongly are refused, as `INV-2` asks.
 
@@ -72,7 +72,7 @@ Plan: #464.
 
 ## No link twice
 
-Plan: #464.
+Plan: #464, task #477.
 
 **What.** Nothing makes a link that exists. Two exceptions made one twice so that an older scenario and an older log kept their meaning; format 5 refuses both inputs.
 
@@ -89,7 +89,7 @@ Plan: #464.
 
 ## One call explains a choice
 
-Plan: #464.
+Plan: #464, task #478.
 
 **What.** An engine asks what a behavior makes of the pending decision with `match.explainChoice(behavior)`. It gives each option's score and the values chosen for its ranges, with what they were worked out from.
 
@@ -107,7 +107,7 @@ Why not keep them for an agent that is not deciding: options exist only for the 
 
 ## Leftovers
 
-Plan: #464.
+Plan: #464, task #479.
 
 **What.** Three things that exist only because something older did.
 
@@ -127,7 +127,7 @@ Plan: #464.
 
 ## The ground by row
 
-Plan: #464.
+Plan: #464, task #480.
 
 **What.** A match holds what it has written to the map by row, so a write copies one row and not every cell written so far. Writing a very large area no longer takes time that rises with the square of its size.
 
@@ -152,7 +152,7 @@ ground: Record<string, Record<string, Record<string, Value>>>;
 
 ## A report that says nothing new
 
-Plan: #464.
+Plan: #464, task #481.
 
 **What.** Telling an agent what it already holds and recalls writes nothing. Every other write that changes nothing is already left out; a report was the exception, so a ruleset tested for a change itself and named each field a third time to do it.
 
@@ -174,9 +174,9 @@ A ruleset that means two tellings as two events gives each its own key, or withd
 
 ## Evaluations
 
-Two changes are measured before they are built. Each evaluation builds its section below as a [spike](../docs/workflow.md#spikes), scores it against the goals here with the `evaluate` skill, and posts the round on its issue. A goal marked ★ is one a script measures, and the round keeps the script.
+Two changes are measured before they are built. Each evaluation builds its section below as a [spike](../docs/workflow.md#spikes), scores it against the goals here with the `evaluate` skill, and posts the round on its issue: #483 and #484. A goal marked ★ is one a script measures, and the round keeps the script.
 
-The owner then keeps or drops each change, whichever way its goals fall. A dropped section is deleted from this file. The thresholds were the spec author's call.
+The owner then keeps or drops each change in #485, whichever way its goals fall. A dropped section is deleted from this file. The thresholds were the spec author's call.
 
 Measure on one machine, each time against the commit the spike branches from, in alternating runs, and report the median of five.
 
@@ -204,7 +204,7 @@ The target is [Only the changed fields of a report](#only-the-changed-fields-of-
 
 ## Only the changed fields of a report
 
-Plan: #464, after [its evaluation](#evaluating-changed-fields).
+Plan: #464, task #486, after [its evaluation](#evaluating-changed-fields).
 
 **What.** An `observe` entry holds the fields that differ from what the agent holds, not every field. A 5e creature's report of itself has 54 fields and is told again after each thing it does, mostly to say that one changed.
 
@@ -223,7 +223,7 @@ Plan: #464, after [its evaluation](#evaluating-changed-fields).
 
 ## Conditions before choices
 
-Plan: #464, after [its evaluation](#evaluating-conditions-before-choices).
+Plan: #464, task #487, after [its evaluation](#evaluating-conditions-before-choices).
 
 **What.** Core checks what it can about an intent before it lists the intent's choices, and a ruleset can give several intents one condition. A 5e turn offers 259 intents, of which a few percent have a legal option, and listing the choices of the rest is about a third of a match. Authors now start a choice list with a condition that empties it; this says the same where it belongs.
 
@@ -261,7 +261,7 @@ A ruleset breaks where an early gate relied on a choice list being empty to go u
 
 ## 5e's groups and gates
 
-Plan: #464, after [its evaluation](#evaluating-conditions-before-choices).
+Plan: #464, task #488, after [its evaluation](#evaluating-conditions-before-choices).
 
 **What.** `dnd-5e-2024` says once what each class's intents need, and its guarded choice lists become gates.
 
