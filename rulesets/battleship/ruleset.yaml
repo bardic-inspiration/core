@@ -20,7 +20,7 @@
 #     is checked once the shot has settled, so it follows the report of the last hit.
 #     A shooter can count the ships it has sunk, and is never told how many are left.
 format: 4
-ruleset: { id: battleship, version: 0.2.1, title: Battleship }
+ruleset: { id: battleship, version: 0.3.0, title: Battleship }
 
 seats: [red, blue]
 
@@ -54,6 +54,12 @@ kinds:
       sunk: { type: bool, value: "self.hits.size() == self.cells.size()" }
     checks:
       - { that: "self.cells.size() > 1 && self.cells.all(c, inBounds(c))", message: a ship lies on the board and covers two squares or more }
+      - that: >-
+          cel.bind(xs, self.cells.map(c, c.x), cel.bind(ys, self.cells.map(c, c.y),
+            self.squares.distinct().size() == self.cells.size()
+            && (xs.max() - xs.min() == 0 || ys.max() - ys.min() == 0)
+            && xs.max() - xs.min() + ys.max() - ys.min() == self.cells.size() - 1))
+        message: a ship is straight and in one piece
       - { that: "all.ship.filter(s, s.id != self.id && s.owner == self.owner && s.squares.exists(q, q in self.squares)).size() == 0", message: two ships of a fleet cannot share a square }
 
 reports:

@@ -11,13 +11,13 @@ scripts of this repository, not part of the published package, and are built on
 ## An experiment
 
 ```yaml
-ruleset: rulesets/dnd-5e-2024-slice
+ruleset: rulesets/dnd-5e-2024
 scenario: worg-vs-scout
 seeds: 100
 variants:
   control: {}
-  tougher: { worg: { hitDice: 5 } }
-  slower: { worg: { speed: 30 } }
+  wounded: { worg: { hp: 13 } }
+  closer: { worg: { pos: [12, 6, 0] } }
 measures:
   scoutHp: "all.creature.filter(c, c.name == 'Scout').map(c, c.hp).sum()"
 ```

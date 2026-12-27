@@ -23,6 +23,23 @@ Moving from v1.1.1? Read the [migration guide](migration.md).
 | [`batches.md`](batches.md) | Experiments: playing a scenario's variants over many seeds, and summarizing them | Comparing win rates, stat blocks, or behaviors |
 | [`data/README.md`](../data/README.md) | The recorded matches, and what a record holds | Regenerating matches, or reading a record |
 
+## Shipped rulesets
+
+What each one models and who is told what: the worked examples of
+[`format.md`](format.md).
+
+- [Battleship](rulesets/battleship.md)
+- [Checkers](rulesets/checkers.md)
+- [Chess](rulesets/chess.md)
+- [D&D 5e](rulesets/dnd-5e-2024.md)
+- [Gin rummy](rulesets/gin-rummy.md)
+- [Hold 'em](rulesets/holdem.md)
+- [International draughts](rulesets/international-draughts.md)
+- [Junkyard](rulesets/junkyard.md)
+- [Pathfinder 2e slice](rulesets/pathfinder-2e-slice.md)
+- [Seven-card stud](rulesets/seven-card-stud.md)
+- [Spades](rulesets/spades.md)
+
 ## Process
 
 How work is done: [`AGENTS.md`](../AGENTS.md) "Protocol docs" routes to

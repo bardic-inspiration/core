@@ -1,0 +1,64 @@
+# A test class for what a warrior keeps, as a Barbarian does: Weapon Mastery with Melee weapons, one choice changed a Long
+# Rest, an Unarmored Defense that a Wild Shape form can use, and a rage that keeps it on its feet.
+format: 4
+module: { id: veteran, title: Veteran }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, characters]
+
+enums:
+  className: [veteran]
+
+tables:
+  veteranMasteries: { "1": 2, "4": 3, "10": 4 }
+
+kinds:
+  creature:
+    fields:
+      veteranLevel: { type: int, default: 0 }
+      # How often it has stood up again since its last rest, which raises the DC.
+      veteranStands: { type: int, default: 0, carry: true }
+    derived:
+      classLevels: { sources: { veteran: "c == 'veteran' ? self.veteranLevel : 0" } }
+      classHitDie: { sources: { veteran: "c == 'veteran' ? 12 : 0" } }
+      classPrimary: { sources: { veteran: "c == 'veteran' && self.ability['str'] >= 13" } }
+      masteryMax: { sources: { veteran: "c != 'veteran' || self.veteranLevel == 0 ? 0 : tables.veteranMasteries[self.veteranLevel >= 10 ? '10' : self.veteranLevel >= 4 ? '4' : '1']" } }
+      masterySwaps: { sources: { veteran: "c == 'veteran' ? 1 : 0" } }
+      masteryMelee: { sources: { veteran: "c == 'veteran'" } }
+      ac: { sources: { veteran: "self.veteranLevel > 0 && self.bare ? 10 + self.mod['dex'] + self.mod['con'] : 0" } }
+      dropWard: { sources: { veteran: "self.veteranLevel >= 11" } }
+
+reactions:
+  - on: class.gained
+    when: "cls == 'veteran'"
+    do:
+      - set: { creature.veteranLevel: level }
+      - if: "level == 1"
+        then:
+          - call: grantWeaponTraining
+            with: { creature: creature, categories: "['simple', 'martial']" }
+      - if: "level == 1 && first"
+        then:
+          - call: grantArmorTraining
+            with: { creature: creature, categories: "['light', 'medium', 'shield']" }
+          - call: grantGear
+            with: { creature: creature, weapons: "['greataxe', 'handaxe', 'handaxe', 'handaxe', 'handaxe']", armor: "[]", gold: 15 }
+          - call: shop
+            with: { creature: creature }
+      # At every level: it asks for nothing when there are as many as the level allows.
+      - call: chooseMasteries
+        with: { creature: creature, cls: "'veteran'" }
+  - on: hp.dropping
+    doc: Relentless Rage. A save that succeeds leaves it with twice its level in Hit Points.
+    when: "target.veteranLevel >= 11 && keeps == 0 && !outright"
+    do:
+      - call: savingThrow
+        with: { creature: target, ability: "'con'", dc: "10 + 5 * target.veteranStands" }
+        as: { saved: saved }
+      - set: { target.veteranStands: "target.veteranStands + 1" }
+      - if: saved
+        then:
+          - let: { keeps: "2 * target.veteranLevel" }
+  - on: rest.finished
+    when: "creature.veteranStands > 0"
+    do:
+      - set: { creature.veteranStands: 0 }

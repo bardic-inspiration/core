@@ -46,13 +46,18 @@ Moving from v1.1.1? Read the [migration guide](docs/migration.md).
   leaves open.
 - **Fail closed.** Every document is schema-checked and type-checked when it
   compiles, and refused with every reason listed.
+- **Modules and content.** A large ruleset is split into modules, and its
+  monsters, spells and gear are content documents that scenarios place.
+- **Characters that travel.** An entity is exported from one match and taken
+  into another, where replaying its build proves that the rules allow it.
 - **Deterministic and replayable.** The same rules, scenario, seed, and
   decisions give the same log. A log folds to the match's state, replays
   entry for entry, and forks at any decision.
 - **Hidden information and referees.** Rules can hide entities, fields and
   globals per agent. A referee seat can author changes and make rulings.
 - **Decisions.** Inspect which gates passed, score options with a behavior
-  set or supply your own driver. Several agents can share a seat.
+  set that remembers, predicts and explains itself, or supply your own driver.
+  Several agents can share a seat.
 - **Engine-agnostic space.** Core holds the rules of space and asks the
   engine's host for geometry. A reference grid host is included.
 - **Runs anywhere.** Core's main entry and `./kit` import nothing from Node
@@ -65,9 +70,15 @@ Moving from v1.1.1? Read the [migration guide](docs/migration.md).
 |---|---|
 | [checkers](rulesets/checkers/ruleset.yaml) | A closed game with a forced move and chained moves. |
 | [Texas Hold 'Em](rulesets/holdem/ruleset.yaml) | Private cards, public bets and a choice of how much to raise. |
-| [D&D 5e combat slice](rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, reactions, spells, and conditions on a grid. |
+| [D&D 5e](rulesets/dnd-5e-2024/ruleset.yaml) | The SRD 5.2 in modules: combat in a vertical space, twelve classes to level 20, spells, monsters and characters built by play. |
 | [junkyard](rulesets/junkyard/ruleset.yaml) | An open game: machines built from parts, with no winner. |
 | [battleship](rulesets/battleship/ruleset.yaml) | Hidden placement: a shooter learns hit or miss, and which ship it has sunk. |
+| [chess](rulesets/chess/ruleset.yaml) | The moves and draws of the laws of chess, but for [what its page leaves out](docs/rulesets/chess.md#what-it-leaves-out). |
+| [international draughts](rulesets/international-draughts/ruleset.yaml) | Flying kings and a mandatory longest capture. |
+| [gin rummy](rulesets/gin-rummy/ruleset.yaml) | Melds, knocking and laying off. |
+| [Spades](rulesets/spades/ruleset.yaml) | Partnership trick-taking with bidding. |
+| [seven-card stud](rulesets/seven-card-stud/ruleset.yaml) | Cards face up and face down, at a fixed limit. |
+| [Pathfinder 2e slice](rulesets/pathfinder-2e-slice/ruleset.yaml) | An encounter in another role-playing game. |
 
 ## Usage
 
@@ -115,7 +126,7 @@ cd core && npm install
 Play a match and print its event log, by ruleset, scenario, and seed:
 
 ```bash
-npm run play -- dnd-5e-2024-slice mage-duel 3
+npm run play -- dnd-5e-2024 mage-duel 3
 ```
 
 Run the full check: the typecheck, every ruleset compiled and played against
@@ -138,6 +149,9 @@ One test plays matches in headless Chromium. Install it once with
 | `npm run sim:diff` | Prints how they differ from `main`'s, for a pull request. |
 | `npm run batch -- <experiment.yaml>` | Plays a scenario and its variants over many seeds ([`docs/batches.md`](docs/batches.md)). |
 | `npm run stats -- <rows.jsonl>` | Summarizes what a batch played. |
+| `npm run bench` | Times every scenario in Node against the performance targets. |
+| `npm run properties` | Measures the shipped 5e scenarios against [what scoring is held to](docs/decisions.md#what-scoring-is-held-to). |
+| `npm run wild`, `npm run ended` | Look for a choice in 5e that stops a match ([`docs/testing.md`](docs/testing.md#random-matches-of-5e)). |
 | `npm run browser` | Times every scenario in a browser worker against Node. |
 
 ## Project layout
@@ -147,10 +161,10 @@ src/        core: the compiler, the runtime, the function library, the reference
 kit/        reusable patterns for rulesets
 rulesets/   the example rulesets, with their behaviors, maps, and scenarios
 data/       recorded matches, checked by the gate
-scripts/    play, sim, batch, stats, browser timing, and the check
+scripts/    play, sim, batch, stats, timing, and the check
 tests/      the test suites
 docs/       what core does
-spec/       designs linked from SPEC.md
+spec/       what SPEC.md links to
 ```
 
 ## Documentation
@@ -169,6 +183,13 @@ person. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) to get set up, and
 
 ## License
 
-[MIT](LICENSE). The D&D 5e slice includes material from the System Reference
-Document 5.2 by Wizards of the Coast LLC, licensed under
-[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).
+[MIT](LICENSE), except the material below. [`NOTICE.md`](NOTICE.md) has the notices in full.
+
+- `rulesets/pathfinder-2e-slice/` and `docs/rulesets/pathfinder-2e-slice.md` are under the ORC License.
+- The D&D 5e ruleset and its pages:
+
+  > This work includes material from the System Reference Document 5.2.1 (“SRD
+  > 5.2.1”) by Wizards of the Coast LLC, available at
+  > https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the
+  > Creative Commons Attribution 4.0 International License, available at
+  > https://creativecommons.org/licenses/by/4.0/legalcode.

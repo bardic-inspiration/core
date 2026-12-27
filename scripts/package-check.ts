@@ -1,7 +1,8 @@
 // Gate verification of the published `@bardic-inspiration/core` package:
 //   1. stages packaged files and forbidden-directory sentinels outside the repo,
 //      then builds `dist/` and `schemas/` into that staging directory;
-//   2. runs `npm pack --ignore-scripts` and verifies tarball contents match `package.json`;
+//   2. runs `npm pack --ignore-scripts` and verifies tarball contents match `package.json`,
+//      and that each page of licensed text has the notice its license asks for;
 //   3. installs the tarball offline into a separate temp directory;
 //   4. imports every entry point in plain `node` (no type stripping, no bundler)
 //      to compile and play a shipped scenario, drive it with the `consume` example
@@ -21,8 +22,8 @@ import { buildPackage } from './build.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TSC_BIN = join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
-const DOCUMENT_TYPES = ['ruleset', 'extension', 'kit', 'behaviorSet', 'map', 'scenario'] as const;
-const PACKAGED_ENTRIES = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs'] as const;
+const DOCUMENT_TYPES = ['ruleset', 'module', 'extension', 'kit', 'behaviorSet', 'map', 'scenario', 'content', 'entityExport'] as const;
+const PACKAGED_ENTRIES = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE.md', 'docs'] as const;
 // Representative tracked files from every excluded top-level area, so `npm pack`
 // genuinely tests `package.json`'s `files` allowlist without copying untracked
 // or gitignored files (such as `.env` or `data/logs/`).
@@ -31,7 +32,7 @@ const EXCLUDED_SENTINELS = [
   'tests/core.test.ts',
   'scripts/check.ts',
   'rulesets/checkers/ruleset.yaml',
-  'data/matches.jsonl',
+  'data/matches/checkers.jsonl',
   'kit/patterns.yaml',
   'SPEC.md',
   'spec/decisions.md',
@@ -177,6 +178,7 @@ export function validateTarballContents(files: string[]): void {
     'README.md',
     'CHANGELOG.md',
     'LICENSE',
+    'NOTICE.md',
     'dist/index.js',
     'dist/index.d.ts',
     'dist/kit.js',
@@ -207,12 +209,47 @@ export function validateTarballContents(files: string[]): void {
   }
 }
 
+/** The statement the SRD 5.2.1 asks for, word for word (page 1 of its PDF). */
+export const SRD_ATTRIBUTION =
+  'This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, ' +
+  'available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 ' +
+  'International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
+
+/** Text without its comment marks, quote marks and line breaks, so that a notice reads the same wherever it is wrapped. */
+export const unwrapped = (text: string): string => text.replace(/^\s*[#>] ?/gm, '').replace(/\s+/g, ' ').trim();
+
+/** The ORC notice of `NOTICE.md`, from its first words to its last. */
+export function orcNotice(notices: string): string {
+  const from = notices.indexOf('**ORC Notice:**');
+  if (from < 0) throw new Error('NOTICE.md has no ORC Notice');
+  const notice = unwrapped(notices.slice(from));
+  for (const part of ['ORC License located at', 'All warranties are disclaimed', '**Attribution:**', '**Reserved Material:**']) {
+    if (!notice.includes(part)) throw new Error(`the ORC Notice in NOTICE.md lacks "${part}"`);
+  }
+  return notice;
+}
+
+/** Holds a package's licensed text to its notices. `read` gives a packaged file's text. */
+export function validateNotices(files: string[], read: (file: string) => string): void {
+  const orc = orcNotice(read('NOTICE.md'));
+  const needs = [
+    { notice: 'attribution of the SRD', text: SRD_ATTRIBUTION, in: ['NOTICE.md', 'README.md', 'docs/rulesets/dnd-5e-2024.md'] },
+    { notice: 'ORC Notice', text: orc, in: files.filter((f) => /^docs\/rulesets\/pathfinder-/.test(f)) },
+  ];
+  for (const need of needs) {
+    for (const file of need.in) {
+      if (files.includes(file) && !unwrapped(read(file)).includes(need.text)) throw new Error(`"${file}" lacks the ${need.notice}`);
+    }
+  }
+}
+
 export function expectedRecordedHash(
   ruleset: string,
   scenario: string,
   seed: string | number,
-  matchesFile: string = join(REPO_ROOT, 'data', 'matches.jsonl'),
+  matchesDir: string = join(REPO_ROOT, 'data', 'matches'),
 ): string {
+  const matchesFile = join(matchesDir, `${ruleset}.jsonl`);
   if (!existsSync(matchesFile)) {
     throw new Error(`recorded matches file is missing: ${matchesFile}`);
   }
@@ -261,6 +298,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
     const packed = packTarball(stageDir, packDir);
     const tarballFiles = packed.files.map((f) => f.path).sort();
     validateTarballContents(tarballFiles);
+    validateNotices(tarballFiles, (file) => readFileSync(join(stageDir, file), 'utf8'));
 
     const tarballPath = join(packDir, packed.filename);
 
@@ -288,7 +326,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
 
     // Run plain `node` (no --experimental-strip-types, no bundler) against all
     // exported entry points.
-    const rulesetPath = join(REPO_ROOT, 'rulesets', 'dnd-5e-2024-slice');
+    const rulesetPath = join(REPO_ROOT, 'rulesets', 'dnd-5e-2024');
     const setupFile = join(installDir, 'worker-setup.mjs');
     writeFileSync(
       setupFile,
@@ -317,18 +355,19 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
       verifyScript,
       [
         "import assert from 'node:assert/strict';",
-        "import { Match, bindSeats, compile, compileBehaviors, fold, hashLog, loadScenario, playMatch, replay } from '@bardic-inspiration/core';",
+        "import { Match, bindSeats, compile, compileBehaviors, fold, hashLog, loadContent, loadScenario, playMatch, replay } from '@bardic-inspiration/core';",
         "import { consume } from './consume.mjs';",
         "import { standardKit } from '@bardic-inspiration/core/kit';",
         "import { loadProject, readProject, simulateInWorkers } from '@bardic-inspiration/core/node';",
         "import rulesetSchema from '@bardic-inspiration/core/schemas/ruleset.json' with { type: 'json' };",
+        "import moduleSchema from '@bardic-inspiration/core/schemas/module.json' with { type: 'json' };",
         "import extensionSchema from '@bardic-inspiration/core/schemas/extension.json' with { type: 'json' };",
         "import kitSchema from '@bardic-inspiration/core/schemas/kit.json' with { type: 'json' };",
         "import behaviorSetSchema from '@bardic-inspiration/core/schemas/behaviorSet.json' with { type: 'json' };",
         "import mapSchema from '@bardic-inspiration/core/schemas/map.json' with { type: 'json' };",
         "import scenarioSchema from '@bardic-inspiration/core/schemas/scenario.json' with { type: 'json' };",
         '',
-        'for (const [name, schema] of Object.entries({ rulesetSchema, extensionSchema, kitSchema, behaviorSetSchema, mapSchema, scenarioSchema })) {',
+        'for (const [name, schema] of Object.entries({ rulesetSchema, moduleSchema, extensionSchema, kitSchema, behaviorSetSchema, mapSchema, scenarioSchema })) {',
         "  assert.equal(schema.type, 'object', `${name} must be an object schema`);",
         "  assert.equal(typeof schema.$schema, 'string', `${name} must declare $schema`);",
         '}',
@@ -340,10 +379,12 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
         '}',
         '',
         `const docs = readProject(${JSON.stringify(rulesetPath)});`,
-        'const registry = compile({ kit: standardKit, base: docs.ruleset });',
-        'const behaviors = compileBehaviors(registry, [docs.behaviors.default]);',
+        'const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules) });',
+        "const others = Object.keys(docs.behaviors).filter((id) => id !== 'default' && !docs.behaviors[id].extensions).sort();",
+        "const behaviors = compileBehaviors(registry, ['default', ...others].map((id) => docs.behaviors[id]));",
         "const maps = Object.fromEntries(Object.values(docs.maps).map((doc) => [doc.map.id, doc]));",
-        "const scenario = loadScenario(registry, docs.scenarios['worg-vs-scout'], { maps });",
+        "const content = loadContent(registry, Object.values(docs.content));",
+        "const scenario = loadScenario(registry, docs.scenarios['worg-vs-scout'], { maps, content });",
         'const { record, log, match } = playMatch(registry, scenario, 1, bindSeats(scenario, behaviors));',
         'assert.deepEqual(fold(log), match.state);',
         '',
@@ -374,7 +415,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
     }).trim();
     const runResult = JSON.parse(runOut) as { logHash: string; workerMatches: number };
 
-    const expectedHash = expectedRecordedHash('dnd-5e-2024-slice', 'worg-vs-scout', 1);
+    const expectedHash = expectedRecordedHash('dnd-5e-2024', 'worg-vs-scout', 1);
     if (runResult.logHash !== expectedHash) {
       throw new Error(`installed package logHash (${runResult.logHash}) differs from recorded (${expectedHash})`);
     }
@@ -442,7 +483,7 @@ export async function verifyPackage(): Promise<PackageCheckReport> {
 
     return {
       tarballFiles,
-      scenarioPlayed: 'dnd-5e-2024-slice/worg-vs-scout',
+      scenarioPlayed: 'dnd-5e-2024/worg-vs-scout',
       logHash: runResult.logHash,
       workerMatches: runResult.workerMatches,
       typecheckPassed: true,

@@ -1,0 +1,312 @@
+# Rules of the spells from Acid Splash to Foresight that no shared part can say. Their numbers are in
+# content/spells-plain-a.yaml.
+format: 4
+module: { id: spells-plain-a, title: "Spells, Acid Splash to Foresight" }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones, spellcraft, summons]
+
+kinds:
+  ongoing:
+    fields:
+      plainShaped: { type: list<string>, default: [], carry: true, doc: The ids of the creatures Animal Shapes changed. }
+
+reports:
+  # The beast form a creature may end as a Bonus Action.
+  beastForm:
+    fields: { work: string }
+
+reactions:
+  # Arcane Sword: the sword hovers by its first target and strikes.
+  - on: spell.aimed
+    when: "spell.id == 'arcane-sword' && hit"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, w.caster == caster && w.spell.id == spell.id)"
+        do:
+          # Where nothing about its target is free, it hovers where the target is.
+          - set: { work.aim: "swordSpots(caster, target.pos, 90, target) == [] ? target.pos : swordSpots(caster, target.pos, 90, target)[0]" }
+          - call: swordStrikes
+            with: { work: work, target: target }
+
+  # Entangle catches all in its square but its caster.
+  - on: spell.placed
+    when: "spell.id == 'entangle'"
+    do:
+      - set: { work.spared: "work.spared + [caster.id]" }
+
+  # Enthrall: one the caster's side is fighting, at any distance, succeeds.
+  - on: spell.aimed
+    when: "spell.id == 'enthrall' && hit"
+    do:
+      - if: "fought(caster, target)"
+        then:
+          - each: held
+            in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == spell.id))"
+            do:
+              - destroy: held
+
+  # Faerie Fire: an attacker that sees the outlined creature has Advantage.
+  - on: attack.prepare
+    when: "target.effects.size() > 0 && target.effects.exists(e, e.gives.exists(s, s.id == 'faerie-fire')) && sees(attacker, target)"
+    do:
+      - let: { advantage: true }
+
+  # Divine Favor: weapon hits deal 1d4 more Radiant damage.
+  - on: blow.landed
+    when: "form == 'weapon' && !target.defeated && attacker.effects.exists(e, e.gives.exists(b, b.id == 'divine-favor') && lends(e, target))"
+    do:
+      - each: favor
+        in: "attacker.boons.filter(b, b.id == 'divine-favor')"
+        do:
+          - call: rollSpell
+            with: { caster: attacker, spell: favor, level: favor.level, n: "critical ? 2 : 1", die: 4, damageType: "'radiant'", heals: false }
+            as: { extra: total }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: extra, damageType: "'radiant'" }
+          - set: { game.sameHit: "false" }
+
+  # Conjure Minor Elementals: more damage on a hit against a creature in the Emanation, of a type chosen then.
+  - on: blow.landed
+    when: >-
+      game.ongoings > 0 && !target.defeated && all.ongoing.exists(w, !w.casting && !w.quelled && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')
+        && feetBetween(attacker.pos, attacker.takes, target.pos, target.takes) <= 15
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && !w.quelled && !keptOff(w, target.pos, target.takes) && w.caster == attacker && w.spell.id == 'conjure-minor-elementals')"
+        do:
+          - let: { wielded: work.spell, slotLevel: work.level }
+          - let: { dice: "(work.spell.dice + work.spell.dicePerLevel * max(0, work.level - work.spell.level)) * (critical ? 2 : 1)", die: work.spell.die }
+          - call: refresh
+            with: { who: attacker }
+          - prompt:
+              agent: attacker
+              offer: [pickElement]
+              as: { element: element }
+              default: { element: "'fire'" }
+          - call: rollSpell
+            with: { caster: attacker, spell: wielded, level: slotLevel, n: dice, die: die, damageType: element, heals: false }
+            as: { extra: total }
+          - set: { game.sameHit: "true" }
+          - call: harm
+            with: { by: attacker, target: target, amount: extra, damageType: element }
+          - set: { game.sameHit: "false" }
+  - on: creature.entered
+    doc: The Emanation is Difficult Terrain for its caster's enemies.
+    when: "game.ongoings > 0 && creature.acting"
+    do:
+      - if: >-
+          onMap(creature.pos) && cellAt(creature.pos).terrain != 'difficult'
+            && all.ongoing.exists(w, !w.casting && !w.quelled && w.spell.id == 'conjure-minor-elementals' && !allied(w.caster, creature)
+              && feetBetween(w.caster.pos, w.caster.takes, creature.pos, creature.takes) <= 15)
+        then:
+          - set: { creature.movement: "max(0, creature.movement - 5)" }
+
+  # Enhance Ability: an ability for each creature touched.
+  - on: spell.aimed
+    when: "spell.id == 'enhance-ability' && hit"
+    do:
+      - observe: { to: caster, report: aiming, key: "'aiming'", with: { spell: spell.id, chosen: "[target.id]", distinct: true } }
+      - prompt:
+          agent: caster
+          offer: [pickAbility]
+          as: { chosen: picked }
+          default: { picked: "'str'" }
+      - withdraw: { to: caster, report: aiming, key: "'aiming'" }
+      - each: form
+        in: "all.spell.filter(s, s.id == 'enhance-ability-' + chosen)"
+        do:
+          - call: afflict
+            with: { caster: caster, spell: form, target: target }
+          - each: work
+            in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+            do:
+              - each: held
+                in: "target.effects.filter(e, e.source == caster && e.gives.exists(s, s.id == form.id))"
+                do:
+                  - link: { rel: upholds, from: work, to: held }
+
+  # Animal Shapes: each willing creature takes a Beast form.
+  - on: spell.aimed
+    when: "spell.id == 'animal-shapes' && hit && !target.defeated"
+    do:
+      - each: work
+        in: "all.ongoing.filter(w, !w.casting && w.caster == caster && w.spell.id == spell.id)"
+        do:
+          - call: beastShape
+            with: { caster: caster, work: work, target: target, first: true }
+  - on: spell.parted
+    when: "who.id in work.plainShaped"
+    do:
+      - set: { work.plainShaped: "work.plainShaped.filter(i, i != who.id)", part.plainShaped: "[who.id]" }
+  - on: spell.ended
+    doc: The Temporary Hit Points of an Animal Shapes form vanish with the spell.
+    when: "spell.id == 'animal-shapes'"
+    do:
+      - each: who
+        in: "all.creature.filter(c, c.id in work.plainShaped)"
+        do:
+          - set: { who.tempHp: 0 }
+          - withdraw: { to: who, report: beastForm, key: work.id }
+
+functions:
+  swordSpots:
+    doc: >-
+      The cells within `feet` of `from` where a caster can put its Arcane Sword to strike a creature: it sees them, and
+      nothing solid nor force is between them and the creature. The nearest to the caster comes first.
+    params: { caster: creature, from: cell, feet: int, target: creature }
+    type: list<cell>
+    value: >-
+      cel.bind(near, cellsWithin(target.pos, 5 * target.takes).filter(p, inBounds(p) && !solid(p)
+          && feetBetween(p, 1, target.pos, target.takes) == 5 && distance(from, p) <= feet
+          && spaceAt(caster.pos, caster.takes).exists(q, lineOfSight(q, p))
+          && clearLine(p, 1, target.pos, target.takes) && !cutOff(p, 1, target.pos, target.takes)),
+        sortBy(near, near.map(p, distance(p, caster.pos))))
+
+procedures:
+  swordStrikes:
+    doc: A melee spell attack by Arcane Sword from where it is, adding the caster's spellcasting modifier to its damage.
+    params: { work: ongoing, target: creature }
+    do:
+      - let: { caster: work.caster, spell: work.spell, level: work.level }
+      - call: meet
+        with: { work: work, target: target, origin: work.aim }
+        as: { shut: stopped }
+      - if: "!shut"
+        then:
+          - set: { game.attackFrom: "[work.aim]" }
+          - call: swordBlow
+            with: { caster: caster, spell: spell, level: level, target: target }
+
+  swordBlow:
+    doc: The attack roll and the damage of an Arcane Sword, from the place that `game.attackFrom` names.
+    params: { caster: creature, spell: spell, level: int, target: creature }
+    do:
+      - call: rollAttack
+        with:
+          { attacker: caster, target: target, form: "'spell'", using: spell.id, ability: caster.ownCastingAbility, bonus: caster.spellAttack,
+            ranged: false, normalRange: 5, unwieldy: false, opportunity: false }
+        as: { hit: hit, critical: critical, edge: edge, natural: natural }
+      - if: hit
+        then:
+          - call: rollDamage
+            with: { caster: caster, spell: spell, level: level, times: "critical ? 2 : 1" }
+            as: { total: total }
+          - call: spellBlow
+            with: { caster: caster, target: target, using: spell.id, critical: critical, edge: edge, amount: "total + caster.castingModifier", damageType: "turned(caster.castTurns, spell.damageType)" }
+
+  beastShape:
+    doc: Has the caster of Animal Shapes pick a Beast for one creature. Only the first form gives Temporary Hit Points.
+    params: { caster: creature, work: ongoing, target: creature, first: bool }
+    do:
+      - let: { casting: work.id }
+      - call: askShape
+        with: { caster: caster, spell: work.spell, target: target }
+        as: { beast: shape }
+      - each: block
+        in: "all.statBlock.filter(b, b.id == beast)"
+        do:
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting)"
+            do:
+              - call: wearShape
+                with: { target: target, work: held, form: block, temporary: "first ? blockHp(block) : 0" }
+          - each: held
+            in: "all.ongoing.filter(w, w.id == casting && w.changes.exists(f, f in target.wears))"
+            do:
+              - if: "!(target.id in held.plainShaped)"
+                then:
+                  - set: { held.plainShaped: "held.plainShaped + [target.id]" }
+              - observe: { to: target, report: beastForm, key: casting, with: { work: casting } }
+
+intents:
+  swordStrike:
+    doc: Take a Bonus Action to move Arcane Sword up to 30 feet and attack a creature within 5 feet of it.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'arcane-sword').map(r, r.key)" }
+      target: { type: string, contact: contact, in: "reports.sustained.exists(r, r.fields.spell == 'arcane-sword') ? reports.contact.map(c, c.key) : []" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.sustained.exists(r, r.key == which)"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - let: { spots: "victim == actor ? [] : swordSpots(actor, work.aim, 30, victim)" }
+              - if: "spots.size() > 0"
+                then:
+                  - call: takeBonus
+                    with: { who: actor }
+                  - set: { work.aim: "spots[0]" }
+                  - call: takeCasting
+                    with: { work: work }
+                    as: { was: was, had: had }
+                  - call: swordStrikes
+                    with: { work: work, target: victim }
+                  - call: takeNumbers
+                    with: { caster: actor, from: was, numbers: had }
+      - call: refresh
+        with: { who: actor }
+
+  pickElement:
+    doc: Choose the damage type of the spirits of Conjure Minor Elementals for this hit.
+    actor: creature
+    returns: { element: damageType }
+    params:
+      kind: { type: damageType, in: "['acid', 'cold', 'fire', 'lightning']" }
+    effects:
+      - let: { element: kind }
+
+  pickAbility:
+    doc: Choose the ability Enhance Ability gives one creature Advantage with.
+    actor: creature
+    returns: { picked: string }
+    params:
+      ability: { type: string, in: "['str', 'dex', 'int', 'wis', 'cha']" }
+    effects:
+      - let: { picked: ability }
+
+  reshapeBeasts:
+    doc: Take a Magic action to give the creatures of Animal Shapes new forms.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && r.fields.spell == 'animal-shapes').map(r, r.key)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - set: { actor.action: "actor.action - 1" }
+          - each: who
+            in: "all.creature.filter(c, c.id in work.plainShaped && !c.defeated && c.shaped)"
+            do:
+              - each: held
+                in: "all.ongoing.filter(w, w.id == which)"
+                do:
+                  - call: beastShape
+                    with: { caster: actor, work: held, target: who, first: false }
+      - call: refresh
+        with: { who: actor }
+
+  shedBeast:
+    doc: Take a Bonus Action to end the Beast form Animal Shapes gave it.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.beastForm.map(r, r.key)" }
+    gate: "reports.me[0].fields.bonus > 0"
+    effects:
+      - set: { actor.bonus: "actor.bonus - 1", actor.tempHp: 0 }
+      - call: endShape
+        with: { creature: actor }
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which)"
+        do:
+          - set: { work.plainShaped: "work.plainShaped.filter(i, i != actor.id)" }
+          - withdraw: { to: actor, report: beastForm, key: work.id }
+      - call: refresh
+        with: { who: actor }
+
+menus:
+  turn: [swordStrike, reshapeBeasts, shedBeast]

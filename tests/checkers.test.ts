@@ -14,7 +14,7 @@ const position = (pieces: [string, string, number, number, boolean?][]) =>
   loadScenario(registry, {
     format: 4,
     scenario: { id: 'position' },
-    ruleset: { id: 'checkers', version: '0.4.0' },
+    ruleset: { id: 'checkers', version: '0.5.0' },
     seats: { red: {}, black: {} },
     entities: pieces.map(([id, owner, x, y, king = false]) => ({ id, kind: 'piece', fields: { owner, pos: [x, y], king } })),
     end: standard.doc.end,
@@ -74,6 +74,29 @@ describe('checkers', () => {
     choose(match, 'red', 'step', { piece: 'r3', to: at(7, 1) });
     expect(match.advance()).toBeNull();
     expect(match.outcome).toEqual({ result: 'win', winner: 'red' });
+  });
+
+  /** Walks a king each way round its own circuit of `red` and `black` squares until the match ends, and counts the moves. */
+  const circle = (red: [number, number][], black: [number, number][]) => {
+    const match = new Match(registry, position([['r', 'red', ...red[0], true], ['b', 'black', ...black[0], true]]), 1);
+    let moves = 0;
+    for (; match.advance() && moves < 200; moves++) {
+      const [seat, path] = moves % 2 ? ['black', black] as const : ['red', red] as const;
+      choose(match, seat, 'step', { to: at(...path[(Math.floor(moves / 2) + 1) % path.length]) });
+    }
+    return { moves, outcome: match.outcome };
+  };
+
+  it('draws a position that stands a third time with the same player to move', () => {
+    // Each king goes back and forth: the start stands again after four moves, and again after eight.
+    expect(circle([[0, 0], [1, 1]], [[7, 7], [6, 6]])).toEqual({ moves: 8, outcome: { result: 'draw', why: 'repetition' } });
+  });
+
+  it('draws after forty moves each by kings alone, with no capture', () => {
+    // Circuits of 14 and 4 squares, so no position stands a third time in forty moves each.
+    const top: [number, number][] = [[1, 5], [2, 4], [3, 5], [4, 4], [5, 5], [6, 4], [7, 5], [6, 6], [5, 7], [4, 6], [3, 7], [2, 6], [1, 7], [0, 6]];
+    const bottom: [number, number][] = [[1, 1], [2, 2], [3, 1], [2, 0]];
+    expect(circle(bottom, top)).toEqual({ moves: 80, outcome: { result: 'draw', why: 'forty moves' } });
   });
 
   it('refuses a position the kind checks rule out', () => {

@@ -1,0 +1,264 @@
+# Rules that several spells share about what a lasting spell does after it is cast: saves repeated, damage that comes
+# later, a Magic action to use it again or change its choice, what ends it, and what makes it permanent.
+format: 4
+module: { id: spellcraft, title: Spells that go on }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic, lasting, zones]
+
+kinds:
+  spell:
+    fields:
+      resavesOnDamage: { type: bool, default: false, public: true, doc: "One it affects repeats the save each time it takes damage, ending the effect on a success." }
+      tally: { type: bool, default: false, public: true, doc: "It saves at the end of each of its turns until three successes end it, or three failures make it stay." }
+      turnDice: { type: int, default: 0, public: true, doc: Damage dice dealt at the start of each of the affected creature's turns. }
+      laterDice: { type: int, default: 0, public: true, doc: Damage dice dealt at the end of the affected creature's next turn. }
+      again: { type: castTime, default: reaction, public: true, doc: "What using it again on a later turn takes, `action` or `bonus`, or `reaction` for never." }
+      sunMote: { type: int, default: 0, public: true, doc: "Feet of sunlight a mote above its caster sheds while the spell lasts." }
+      atThing: { type: bool, default: false, public: true, doc: "What it uses again strikes from the thing it conjured, within 5 feet of it." }
+      onCaster: { type: bool, default: false, public: true, doc: "It is on its caster, whomever it affects from there." }
+      undispellable: { type: bool, default: false, public: true, doc: Dispelling does not end it. }
+      lightsThing: { type: bool, default: false, public: true, doc: The object it is on sheds its light. }
+      switches: { type: bool, default: false, public: true, doc: "A Magic action swaps the option it took for another." }
+      permanentAfter: { type: int, default: 0, public: true, doc: "Cast on the same place or creature this many days, it lasts until ended." }
+
+  ongoing:
+    fields:
+      thing: { type: string, default: "", carry: true, doc: The id of the object or item the spell works on. }
+      stands: { type: bool, default: false, carry: true, doc: "What it conjured is one thing, at `aim`." }
+      sundered: { type: bool, default: false, carry: true, doc: "It can be dispelled for now, undispellable or not, as a strong enough Dispel Magic is being cast." }
+
+  creature:
+    fields:
+      laidAt: { type: "map<string,int>", default: {}, carry: true, doc: How many times a spell that becomes permanent has been laid on one place. }
+    derived:
+      inSunlight:
+        type: bool
+        combine: any
+        doc: Whether sunlight is on it. A module whose feature sheds sunlight around a creature adds a source.
+        sources:
+          cells: "spaceAt(self.pos, self.takes).exists(c, onMap(c) && cellAt(c).sunlit)"
+          blades: >-
+            all.creature.exists(h, h.ablaze.size() > 0 && !h.itemsNulled && h.held.exists(w, w.sunlight && w.id in h.ablaze
+              && feetBetween(h.pos, h.takes, self.pos, self.takes) <= w.brightRadius + h.sunSpread))
+            || (game.ongoings > 0 && all.ongoing.exists(w, !w.casting && w.spell.sunMote > 0
+              && feetBetween(w.caster.pos, w.caster.takes, self.pos, self.takes) <= w.spell.sunMote))
+
+  effect:
+    fields:
+      made: { type: int, default: 0, carry: true, doc: "Successful saves tallied against it." }
+      failed: { type: int, default: 0, carry: true }
+      due: { type: bool, default: false, carry: true, doc: Its creature has begun the turn at whose end the later damage comes. }
+
+functions:
+  dispellable:
+    doc: Whether Dispel Magic can end a casting. One that was Instantaneous is over already.
+    params: { work: ongoing }
+    type: bool
+    value: "!work.spell.instant && (!work.spell.undispellable || work.sundered)"
+  atFeetOf:
+    params: { a: cell, b: cell, feet: int }
+    type: bool
+    value: "distance(a, b) <= feet"
+
+signals:
+  light.shed:
+    params: { work: ongoing }
+    doc: A spell's light is somewhere it was not, on an object or from a point.
+
+reactions:
+  - on: damage.landed
+    doc: A spell shaken off by damage is saved against again.
+    when: "target.effects.size() > 0"
+    do:
+      - each: held
+        in: "target.effects.filter(e, e.gives.exists(s, s.resavesOnDamage))"
+        do:
+          - call: resave
+            with: { target: target, held: held }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - destroy: held
+  - on: turn.start
+    when: "actor.effects.size() > 0"
+    do:
+      - each: held
+        in: "actor.inForce.filter(e, e.gives.exists(s, s.turnDice > 0))"
+        do:
+          - let: { spell: "held.gives[0]", source: held.source }
+          - call: rollSpell
+            with: { caster: source, spell: spell, level: spell.level, n: spell.turnDice, die: spell.die, damageType: "turned(held.turns, spell.damageType)", heals: false }
+            as: { hurtBy: total }
+          - call: harm
+            with: { by: source, target: actor, amount: hurtBy, damageType: "turned(held.turns, spell.damageType)" }
+      - each: waiting
+        in: "actor.effects.filter(e, e.gives.exists(s, s.laterDice > 0))"
+        do:
+          - set: { waiting.due: "true" }
+  - on: turn.end
+    when: "!actor.defeated && actor.effects.size() > 0"
+    do:
+      - each: held
+        in: "actor.effects.filter(e, e.due)"
+        do:
+          - let: { spell: "held.gives[0]", source: held.source, kind: "turned(held.turns, held.gives[0].damageType)" }
+          - set: { held.due: "false" }
+          - call: rollSpell
+            with: { caster: source, spell: spell, level: spell.level, n: spell.laterDice, die: spell.die, damageType: kind, heals: false }
+            as: { hurtBy: total }
+          - call: harm
+            with: { by: source, target: actor, amount: hurtBy, damageType: kind }
+          - destroy: held
+      - each: held
+        in: "actor.effects.filter(e, e.gives.exists(s, s.tally) && e.failed < 3)"
+        do:
+          - call: resave
+            with: { target: actor, held: held }
+            as: { saved: saved }
+          - each: still
+            in: "[held]"
+            do:
+              - if: saved
+                then:
+                  - set: { still.made: "still.made + 1" }
+                  - if: "still.made >= 3"
+                    then:
+                      - destroy: still
+                else:
+                  - set: { still.failed: "still.failed + 1" }
+                  - if: "still.failed >= 3"
+                    then:
+                      - set: { still.ends: "'never'" }
+  - on: spell.aimed
+    doc: Later damage waits for a turn of the creature's to begin.
+    when: "hit && spell.laterDice > 0 && !target.defeated"
+    do:
+      - if: "spell.lasts == 0 && spell.applies == 'none'"
+        then:
+          - create:
+              kind: effect
+              as: mark
+              fields: { source: caster, turns: caster.castTurns }
+          - link: { rel: gives, from: mark, to: spell }
+          - link: { rel: affects, from: mark, to: target }
+  - on: spell.placed
+    doc: Laying it on one place enough days makes it stay.
+    when: "spell.permanentAfter > 0"
+    do:
+      - let: { at: "spell.id + ':' + string(work.aim.x) + ',' + string(work.aim.y)" }
+      - set: { "caster.laidAt[at]": "1 + (at in caster.laidAt ? caster.laidAt[at] : 0)" }
+      - if: "caster.laidAt[at] >= spell.permanentAfter"
+        then:
+          - set: { work.left: 0 }
+
+procedures:
+  dispelWork:
+    doc: "Ends a spell that is dispelled, unless it can't be, or was Instantaneous and so is over already."
+    params: { work: ongoing }
+    do:
+      - if: "all.ongoing.exists(w, w.id == work.id && dispellable(w))"
+        then:
+          - call: endSpell
+            with: { work: work }
+
+intents:
+  useAgain:
+    doc: >-
+      Use a lasting spell again on a later turn, at a creature it can see, or for an area at the space the creature is in.
+      A spell that conjured a thing strikes from it, and an attempt on a creature out of its reach still costs.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.again != 'reaction')).map(r, r.key)" }
+      target: { type: string, contact: contact, in: "reports.contact.map(c, c.key)" }
+    gate:
+      - "reports.me[0].fields.able"
+      - >-
+        cel.bind(spell, all.spell.filter(s, s.id == reports.sustained.filter(r, r.key == which)[0].fields.spell)[0],
+          (spell.again == 'bonus' ? reports.me[0].fields.bonus > 0 : reports.me[0].fields.magic && reports.me[0].fields.action > 0)
+          && (spell.atThing || reports.contact.exists(c, c.key == target
+            && feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= spell.range)))
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor)"
+        do:
+          - let: { spell: work.spell, level: work.level }
+          # With the numbers it was cast with.
+          - call: takeCasting
+            with: { work: work }
+            as: { was: was, had: had }
+          - each: victim
+            in: "targets(target)"
+            do:
+              - if: "spell.again == 'bonus'"
+                then:
+                  - call: takeBonus
+                    with: { who: actor }
+                else:
+                  - set: { actor.action: "actor.action - 1" }
+              - if: "!spell.atThing || atFeetOf(work.aim, victim.pos, 5)"
+                then:
+                  - if: "spell.form == 'area'"
+                    then:
+                      - call: feel
+                        with: { who: actor, cells: "firstForce(actor.pos, victim.pos)" }
+                      - call: spellArea
+                        with:
+                          caster: actor
+                          spell: spell
+                          level: level
+                          from: "originAt(actor.pos, victim.pos)"
+                          aim: "originAt(actor.pos, victim.pos)"
+                          damageType: work.damageType
+                    else:
+                      - call: resolveSpell
+                        with: { caster: actor, spell: spell, level: level, target: victim }
+          - call: takeNumbers
+            with: { caster: actor, from: was, numbers: had }
+      - call: refresh
+        with: { who: actor }
+
+  switchOption:
+    doc: Take a Magic action to swap the option a lasting spell took for another, where the spell says it `switches`.
+    actor: creature
+    params:
+      which: { type: string, in: "reports.sustained.filter(r, !r.fields.casting && all.spell.exists(s, s.id == r.fields.spell && s.switches)).map(r, r.key)" }
+      option: { type: string, in: "reports.sustained.filter(r, r.key == which).size() == 0 ? [] : reports.sustained.filter(r, r.key == which)[0].fields.choices.filter(o, o != reports.sustained.filter(r, r.key == which)[0].fields.spell)" }
+    gate: "reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0"
+    effects:
+      - each: work
+        in: "all.ongoing.filter(w, w.id == which && w.caster == actor && option != w.spell.id && option in w.choices)"
+        do:
+          - set: { actor.action: "actor.action - 1" }
+          - each: form
+            in: "all.spell.filter(s, s.id == option)"
+            do:
+              - let: { held: "work.upholds.map(e, e.affects[0].id)", from: work.castFrom, numbers: "[work.castDc, work.castAttack, work.castMod, work.castTier]", before: work.spell, kept: work.concentration, spread: work.placed }
+              - each: old
+                in: work.upholds
+                do:
+                  - destroy: old
+              # What an area does to its ground is undone, and the new choice does its own.
+              - if: spread
+                then:
+                  - emit: spell.ended
+                    with: { work: work, caster: actor, spell: before }
+              - each: still
+                in: "[work]"
+                do:
+                  - set: { still.spell: form, still.concentration: kept }
+                  - if: spread
+                    then:
+                      - emit: spell.placed
+                        with: { work: still, caster: actor, spell: form, level: still.level }
+              - call: takeNumbers
+                with: { caster: actor, from: from, numbers: numbers }
+                as: { was: was, had: had }
+              - each: who
+                in: "all.creature.filter(c, c.id in held)"
+                do:
+                  - call: afflict
+                    with: { caster: actor, spell: form, target: who }
+              - call: takeNumbers
+                with: { caster: actor, from: was, numbers: had }
+      - call: refresh
+        with: { who: actor }

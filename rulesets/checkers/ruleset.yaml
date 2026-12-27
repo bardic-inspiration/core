@@ -3,7 +3,7 @@
 # board is public, so an offer reads the board directly; the one thing an agent
 # is told is the piece that must keep jumping.
 format: 4
-ruleset: { id: checkers, version: 0.4.0, title: Checkers (English draughts) }
+ruleset: { id: checkers, version: 0.5.0, title: Checkers (English draughts) }
 
 seats: [red, black]
 
@@ -14,27 +14,35 @@ space:
   size: { min: [8, 8], max: [8, 8] }
   map: { standard: board, only: true }
 
+uses:
+  - { pattern: seats }
+  - { pattern: advance, with: { kind: piece, up: red } }
+  - pattern: onePerSquare
+    with:
+      kind: piece
+      where: "inBounds(self.pos) && (self.pos.x + self.pos.y) % 2 == 0"
+      off: a piece stands on a dark square of the board
+      shared: two pieces cannot share a square
+  - { pattern: quietCount }
+  - { pattern: blocked }
+  # A position is whose move it is, then each piece and the square it is on.
+  - pattern: repetition
+    with:
+      kind: piece
+      head: "next == 'red' ? 'r' : 'b'"
+      text: "(q.owner == 'red' ? (q.king ? 'R' : 'r') : (q.king ? 'B' : 'b')) + string(q.pos.y * space.width + q.pos.x)"
+
 globals:
   chain: { type: string, default: "", doc: "The piece that must keep jumping, if any." }
-  blocked: { type: string, default: "", doc: The seat that had no legal move. }
-  quiet: { type: int, default: 0, doc: King moves since the last capture or man move. }
+  quiet: { type: int, default: 0, doc: "King moves since the last capture or man move, each player's counted." }
+  repeats: { type: int, default: 0, doc: How often the position on the board has stood. }
 
 kinds:
-  player:
-    public: true
-    agent:
-      seat: seat
-    fields:
-      seat: { type: seat, public: true }
   piece:
     public: true
     fields:
-      owner: { type: seat, public: true }
-      pos: { type: cell, public: true }
       king: { type: bool, default: false, public: true }
     derived:
-      forward: { type: int, value: "self.owner == 'red' ? 1 : -1" }
-      farRow: { type: int, value: "self.owner == 'red' ? space.height - 1 : 0" }
       steps:
         type: list<cell>
         doc: The empty squares this piece can step to.
@@ -52,11 +60,6 @@ kinds:
             && (self.king || (t.y - self.pos.y) * self.forward > 0)
             && !all.piece.exists(p, p.pos == t)
             && all.piece.exists(p, p.pos == self.pos.mid(t) && p.owner != self.owner))
-    checks:
-      - that: "inBounds(self.pos) && (self.pos.x + self.pos.y) % 2 == 0"
-        message: a piece stands on a dark square of the board
-      - that: "all.piece.filter(p, p.pos == self.pos).size() == 1"
-        message: two pieces cannot share a square
 
 reports:
   # The piece that must keep jumping, told to the player whose chain it is.
@@ -75,11 +78,15 @@ intents:
         in: "all.piece.filter(p, p.pos == piece.pos.mid(to))"
         do:
           - destroy: captured
-      - set: { piece.pos: to, game.quiet: 0 }
+      - set: { piece.pos: to }
+      - call: countQuiet
+        with: { quiet: false }
       - if: "!piece.king && to.y == piece.farRow"
         then:
           - set: { piece.king: true, game.chain: "''" }
           - withdraw: { to: actor, report: chain }
+          - call: endMove
+            with: { player: actor }
           - done: true
         else:
           - if: "piece.jumps.size() > 0"
@@ -89,6 +96,8 @@ intents:
             else:
               - set: { game.chain: "''" }
               - withdraw: { to: actor, report: chain }
+              - call: endMove
+                with: { player: actor }
               - done: true
 
   step:
@@ -101,18 +110,37 @@ intents:
       - "reports.chain.size() == 0"
       - "!all.piece.exists(p, p.owner == actor.seat && p.jumps.size() > 0)"
     effects:
-      - set: { game.quiet: "piece.king ? game.quiet + 1 : 0" }
+      - call: countQuiet
+        with: { quiet: piece.king }
       - set: { piece.pos: to }
       - if: "!piece.king && to.y == piece.farRow"
         then:
           - set: { piece.king: true }
+      - call: endMove
+        with: { player: actor }
       - done: true
 
-flow:
-  - each: s
-    in: seats
+procedures:
+  stamp:
+    doc: Counts the position as it stands, with `next` to move.
+    params: { next: seat }
     do:
-      - create: { kind: player, fields: { seat: s } }
+      - call: countPosition
+        with: { next: next }
+        as: { count: count }
+      - set: { game.repeats: count }
+
+  endMove:
+    doc: Ends a player's turn.
+    params: { player: player }
+    do:
+      - call: stamp
+        with: { next: "seats.filter(s, s != player.seat).first()" }
+
+flow:
+  - call: seatPlayers
+  - call: stamp
+    with: { next: seats.first() }
   - while: true
     do:
       - each: player
@@ -123,6 +151,6 @@ flow:
               offer: [jump, step]
               repeat: true
               ifNone:
-                - set: { game.blocked: player.seat }
                 # The game ends here, before the other player's turn: the player who cannot move has lost.
-                - evaluateEnd: blocked
+                - call: block
+                  with: { who: player.seat }

@@ -1,7 +1,7 @@
 # A hunter against a player who shoots at random, on another placement.
 format: 4
 scenario: { id: coast, title: Coast }
-ruleset: { id: battleship, version: 0.2.1 }
+ruleset: { id: battleship, version: 0.3.0 }
 
 seats:
   red: { behavior: hunter }

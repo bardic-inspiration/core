@@ -5,10 +5,13 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { CompileError, type CompileIssue } from './compile/program.ts';
 import { prepareSimulation, runPreparedMatch, type PreparedSimulation, type SimulateOptions, type SimResult } from './simulate.ts';
+import { takeParsed, type ParsedFile } from './yaml.ts';
 
 export interface WorkerInitData {
   setupUrl: string;
   seeds: (string | number)[];
+  /** The YAML files the main thread has parsed, which a setup that reads them need not parse again. */
+  parsed: ReadonlyMap<string, ParsedFile>;
 }
 
 export type MainToWorkerMessage =
@@ -37,7 +40,8 @@ const reportError = (error: unknown) => {
 };
 
 async function start(): Promise<void> {
-  const { setupUrl, seeds } = workerData as WorkerInitData;
+  const { setupUrl, seeds, parsed } = workerData as WorkerInitData;
+  takeParsed(parsed);
   const mod = (await import(setupUrl)) as { default?: () => Omit<SimulateOptions, 'seeds'> | Promise<Omit<SimulateOptions, 'seeds'>> };
   if (typeof mod.default !== 'function') {
     throw new Error(`setup module "${setupUrl}" must have a default export function`);

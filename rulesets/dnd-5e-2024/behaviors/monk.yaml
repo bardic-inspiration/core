@@ -1,0 +1,27 @@
+# Scores for the Monk's intents, laid over the default set's.
+format: 4
+behaviorSet: { id: monk }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      # The Bonus Action's blows come after the action's.
+      flurryOfBlows: "beset(reports.me[0].fields.pos) > 0 && reports.me[0].fields.action == 0 ? 65 : -1"
+      bonusStrike: "beset(reports.me[0].fields.pos) > 0 ? 55 : -1"
+      wholenessOfBody: "hurt() ? 1200 : -1"
+      # Guards itself only when it is badly hurt and has more than one enemy on it.
+      patientDefense: "hurt() && beset(reports.me[0].fields.pos) >= 2 ? 68 : -1"
+      windDash: "seen().size() > 0 && near(reports.me[0].fields.pos) > reports.known[0].fields.reach + reports.me[0].fields.movement ? 1010 : -1"
+      stepOfTheWind: -1
+      quiveringPalm: 110
+      quiveringStill: -1
+      # Answers asked of it.
+      monkYes: 1
+      monkForce: 1
+      monkStun: 1
+      monkPalm: 1
+      openHand: "technique == 'topple' ? 3 : 2"
+      monkRedirect: "friend(target) ? -1 : 10"
+      monkRestore: 1
+      windBring: -1

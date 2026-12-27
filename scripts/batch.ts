@@ -101,7 +101,7 @@ export function loadExperiment(file: string): Experiment {
   if (missing.length > 0) throw new CompileError(issues);
   const loaded = attempt('ruleset', () => loadProject(directory, { extensions }));
   if (!loaded) throw new CompileError(issues);
-  const { registry, behaviors } = loaded;
+  const { registry, behaviors, content } = loaded;
 
   /** A scenario's document: a path when it ends in `.yaml`, else one of the ruleset's own. */
   const scenarioDoc = (name: string, path: string): unknown => {
@@ -120,7 +120,7 @@ export function loadExperiment(file: string): Experiment {
     else if (change === null || isMapping(change)) raw = written === undefined ? undefined : changed(written, change ?? {}, path);
     else issue('invalid', path, 'must be entity fields to replace, or the name or path of a scenario');
     if (raw === undefined || issues.length > before) return [];
-    const scenario = attempt(path, () => loadScenario(registry, raw, { maps }));
+    const scenario = attempt(path, () => loadScenario(registry, raw, { maps, content }));
     return scenario ? [scenario] : [];
   });
 

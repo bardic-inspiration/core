@@ -10,6 +10,7 @@ import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
+import { readProject } from '../src/node.ts';
 import { checkKitFresh, generateKit, KIT_FILE, KIT_SOURCE } from '../scripts/kit.ts';
 
 describe('standardKit (kit entry)', () => {
@@ -19,9 +20,10 @@ describe('standardKit (kit entry)', () => {
   });
 
   it('compiles a ruleset using kit patterns identically to kit/patterns.yaml', () => {
-    const ruleset = parse(readFileSync(fileURLToPath(new URL('../rulesets/dnd-5e-2024-slice/ruleset.yaml', import.meta.url)), 'utf8'));
-    const fromStandard = compile({ kit: standardKit, base: ruleset });
-    const fromYaml = compile({ kit: parse(readFileSync(KIT_SOURCE, 'utf8')), base: ruleset });
+    const ruleset = parse(readFileSync(fileURLToPath(new URL('../rulesets/dnd-5e-2024/ruleset.yaml', import.meta.url)), 'utf8'));
+    const modules = Object.values(readProject(fileURLToPath(new URL('../rulesets/dnd-5e-2024', import.meta.url))).modules);
+    const fromStandard = compile({ kit: standardKit, base: ruleset, modules });
+    const fromYaml = compile({ kit: parse(readFileSync(KIT_SOURCE, 'utf8')), base: ruleset, modules });
     expect([...fromStandard.kinds.keys()]).toEqual([...fromYaml.kinds.keys()]);
     expect([...fromStandard.intents.keys()]).toEqual([...fromYaml.intents.keys()]);
     expect([...fromStandard.addresses.keys()]).toEqual([...fromYaml.addresses.keys()]);

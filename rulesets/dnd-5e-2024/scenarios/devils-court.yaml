@@ -1,0 +1,42 @@
+# A Paladin, a Monk, a Bard and a Warlock of level 5 storm a gatehouse where a Medusa holds court, with a Bearded Devil and a
+# werewolf at her side: maps/gatehouse.yaml.
+format: 4
+scenario: { id: devils-court, title: The devil's court }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+seats:
+  ysolde: { behavior: defender }
+  kesh: { behavior: hunter }
+  lirio: { behavior: controller }
+  morrow: { behavior: artillery }
+  court: { behavior: hunter }
+  medusa: { behavior: artillery }
+  referee: { referee: true }
+
+map: gatehouse
+
+entities:
+  - { id: ysolde, from: hero-paladin, fields: { seat: ysolde, side: adventurers, pos: [2, 4, 2] } }
+  - { id: kesh, from: hero-monk, fields: { seat: kesh, side: adventurers, pos: [2, 6, 2] } }
+  - { id: lirio, from: hero-bard, fields: { seat: lirio, side: adventurers, pos: [1, 3, 2] } }
+  - { id: morrow, from: hero-warlock, fields: { seat: morrow, side: adventurers, pos: [1, 6, 2] } }
+  - { id: devil, from: bearded-devil, fields: { seat: court, side: fiends, pos: [13, 7, 2] } }
+  - { id: werewolf, from: werewolf, fields: { seat: court, side: fiends, pos: [13, 9, 2] } }
+  - { id: medusa, from: medusa, fields: { seat: medusa, side: fiends, pos: [15, 4, 3] } }
+
+end:
+  - when: game.truce
+    outcome: { result: "'draw'", rounds: game.round }
+  - when: "!all.creature.exists(c, c.fighting)"
+    outcome: { result: "'draw'", rounds: game.round, standing: "0" }
+  - when: "!all.creature.exists(c, c.fighting && all.creature.exists(d, d.fighting && d.side != c.side))"
+    outcome:
+      result: "'win'"
+      winner: "all.creature.filter(c, c.fighting).map(c, c.side).first()"
+      rounds: game.round
+      standing: "all.creature.filter(c, c.fighting).size()"
+  - at: round
+    when: "game.round > 20"
+    outcome: { result: "'draw'", rounds: game.round, standing: "all.creature.filter(c, c.fighting).size()" }
+
+limits: { maxDecisions: 6000 }

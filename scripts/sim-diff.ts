@@ -1,13 +1,15 @@
 // Prints how the recorded matches differ from another commit's, as Markdown
-// for a pull request's Testing section. It plays nothing: it reads
-// data/matches.jsonl here and as it stood where this branch left the base.
+// for a pull request's Testing section. It plays nothing: it reads the files
+// under data/matches/ here and as they stood where this branch left the base.
+// A base from before the records were split holds data/matches.jsonl.
 //   npm run sim:diff -- [<base>]          (the base defaults to origin/main)
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalJson } from '../src/hash.ts';
+import { recordFiles } from './measure.ts';
 
 /** What the comparison reads of a record. The rest is compared whole, so either side may be from an older core. */
 interface Row {
@@ -94,7 +96,11 @@ function main(): void {
   };
   // Where the branch left the base, so that what the base has changed since is not counted.
   const from = git('merge-base', '--end-of-options', base, 'HEAD').trim();
-  process.stdout.write(diffRecords(git('show', `${from}:data/matches.jsonl`), readFileSync(`${root}data/matches.jsonl`, 'utf8')));
+  const paths = git('ls-tree', '-r', '--name-only', from, '--', 'data/matches', 'data/matches.jsonl').split('\n').filter((path) => path.endsWith('.jsonl'));
+  const before = paths.map((path) => git('show', `${from}:${path}`)).join('');
+  const dir = join(root, 'data', 'matches');
+  const after = recordFiles(dir).map((file) => readFileSync(join(dir, file), 'utf8')).join('');
+  process.stdout.write(diffRecords(before, after));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();

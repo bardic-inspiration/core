@@ -1,12 +1,13 @@
 # The format
 
-How a ruleset, an extension, a kit, a behavior set, a map, and a scenario are
-written. This is format version 4 (`format: 4`); core refuses any other
+How a ruleset, a module, an extension, a kit, a behavior set, a map, a content
+document, and a scenario are written. This is format version 4 (`format: 4`); core refuses any other
 `format` value, naming the one it received ([Older inputs](#older-inputs)),
 and each ruleset carries its own `version`.
 
 Every document is YAML, checked against a JSON Schema
-([`src/schemas.ts`](../src/schemas.ts)) and then resolved. Unknown keys (with
+([`src/schemas.ts`](../src/schemas.ts), one file per document type under
+[`src/schemas/`](../src/schemas/)) and then resolved. Unknown keys (with
 the offending key named), unknown names, and ill-typed expressions are all
 refused; a minor core version adds keys to format 4 without changing its number,
 so an older core refuses any key it does not know. The shipped rulesets are the
@@ -15,12 +16,18 @@ worked examples:
 | Ruleset | Shows |
 |---|---|
 | [checkers](../rulesets/checkers/ruleset.yaml) | A closed game: fixed seats, a forced move, a chained move. |
-| [5e slice](../rulesets/dnd-5e-2024-slice/ruleset.yaml) | Dice, derived stats, relations, reactions during resolution, spells, lasting effects. |
+| [D&D 5e](../rulesets/dnd-5e-2024/ruleset.yaml) | A ruleset in modules: dice, derived stats, relations, reactions during resolution, spells, lasting effects. |
 | [hold 'em](../rulesets/holdem/ruleset.yaml) | Hidden information told to one player at a time, and a scheduler that is neither rounds nor ticks. |
 | [junkyard](../rulesets/junkyard/ruleset.yaml) | An open game: ticks, state that grows and shrinks, no winner. What an entity can do is looked up from its parts in a table, and one behavior is weighted by data the acting entity reports. |
 | [battleship](../rulesets/battleship/ruleset.yaml) | A hidden placement. A shooter is told whether each shot hit, and which ship went down when one does. |
+| [chess](../rulesets/chess/ruleset.yaml) | Legality as a derived value that looks one move ahead, a draw offered and answered, repetition. |
+| [international draughts](../rulesets/international-draughts/ruleset.yaml) | A mandatory longest capture, searched by the rules and told to the player before the prompt. |
+| [gin rummy](../rulesets/gin-rummy/ruleset.yaml) | Melds worked out by functions, and cards laid off on another player's. |
+| [Spades](../rulesets/spades/ruleset.yaml) | Trick-taking in partnerships: bidding, following suit and an exchange of cards. |
+| [seven-card stud](../rulesets/seven-card-stud/ruleset.yaml) | Cards dealt face up and face down, and a fixed betting limit. |
+| [Pathfinder 2e slice](../rulesets/pathfinder-2e-slice/ruleset.yaml) | A second role-playing game: actions as a cost, degrees of success, conditions with values. |
 
-[The rulesets](#the-rulesets) says who is told what in each.
+Each has [a page](README.md#shipped-rulesets) that says who is told what.
 
 ## The model
 
@@ -34,6 +41,7 @@ and which agents can see them. The runtime starts at `flow`.
 | Relation | `relations` | A link between two kinds. Composition is entities joined by links. |
 | Global | `globals` | A fact about the match itself, read as `game.<name>`. |
 | Enum, table | `enums`, `tables` | Closed vocabularies and constant lookup data. |
+| Function | `functions` | A named expression with parameters, which other expressions call ([Functions](#functions)). |
 | Intent | `intents` | An action an agent of one kind can attempt, with parameters, gates and effects. |
 | Menu | `menus` | A named list of intents a prompt can offer. |
 | Signal, reaction | `signals`, `reactions` | A named moment, and effects that run when it is emitted. |
@@ -80,12 +88,21 @@ other key is checked when it is used: a computed one, one of a map held in a
 local, and a seat where the scenario names the seats. Writing one the map cannot
 hold, or reading one it does not hold, stops the match with an error.
 
+So is a literal value that isn't in the enum it is given to, or isn't one of the
+seats the ruleset fixes, such as `'trun'` in
+`set: { game.street: "'trun'" }`. It is looked for in every value an effect writes, makes, tells or passes, a
+param's `in`, an `init` and a derived value, through both branches of `? :`,
+lists, maps, `map` and `cel.bind`. A string worked out in any other way is
+checked when it is written.
+
 ## Expressions
 
 Expressions are [CEL](https://github.com/google/cel-spec). They are typed and
 cannot loop. Each is checked at compile time against the variables in scope.
 
-Always in scope:
+Always in scope in the rules. An offer or a score has fewer of them
+([Evidence scope](#evidence-scope)), and a [space](#space)'s rules and checks
+have `tables` alone:
 
 | Variable | Holds |
 |---|---|
@@ -109,11 +126,104 @@ truncates toward zero, so a rule that rounds down says `floorDiv(a, b)`.
 | Math | `floorDiv` `ceilDiv` `abs` `sign` `min` `max` `clamp` `floor` `ceil` `round` |
 | Lists | `.sum()` `.min()` `.max()` `.first()` `.distinct()` `sortBy(list, keys)` `range(n)`, plus CEL's `.map` `.filter` `.exists` `.all` `.size()` and `cel.bind` |
 | Cells | `cell(x, y)` `.offset(dx, dy)` `.mid(other)` `==` |
-| Space (host) | `inBounds(cell)` `distance(a, b)` `neighbors(cell)` `cellsWithin(cell, range)` `lineOfSight(a, b)` `cellAt(cell)` |
+| Space | `inBounds(cell)` `distance(a, b)` `neighbors(cell)` `cellsWithin(cell, range)` `lineOfSight(a, b)` `cellAt(cell)` |
+| [Paths](#paths) | `pathCost(path, from, to, ...)` `pathCells(path, from, to, ...)` `reachable(path, from, budget, ...)` |
 
-The host functions are answered by the engine. `distance` and `range` are in
-the ruleset's units (`space.unit` per cell). What each must answer, exactly,
-is in [`host.md`](host.md).
+A ruleset adds its own under [`functions`](#functions).
+
+For the space functions, the engine's **host** answers the geometry and core
+applies what the map holds and blocks. `distance` and `range` are in the
+ruleset's units (`space.unit` per cell). What each answers, exactly, is in
+[`host.md`](host.md).
+
+### Functions
+
+A ruleset may name an expression, give it typed parameters, and call it from
+any expression in which its body would compile.
+Why: a derived value takes no argument, so a rule that depends on two things at
+once, such as the range between two cells, would have to be written out in each
+gate, effect, and score that asks it.
+
+```yaml
+functions:
+  feetBetween:
+    doc: A range on the grid, with every second diagonal counted twice.
+    params: { a: cell, b: cell }
+    type: int
+    value: >-
+      cel.bind(dx, abs(a.x - b.x), cel.bind(dy, abs(a.y - b.y),
+        5 * (max(dx, dy) + min(dx, dy) / 2)))
+
+intents:
+  shoot:
+    actor: archer
+    params:
+      target: { type: string, contact: contact }
+    gate: >-
+      feetBetween(reports.me[0].fields.pos,
+        reports.contact.filter(c, c.key == target)[0].fields.pos) <= 60
+```
+
+- `functions` is a section of a ruleset, a module, an extension, and what a
+  pattern `emits`. A function declares a `type`, a `value`, and optionally
+  `params` (name to type, in the order a call gives them) and `doc`. A call is
+  `name(a, b)` and gives every argument.
+- A param and the `type` may be any [type](#types), a kind included. Arguments
+  and the value are type-checked as every expression is.
+- The value sees its params and the names always in scope where it is called.
+  It sees nothing else of the caller's: `self`, `actor`, `seat`, `viewer`,
+  `cell`, and a local reach it only as arguments.
+- **A call gives what its body would give written in its place**, with each
+  argument worked out once, in order, before the body. So it reads the state as
+  it stands, is hidden in a view when anything it reads is, shows its host calls
+  in [`match.explain()`](api.md#explaining-a-decision), and writes no log
+  entry. An error in the body names `functions.<name>.value`.
+- **A question about the map is worked out once.** When a body, with all it
+  calls, reads only its params, the tables, `space` and the map, and takes no
+  entity, what it gives is kept until the ground is written to. So write a
+  question about the ground as a function of cells and numbers, such as
+  `fits(at, side)`, and call it with what the entity holds: asked again for
+  the same cell, by another creature or on another turn, it costs next to nothing.
+- **A call compiles where its body would**, through any number of functions and
+  derived values:
+
+  | The body reads, beside its params | It may be called from |
+  |---|---|
+  | Tables, or nothing | Every expression, the space's rules and checks included |
+  | What every agent knows: `space`, [public kinds](#public-kinds), [public globals](#public-globals), the [public map](#the-public-map) | The rules, and [evidence scope](#evidence-scope) |
+  | Anything else of the state | The rules: effects, reactions, derived values, checks, `visible`, a scenario's `end`, and [`compileExpression`](api.md#expressions-of-your-own) |
+  | `reports` or `recall` | Evidence scope, where they are the deciding agent's |
+
+  A call from anywhere else is refused at the calling expression, naming the
+  function and what it reads that the caller may not. A derived value that calls
+  a function can be read in evidence scope when the function can be called there.
+  A space's rule or check may not call a function that calls any space function,
+  `distance` included: they are worked out before there is a map to ask about.
+- A [behavior set](#behaviors)'s expressions, its helpers included, may call
+  every function that evidence scope may. A function can't call a helper, and a
+  helper that takes a function's name is refused.
+- Refused at compile time (`INV-2`):
+  - a `value` that compiles neither in the rules nor in evidence scope, whether
+    or not anything calls the function. The reasons given are evidence scope's
+    when it reads `reports` or `recall`, and the rules' otherwise;
+  - functions that call one another in a circle, or one that calls itself
+    (`cycle`, naming the path);
+  - a name that expressions can already call, `targets`, `predict` and
+    `predictTop` included;
+  - a name or a param that CEL reserves, and a param with a name a
+    [helper's](#considerations) param may not have;
+  - `targets(...)` in a `value`, which has no contact parameter to name.
+- A circle of derived values that passes through a function is stopped in play
+  by the cycle guard, as one that passes through another entity is.
+- An extension adds a function where the base [opens](#layers) `functions.+`,
+  and replaces one where it opens that function. The `params` it gives replace
+  the base's whole, since a call gives arguments by position: params that differ
+  from the base's, in order too, are refused as `closed` where they aren't open. So it is with a
+  [path](#paths)'s, and with the `min` and `max` of the space's [`size`](#space), which are lists by
+  position too. Within one layer, a pattern and the document that uses it give each of these the same
+  list, in order too, or it is a `duplicate`. A function belongs
+  to the [module](#modules) that declares it: another module calls it only when
+  it `requires` that module, and can't declare it again.
 
 ## Kinds
 
@@ -138,11 +248,90 @@ be prompted to decide, and its `seat` field (which must be a declared field of
 type `seat`) names the owning seat. A ruleset with a `prompt` effect must
 declare at least one agent kind.
 
+A kind's `content` says what a match makes of a
+[content entry](#content-documents) of it, and is `template` when unsaid:
+
+- `template`: each placement is an entity of its own.
+- `shared`: an entry is one entity of a match, which every placement refers to,
+  such as a spell's definition. A [public kind](#public-kinds) that says
+  `shared` is a [catalogue](#catalogues). So that no user of it can change it for
+  another, `compile` refuses a `create` or `destroy` of a `shared` kind, a
+  `set` on a field of one, and a `link` or `unlink` from one, and a referee's
+  like change throws `RuleError` (`INV-2`). A link *to* one is made and broken
+  as any other. A `destroy` of an ordinary entity removes its links with a
+  shared one in both directions. Content and a scenario's starting
+  state are what give a shared entity its fields and links.
+
+A field takes the value its creator gives, or its `default`, or what its
+`init` works out from `self`, once, when the entity is made. An `init` may read any
+field of the entity, given or not, and any derived value: one that reads a field whose own `init` has not
+been worked out waits for it, whichever is written first. A circle of `init`s, each
+read by the last or by itself, straight or through derived values, is refused at compile
+time (`cycle`), whoever might give one of them a value. One that the compiler cannot see, as
+through `all.<kind>`, stops the creation with a `RuleError` (`cycle`) that names the fields.
+
 A derived value is never stored. With `each`, the expression is evaluated
 once per key of the map's enum, with the key bound to that name. Checks run
 when an instance is created (by a scenario, a `create` effect, or a referee),
 at every [settlement](#settlement) and `validate` effect, and
 `Match.violations()` runs them over the whole state.
+
+### Composed derived values
+
+A derived value may instead be composed from named sources, which other
+[modules](#modules), and [extensions](#layers) where the base leaves it open,
+add to. A feature that changes how a number is worked out then adds a source in
+place of overwriting a declaration it does not own.
+
+```yaml
+# modules/equipment.yaml
+kinds:
+  creature:
+    derived:
+      ac:
+        type: int
+        combine: max
+        sources:
+          worn: "10 + self.armorBonus + self.dexToAc"
+
+# modules/monk.yaml (requires equipment)
+kinds:
+  creature:
+    derived:
+      ac:
+        sources:
+          unarmoredDefense: "self.monk > 0 && !self.armored && !self.shielded ? 10 + self.mod['dex'] + self.mod['wis'] : 0"
+```
+
+A composed value has `combine` and `sources` (name to expression) in place of
+`value`. Each source type-checks as the value's type. `combine` says how their
+values make one:
+
+| `combine` | `type` |
+|---|---|
+| `sum`, `max`, `min` | `int`, `number` |
+| `any`, `all` | `bool` |
+
+It may have `each`, given by the document that declares it: every source then
+gives one key's value and sees the key under that name, and `combine` applies
+key by key.
+
+Every source is worked out each time the value is. They are taken in order: the
+owning document's, then each other document's in the order they merge (the
+ruleset document, the modules in [module order](#modules), then the extensions
+as given to `compile`), and within one document as declared. `sum` of `number`
+values adds in that order, and an `int` sum that overflows is an error, as `+`
+is.
+
+A cycle through a source is refused as any
+[derived-value cycle](#static-checks) is. In a view, the value is hidden
+whenever any source reads something hidden.
+
+Refused at compile time (`INV-2`): a composed value with no source in the
+document that declares it; another document giving it a `value`, another `type`,
+`combine` or `each`, or a source under a name that is taken; a source added to a value
+that is not composed; and an extension adding a source that the base's `open`
+does not list.
 
 ### Visibility
 
@@ -211,7 +400,8 @@ relations:
 
 `creature.wields` lists the weapons; `weapon.wielders` lists the creatures.
 A reference field is always required, so an optional association is a
-relation.
+relation. A relation may say `carry: true`, as a field may: an [import](#exports)
+then takes its links as they were exported.
 
 ## Intents
 
@@ -232,7 +422,8 @@ intents:
 
 `actor` names the kind of agent that acts the intent, and its effects bind
 that agent as `actor` (and the deciding seat as `seat`). A param with `in` is
-enumerated over that list; later params may depend on earlier ones. A scalar
+enumerated over that list. It may read the params the prompt gives and those
+chosen before it, contacts included, and reading one written after it is refused. A scalar
 param of type `int` or `number` may instead declare `range: { min, max, step? }`
 (declaring both `in` and `range` is refused): `min`, `max`, and `step` read only
 discrete params and evidence; for `int`, `min`, `max`, and `step` (defaulting to
@@ -245,8 +436,8 @@ what it `returns` to the prompt that offered it ([Returned values](#returned-val
 
 Offers, gates, domains and ranges are written over the acting agent's
 evidence ([Evidence scope](#evidence-scope)), so they read reports, recall,
-public kinds, the public map, tables and the size of the space, and nothing
-else.
+public kinds and globals, the public map, tables and the size of the space, and
+nothing else.
 
 **Where to put a condition.** A gate decides whether to offer the action.
 An effect decides what the action does once chosen. For a shot that can
@@ -265,14 +456,14 @@ The closed set. Each effect is one of these.
 | `at: cell`, `set: { layer: expr }` | Writes layers of one cell of the map. Each layer must be declared `mutable`. |
 | `create: { kind, as, fields }` | Makes an instance and binds it. |
 | `destroy: expr` | Removes an entity and its links. |
-| `link` / `unlink: { rel, from, to }` | Joins or separates two entities. |
-| `roll: { as, n, d }` | Rolls `n` dice of `d` sides from the seeded stream and binds the sum. |
+| `link` / `unlink: { rel, from, to }` | Joins or separates two entities. A link that exists is not made again. |
+| `roll: { as, n, d }` | Rolls `n` dice (1 when left out) of `d` sides from the seeded stream and binds the sum. |
 | `let: { name: expr }` | Binds a variable, or assigns one already bound. |
 | `if: expr`, `then`, `else` | Branches. |
 | `each: name`, `in`, `do` | Runs once per item. An entity destroyed meanwhile is skipped. |
 | `while: expr`, `do` | Loops. |
 | `prompt: { agent, with, offer, repeat, ifNone, as, default }` | Asks an agent (and its owning seat) to choose among the offered intents; `as` takes what the chosen intent returns ([Returned values](#returned-values)). |
-| `done: true` | Ends the nearest repeating prompt once the current intent finishes. |
+| `done: true` | Ends the nearest prompt that repeats, once the current intent finishes. A prompt that does not repeat is passed over. |
 | `emit: signal`, `with`, `as` | Emits a signal; its reactions run in declaration order; `as` takes what they return. |
 | `call: procedure`, `with`, `as` | Runs a procedure; `as` maps local names to its returns. |
 | `observe`, `withdraw` | Tell one agent a report, or take it back ([Reports](#reports)). |
@@ -305,7 +496,9 @@ flow:
 
 `offer` lists intents or menus. With `repeat`, the seat is asked again after
 each intent resolves, until an intent runs `done` or nothing is legal.
-`ifNone` runs when nothing was legal the first time.
+`ifNone` runs when nothing was legal the first time. `with` gives a value, in
+[evidence scope](#evidence-scope), for each param of the offered intents that
+has no `in`, `range` or `contact` to choose it from.
 
 The flow is the scheduler, and the shipped rulesets write three kinds. Rounds
 of turns are the loop above. Ticks are the same shape with one prompt per
@@ -317,10 +510,10 @@ picks who is next each time round
 ### Things in flight
 
 When a reaction must change something that is still being resolved, the
-signal returns it: the 5e slice's `wound.incoming` carries the damage in
-flight, a reaction such as Resistance halves it, and the procedure that
-emitted it takes the result with `as`; `spell.cast` carries whether a spell
-was countered. No entity is made to carry a number. See
+signal returns it: the 5e ruleset's `wound.incoming` carries the damage in
+flight, a reaction such as an item that reduces damage lowers it, and the
+procedure that emitted it takes the result with `as`; `spell.cast` carries
+whether a spell was countered. No entity is made to carry a number. See
 [Returned values](#returned-values). Because the reaction hangs on a signal,
 an extension can add one without touching the procedure. A reaction is told
 what it needs by a report: the Shield reaction is told the attack roll it would
@@ -328,18 +521,27 @@ have to beat.
 
 ### Static checks
 
-In addition to schema, name, and type checking, the compiler runs three
+In addition to schema, name, and type checking, the compiler runs four
 syntactic static checks on a ruleset:
 
 - **Static derived-value cycles.** Any cycle in the graph of `self.<derived>`
   reads on the same kind is refused with `CompileError` (`cycle`) naming the
-  cycle path. Cross-entity derived recursion is still caught at runtime by the
-  cycle guard.
+  cycle path. A derived value may read itself on another entity, in a
+  comprehension or through a function too, and gives the same whatever was read
+  before it. Where that comes round to where it began, the runtime's cycle guard
+  stops it.
+- **Function cycles.** Any cycle of [functions](#functions) that call one
+  another is refused with `CompileError` (`cycle`) naming the cycle path.
 - **Misplaced `done`.** `done: true` is refused with `CompileError` (`invalid`)
   directly in `flow`, in `reactions`, in an intent never offered by any
   `repeat: true` prompt, and in a procedure reachable from `flow`, a reaction,
   or an intent never offered by a `repeat: true` prompt without passing through
-  such an intent.
+  such an intent. It is also refused where the flow leads to it, by calls, signals
+  and prompts that do not repeat, with no `repeat: true` prompt on the way: an
+  intent offered both ways may not hold it unless each prompt that asks once is
+  itself inside a repeating one. So an intent that runs `done`, offered by a
+  repeating prompt and also by a one-off prompt in the `flow`, is refused. A referee can still rule such an intent where
+  nothing repeats, and the `done` is then a `RuleError` (`not-allowed`).
 - **Unconditional recursion.** Any cycle across `procedure -> call -> procedure`,
   `signal -> reaction (without when) -> emit -> signal`, or mixed
   `procedure <-> signal` edges with no branching construct (`if`, `while`,
@@ -355,7 +557,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 4
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 behaviors:
   skirmisher:
     scores:
@@ -372,8 +574,9 @@ written over the agent's evidence alone ([Evidence scope](#evidence-scope)),
 typed like any other. Because the ruleset never reads a behavior, a set can be
 changed, swapped, or varied without recompiling the rules.
 
-A utility seat takes the highest-scoring legal intent and breaks ties with its
-own seeded stream. An intent the behavior does not score counts as 0. For
+A utility seat takes the highest-scoring legal option and breaks ties with its
+own seeded stream, unless the behavior's [`select`](#selection) says otherwise.
+An intent the behavior does not score counts as 0. For
 intents with ranged parameters, a behavior may declare
 `chooseParam: { <intent>: { <param>: <expr> } }` over the intent's discrete
 params and the evidence; the result is clamped to `[min, max]` and snapped
@@ -383,11 +586,13 @@ condition holds; its condition sees the same discrete params as the scores it
 scales, and a negative factor turns a score around (`move: -1` makes "towards
 the prey" into "away from it").
 
-Several sets given together merge in order. A later set adds behaviors, and
-adds to or replaces the scores and goals of earlier ones (a goal is replaced
-by its name). That is how a variant overlays the default without editing it,
-and how an extension's intents get scored: a set lists the `extensions` it
-needs ([example](../rulesets/dnd-5e-2024-slice/behaviors/second-wind.yaml)).
+A set may also say how to read what the agent was told others did
+([Precedents](#precedents)), and a behavior how many of those it reads and how
+much each counts.
+
+`intents` says the same as `scores` (`intents: { endTurn: 1 }`), and also
+takes [terms](#considerations). One behavior scores an intent under one of the
+two, not both.
 
 A seat gets its behavior by name. The scenario names a default
 (`seats: { wild: { behavior: hunter } }`), and a run may bind any seat to
@@ -398,6 +603,301 @@ between requests.
 
 Two behaviors can share a score with a YAML anchor (`cast: &spellValue ...`
 and `cast: *spellValue`). YAML merge keys (`<<`) are not read.
+
+### Considerations
+
+A behavior can be written from small named parts. A **helper** is an
+expression called by name. A **consideration** maps one input to `[0, 1]`. A
+**term** weighs a consideration for one intent.
+
+```yaml
+format: 4
+behaviorSet: { id: default }
+ruleset: { id: hunt, version: 1.0.0 }
+helpers:
+  hurt:
+    params: { mark: string }
+    type: number
+    value: "reports.contact.filter(r, r.key == mark).map(r, 1.0 - r.fields.health).sum()"
+considerations:
+  targetHurt:
+    params: { mark: string }
+    input: "hurt(mark)"
+    curve: { kind: linear, slope: 1.0, offset: 0.0 }
+  nerve:
+    params: { actor: scout }
+    input: "actor.nerve"
+    curve: { kind: logistic, k: 2.0, mid: 2.0 }
+behaviors:
+  hunter:
+    intents:
+      attack:
+        combine: sum                      # `sum` (default) or `product`
+        terms:
+          - { use: targetHurt, weight: 2.5 }
+          - { use: nerve, weight: "actor.nerve" }
+      wait: 1
+  reckless:
+    extends: hunter
+    intents:
+      attack:
+        terms:
+          - { use: nerve, weight: 4.0 }
+```
+
+**Helpers.** A helper declares a `type`, a `value`, and the `params` it takes,
+in the order a call gives them. Its value is in [evidence
+scope](#evidence-scope) and sees its params and no others: `actor` is one only
+when a param is named so. Scores, weights, inputs, `chooseParam`, goals and
+other helpers call it; the ruleset cannot. Each of these may also call the
+ruleset's [functions](#functions) that evidence scope may. A helper may not call
+itself, directly or through others, and may not take the name of a function
+expressions already have, the ruleset's included. Within one decision, a helper is worked out once for
+each list of arguments. A param or a `type` names no private kind, and a
+param is not named `reports`, `recall`, `space`, `tables`, `all`, `game`,
+`seats`, `seat`, `self`, `viewer` or `cel`.
+
+**Considerations.** An `input` is an `int` or `number` expression in evidence
+scope over the consideration's `params`. Each param is filled from the scored
+intent's param of the same name, or `actor`, and a term on an intent that has
+no such param of that type is refused. An input that is not a finite number is
+a `RuleError`. The curve turns the input `x` into a value, clamped to
+`[0, 1]`:
+
+| `curve.kind` | Parameters (literal numbers) | Value before clamping |
+|---|---|---|
+| `linear` | `slope`, `offset` | `slope * x + offset` |
+| `polynomial` | `exponent` (≥ 0), `slope?` (1), `offset?` (0), `invert?` (false) | `pow(b, exponent) * slope + offset`, where `b` is `invert ? 1 - x : x` clamped to `[0, 1]` |
+| `logistic` | `k`, `mid` | `1 / (1 + exp(-k * (x - mid)))` |
+| `step` | `threshold`, `low?` (0), `high?` (1) | `x >= threshold ? high : low` |
+
+`exp` and `pow` are core's ([Deterministic
+math](architecture.md#deterministic-math)).
+
+**Terms.** A term's `weight` is a finite number, or a numeric expression in the
+scope of the intent. An intent's terms make one score, in the order written:
+
+- `combine: sum` adds `weight * value`. Weights may be negative.
+- `combine: product` takes the weighted geometric mean, the product of
+  `pow(value, weight / total)` where `total` adds the weights, so more terms
+  cost a score nothing. A value of 0 with a weight above 0 makes the score 0.
+  A term of weight 0 has no effect, and when every weight is 0 the score is 0.
+  A weight below 0 is refused: a literal when the set compiles, a computed one
+  with a `RuleError`.
+
+An intent takes at most 32 terms in one behavior, inherited ones counted. Goals
+multiply the combined score.
+
+### Selection
+
+`select` says how a behavior's scores become a choice.
+
+```yaml
+behaviors:
+  hunter:
+    scores: { attack: 3, wait: 1 }
+    select: { mode: weighted, top: 3, temperature: 0.5 }
+```
+
+- `{ mode: best }`, the default, takes the highest-scoring option, breaking
+  ties uniformly.
+- `{ mode: weighted, top?, temperature? }` draws an option:
+  1. it sorts the options by score, highest first, then by index, and keeps the
+     first `top` of them (a whole number of at least 1; default all), `n` in
+     number;
+  2. it gives each kept option the whole-number weight
+     `Math.round(exp((score - highest) / temperature) * q)`, where
+     `q = min(1_000_000, floor((2^31 - 1) / n))`;
+  3. it draws `r = pick(total)` from the seat's stream and takes the first kept
+     option whose running total of weights exceeds `r`.
+
+`temperature` (default 1) is a number above 0, in the units of the behavior's
+scores: the lower it is, the more the higher scores are favoured. `exp` is
+core's ([Deterministic math](architecture.md#deterministic-math)). A weighted
+selection draws at every decision, even one with a single option kept.
+
+In either mode, an option whose score is not a number is left out, and when no
+score is a number every option counts as equal. The draw is from the seat's own
+stream, so the rules' dice are untouched.
+
+### Inheritance and merging
+
+`extends` names a behavior to inherit from. A child's `select` replaces the
+parent's whole. Its `intents`, `scores` and
+`chooseParam` replace the parent's by name, and its goals by their `name`. It
+overrides the parent's `memory` settings one by one, and its
+[`priors`](#prediction) by intent name (`precedentWeight` and `archetypeShare`
+by themselves).
+Where both give an intent terms, a term replaces the parent's term with the
+same `use`, new ones follow, and `combine` stays the parent's unless the child
+says. A child drops a term by giving it weight 0. A cycle of `extends`, or a
+parent no set defines, is refused.
+
+Several sets given together merge in order, by the same rules: a later set adds
+behaviors, and adds to or replaces the intents, terms and goals of earlier
+ones. It replaces a helper or a consideration of the same name, and
+`precedents` and `actors` whole. That is how a
+variant overlays the default without editing it, and how an extension's intents
+get scored: a set lists the `extensions` it needs
+([example](../rulesets/dnd-5e-2024/behaviors/rally.yaml)).
+`extends` is read after the sets merge, so a child inherits what a later set
+changed in its parent.
+
+### Precedents
+
+A **precedent** is an action the deciding agent has evidence of: who appeared to
+act, as the key the agent knows them by, which intent it looked like, how old
+it is, and the actor's archetype and kind where the agent knows them. The rules
+tell each witness what it saw, as a [report](#reports), which the
+[`witness`](#patterns) pattern keeps. That a report means "this agent chose
+that intent" is an inference, so the behavior set says how to read it, in two
+sections beside `helpers` and `considerations`:
+
+```yaml
+precedents:                       # one precedent for each item of `in`
+  each: r
+  in: recall.acted
+  actor: r.fields.who
+  intent: r.fields.did
+  age: "reports.clock[0].fields.round - r.fields.at"      # or a public global: "game.hand - r.fields.at"
+actors:                           # the agents this one can tell apart
+  - { each: c, in: recall.contact, key: c.key, archetype: c.fields.looks, kind: "'creature'" }
+```
+
+`in` is a list, and `each` names its item in the expressions beside it. Each is
+in [evidence scope](#evidence-scope) and may call the set's helpers. They read
+for the agent and not for an intent, so `actor` is not in scope.
+
+| Part | Comes from | When the evidence lacks it |
+|---|---|---|
+| Actor | `precedents.actor`, a string: the key the rules told the witness | Required. An expression can supply what the report does not: in a game with one opponent, `"'opponent'"`. |
+| Intent | `precedents.intent`: a field declared as an enum of intent names, or the name of one intent | Required. A report that always means one intent is given its name: `"'fire'"`. |
+| Age | `precedents.age`, a number. Below 0 it counts as 0. | Left out, every age is 0. |
+| Archetype | `archetype`, a string, in the entry of `actors` whose `key` equals the actor | Left out, or `''`: the actor has none. |
+| Kind | `kind`, a string, in the same entry | Left out, or `''`: the actor has none. |
+
+- Entries of `actors` are read in the order written, and each entry's items in
+  the order of its `in`. The first whose `key` equals the actor describes it. An
+  actor that no entry lists is still a precedent's actor.
+- Precedents run from the greatest age to the least, and those of equal age in
+  the order `in` gives them. The last is the most recent. Recall is in key
+  order, so actions told with one time are not in the order they were taken. A
+  ruleset that wants the exact order tells a finer time.
+- Age is in the units of a clock the agent can read, such as a reported time or
+  a [public global](#public-globals).
+  Core supplies none, so time an agent was not told of never ages a precedent.
+  An age that is not a finite number is a `RuleError`.
+- With `in: recall.<name>`, the effects that [edit recall](#recall) change
+  precedents with no further rule, and a fabricated one reads like any other.
+- A ruleset that reports no actors has behavior sets that write neither section.
+
+**Weighing.** A behavior's `memory` says how many precedents it reads and how
+much each counts. Neither changes what the agent holds or recalls.
+
+```yaml
+behaviors:
+  veteran:
+    memory:
+      length: 64                                    # the most recent 64
+      decay: { kind: exponential, halfLife: 3 }
+```
+
+- `length` is a whole-number evidence expression, clamped to `[0, 256]`. The
+  default is 256.
+- `decay` gives each precedent a `weight` in `[0, 1]` from its `age`:
+
+  | `decay` | Weight |
+  |---|---|
+  | `{ kind: none }`, the default | `1` |
+  | `{ kind: linear, halfLife: h }` | `max(0, 1 - age / (2 * h))` |
+  | `{ kind: exponential, halfLife: h }` | `pow(2, -age / h)` ([Deterministic math](architecture.md#deterministic-math)) |
+  | A numeric evidence expression over `age` | Its value, clamped to `[0, 1]`. A value that is not a number is a `RuleError`. |
+
+  `h` is a number or an evidence expression. A literal of 0 or less is refused,
+  and a computed one is a `RuleError`.
+
+Refused when the set compiles (`INV-2`), on the sets as merged and each
+behavior with all it inherits (what [a prediction](#prediction) adds is listed there):
+
+- `precedents` without `each`, `in`, `actor` or `intent`, or an entry of
+  `actors` without `each`, `in` or `key`;
+- an expression outside evidence scope, or an `each` that takes a name a
+  helper's param may not take, or `actor`;
+- an `in` that is not a list, an `actor`, `key`, `archetype` or `kind` that is
+  not a string, or an `age` that is not an `int` or a `number`;
+- an `intent` that is neither a string literal naming an intent of the ruleset
+  nor a direct read of one field of the item (`r.fields.did`, or `e.did` for a
+  public entity) declared as an enum whose every value names an intent. An
+  extension whose own intent is told adds it to that enum, which the base
+  opens (`enums.deed.+`);
+- `memory` in a set with no `precedents`, and a `memory.decay` other than `none`
+  when `precedents` gives no `age`.
+
+### Prediction
+
+A **prediction** of another agent is a probability distribution over the intents
+it may choose next, worked out from the deciding agent's
+[precedents](#precedents) and the behavior's `priors`. It reads nothing else of
+the other agent: none of its fields, behavior or gates, and nothing is played
+forward.
+
+```yaml
+behaviors:
+  wary:
+    priors:
+      default: { attack: 1, wait: 1 }
+      byKind: { beast: { attack: 3 } }
+      byArchetype: { brute: { attack: 5, flee: 0.5 } }
+      precedentWeight: 2
+      archetypeShare: 0.25
+    scores:
+      brace: "predict('opponent', 'attack')"
+      wait: "predictTop('opponent') == 'flee' ? 1 : 0"
+```
+
+`priors` gives pseudo-counts by intent name, each 0 or more, in `default`,
+`byArchetype` and `byKind`. For a target `T`, whose archetype and kind are
+those `actors` gives, if any, `prior(i)` is `byArchetype[T's archetype][i]`,
+else `byKind[T's kind][i]`, else `default[i]`, else 0.
+
+`decayedCount(T, i)` is the sum of `weight` over the precedents (as `memory`
+cuts and weighs them) whose actor is `T` and intent is `i`, plus
+`archetypeShare` (in `[0, 1]`, default 0) times the same sum over precedents of
+other actors whose archetype is `T`'s. A target with no archetype has no such
+share.
+
+With `w` for `precedentWeight` (0 or more, default 1), the **candidates** are
+the intents with `prior(i) + w * decayedCount(T, i) > 0`, at most 16 of them
+(`MAX_PREDICTED_INTENTS`): when there are more, those with the greatest value,
+ties going to the intent the ruleset declares first. A candidate's probability
+is its value over the sum of the candidates' values, and any other intent has
+probability 0. With no precedent that is the normalized prior.
+
+| Function | Gives |
+|---|---|
+| `predict(target, intentName)` | The probability, a `number`, that `target` chooses the intent. |
+| `predictTop(target)` | The candidate with the highest probability, ties going to the one declared first, or `''` when there is no candidate. |
+
+Helpers, considerations' inputs, scores, weights, `chooseParam` and goals may
+call them. `target` is a key that [`actors`](#precedents) lists for the
+deciding agent, a public entity's id or a contact's key, so two disguises of one
+agent are two targets until a rule connects them. A target with no precedent of
+its own is predicted all the same. A key `actors` does not list is a
+`RuleError`, and so is a 17th target under one behavior in one decision
+(`MAX_PREDICTION_TARGETS`).
+
+Refused when the set compiles (`INV-2`):
+
+- in `priors`, an intent the ruleset does not declare, a member of `byKind`
+  that names none of its kinds, and a count or weight that is not a finite
+  number of 0 or more;
+- `priors`, `predict` or `predictTop` in a set with no `precedents`, and
+  `predict` or `predictTop` in one with no `actors`;
+- `priors.byArchetype`, or a `priors.archetypeShare` above 0, when no entry of
+  `actors` gives an `archetype`, and `priors.byKind` when none gives a `kind`;
+- `predict` or `predictTop` in `precedents`, `actors` or `memory`, directly or
+  through a helper, since a prediction is worked out from them;
+- a helper named `predict` or `predictTop`.
 
 ## Space
 
@@ -415,10 +915,11 @@ space:
   blocksSight: "cell.terrain == 'rock' || cell.cover >= 3"
 ```
 
-`space` says what a map of this ruleset can be, and the rules the host
-respects on it. Core declares those rules; positions are ordinary `cell`
-fields, and geometry is the host's. A ruleset may fix `width` and `height`;
-otherwise the map gives them.
+`space` says what a map of this ruleset can be, and what blocks movement and
+sight on it. Positions are ordinary `cell` fields, and geometry is the
+[host](host.md)'s. A ruleset may fix `width` and `height`; otherwise the map
+gives them. `increment` is the distance a mover goes at a time, in units. It is
+there for the engine to read, and core makes no use of it.
 
 A space need not have a grid. With `grid: none` it is a plane: it has a
 `unit`, and may have a `size`, `places`, and a standard `map`, and declares
@@ -426,7 +927,7 @@ nothing about cells. Its maps hold a size and places, and no rule can ask a
 spatial question of it. Hold 'em's table is one. A ruleset with no `space`
 at all has no map.
 
-`adjacency` says whether a diagonal step is a step (8) or not (4). With
+`adjacency` says whether a diagonal step is a step (8, the default) or not (4). With
 `corners: closed`, a diagonal step may not pass the corner of a cell that
 blocks movement: it is not among `neighbors`. The default is `open`.
 
@@ -436,13 +937,14 @@ nothing about. A rule reads a cell with `cellAt(c)`: `cellAt(to).cover`. The
 layers are its members, so a misspelt layer or a wrongly typed comparison
 fails the build. `cellAt` of a cell off the map is an error.
 
-`blocksMove` and `blocksSight` are the two rules the host respects. Each is a
+`blocksMove` and `blocksSight` are the two blocking rules. Each is a
 bool expression over `cell`, one cell's layer values (and `tables`); it
 cannot read the match. Core works them out for every cell when a map
-loads and hands the host the answer, so the host itself evaluates nothing.
-Nothing can be in a cell that blocks movement: it is not `inBounds`, and
-`neighbors` and `cellsWithin` leave it out. A cell that blocks sight breaks a
-`lineOfSight` that crosses it.
+loads, and again for a cell play writes to, so the host evaluates no rule.
+A cell that blocks movement is not `inBounds`, and `neighbors` and
+`cellsWithin` leave it out. Core does not check where an entity stands: a
+rule that must keep one out of such a cell asks `inBounds`. A cell that blocks
+sight breaks a `lineOfSight` that crosses it.
 
 ### What a map must be
 
@@ -494,14 +996,114 @@ function answer from the ground as it stands, so a wall a rule raises
 blocks movement and sight from the next expression on. Two matches on one
 map do not see each other's changes.
 
+### Paths
+
+The distance along a path is the least cost of a route between two cells, and
+the ruleset says what a route costs. Core searches and holds no rule about
+steps, terrain, or diagonals.
+
+```yaml
+space:
+  grid: square
+  paths:
+    walk:
+      params: { mover: creature }
+      cost: "tables.squareCost[cellAt(to).terrain]"
+      passable: "!all.creature.exists(c, c.pos == to && c.side != mover.side)"
+    alternating:                      # every second diagonal costs double
+      state: { type: int, init: 0 }
+      cost: "from.x != to.x && from.y != to.y && route == 1 ? 10 : 5"
+      nextState: "from.x != to.x && from.y != to.y ? 1 - route : route"
+```
+
+Each entry of `space.paths` is one kind of route. Its expressions read the whole
+state, as an effect does, and its params.
+
+| Key | Holds | Over |
+|---|---|---|
+| `params` | What a call gives after its cells, by name and type, in the order written. None may be named `from`, `to`, or `route`. | |
+| `step` | `list<cell>`: where a step from `from` may end. `neighbors(from)` when absent. A listed cell that is not `inBounds` is left out. | `from`, params |
+| `cost` | `int`: what the step costs. More than 0 when it runs. | `from`, `to`, `route`, params |
+| `least` | A whole number above 0: the least a step costs for each cell it covers, which makes [a far target](#how-far-a-search-sees) quick to find. | |
+| `passable` | `bool`: whether the step may be taken. | the same |
+| `state` | `{ type, init }`: a small state a route carries, an int or an enum, read as `route`. | |
+| `nextState` | `route` after the step. Given with `state`, and never without it. | as `cost` |
+
+Three functions search a path, which each call names with a string literal:
+
+| Function | Gives |
+|---|---|
+| `pathCost(path, from, to, ...params[, farthest]): int` | The least cost from `from` to `to`, 0 when they are one cell, and -1 when no route reaches `to`. |
+| `pathCells(path, from, to, ...params[, farthest]): list<cell>` | A cheapest route, without `from` and with `to`. Empty when there is none, or `from` is `to`. |
+| `reachable(path, from, budget, ...params): list<cell>` | Every cell whose least cost is `budget` or less, `from` among them at 0, by cost and then the [space's order](#vertical-space). Empty when `budget` is below 0. |
+
+A call may give a farthest cost, such as what is left of a creature's movement,
+so that the search looks no farther. `pathCost` and `pathCells` take it as one
+more `int` after the path's params, and `reachable`'s `budget` is its farthest
+cost. A route that costs exactly that much counts. A cell whose least cost is
+more has no route: `pathCost` gives -1, `pathCells` an empty list, and
+`reachable` leaves the cell out.
+
+```cel
+pathCost('walk', actor.pos, target, actor, actor.movement)     // -1 when out of reach this turn
+```
+
+For `pathCost` and `pathCells` a farthest cost is 0 or more. A negative number
+written in the call is refused at compile time, and one worked out in a match
+is a `RuleError` (`invalid-value`). `reachable` with a `budget` below 0 gives an
+empty list.
+
+Where routes cost the same, `pathCells` takes the one that, read back from `to`,
+comes through the first cell in the space's order, and then the first value of
+`route` (an enum's in the order declared). So the same state gives the same
+route.
+
+A node of a search is a cell, or a cell with a value of `route`. A search stops
+the match with a `RuleError` when a step costs 0 or less (`invalid-value`), when
+it reaches a ninth value of `route` at one cell, or would expand more than 32,768
+nodes in one search (`limit`), when a step costs less than `least` for a cell it covers
+(`invalid-value`), and when it asks for itself (`cycle`). A `from` off the map is
+an error, as for `cellAt`.
+
+#### How far a search sees
+
+A search is made at most once per state, path, start, and params, and serves
+all three functions, whatever farthest cost each gives: it goes on only as far
+as each call needs, and expands no node at or past the farthest cost. It spreads
+evenly, so it sees every node cheaper than the answer. In open air on a vertical
+map those are many: the cells within 12 of one, in every direction, number 15,625.
+
+So once it has expanded 1,024 nodes without reaching what `pathCost` or
+`pathCells` asks for, a second search heads for that one cell, and passes over
+each node through which no route could be as cheap as the answer. What is left
+of a route costs at least `least` for each cell of the distance. A path that
+steps to `neighbors(from)` and says no `least` counts 1 for each cell, and a path
+with a `step` of its own and no `least` has the first search alone. The second
+search gives the same answer as the first would, the route included.
+
+```yaml
+paths:
+  fly:
+    cost: "cellAt(to).thick ? 10 : 5"
+    least: 5          # 60 feet through open air: some 1,700 nodes, and 7,900 without it
+```
+
+A route that isn't there is known to be missing only once every node that could
+be on one is expanded, so give a farthest cost where there is one, such as the
+movement a creature has left. Where a search would pass its limit, the query is
+refused and not answered -1.
+
+[Evidence
+scope](#evidence-scope) has none of the three.
+
 ## Maps
 
 A map is one playing environment for a ruleset. In the model it is a bounded
 plane, and a grid is one set of rules a ruleset may lay over it: the grid
 divides the plane into cells, and a cell is an address for a patch of it.
-The square grid is the only expression built so far, so a map today is a
-size in cells and a value for every cell. Cells, layers, and the picture
-below belong to the grid, not to the map as such.
+The square grid is the only grid there is, and a map on it is a size in cells
+and a value for every cell. Cells, layers, and the picture below belong to the
+grid, not to the map as such.
 
 A map is a document of its own, so several scenarios can be played on one
 map, and a map can be drawn, changed, or swapped without touching who stands
@@ -509,8 +1111,8 @@ on it.
 
 ```yaml
 format: 4
-map: { id: rocky-pass, title: Rocky pass }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+map: { id: scrub-pass, title: Scrub pass }
+ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
 legend:
   '.': {}                        # every layer at its default
   '#': { terrain: rock }
@@ -527,14 +1129,16 @@ cells:
 first row is `y = 0` and the first symbol of a row is `x = 0`, so the picture
 reads as the grid is addressed. `legend` says what each symbol holds: any of
 the ruleset's layers, the rest keeping their defaults. A symbol is one
-character. `cells` lists single cells, as `{ at: [x, y], <layer>: <value> }`,
+character. In a [vertical space](#vertical-space) `rows` is a list of such
+pictures, one for each level, a cell has a third number, and an entry may also
+say [how many levels its symbol fills](#heights-in-a-legend). `cells` lists single cells, as `{ at: [x, y], <layer>: <value> }`,
 and wins over the picture. A map without a picture gives `width`, `height`,
 and `cells`.
 
 ```yaml
 places:
-  gate: { at: [12, 0] }                 # a cell
-  camp: { at: [2, 3], size: [4, 3] }    # an area, from that corner
+  gate: { at: [9, 0] }                  # a cell
+  camp: { at: [2, 1], size: [2, 2] }    # an area, from that corner
 ```
 
 `places` names points and areas on the map. A scenario may stand an entity
@@ -545,19 +1149,20 @@ grid a place is given in whole cells. For a ruleset with no grid, a map is
 `loadMap(registry, doc)` checks a map against a compiled ruleset and returns
 it as the plain data a host is given ([`host.md`](host.md#the-map)). Refused:
 rows of different widths, a symbol not in the legend, a size that disagrees
-with the picture or with what the ruleset allows, a cell off the map or
-given twice, an undeclared layer, a value of the wrong type, a cell that
-fails a check, a place off the map, and a missing place the ruleset needs.
+with the picture (a [vertical](#vertical-space) map's `levels` may be more) or
+with what the ruleset allows, a cell off the map or given twice, an undeclared layer, a value of the wrong type, a cell that
+fails a check, a place off the map, and a missing place the ruleset needs. A
+legend entry is held to all this whether or not a picture draws it.
 
-What a cell's values mean is the ruleset's. The 5e slice gives each square a
-`terrain`; its `space` says rock blocks movement and sight, and its `move`
-intent charges what the table `squareCost` says the square costs to enter.
+What a cell's values mean is the ruleset's. The 5e ruleset gives each cell a
+`terrain`, among other layers; its `space` says rock blocks movement and sight,
+and its `move` intent charges what the function `stepCost` says a step costs.
 
 ## Patterns
 
-The kit ([`kit/patterns.yaml`](../kit/patterns.yaml)) holds named templates:
-`pool`, `budget`, `check`, `duration`, `slots`, `stacking`. A layer uses one
-with arguments:
+The kit ([`kit/patterns.yaml`](../kit/patterns.yaml)) holds named templates. A
+mechanic that two or more shipped rulesets share is a pattern here, not a copy
+in each. A layer uses one with arguments:
 
 ```yaml
 uses:
@@ -565,8 +1170,30 @@ uses:
 ```
 
 The compiler substitutes `${param}` in the pattern's `emits` and merges the
-result into the layer. The output is ordinary declarations, checked like any
-other. Two declarations that disagree are a conflict.
+result into the layer. A placeholder that is the whole of a value takes the
+argument as it is, so an argument may be a map. The output is ordinary
+declarations, checked like any other. Two declarations that disagree are a
+conflict.
+
+| Pattern | What it makes | Shipped rulesets that use it |
+|---|---|---|
+| `pool` | A resource, such as hit points: the field, its maximum as the derived value `<name>Max`, a check that it stays from 0 to that, and the signals `<name>.lose` and `<name>.gain` (`target`, `amount`), which keep it there. A loss that leaves it at 0 emits `<name>.empty`. | D&D 5e, Pathfinder 2e, junkyard |
+| `budget` | What an entity may spend each turn: the field, a full budget as `<name>Max`, and a reaction that refills it when `signal` fires for the entity in its param `who`. It starts at 0. | D&D 5e, Pathfinder 2e |
+| `check` | A die test: a procedure (`bonus`, `mode`) that returns the `natural` roll and the `total`. It rolls twice and keeps the higher when `mode` is positive, the lower when it is negative. | Pathfinder 2e |
+| `duration` | A marker on an entity that ends with a signal: a kind with a `source`, the relation `<name>On` to its target, and a reaction that destroys it when `signal` fires for its source. | D&D 5e |
+| `slots` | A relation, with a check that its holder has at most `capacity` of them. | none |
+| `stacking` | A derived int: `base`, plus the `sum`, `max` or `min` (`rule`) of a list of modifiers. | D&D 5e, Pathfinder 2e, junkyard |
+| `witness` | A record of the actions an agent was told of. | D&D 5e, hold 'em |
+| `contacts` | What an agent is told of the others it knows of: told when new or changed, taken back when not. | D&D 5e, Pathfinder 2e |
+| `deck` | A deck of numbered cards. | hold 'em, seven-card stud, gin rummy, Spades |
+| `chairs` | Players in chairs round a table. | hold 'em, seven-card stud, gin rummy, Spades |
+| `bettingRound`, `pokerHand`, `pots`, `showdown` | Poker: the betting, the ranking of hands, the payout and the cards shown. | hold 'em, seven-card stud |
+| `seats` | One player for each seat. | checkers, chess, international draughts |
+| `onePerSquare` | Pieces that stand one to a square. | checkers, chess, international draughts, junkyard |
+| `advance`, `quietCount`, `blocked` | Which way a piece moves, the count of quiet moves, and a player who cannot move. | checkers, chess, international draughts |
+| `repetition` | How often each position has stood. | chess, international draughts |
+
+From `witness` down, each is described below.
 
 A layer may also add to what a pattern emits by declaring it again: maps merge
 key by key, and a key both give must agree. That is how a pattern's field
@@ -585,6 +1212,218 @@ A derived value a pattern emits needs nothing: an agent can read it when it can
 read everything the value is worked out from. A relation cannot be public, so
 what the `slots` pattern makes is out of an agent's reach.
 
+A layer adds effects to an intent a pattern emits the same way, naming its
+`actor` again. They run after the pattern's:
+
+```yaml
+intents:
+  raise:
+    actor: player
+    effects:
+      - set: { game.raiser: actor.chair }   # a global of the ruleset's own
+```
+
+`deck` is a deck of numbered cards: the global that holds the cards not yet
+dealt (`visible: false`), a procedure that makes it full again (`shuffle`) and
+one that draws a card at random (`draw`). Its params are the global's `name`
+(`deck`), the `cards` of a full deck (`range(52)`), and the names of the two
+procedures, `fill` and `draw`. There is no order to hide. Two things a ruleset
+relies on are not params:
+
+- **A card is one number.** `draw` takes every copy of it out of the deck, so a
+  deck holds each card once. The shipped numbering of 52 cards is rank
+  `c / 4 + 2` (2 to the ace at 14) and suit `c % 4` (clubs, diamonds, hearts,
+  spades).
+- **The count left** is `game.<name>.size()`, which the rules may read and an
+  offer may not.
+
+`bettingRound` is a round of betting among the agents of a `kind`, seated by
+`chairs`: their `chips`, `staked`, `committed`, `folded` and `acted`, the globals
+`bet`, `minRaise` and `last`, the intents `fold`, `check`, `call`, `raise` and
+`allIn`, and the report `bets` (`bet`, `minRaise`), told to the player about to
+act. A ruleset posts a forced bet with `pay`, opens a later round with
+`newRound` (the smallest raise, and the chair before the one who opens) and
+runs it with `bettingRound`. The global `raises` counts the bets and raises
+made with `raise` in the round. It is private until a ruleset with a cap declares
+it again with `public: true`. What a raise may be is five expressions, which an
+offer reads, so they are over `actor`, `reports.bets` and public facts such as
+a [public global](#public-globals). `tell` says who is told of a betting action:
+a procedure that each of the five intents calls last, with `by` (who acted),
+`did` (the intent's name) and `at` (the param `at`, the time it is told as).
+The default tells no one; [`witness`](#patterns)'s `<report>ToOthers` tells the
+whole table.
+
+| Param | What it is | Default |
+|---|---|---|
+| `min` | The lowest stake a full bet or raise may make. | none: it must be given |
+| `max` | The highest. No player stakes more than they hold. | all of the player's chips |
+| `step` | The step between the two. | `1` |
+| `canRaise` | Whether the round still allows a raise, `allIn` included. | `true` |
+| `reopens` | How far above their stake the bet must be for a player who has acted to raise again. | the last full raise, `minRaise` |
+
+```yaml
+uses:
+  - { pattern: deck }
+  - { pattern: bettingRound, with: { kind: player, min: "reports.bets[0].fields.bet + reports.bets[0].fields.minRaise" } }
+```
+
+That is no-limit. A raise of at least `minRaise` reopens the betting, so `min`
+is never below the bet plus `minRaise`. An all-in for less doesn't, but what a
+player faces since they last acted adds up: two that come to a full raise do.
+A fixed limit gives `max` as well, half a bet as `reopens`, and a cap on raises
+as `canRaise`.
+
+`pokerHand` ranks the best five-card poker hand in a list of cards numbered as
+`deck` numbers them. It emits derived values of a `kind`, among them
+`category`, an index into the table `category` it also emits, and `hand`, one
+number that is higher for a better hand and equal for a tie. Its params are the
+`kind`, the `cards` (an expression over `self`) and `of`, a suffix on every
+derived value, so that one kind can rank two lists (`hand` and `handUp`). A
+value of it can be read wherever its `cards` can.
+
+`pots` pays what the players of a `bettingRound` have committed, a layer at a
+time from the smallest amount a player still in put in, so that each layer is
+the main pot or a side pot. It emits the procedure `awardPots` and the signal
+`pot.win` (`player`, `amount`). Its params are the `kind`, the `score` of a
+player `p` that wins when it is higher, and `odd`, which orders tied winners
+for the odd chips (over `p`, and `n`, the number of players). A player alone in
+a layer takes it, and `score` is not worked out.
+
+```yaml
+uses:
+  - { pattern: pokerHand, with: { kind: player, cards: "self.hole + game.board" } }
+  - { pattern: pots, with: { kind: player, score: "p.hand", odd: "(p.chair - game.button - 1 + n) % n" } }
+```
+
+`showdown` keeps private cards until a contested showdown. It emits the list of
+cards (`cards` names it), which an engine's view shows to its owner and, for a
+hand still in at the showdown, to everyone; the report `hands` (`player`,
+`cards`); `showHands`, which, when more than one hand is in, sets the street to
+`showdown` and tells every player each live hand; and `takeHands`, which withdraws and forgets what one `watcher` was
+told. It reads the `folded` of `bettingRound`, and the ruleset declares an enum
+global for the street with a `showdown` value (`street` names it).
+
+`seats` makes one player for each seat: a public agent `kind` (`player`) with
+its `seat`, and `seatPlayers`, which the flow calls. A game whose scenario
+places its players declares their kind itself. `chairs` seats a `kind` round a
+table: the public field `chair`, numbered from 0, and the checks on it.
+
+Five patterns serve games of pieces on a board. `onePerSquare` gives a `kind`
+its public `pos`, a check of `where` it may stand (on the board) and a check
+that no two of the kind share a square, with the messages `off` and `shared`.
+`advance` gives the pieces their `owner`, `forward` (the row step toward the
+other side) and `farRow`, for two seats of which `up` moves toward higher rows.
+`quietCount` emits the global `quiet` and `countQuiet`, which adds one for a
+quiet move and starts again for any other. `blocked` emits the global `blocked`
+and `block` (`who`), which records a seat with no legal move and asks the end
+conditions at `blocked`.
+
+```yaml
+uses:
+  - { pattern: seats }
+  - { pattern: advance, with: { kind: piece, up: white } }
+  - { pattern: onePerSquare, with: { kind: piece, off: a piece stands on the board, shared: two pieces cannot share a square } }
+  - { pattern: quietCount }
+  - { pattern: blocked }
+flow:
+  - call: seatPlayers
+```
+
+`repetition`, the fifth, counts how often each position has stood, in the global `seen`.
+`countPosition` (`next`, the seat to move) builds a string from `head`, an
+expression over `next`, then `text`, an expression over a piece `q`, for each
+piece of the `kind` in board order, and returns how often it has now stood.
+What counts as the same position is what the two expressions write.
+
+A pattern's global takes a layer's additions as a field does: `quiet: { type:
+int, public: true }` makes it public.
+
+`witness` keeps, for each agent, a bounded record of the actions it was told
+of, for behaviors to read as [precedents](#precedents). Its params are the
+agent `kind` that is told, the `report`'s name, the enum of the `intent`s that
+can be told, and `slots`, how many actions an agent recalls (32). The ruleset
+says who witnesses what, and calls `<report>To` for each witness of each action
+it chooses to show:
+
+```yaml
+uses:
+  - { pattern: witness, with: { kind: creature, report: acted, intent: deed, slots: 32 } }
+enums:
+  deed: [attack, cast, dash]                     # every value names an intent
+procedures:
+  tell:
+    params: { by: creature, did: deed }
+    do:
+      - each: watcher
+        in: "all.creature.filter(c, c.id != by.id && lineOfSight(c.pos, by.pos))"
+        do:
+          - call: actedTo
+            with: { to: watcher, who: by.id, did: did, at: game.round }
+```
+
+The report has the fields `who`, `did` and `at`. `who` is the key by which the
+witness knows the actor: the id of a public entity, or the key of the witness's
+own [contact](#recognition), the same `key` that a behavior set's `actors`
+gives. Keys come round after `slots` actions, so an older action is replaced.
+The count is private, and each witness has its own: the keys of a count shared
+by all would show a witness that something acted out of its sight (`INV-6`).
+
+Where every one of the kind sees what any other does, as at a card table,
+`<report>ToOthers` (`by`, `did`, `at`) tells them all, and `who` is the actor's
+id. Hold 'em gives it to `bettingRound` as its `tell`:
+
+```yaml
+uses:
+  - { pattern: witness, with: { kind: player, report: acted, intent: action, slots: 64 } }
+  - { pattern: bettingRound, with: { kind: player, min: "...", tell: actedToOthers, at: game.hand } }
+```
+
+`contacts` tells an agent of the others of its `kind` that it knows of now, by
+sight or however the rules say. It emits the procedure `<report>To`, which
+tells one agent, `who`, and which the ruleset calls whenever that agent may
+have something to learn: before it decides, and after what it does. For each
+`c` of the kind, itself included:
+
+- **It knows of `c`:** it is told when `c` is new to it or what it is told has
+  changed, and otherwise not again. The `relation` then links them.
+- **It doesn't:** the report is withdrawn and the link ends. What it recalls of
+  `c` is forgotten where `gone` says so.
+
+The ruleset declares the `report`, with the kind as its `subject`, and the
+`relation`, which is how a rule reads whom an agent knows of now: what an agent
+recalls cannot say so, since one out of sight is recalled too. A rule that
+withdraws a contact itself unlinks it as well, or the agent isn't told when it
+sees that one again. The key of a contact is the id of the one it is about.
+
+| Param | What it is | Default |
+|---|---|---|
+| `facts` | Values over `who` and `c`, worked out once and in order for the params below to name. They are worked out for one that `who` doesn't know of, too. | none |
+| `knows` | Whether `who` knows of `c`. | none: it must be given |
+| `shows` | An expression for each of the report's fields. It must say no more than `who` can know (`INV-6`). | none: it must be given |
+| `same` | Whether `r`, what `who` recalls of `c`, still says what `shows` does. A change in a field it leaves out is not told. | none: it must be given |
+| `gone` | Whether `r` is forgotten once `who` no longer knows of `c`. | `true` |
+
+```yaml
+uses:
+  - pattern: contacts
+    with:
+      kind: scout
+      report: contact
+      relation: knowsOf
+      facts: { seen: "lineOfSight(who.pos, c.pos)" }
+      knows: "seen || distance(who.pos, c.pos) <= 2"         # heard, when it isn't seen
+      shows: { pos: c.pos, armed: "seen && c.armed" }
+      same: "r.fields.pos == c.pos && r.fields.armed == (seen && c.armed)"
+      gone: "distance(who.pos, r.fields.pos) <= 1"           # it isn't where it was
+relations:
+  knowsOf: { from: scout, to: scout, inverse: knownBy }
+reports:
+  contact: { subject: scout, fields: { pos: cell, armed: bool } }
+```
+
+The report has to be one an agent recalls, so not `recall: false`: the rules tell
+what has changed from what was last told.
+
 ## Layers
 
 A base ruleset lists what extensions may change:
@@ -598,25 +1437,157 @@ open:
 
 `x` opens everything at or under x. `x.+` allows only additions directly
 under x: a new key, or a new item when x is a list. `*` is any one key.
-Everything else is closed. An extension names the base and version it
+Everything else is closed. The path of an entry, less a `+` at its end, names
+something the base declares, `*` standing for any key that leads on, or is a
+section's name alone, which opens adding that section; one that names nothing is
+refused (`unknown`). An extension names the base and version it
 extends, and holds the same sections as a ruleset
-([example](../rulesets/dnd-5e-2024-slice/extensions/second-wind.yaml)).
+([example](../rulesets/dnd-5e-2024/extensions/rally.yaml)).
+A version a document names is **compatible** with the one that is loaded when
+that one is not older and has the same major number, and the same minor number
+too while the major is 0. Every document but a module may name any compatible
+version.
+Adding a source to a [composed derived value](#composed-derived-values) is an
+addition under its `sources`, which `kinds.creature.derived.ac.sources` opens.
+
+## Modules
+
+One base ruleset may be split across modules that compile together into one
+`Registry`. The ruleset document lists them, and each is a document of its own
+that says what it requires:
+
+```yaml
+# ruleset.yaml
+format: 4
+ruleset: { id: dnd-5e-2024, version: 0.1.0, title: D&D 5e (SRD 5.2) }
+modules: [core, equipment, combat, magic, characters, fighter, monsters]
+open: []
+```
+
+```yaml
+# modules/fighter.yaml
+format: 4
+module: { id: fighter, title: Fighter }
+ruleset: { id: dnd-5e-2024, version: 0.1.0 }
+requires: [core, combat, characters]
+```
+
+A module holds the same sections as a ruleset, `uses` included, and has no
+`open`. Modules are parts of the base, and together with the ruleset document
+they are what extensions change, under the `open` list that the document alone
+gives. [`compile`](api.md#driving-a-match) takes the documents as parsed data,
+in any order.
+
+**Module order** is each module after everything it `requires`, ties going to
+the earlier in the ruleset's `modules`. The documents merge in that order, the
+ruleset document first, so it orders declarations and the reactions to one
+signal ([Signal returns](#signal-returns)).
+
+**Adding.** A document may add to what another declares:
+
+- fields, derived values and checks to a kind;
+- sources to a [composed derived value](#composed-derived-values);
+- values to an enum, and entries to a menu;
+- reactions to a signal.
+
+It may declare nothing that another has declared: a field, a derived value, a
+procedure, an intent, a report, a signal, a relation, a global, a table or a
+function has one declaration, even where a second would say the same. `seats`, `space` and
+`flow` are each declared by one document. What a kind itself says (`agent`,
+`public`, `visible`, `content`, `doc`) is said by one document: the ruleset document, or
+else the first module in module order to name the kind.
+
+**Reach.** A module names only what it declares, what a module in its
+`requires` declares, and what the ruleset document declares. A module that is
+required only through another does not count. This covers every name written in
+its types, expressions, effects, reports, relations, `uses`, menus and
+reactions, the [path](#paths) that a path function names, and the addition of anything to another module's kind, enum or menu.
+
+- A kind or enum is reached as what the first module to name it declares, and
+  by every module when the ruleset document names it.
+- A prompt reaches the names in its `offer`. What other modules add to an
+  offered menu is offered with it, and is not reached by the prompt.
+- An expression may not compute the name of a member of `game`, `all`,
+  `tables` or an entity, nor hold one of these where its type is lost, as in
+  `dyn(self)`, since what it names could not be checked.
+- A string that happens to be an enum value, as in `self.color == 'red'`, is a
+  string: what is reached is the enum, by the type that names it.
+
+The ruleset document reaches every module, and what an extension writes is not
+held to any module's `requires`.
+
+Refused with every reason found (`INV-2`): a listed module that is not given,
+a module that is given and not listed, two modules with one `id`, a module
+written for another `id` or `version` than the ruleset's exactly, a `requires`
+that is not listed, a circular `requires` (with the path of the cycle), a second
+declaration, and a name out of reach.
+
+## Content documents
+
+A content document holds named entries, each an instance of a declared
+[kind](#kinds), written apart from the scenarios that [place](#placing-content) them.
+
+```yaml
+format: 4
+content: { id: monsters, version: 0.1.0, title: Monsters }
+ruleset: { id: dnd-5e-2024, version: 0.1.0 }
+extensions: []                     # those whose declarations the entries use
+entries:
+  worg:
+    kind: creature                 # template
+    fields: { name: Worg }
+    links:
+      - { rel: block, to: worgBlock }
+  worgBlock:
+    kind: statBlock                # shared
+    fields: { name: Worg, ac: 13, speed: 50 }
+    links:
+      - { rel: strikes, to: worgBite }
+  worgBite:
+    kind: attack                   # shared
+    fields: { name: Bite, dice: 1, die: 8 }
+```
+
+It declares no kind, field, rule or behavior. An entry id is written as an
+entity id is, and is unique across the documents loaded together.
+[`loadContent`](api.md#every-export) refuses them with a `CompileError` listing
+every reason:
+
+- the `format`, the `ruleset` it is written for, and each of its `extensions`
+  being loaded;
+- each entry's kind, field names, and the type of every value given;
+- each link's relation, the kind it joins from, and `to`, the id of an entry of
+  the kind it joins to, in any of the documents.
+
+A `shared` entry is whole: it gives every field that has no `default` or
+`init`, every [check](#kinds) of its kind holds, and it links only to `shared`
+entries, since a template has no one copy to link to. A check sees the shared
+entries, their links, and the globals' defaults; there is no map.
+
+A `template` entry may leave out any field, for its placement to give, and its
+checks are not run.
+
+A value of an entity type names a `shared` entry of that kind; in a `shared`
+entry, one written before it. A cell is given as coordinates, not as a place's
+name.
 
 ## Scenarios
 
 ```yaml
 format: 4
 scenario: { id: worg-vs-scout }
-ruleset: { id: dnd-5e-2024-slice, version: 0.7.0 }
+ruleset: { id: dnd-5e-2024, version: 0.15.0 }
 seats:
   wild: { behavior: hunter }
   referee: { referee: true }
 map: rocky-pass                           # a map document, by id
 entities:
-  - { id: worg, kind: creature, fields: { ..., pos: [2, 6] } }
+  - { id: worg, kind: creature, fields: { ..., pos: [2, 6, 0] } }   # x, y and level: 5e's space is vertical
 links:
   - { rel: wields, from: worg, to: bite }
 end:
+  - when: "!all.creature.exists(c, !c.defeated)"
+    outcome: { result: "'draw'" }
   - when: "!all.creature.exists(c, !c.defeated && c.side == 'adventurers')"
     outcome: { result: "'win'", winner: "'monsters'" }
 ```
@@ -632,17 +1603,210 @@ End conditions belong to the scenario; the first that holds ends the match
 with its outcome. An end that gives no `at` is evaluated when the match starts
 and each time an outer action [settles](#settlement); an end that gives
 `at: <label>` is evaluated only where an `evaluateEnd: <label>` effect asks
-for that label. A label no `evaluateEnd` of the ruleset names is refused at
-compile time. A match also ends as `complete` when the flow runs out, or
+for that label. A label no `evaluateEnd` of the ruleset names is refused when
+the scenario is loaded. A match also ends as `complete` when the flow runs out, or
 `limit` at `limits.maxDecisions`.
 
-An outcome need not name a winner: the junkyard's is a census.
+An outcome need not name a winner: the junkyard's is a census. One that does must
+find one whenever its `when` holds. One spell may fell the last of both sides at
+once, and `first()` of an empty list stops the match with an error, so a fight
+says first how it ends with nobody left.
+
+### Placing content
+
+An entity is written out with its `kind`, or placed `from` an entry of the
+[content documents](#content-documents) given to
+[`loadScenario`](api.md#every-export). `loadProject` gives the content it loads
+to every scenario.
+
+```yaml
+entities:
+  - { id: worg1, from: worg, fields: { seat: wild, side: monsters, pos: [2, 6, 0] } }
+  - { id: worg2, from: worg, fields: { seat: wild, side: monsters, pos: [4, 6, 0] } }
+```
+
+- A placed entity takes the entry's `kind`, so it gives none, and its `fields`
+  are laid over the entry's, field by field.
+- A link to a `template` entry reaches a copy made for this placement, with the
+  id `<placementId>/<entryId>`: one copy of an entry per placement, however many
+  links reach it. A link back to the placed entry reaches the placed entity.
+- Every `shared` entry reached by a placement or by what fills a slot, by `from`,
+  links or `ref` fields, is created once, with its content id as its entity id. A scenario entity with that
+  id is refused. Placing a `shared` entry creates that one entity, so it gives no
+  `id` and no `fields`.
+
+The starting writes come in this order, so the same documents give the same log:
+
+1. the globals;
+2. the shared entries, in the order of the content documents and their entries,
+   then their links;
+3. the scenario's entities, in its order. A placement creates its entity, then
+   its copies in the order of the content documents, then the links of each in
+   that same order;
+4. what fills the [slots](#exports);
+5. the scenario's `links`.
+
+A link that exists is not made again, whether content gives it twice or a scenario repeats one. The one
+exception is a scenario with no `build`, no `slots` and no entity placed `from` content, whose own `links`
+are made as written, a repeat included.
+
+A `ref` or a scenario link may name a copy or a shared entry by its id.
+
+### Slots
+
+`slots` names the places that entrants fill, each entrant an entity that comes
+from an earlier match, with what it brings:
+
+```yaml
+slots:
+  hero1:
+    kind: creature                        # not a shared kind
+    fields: { seat: party, pos: start }   # set on whatever fills it
+```
+
+Each is filled by an [export](#exports), given to
+[`loadScenario`](api.md#every-export) as `entrants`, by slot name. The export's
+first entity fills the slot, so it is of the slot's `kind`, and the slot's
+`fields` are laid over its own. A declared slot with no entrant, and an
+entrant for no declared slot, are refused. `loadProject` lists a scenario with
+slots [apart](api.md#node-helpers), since it has no entrants to give.
+
+### Exports
+
+An entity outlives its match as an export, which `exportEntities(match, ids)`
+gives and a [slot](#slots) takes. It is plain data:
+
+```ts
+{
+  format: 4,
+  export: { ruleset: { id, version }, extensions },   // extensions by id
+  entities: [{ id, kind, fields, built }],            // whole, in the order of `ids`
+  links: [{ rel, from, to }],
+  build: { steps: [{ scenario, entrants, log }] },  // how they were built
+}
+```
+
+- An entity's `built` is `{ step, id }`: which step last held it, by index, and
+  the id it had there. One that no step built has none.
+- A step's `entrants` is what filled each slot of its scenario, by slot name, as
+  `{ entities, links }` in the form above. Their `built` names earlier steps of the
+  same list. A step whose scenario has no slots has none.
+
+- A link is kept when it joins two of the entities, or one of them to an entity
+  of a [`shared` kind](#kinds). Any other is dropped. An import refuses a link
+  that the export gives twice.
+- A field that names any other entity, in a list or a map too, is a `RuleError`,
+  as is an id that is not live, is given twice, or is of a shared kind.
+- What an agent holds and recalls is not exported.
+
+**Builds.** A scenario that says `build: true` builds what its matches export: an
+export from one adds that match as a step, after the steps of the entrants in
+its slots, each step once. A match on any other scenario adds none. A build is
+exported once it has ended, and never with
+[overridden rolls](api.md#roll-overrides) or a referee's changes or rulings
+(`author`, `adjudicate`): replay puts those back as they were, so it proves none
+of them. A build scenario may have a referee seat, as long as it changes nothing.
+
+A kind's field may say `carry: true`: play may change it after the build, and an
+export takes it along (hit points, spent slots, experience). A relation may say it
+too: play may make and break its links (an item picked up, a weapon drawn).
+Whatever play outside a build writes, and whatever a slot sets, is declared
+`carry`, or the next import refuses the entrant.
+
+```yaml
+kinds:
+  creature:
+    fields:
+      level: { type: int, default: 1 }                    # must be as it was built
+      hp: { type: int, init: self.hpMax, carry: true }    # taken as exported
+      pos: { type: cell, carry: true }                    # each slot sets it
+relations:
+  knows: { from: creature, to: spell }                    # must be as they were built
+  carries: { from: creature, to: item, carry: true }      # taken as exported
+```
+
+**An import proves the build.** `loadScenario` refuses the scenario with a
+`CompileError` (`INV-2`) unless all of this holds:
+
+1. The export is of this `format` and ruleset, at a compatible version, and each of
+   its extensions is loaded.
+2. Every step [replays](api.md#replay-and-forks), in order, under the ruleset as
+   it is now. A refusal names the step and the log entry. A step's scenario says
+   `build: true`, its log is complete, and it holds no overridden roll and nothing
+   a referee did (no entry with `by`). Its slots
+   are filled by what the steps before it built.
+3. Each entity that says it was `built` is one that its step left, of the same kind,
+   and has every field. Those that don't `carry` are as that step left them.
+4. An entity of a step goes on once, into one later step or the export. So one sword
+   is not two, and what a step left of an entrant is not replaced by what an
+   earlier one did.
+5. The entity that fills the slot is one a step built. Any other may be one that no
+   step did (an item picked up in play), and is taken as data.
+6. The links of a relation that doesn't `carry` are those that the steps left, of
+   what the export holds: between two entities of one step, or from one to a
+   `shared` entity. A refusal of a link added, dropped or changed names the relation
+   and the two entities. So a link to an entity that no step built needs a relation
+   that carries.
+7. Every field is of its type, every link and every field that names an entity
+   reaches one in the export or a `shared` one of the new match, no id is given
+   twice, no link is given twice, and every check holds.
+
+A step is replayed with the `maps`, `content` and `host` given for the new
+scenario. A step whose scenario names a map needs that map document among them,
+unchanged: another map under the same id is refused by its hash. The shared
+entries a build used must be unchanged too, since its log holds them. A build
+scenario that writes its `space` inline needs no map kept.
+
+A carried field, a link of a relation that carries, the order of links, and an
+entity that no step built are held to their types and the kinds' checks alone.
+
+**What an engine that takes exports from strangers must do itself**, since an
+import proves only that the steps follow the rules:
+
+- **Accept the build scenarios.** Core does not judge a step's scenario: one that
+  starts with a level 20 creature proves one. Compare `build.steps[].scenario`
+  with those it accepts.
+- **Issue the seed of every build, and keep it from the player until the build
+  is in.** Compare `build.steps[].log[0].seed` with the seed it issued. A player
+  who picks their own can try seeds until the dice are good, and one who knows
+  the seed can play the build several ways over the same dice and send the best.
+  An engine that can't keep it from them plays the build itself.
+- **Take an item with no `built` as data.** An item that a step built is held to
+  what it was built as only while the export says so: with its `built` removed, it
+  gets in with any fields its types and checks allow. What is proved is the entity
+  that fills the slot, each entity that says it was `built`, and the links that
+  don't `carry`.
+- **Expect that something left out isn't noticed.** A curse that is an entity of
+  its own, and its links, can be dropped from an export.
+
+**In the new match** the writes are part of the match's own start, so its log replays
+without the export (`INV-4`): after the scenario's entities come the entrants, by
+slot name in UTF-16 order, then what each brought, then their links.
+
+**An entity keeps its id unless it is taken**, by the scenario, by content, or by
+what arrived before it. Then it gets the id core would give it if play created it at
+that point, `<kind>#<n>`. That passes over the ids of everything still to arrive, so
+the same scenario and entrants give the same ids (`INV-3`). An id that core gives
+later in play passes over those taken.
+
+- Links, `ref` fields and lists and maps of refs follow the entity to its new id, so
+  each entrant's reach its own items. An id in an export always means the entity
+  that the export holds by it, before a shared one.
+- **An id held as text stays as it was written**: a `string` field, or the key of a
+  map. It may then name nothing in the new match, or another entity. A rule that
+  must find an entity again holds a reference or a link. The keys of
+  [reports](#reports) and of what is [recalled](#recall) are text too, and none is
+  exported: an agent starts a match having been told nothing.
+- An entrant given a new id exports as any other does: `built` says which entity of
+  its steps it is.
+- One export may fill two slots. Each is an entrant of its own from there on, with
+  its own copy of the steps.
 
 ## What an agent is told
 
 A ruleset decides who knows what, and says so in `reports`. This part of the
-format is how: reports and what an agent recalls of them, which kinds, fields
-and layers every agent knows, what an offer or a score may read, what a driver
+format is how: reports and what an agent recalls of them, which kinds, fields,
+globals and layers every agent knows, what an offer or a score may read, what a driver
 is given, and when the rules settle.
 
 A signal triggers reactions in the world, and a report tells one observer
@@ -650,8 +1814,8 @@ something. Neither implies the other. A `visible` expression can guide what an
 author chooses to report, and stays available to engine inspection; it grants a
 driver no access to state.
 
-Every document says `format: 4`: ruleset, extension, kit, behavior set, map,
-and scenario.
+Every document says `format: 4`: ruleset, module, extension, kit, behavior set,
+map, content document, scenario, and export.
 
 ### Report declarations
 
@@ -719,7 +1883,7 @@ by agent id, report name, and key. Each entry has `current` (`fields`, and the
 `subject` as `{ id, created }`, the id with the `seq` of the entry that
 created the entity), `base` (the observed `fields`), and `edit`, the active
 [recall edit](#recall), if any. A report type declared
-`recall: false` has no `base`, and its entries say `recall: false`. Destroying
+`recall: false` has no `base`, and its `observe` entries in the log say `recall: false`. Destroying
 an observer drops its evidence and leaves the log, and one agent's evidence
 is never copied to write another's.
 
@@ -844,24 +2008,27 @@ sees:
 | Name | What it is |
 |---|---|
 | `reports.<name>` | The agent's current reports of that type: a list of `{ key, fields }`. |
-| `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. |
+| `all.<kind>`, and the entities of a [public kind](#public-kinds) | Only for a public kind, and only what that section allows. In a behavior set, `all.<catalogue>` holds only [the entries the agent has been told of](#catalogues). |
+| `game.<name>` | Only a [public global](#public-globals). |
 | `actor` | The acting agent, when its kind is public. |
 | `recall.<name>` | What the agent recalls of that type, the same shape. A type declared `recall: false` has no member, and naming it fails compilation. |
 | `tables`, enum values, `space` | Immutable public constants, and the space's `width`, `height`, `unit` and `levels`. |
 | The public map | [Below](#the-public-map). |
-| Earlier parameters | Those of the same intent that the expression comes after. |
-| Pure operations | Arithmetic, comparison, the function library that reads no state, and `distance`. |
+| Earlier parameters | In a parameter's `in`: those the prompt gives, and those written before it. In a range or a gate: every parameter of the intent without a range. |
+| Pure operations | Arithmetic, comparison, the function library that reads no state, `distance`, and the ruleset's own [functions](#functions) whose bodies compile here. No [path](#paths) function: a path reads the whole state. |
 
 Both lists are in UTF-16 key order, never by entity id, and are empty when the
 agent holds nothing of that type. Each is built once, however many expressions
 read it, until something is written to what that agent holds of that type.
 
 These compile in evidence scope: `prompt.with`, a parameter's `in` and
-`range` bounds, gates, and a behavior set's scores, `chooseParam` and goals.
-`game`, `self`, `seat`, `viewer`, `memory`, effect locals, other observers,
-private layers and random streams are not in the scope, and `all` and an entity
-are in it only as [public kinds](#public-kinds) allow. A
-read of one, directly or through a value built from it, fails compilation at
+`range` bounds, gates, and every expression of a behavior set: its helpers,
+consideration inputs, scores, weights, `chooseParam`, goals, `precedents`,
+`actors` and `memory`. A behavior set's own functions, its helpers and
+[`predict` and `predictTop`](#prediction), are in none of the ruleset's.
+`self`, `seat`, `seats`, `viewer`, `memory`, effect locals, other observers, private
+globals, private layers and random streams are not in the scope, and `all` and
+an entity are in it only as [public kinds](#public-kinds) allow. A read of one, directly or through a value built from it, fails compilation at
 the expression, so `with: { secret: game.secret }` is refused at the binding.
 So does an expression with a part whose type the compiler cannot determine: it
 cannot say what that part reads.
@@ -977,7 +2144,7 @@ A wizard charms what looks like a humanoid, and it is a disguised dragon:
 
 What is hidden belongs in the resolution: a game that lets a player shoot at
 empty water offers the squares and works out what is there after the choice,
-as [Battleship](#the-rulesets) does. A rule can still require knowledge to act,
+as [Battleship](rulesets/battleship.md) does. A rule can still require knowledge to act,
 such as knowing a destination to open a door to it, and then the offer depends
 on what the agent has been told, never on what its driver guesses.
 
@@ -993,7 +2160,9 @@ is logged and its costs run once, and a later failure cannot undo them. What
 
 ### Public kinds
 
-A kind that says `public: true` has no hidden members. Every agent knows, at
+A kind that says `public: true` has no hidden members, unless it is a
+[catalogue](#catalogues), whose entries an agent learns of one by one. Of every
+other public kind, every agent knows, at
 every moment, which of its entities are live and the id of each. A field of
 such a kind may say `public: true` too, and every agent then knows its value.
 A kind or field that says `public: false`, or nothing, is private. The compiled
@@ -1064,12 +2233,102 @@ stays reserved, and is not in scope in `prompt.with`.
   between them, and never reused after a destruction. A count shared with
   private kinds would show that something hidden had been created. An id that
   an author or a referee writes is theirs to choose, and discloses what it
-  says. Every other kind counts every creation. The
-  state keeps the count of each kind (`kindIds`).
+  says. The state keeps the count of each kind (`kindIds`).
+- An id that core assigns to any other entity counts the ids core assigned to
+  its kind: `loose#1`, `loose#2`, whatever a scenario names itself and whatever
+  is of another kind, and never reused (`givenIds`). A rule may give an agent
+  such an id, as a report's key, and what an unseen enemy carries doesn't show
+  in it. That something of the same kind was created unseen does, so a rule that
+  must hide that gives a key of its own.
 
 A creature that can hide, or pass for another, belongs to a private kind. One
 kind cannot be public for some of its entities.
 Why: an entity missing from a public list would be news in itself.
+
+#### Catalogues
+
+A public kind that also says `content: shared` is a **catalogue**, such as the
+spells or weapons of a role-playing game. Everyone who hears of an entry knows
+what it is. A match holds only the entries that somebody in it uses, so which
+ones it holds is news, and no agent is given an entry it has not been told of.
+
+```yaml
+kinds:
+  spell:
+    public: true
+    content: shared           # an enemy's Fireball is in the match, and nobody is told so
+    fields:
+      name: { type: string, public: true }
+```
+
+An agent has been **told of** an entry when its id is:
+
+- in a `string` field of a report it holds, or of one it recalls, or is that report's key;
+- the value of a parameter of an option it is offered, as an entity or a `string`;
+- in a public global, or in a public field of an entity of a public kind that is
+  no catalogue, since everyone knows those;
+- in a public field of an entity type of an entry it has been told of, or
+  linked to that entry by a relation between catalogues, and so on from there.
+
+What is not told of is left out of the [request](#driver-requests), of what a
+behavior set's expressions read (`all.<kind>`, a helper or a derived value that
+walks it), of `match.view`, `match.agentView` and `match.explain()`, and of the scores
+and values that `match.scores`, `match.chooseParams` and `match.explainChoice`
+give. The rules, a referee's view and the log have every entry.
+
+- **To tell everyone of an entry from the start,** name it in a public global.
+  A kind whose entities everyone sees, as chess pieces and the machines of a
+  yard, doesn't say `content: shared`.
+- **The text of an entry tells nothing.** A Longsword +1 whose `base` is the
+  text `longsword` doesn't say that anyone here has a plain one. A field of an
+  entity type or a link does no harm, since what it leads to is in every match
+  that holds the entry.
+- **A report tells of an entry only when the match holds it.** So a report that
+  lists the ids of entries whoever has them, such as every weapon a creature is
+  trained in, tells which of them somebody carries. Report what the agent
+  itself has. An enum's value never names an entry, so a list of words is an
+  enum where a word could be an id: a way to move named `fly`, beside a spell
+  of that id.
+- **An offer is a rule, and reads the whole catalogue:** a parameter's `in`, a
+  range, a gate and `prompt.with`. One over all of it, as when a character
+  picks any spell the match holds, tells the agent what the match holds. One
+  over what the agent carries starts from a report:
+  `all.spell.filter(s, s.id in reports.book[0].fields.spells)`.
+
+### Public globals
+
+A global that says `public: true` is known to every agent at every moment, and
+an offer or a score may read it. One that says `public: false`, or nothing, is
+private. The compiled global says which it is (`public`).
+Why: a fact of the match that everyone at the table knows otherwise needs a
+report to each agent at each change, or a public kind with one entity.
+
+```yaml
+globals:
+  led: { type: int, default: -1, public: true }             # the suit led, -1 before a lead
+  deck: { type: list<int>, default: [], visible: false }    # private
+
+intents:
+  lead:
+    actor: player
+    params:
+      card: { type: int, in: "reports.hand[0].fields.cards" }
+    gate: "game.led < 0"
+```
+
+- In [evidence scope](#evidence-scope), `prompt.with` included, `game.<name>`
+  is allowed when that global is public, and has its declared type. A derived
+  value that reads one can be read there when all else it reads can. Refused at
+  the expression: a private global, naming it; a global that is computed, not
+  named (`game[name]`); and `game` held where its type is lost (`dyn(game)`).
+- Refused at compile time (`INV-2`): `public: true` on a global that also says
+  `visible`, and on one whose type names a private kind, at any depth.
+- Writing a public global is a disclosure to every agent at that write, whether
+  or not it saw the cause. The write's own `global` entry is the record, and no
+  `observe` is added: the next offer differs for every agent, live and replayed.
+  A write to a private global changes no agent's evidence.
+- The value a scenario gives under `game` is known from the start, so a gate or
+  a score may read a house rule that a scenario sets.
 
 ### The public map
 
@@ -1139,6 +2398,7 @@ type SeatRequest = {
   readonly recall: Evidence
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
   readonly actor?: string                  // the deciding agent, when its kind is public
+  readonly game?: Readonly<Record<string, Value>>    // public globals only
   readonly map?: PublicMap                 // absent when the ruleset declares no space
   readonly options: readonly Option[]
   pick(count: number): number
@@ -1160,15 +2420,20 @@ type SeatRequest = {
   know. On a plane with no grid it is `{ grid: 'none', unit, width, height }`
   and nothing else.
 - **`entities`** has one list for each [public kind](#public-kinds), empty when
-  none is live, in the order `all.<kind>` gives. Each entry has the public
+  none is live, in the order `all.<kind>` gives. A [catalogue](#catalogues)'s
+  holds only the entries the agent has been told of. Each entry has the public
   fields alone. A private kind or field is not mentioned.
 - **`actor`** is the deciding agent's id when its kind is public, so it always
   names an entry of `entities`, and is absent when the kind is private. A score
   may read `actor` for a public kind, and a driver that has the request alone
   must be able to work out the same score.
+- **`game`** holds every [public global](#public-globals) as it stands, in the
+  order declared, with an entity of a public kind given as its id. A private
+  global is not mentioned, and the key is absent when the ruleset declares no
+  public global.
 - **Nothing else.** The request has no state, seat, log, diagnostic, private
   metadata or query, and no agent or subject id except the ids of public
-  entities in `entities`, `actor` and `options`. Its lists and their nested
+  entities in `entities`, `actor`, `game` and `options`. Its lists and their nested
   values are immutable. It has no `scores` or `chooseParams`.
 - **`pick`** draws from the deciding seat's own stream and reveals only the
   bounded draw it is asked for. A request is stale once its decision has been
@@ -1179,7 +2444,7 @@ A manual, a random and a utility driver play from this same request, and none
 keeps evidence between requests. A random driver needs only `options` and
 `pick`. The utility driver (`UtilitySeat`) works a behavior's scores
 and parameter values out from the request alone: it rebuilds the public
-entities, the evidence and the public ground the request shows, and scores on
+entities and globals, the evidence and the public ground the request shows, and scores on
 them as the engine does on the pending evidence. It measures with the engine's
 own [host](host.md) when it is given one, built from the map the request shows.
 `Match.step(seats)` hands each seat's driver its request and takes the
@@ -1242,9 +2507,10 @@ places:
 - `space.levels` fixes the count as `space.width` and `space.height` fix
   theirs, and `size` bounds it with a third number: `min` and `max` are
   `[width, height, levels]`.
-- A map gives `rows` as a list of levels, lowest first, each a picture as a
-  flat map's `rows` is, all of one size. A map without a picture gives
-  `width`, `height`, and `levels`. A scenario's inline `space` does the same.
+- A map gives `rows` as a list of levels, lowest first and none skipped, each a
+  picture as a flat map's `rows` is, all of one size. Its `levels` may be more
+  than the pictures it draws, and is their number when left out. A map without a
+  picture gives `width`, `height`, and `levels`. A scenario's inline `space` does the same.
 - A cell in plain data (state, the log, a report, a host call) is
   `{ x, y, z }`. Where a document writes a cell as a list, it is `[x, y, z]`:
   a map's `cells`, a place's `at`, and a `cell` field in a scenario. A `ground`
@@ -1276,164 +2542,54 @@ is used: a map's `cells`, `blocksMove`, and `blocksSight`, and the host's
 options. A write to one cell recomputes that cell alone, as on a flat map.
 How the host answers on a vertical map is in [`host.md`](host.md#vertical-space).
 
-### The rulesets
+#### Heights in a legend
 
-The five shipped rulesets are the worked examples of who knows what. Each
-carries its own version, and its behavior set, maps and scenarios carry the
-same one.
+In a vertical space, a legend entry may say how many levels its symbol fills.
+Why: a wall, a ledge, or a pit is the same from its foot to its top, so one
+picture says it for every level.
 
-- **Checkers** (`checkers@0.4.0`). `player` and `piece` are public kinds, with
-  every field public, so each offer reads the board directly: a piece's
-  `steps`, `jumps` and the forced capture are derived from public fields. The
-  piece that must keep jumping is told to the player whose chain it is, as the
-  `chain` report (key `'chain'`, the piece's id), delivered when a jump leaves
-  another jump to make and withdrawn when the chain ends. The `jump` offer
-  reads that report and the `step` gate reads that it is absent. The
-  authoritative `game.chain` stays in the world. A player with no legal move
-  ends the game at once: the `ifNone` of the prompt runs `evaluateEnd:
-  blocked` and the scenario's `blocked` end is labelled `at: blocked`, so the
-  other player does not move first. The game of forty quiet king moves ends
-  when the move that makes it is done.
-- **Junkyard** (`junkyard@0.5.1`). The yard is in the open: `machine`, `part`
-  and `pile` are public kinds, the ground layer is public, and what a part is
-  `on` (the machine it is bolted to, or the pile it lies in) is a public
-  field. `mounts`, `holds`, `mountedOn` and `heldIn` are derived from it, in
-  the order the parts were put there (`since`). A part's `drives` stay
-  private. A working brain is reported to the machine it is on (`brain`, keyed
-  by the part, with its three drives): when the match starts, when a brain is
-  bolted on or mended, and withdrawn when it is taken off, broken or burnt, so
-  the acting machine's behavior scores from `reports.brain`. Each acting
-  machine is told `meltAt` by the `limit` report before it is asked. Its
-  `charge` is the pool pattern, with the field [declared public beside
-  it](#patterns), and its `armor` is the stacking pattern. What it `mounts` is
-  written out where the slots pattern would serve, because that pattern makes a
-  relation, and an agent cannot read one. The clock is `game.tick`, which starts at 1 and is
-  advanced at the end of the tick, followed by `validate: true` and
-  `evaluateEnd: tick`: the census end is labelled `at: tick`, and is evaluated
-  at the end of every tick, even when no machine acts.
-- **Hold 'em** (`holdem@0.5.1`). Who knows what is written out. `player` is a
-  public kind: the seat, chair, chips, `staked`, `committed`, `folded` and
-  `acted` are public, so everyone at the table reads each other's stacks and
-  bets and whether a hand is folded; `hole` is private. The rules tell each
-  player, and no one else, their own two cards (`hole`, key `'hole'`) and the
-  reading of the hand (`strength`, key `'strength'`), which the `strength`
-  derived value works out from the hole cards and the board, and again each
-  time a card joins the board. The `board` is told to every player as it is
-  dealt, and the bet the player about to act faces is told to that player
-  before the prompt (`bets`: `bet`, `minRaise`), so the offers read
-  `reports.bets`. A behavior scores from `reports.strength` and
-  `reports.bets`, and from the public stacks and `committed` chips: a hand's
-  strength reaches its owner alone. `hole` and `deck` also say `visible`, so an
-  engine's [view](#visibility) of a seat shows its own cards, those still in at
-  a showdown, and never the deck.
-  - **A contested showdown** (more than one hand live) tells every player, the
-    folded and the live, each live hand (`hands`, one key per player, the
-    player's id, with `player` and `cards`). The folded hands are never told.
-    The pot is paid in layers, and then every player's `hands` are withdrawn
-    and forgotten, with no prompt in between, so the cards are face up only
-    while the pot is paid. An uncontested hand tells no one a hand.
-  - **Separate hands** share keys, and nothing outlives a hand: the next deal
-    replaces `hole`, `strength`, `board` and `bets` at their keys, and the end
-    of every hand withdraws all five reports from every player and forgets
-    `hole`, `board` and `hands` (`strength` and `bets` are `recall: false`),
-    so a player who sits a hand out holds and recalls nothing of the last, and
-    so does every player at the next hand's first prompt. The keys are not
-    per hand because recall would then grow with every hand played.
-  - **The match end** is evaluated after the pot is paid and the cards are
-    hidden: the hand's last step sets the street to `done`, runs `validate:
-    true` and `evaluateEnd: hand`, and the scenario's two ends are labelled
-    `at: hand`. The last hand of a freeze-out therefore ends the match with
-    no prompt to follow, and its log runs from the cards shown through the
-    payout and the withdrawals to the `end`.
-- **Battleship** (`battleship@0.2.1`). The ships are the secret, and a shooter
-  is told the result of a shot and nothing else. `player` is a public kind:
-  its seat and `shots`, the number of shots it has taken, are public, and the
-  count goes up by one for every shot whatever it finds. `ship` is a private
-  kind (its owner, its `cells`, the `hits` struck so far, and a derived `sunk`),
-  so no agent can read a ship, count the ships or learn an id, and the
-  scenario places them. It says `visible` to its owner alone, so an engine's
-  [view](#visibility) of a seat has none of the other fleet. The board is a 6 by 6 sea with a public standard map and
-  no layers. The seats alternate, one `fire` prompt each. The offer of `fire` is
-  every square of the board the shooter has not been told about, in board
-  order, and reads the shooter's own `shot` reports alone: a ship never adds,
-  removes or reorders a square. Whether the shot struck a ship is worked out in
-  the effects, after the choice. The shooter is then told one `shot` report
-  (`recall: false`, key `x,y`, fields `at` and `hit`), whether it hit or missed.
-  Nothing says which ship a hit is on while it is afloat. The shot that strikes
-  a ship's last square adds one `sunk` report (`recall: false`, the same key,
-  field `cells`): the squares the ship covered, every one of which the shooter
-  has hit. It names no ship and counts none, and the opponent is told nothing of
-  a shot. The scenario's two ends are
-  checked at every settlement: a fleet is sunk when every square of every ship
-  has been struck, so the match ends with the shot whose report tells the last
-  square, and nothing earlier says how many ships are left. A square
-  already tried and a square off the board are not options, and an index
-  outside the offer raises `RuleError('no-option')` before anything is written:
-  no shot is counted and the offer stays pending. The `hunter` behavior shoots
-  beside a hit on a ship it has not sunk, and on a checkerboard otherwise, from
-  those two reports alone.
-  [`tests/battleship.test.ts`](../tests/battleship.test.ts) plays the pairs
-  ([Paired runs](testing.md#paired-runs)).
-- **The 5e slice** (`dnd-5e-2024-slice@0.7.0`, with the `second-wind`
-  extension at `0.2.0`). Every creature decides on what it has been told. A
-  `creature` is a private kind. `weapon` and `spell` are public kinds with
-  every field public, the catalogue each creature can read, and which of them
-  a creature wields or knows is its own `known` report, offered in the order
-  the catalogue was made. `terrain` is a public layer, so every offer and
-  score asks the map about steps (`neighbors`, `cellAt`) and sight
-  (`lineOfSight`). A `target` is a `string` parameter offered as a
-  [contact](#attempts), found in the effects with `targets(target)`. A
-  creature knows:
-  - **Itself**, from `known` (told before play, and again only when a referee
-    has changed it: its side, speed, hit point maximum, reach, whether it has
-    Nimble Escape, the ids of its weapons and spells, and its own key) and `me` (its position, hit points, budgets,
-    Armor Class, conditions, spell slots, and whether it could ward). `me` is
-    told again when its turn comes, after each thing it does (an intent ends
-    by telling its actor), and before a reaction is asked of it, so that no
-    offer is made on a position the rules have since changed. What a referee
-    changes while a creature is deciding, it learns at the next of these, so
-    the offer it is deciding on still starts from its old position.
-  - **Whom it can see**, from `contact`: one for each creature in line of
-    sight that is not defeated, itself included, keyed by the creature's id
-    (what shows from outside: its side, position, hit points, whether it is
-    prone, paralyzed, shielded, marked or able). It is told when the creature
-    comes into sight and again only when something it says has changed. The
-    `sees` relation, which only the rules read, says whose contacts a creature
-    holds now. A creature out of sight is withdrawn at the next telling. What was last seen is recalled, and
-    forgotten when the creature is seen defeated or its last place is reached
-    with nothing there. A defeat out of sight leaves the memory as it was. With
-    no enemy in sight a behavior makes for where it last saw one, and with none
-    in mind for the middle of the map. The two spellcasters keep their distance
-    from where they last saw one instead, and a skirmisher down to half its hit
-    points stays where it is.
-  - **What it has seen at work**, from `resist`: a damage type a creature it
-    hurt took half of, told to the one that dealt the damage. A target's
-    resistances, its slots and whether it could ward are never told, so a
-    behavior values a fire spell against a creature that resists fire only
-    once it has seen the damage halved, and values darts without knowing
-    whether the target could ward.
-  - **What a reaction is about**, from a report told for that decision alone
-    and then withdrawn: `leaving` (the key of the creature it can see leaving
-    its reach, before it is asked for an Opportunity Attack), `incoming` (the
-    attack roll that hit, or 0 for darts, before it is asked for a ward) and
-    `casting` (the key of the caster and the level of the spell, before it is
-    asked for a Counterspell). A Counterspell is itself a spell, so the
-    creatures it can be answered by are told and asked in the same way, and a
-    restore at any of these decisions continues the same way.
-  - **Returned values** carry a number that is still being resolved.
-    `wound.incoming` returns the `amount` that a resistance halves, and
-    `spell.cast` returns whether it was `countered`, which the `counterspell`
-    intent returns when its saving throw fails. The `harm` procedure says who
-    dealt the damage, so that it can tell them of a resistance.
-  The `second-wind` extension adds a `wind` report, how many it has left, told
-  at the start of each of the creature's turns and after it uses one. The
-  scenario's round limit is labelled `at: round` and the flow evaluates it at
-  the top of each round. The match ends when no enemy is left standing, once
-  the action that defeated it has settled. A creature a referee authors
-  mid-play is told what it knows of itself before it is first asked anything,
-  and takes its turn from the next round.
+```yaml
+format: 4
+map: { id: keep }
+ruleset: { id: siege, version: 0.1.0 }
+levels: 6
+legend:
+  ".": {}
+  "#": { solid: true, levels: 4 }     # a wall, on levels 0 to 3
+  "=": { solid: true }                # a floor, on its own level
+  "o": { solid: false }               # an opening
+rows:
+  - ["####", "#..#", "####"]          # level 0
+  - ["....", "o...", "...."]          # level 1: a window in the wall
+  - ["....", ".==.", "...."]          # level 2: a floor between the walls
+```
 
-#### Tests of a whole project
+- `levels` in a legend entry is a whole number, 1 or more, and 1 when left out.
+  A symbol drawn on level `z` reaches the levels `z` to `z + levels - 1` of its
+  column, the cells with its `x` and `y`.
+- **A cell holds what the highest symbol that reaches it says.** Of the symbols
+  drawn in its column, on its own level or below, that reach it, the one drawn
+  highest gives all its layers, those the entry doesn't name at their defaults.
+  So the window above is open on level 1, and the wall goes on above it.
+- **An empty entry, `{}`, says nothing**, so a cell drawn with it holds what
+  reaches it from below. To open a cell that a lower symbol reaches, an entry
+  names a layer, as `o` does.
+- A cell that nothing reaches holds every layer's default, on a level that is
+  drawn or above the pictures.
+- `cells` wins over the pictures and over what reaches a cell from below, in that
+  one cell. An entry of `cells` is one cell high.
+- A map loads as the same data as the map that draws every level, so its hash,
+  its log, what a host is given, and what a driver sees are the same.
+- Refused by `loadMap` (`INV-2`): a symbol whose levels reach above the top of
+  the map, naming the row, whatever a higher symbol or `cells` says; a `levels`
+  that is not a whole number of 1 or more, and one in an entry that names no
+  layer, naming the entry; and a map's `levels` that is fewer than its pictures.
+  An entry that no picture draws is held to the same, but for how high it reaches.
+- Where the ruleset declares a [layer](#space) named `levels`, the key is that
+  layer, and a symbol fills one cell. In a flat space, `levels` in an entry is an
+  undeclared layer.
+
+### Tests of a whole project
 
 The test helpers in [`tests/helpers.ts`](../tests/helpers.ts) build a whole
 project: `tinyProject()` gives a ruleset (with a public layer and a report), an
@@ -1539,8 +2695,9 @@ label, in declaration order, and ends the match with the first that holds. A
 condition with an `at` runs only there; one without runs only at settlement.
 `label` is a literal name. A scenario whose `end[].at` no `evaluateEnd` in the
 ruleset names is refused at that `end.<n>.at`, as an unknown schedule label.
-Neither effect advances time, delivers evidence, writes to the log, or undoes
-a write.
+Neither effect advances time, delivers evidence, or undoes a write, and
+neither writes to the log, except the `end` entry of a match that `evaluateEnd`
+ends.
 
 Declaring something no rule runs changes nothing: a procedure that holds
 `validate` or `evaluateEnd` and is never called leaves the log, the state, the
@@ -1669,8 +2826,10 @@ reactions:
   is optional: it maps local names to the return names it takes, which are
   assigned in the emitter's scope once the reactions have finished.
 - Reactions run in a fixed order: the base ruleset's, then each extension's in
-  the order the extensions were given to `compile`; within one document, in
-  declaration order. A kit pattern's reactions stand where it is used.
+  the order the extensions were given to `compile`. Within the base, the ruleset
+  document's come first, then each module's in [module order](#modules). Within
+  one document, those of the kit patterns it uses come first, in the order of its
+  `uses`, then its own in declaration order.
 - A reaction's `when` and `do` see the params as emitted, whatever an earlier
   reaction did to its own copy of them, and the current values of the returns.
   A `let` of a return is checked against its declared type. What a reaction
@@ -1693,16 +2852,21 @@ fault. For a missing or unknown key, that is the path of the key itself
 
 | Fault | Code |
 |---|---|
-| A `format` that is another number, naming the expected and received versions | `format` |
+| A `format` that is another number, naming the format expected and the one received | `format` |
 | A missing, unknown, or retired key, or a value of the wrong shape | `schema` |
-| An unknown name: a kind, an enum, a type | `unknown` |
-| A type that is not allowed there | `type` |
-| Two declarations that conflict | `duplicate` |
+| An unknown name: a kind, an enum, a type, a report, a pattern or its param | `unknown` |
+| A type that is not allowed there, or a value or expression of the wrong type | `type` |
+| Two declarations that conflict, or a name already bound | `duplicate` |
+| Declarations that are well formed and known, and may not stand together or there: a reserved name, a private value read in [evidence scope](#evidence-scope), a needed argument left out | `invalid` |
+| A module that is missing or unlisted, or a `requires` that is not listed | `unknown` |
+| A module, or any other document, written for another ruleset or version | `version` |
+| A circular `requires`, derived values or functions that need themselves, and recursion that nothing stops | `cycle` |
+| A module's naming of what its `requires` does not cover ([Modules](#modules)) | `closed` |
 | An extension's change to something the base does not mark open | `closed` |
 
 Independent faults are reported together, stage by stage. The kit, the
-ruleset, and every extension are checked against their formats and schemas
-first; then the layers are merged; then names are resolved and expressions
+ruleset, every module, and every extension are checked against their formats
+and schemas first; then the modules and layers are merged; then names are resolved and expressions
 checked. A stage runs only when the one before it found nothing, so another
 format is refused before any name is resolved. A fault found after the merge
 is reported at its path in the merged ruleset.
@@ -1713,14 +2877,15 @@ One entry per event, numbered by `seq`:
 
 | Entry | Records |
 |---|---|
-| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. A `global` entry writing one key of a map-typed global carries `field`, `key`, and `value` (whole-map writes omit `key`), matching `set`. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. |
-| `observe`, `withdraw` | A report delivered, or taken back ([Reports](#reports)). Each has `agent`, `report`, and, except a `withdraw` of a whole type, `key`. An `observe` also has `fields`, `subject` where the report declares one, and `recall: false` for a type declared so. `fold` rebuilds `state.experience` from them alone, at every prefix of the log. |
+| `seed`, `global`, `create`, `set`, `destroy`, `ground`, `link`, `unlink`, `roll`, `end` | A write. `fold` applies these. `seed` is described below. `global` has `field` and `value`, and `set` those and the entity's `id`; either has `key` as well when it writes one key of a map. `create` has `id`, `kind` and `fields`, `destroy` has `id`, `link` and `unlink` have `rel`, `from` and `to`, and `end` has `outcome`. `roll` has the count `n`, the sides `d`, the `values`, and `rng`, where the match's stream then stood. A `ground` entry is one layer of one cell: `at`, `layer`, `value`. A `roll` entry produced by a roll override carries `override: true` and leaves `rng` unchanged. |
+| `observe`, `withdraw` | A report delivered, or taken back ([Reports](#reports)). Each has `agent`, `report`, and, except a `withdraw` of a whole type, `key`. An `observe` also has `fields`, `subject` where the report declares one, and `recall: false` for a type declared so. `fold` rebuilds `state.experience` from these, the `memory` entries, and the `destroy` of an observer. |
 | `memory` | A [recall edit](#recall). It has `op` (`forget`, `replaceMemory`, `fabricate` or `restoreMemory`), `agent`, `report`, `key` (absent only from a `forget` of a whole type) and, for a replacement or fabrication, `fields`. |
-| `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, and `of`, how many legal intents it chose among. `ranged: true` says that `params` also holds the values chosen for ranged parameters, and `rng` where the seat's stream stood when it drew. |
-| `signal` | A signal emitted. |
+| `intent` | A seat's decision: `seat`, `agent`, `intent`, `params`, and `of`, how many legal intents it chose among. `ranged: true` says that `params` also holds the values chosen for ranged parameters, and `rng` where the seat's stream stood when it drew. A referee's ruling is an `intent` too, for the agent ruled on, with no `of` and no `rng`. |
+| `signal` | A signal emitted: its `name` and `args`, the params it was emitted with. |
 
 Scenario setup is in the log too, so a log alone rebuilds its match. Entry `0`
-(`t: 'seed'`) stamps the seed as it was given along with the environment that
+(`t: 'seed'`) stamps the `seed` as it was given, as a string, and `rng`, where the
+match's stream starts, along with the environment that
 wrote the log: `core` (core's package version), `format` (`FORMAT_VERSION`),
 `ruleset` (`{ id, version }`), `extensions` (`{ id, version }[]`), `mapHash`
 (`hashMap(scenario.map)`, or `null` when the ruleset has no space), and
@@ -1738,28 +2903,24 @@ decision asked for during resolution, points at whatever emitted or prompted
 it. So a log reads as a tree without running a rule: a Counterspell cast at a
 Shield cast at an attack nests as the rules nest. Three things have no cause
 and sit at the top: setup, the flow's own effects (a round counter, a
-`turn.start`, a seat's turn), and a referee's own changes. An `end` found
+`turn.start`, a seat's turn), and a referee's own changes and rulings. An `end` found
 at settlement has the root action's `intent` as its cause, one found by an
 `evaluateEnd` has that effect's, and one found outside any action has none.
 
 **What the log holds.** A match's log is the full record of play and evidence:
 
-- Entry `0` stamps `format: 4`, with the `core`, `ruleset`, `extensions`,
-  `mapHash` and `scenarioHash`. `hashScenario` covers the scenario's `end`
+- `hashScenario` covers the scenario's `end`
   conditions with the schedule label (`at`) each is evaluated at, so a log
   never replays against a scenario that ends elsewhere.
 - What an agent was told is `observe`, `withdraw` and `memory` entries, and
   what an agent holds is `state.experience`. An entry of a kind the format has
   not, such as a `checkpoint` or a `perceive` entry of a log written for format
   3, is refused by `fold`.
-- An `intent` holds the `seat` and `agent` that chose, the public selection
-  (`intent` and `params`, with a ranged parameter's chosen values among them
-  and `ranged: true`), `of` (how many options were on offer), `rng` where the
-  seat committed a draw, and `cause`.
 - `replay` compares every entry it writes with the log's, whole: its fields,
   its evidence, its `cause` and its `seq`, so order too. A difference of any
   one field raises `RuleError('diverged')` naming the first entry that
-  differs. A changed receipt (an `observe`) fails at its own entry. What a
+  differs. Only the versions in the seed entry may differ, while they are
+  [compatible](api.md#replay-and-forks). A changed receipt (an `observe`) fails at its own entry. What a
   seat chose, the stream position it drew, and what a referee authored are
   the inputs the log supplies, so a change to one that is still legal shows
   at the first entry it changes; one that is not legal is refused at its own
@@ -1767,13 +2928,21 @@ at settlement has the root action's `intent` as its cause, one found by an
   behavior set and no driver, and never a driver's reasoning.
 - `fold` works on every prefix of the log, the empty one included, from the
   entries alone: no driver, no expression run.
-- `hashLog` hashes every entry, evidence included. A match record's `byType`
+- `hashLog` hashes every entry, evidence included, and leaves out only the seed
+  entry's `core`. A match record's `byType`
   counts the entry tags, `observe`, `withdraw` and `memory` among them.
 - A change to a ruleset's declared report types is a change to the ruleset's
   `version`.
 - A log is complete, and a copy cut from it is not replayable: the log keeps
   every entry, because a log stripped of what agents were told still holds
   world secrets.
+
+**Seat streams.** Each seat has its own random stream. When a seat draws
+from it to choose, the `intent` entry carries `rng`, where the stream then
+stood, and `fold` keeps it in `state.streams`. Between `pick` and `submit`, the
+snapshot also holds the pending stream position in `drawn`. Restoring and
+calling `advance()` resumes that decision with the next draw. Only submitting
+the choice commits the position to the log.
 
 ### Older inputs
 
@@ -1782,7 +2951,7 @@ and input of this format is read normally:
 
 | Input | Result |
 |---|---|
-| A ruleset, extension, behavior set, kit, scenario or map that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
+| A ruleset, module, extension, behavior set, kit, scenario, map, content document or export that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
 | A log of another format, in `replay`, `fork`, a nonempty `fold` or `summarize` | `RuleError('diverged')` at entry 0, the seed, before any later entry is processed. |
 | A snapshot of another format, or one that says none, to `Match.restore` or as `from` | `RuleError('diverged')` before a frame is executed or a draw applied. |
 | Current input | Loads, folds, replays, and resumes. |
@@ -1790,10 +2959,3 @@ and input of this format is read normally:
 There is no conversion, no fallback and no play that mixes formats. Documents
 and logs written for core v1.1.1 play on v1.1.1, which stays on npm;
 [`migration.md`](migration.md) takes an author, an engine and a host from it.
-
-**Seat streams.** Each seat has its own random stream. When a seat draws
-from it to choose, the `intent` entry carries `rng`, where the stream then
-stood, and `fold` keeps it in `state.streams`. Between `pick` and `submit`, the
-snapshot also holds the pending stream position in `drawn`. Restoring and
-calling `advance()` resumes that decision with the next draw. Only submitting
-the choice commits the position to the log.

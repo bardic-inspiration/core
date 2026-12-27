@@ -33,7 +33,7 @@ points can be imported:
 | `@bardic-inspiration/core` | Everything [Every export](#every-export) lists. | Node, a browser, a Web Worker |
 | `@bardic-inspiration/core/kit` | `standardKit` ([Standard kit](#standard-kit)). | Anywhere |
 | `@bardic-inspiration/core/node` | Reading documents from disk and simulation in worker threads ([Node helpers](#node-helpers)). | Node |
-| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`. An editor's YAML support can validate a game's documents with them. | Data |
+| `@bardic-inspiration/core/schemas/<type>.json` | The JSON Schema of each document type: `ruleset`, `module`, `extension`, `kit`, `behaviorSet`, `map`, `scenario`, `content`, `entityExport`. The schemas of `module` and `extension` check the header and the section names; `compile` checks what the sections hold. An editor's YAML support can validate a game's documents with them. | Data |
 
 Nothing reachable from `@bardic-inspiration/core` or `@bardic-inspiration/core/kit`
 imports Node (`INV-5`).
@@ -41,7 +41,7 @@ imports Node (`INV-5`).
 ## Driving a match
 
 ```ts
-const registry = compile({ kit, base, extensions });        // plain data in
+const registry = compile({ kit, base, modules, extensions }); // plain data in
 const behaviors = compileBehaviors(registry, [defaults, variant]);
 const scenario = loadScenario(registry, scenarioDoc, { maps });   // the map documents, by id
 const match = new Match(registry, scenario, seed);
@@ -61,21 +61,28 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.log`, `match.state` | The log so far and the state it folds to. `fold(log.slice(0, n))` is the state at any earlier point. |
 | `match.outcome` | The `end` entry's outcome, or `null` while the match runs. |
 | `match.view(seat)` | The state without what the ruleset's [`visible`](format.md#visibility) rules hide from every live agent of the seat; unfiltered for a referee, and for a ruleset that says `visible` nowhere. |
-| `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals. |
+| `match.agentView(agentId)` | The same for one live agent: no hidden entities, links, fields, or globals, and no other agent's reports. |
 | `match.experience(agentId)` | What a live agent holds and recalls now, as `{ reports, recall }`, with or without a decision pending. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
+| `match.explainChoice(behavior)` | How `behavior` scores the pending decision's options ([Explaining a choice](#explaining-a-choice)). |
 | `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
-| `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. |
+| `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. A `link` that exists writes nothing. |
 | `scenario.mapAt(state)` | The map as it stands in a state, with what play has changed. |
 
-`compile` takes `{ kit?, base, extensions? }`. `registry.tables` holds the
+One registry, one set of behaviors and one scenario serve any number of matches,
+one after another or side by side, and hold nothing of a match that is dropped
+([Quality bars](architecture.md#quality-bars) says what they do keep, and how long).
+
+`compile` takes `{ kit?, base, modules?, extensions? }`, where `modules` are the
+documents of the [modules](format.md#modules) the base lists, in any order.
+`registry.tables` holds the
 ruleset's tables after extensions, by name, as plain `Value`s, so a caller
 can read a table without compiling an expression. `compile`,
-`compileBehaviors`, `loadScenario`, `loadMap`, `compileExpression`, and
-`bindSeats` refuse with a `CompileError` whose `issues` list every reason,
+`compileBehaviors`, `loadScenario`, `loadContent`, `loadMap`,
+`compileExpression`, and `bindSeats` refuse with a `CompileError` whose `issues` list every reason,
 each with its `code`, `path`, and `message`. A rule that cannot be carried
 out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
 [`matches.md`](matches.md) "Playing").
@@ -100,8 +107,8 @@ out in play throws a `RuleError` with a `code` ([Error codes](#error-codes),
 `match.explain()` returns, for the pending decision, every candidate binding
 of every offered intent, legal or not:
 
-- `intents[].domains`: each evaluation of a param's `in` list, with the
-  params bound before it (`given`), its size, and the host calls it made.
+- `intents[].domains`: each evaluation of a param's `in` list, or of the keys
+  a `contact` param offers, with the params bound before it (`given`), its size, and the host calls it made.
 - `intents[].candidates`: each binding, whether it is `legal`, its index
   among the decision's options when it is, and every gate in order: its
   source, `pass`, `fail`, or `error`, and the host calls it made. The types also
@@ -113,7 +120,56 @@ A gate that reads a derived value is shown the calls behind that value. Every
 gate is evaluated, also past the first that fails; one that cannot be
 evaluated then (it relied on an earlier gate holding) is an `error` with its
 message. The legal candidates are exactly the decision's options, in order.
-Explaining changes nothing in the match.
+A binding that names a [catalogue](format.md#catalogues) entry the agent has not
+been told of is left out, and isn't counted in the domain's size. Explaining changes nothing in the match.
+
+### Explaining a choice
+
+`match.explainChoice(behavior)` returns a `ChoiceExplanation`: how `behavior`
+scores the pending decision's options for its agent. With no decision pending
+it throws a `RuleError` (`no-decision`). A second argument, a `Map`, is given
+the whole distribution predicted for each target the behavior asked about, each
+intent with its probability, the likeliest first.
+
+| Field | Holds |
+|---|---|
+| `seat`, `agent`, `selectionMode` | Whose decision it is, and the mode of the behavior's [`select`](format.md#selection). |
+| `options[]` | Each option in order: its `index`, `intent`, `params` and `ranges`, and the fields below. |
+| `options[].score` | The number `match.scores` gives. |
+| `options[].combine` | `sum` or `product` for [terms](format.md#considerations); `scalar` for a score written as one expression. |
+| `options[].terms` | Each term's `name`, `input`, `curved` value, `weight` and `contribution`. A `scalar` score has one term, `score`, with its value and a weight of 1. An intent the behavior does not score has none. |
+| `options[].goals` | Each goal that scales the intent, in order: `name`, whether it is `active`, and its `factor`. |
+| `options[].chosenValues` | The values the behavior chooses for the option's ranged params, when it has any. |
+| `predictions` | `{ target, intent, p }` for each target and intent that scoring asked `predict` or `predictTop` for, in the order first asked. `p` is 0 for an intent with no chance, and `intent` is `''` when `predictTop` had none to name. |
+
+A score is its terms combined, then multiplied by the `factor` of each active
+goal. Under `sum` and `scalar` the terms combine by adding their
+`contribution`s. Under `product` a `contribution` is
+`weight * ln(max(curved, 1e-6)) / total weight`, and the combined value is the
+`exp` of their sum, except that it is 0 when a term with a weight above 0 has
+a `curved` of 0, or the total weight is 0.
+
+### Analyzing matches
+
+`analyzeMatch(registry, scenario, log, behaviors, options?)` returns a
+`MatchAnalysis` of the behaviors on the log of a match played on `scenario`
+([`decisions.md`](decisions.md#measuring) defines each measure).
+`analyzeMatches(registry, matches, behaviors, options?)` pools a suite, each
+match a `{ scenario, log }`: every decision counts once.
+
+Each seat is analyzed under the behavior `options.bind` names for it, else the
+one its scenario names, and a seat with neither is left out. A log does not say
+what drove its seats, so give the same `bind` the match was played with. An
+unknown seat or behavior throws a `CompileError`, and a log the rules no longer
+reproduce throws as [`replay`](#replay-and-forks) does.
+
+| Field | Holds |
+|---|---|
+| `decisions` | How many decisions were analyzed. |
+| `dominance` | `{ behavior, intent, term, decisions, flipRate, varianceShare }` for each term. |
+| `ignored` | `{ behavior, intent, term }` for each term that mattered nowhere. |
+| `optionEntropy` | The mean entropy of each choice, 0 when none was analyzed. |
+| `prediction` | `{ behavior, agent, predictions, brier, accuracy }` for each agent that predicted anyone who then acted. |
 
 ### Expressions of your own
 
@@ -124,6 +180,10 @@ bloodied.evaluate(fold(log.slice(0, seq)), scenario);                // at any p
 const big = compileExpression(registry, 'amount >= target.hpMax / 2', { vars: { target: 'creature', amount: 'int' }, expect: 'bool' });
 big.evaluate(state, scenario, { vars: { target: 'worg', amount: 14 } });   // e.g. a signal's args
 ```
+
+A state of your own may be edited in place between two questions: the answer is for
+the state as it is. Frozen states, as a match, `fold` and `apply` give, are quicker,
+since what was worked out on one is kept for as long as it lives.
 
 The expression gets the checks a ruleset's own get, and is refused with a
 `CompileError`. `vars` declares extra variables by type; a signal's arguments
@@ -248,7 +308,7 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 |---|---|
 | `options` | The decision's options. The deciding seat and agent are on the `Decision` (`seat`, `agent`), not in the request. |
 | `reports`, `recall` | The deciding agent's [reports](format.md#reports) now held, and what it recalls, by report type and key. |
-| `entities`, `actor`, `map` | The live entities of each public kind with their public fields, the deciding agent's id when its kind is public, and the public map. |
+| `entities`, `actor`, `game`, `map` | The live entities of each public kind with their public fields (of a [catalogue](format.md#catalogues), those the agent has been told of or is offered), the deciding agent's id when its kind is public, the public globals when the ruleset declares any, and the public map. |
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
 A request carries evidence alone: nothing hidden reaches a driver
@@ -257,8 +317,9 @@ A request carries evidence alone: nothing hidden reaches a driver
 match.
 
 - `new RandomSeat()` picks uniformly.
-- `new UtilitySeat(behavior, { host }?)` takes the option `behavior` scores
-  highest, and picks among ties. A behavior is `behaviors.byName.get(name)`.
+- `new UtilitySeat(behavior, { host }?)` takes an option by `behavior`'s
+  scores, as its [`select`](format.md#selection) says: the highest, picking
+  among ties, or a weighted draw. A behavior is `behaviors.byName.get(name)`.
   `host` is the engine's own host factory, as `loadScenario` takes it, so that
   the driver measures as the engine does; without it the driver uses the
   reference host. `bindSeats` and `simulate` pass the scenario's.
@@ -386,23 +447,37 @@ from Node (`INV-5`).
 [`src/node.ts`](../src/node.ts) holds the Node-only utilities (never imported
 by `src/index.ts` or `src/kit.ts`):
 
-- `readYaml(path: string): unknown` parses one YAML file from disk.
+- `readYaml(path: string): unknown` parses one YAML file from disk. A file is
+  parsed again only when its text has changed, here and in `readProject` and
+  `loadProject`, and every caller gets a copy of its own.
 - `readProject(dir: string): ProjectDocs` reads a ruleset directory laid out
-  like `rulesets/<name>/` — `ruleset.yaml`, and optional `extensions/`,
-  `behaviors/`, `maps/`, and `scenarios/` — from any path. Each directory's
-  `.yaml` files are returned as parsed data keyed by file name without `.yaml`,
-  in name order.
+  like `rulesets/<name>/` — `ruleset.yaml`, and optional `modules/`,
+  `extensions/`, `behaviors/`, `maps/`, `scenarios/`, and `content/` — from any
+  path. Each
+  directory's `.yaml` files are returned as parsed data keyed by file name
+  without `.yaml`, in name order.
 - `loadProject(dir: string, options?: LoadProjectOptions): Project` compiles
-  what `readProject` reads:
+  what `readProject` reads. Of the files in `modules/`, it gives `compile` those
+  the ruleset lists, by file name: a module's file is `modules/<id>.yaml`, so
+  one can be written and tested before it is listed.
   - `options.kit` (default `standardKit`), `options.extensions` (extension file
     names to compile with; default none), `options.host` (passed to
     `loadScenario`);
   - `options.behaviorSets` (default: `default` first if present, then the
     remaining sets in name order whose required `extensions` are loaded),
     merged in that order;
-  - returns `{ registry, behaviors, maps, scenarios }`, with `maps` the
-    loaded `SpaceMap`s by map id and `scenarios` the loaded `Scenario`s by
-    scenario id.
+  - it loads together the content documents whose `extensions` are loaded, and
+    gives them to every scenario;
+  - returns `{ registry, behaviors, maps, scenarios, slotted, content }`, with
+    `maps` the loaded `SpaceMap`s by map id, `scenarios` the loaded `Scenario`s
+    by scenario id, and `content` a `ContentLibrary`;
+  - a scenario with [slots](format.md#slots) is in `slotted`
+    and not in `scenarios`, as `{ doc, load(entrants) }`. `load` gives the
+    `Scenario`, with the project's maps, content and host. Anything wrong with it
+    beside its empty slots refuses the project. A scenario link that may name
+    what an entrant brings waits for `load`, as does a check that fails having
+    read what may yet change: the entities of a kind (`all`), either end of
+    such a link, or who links to a shared entity.
 - `simulateInWorkers(options: WorkerSimulateOptions): AsyncGenerator<SimResult>`
   plays the same matrix as `simulate` across Node worker threads:
   - `setup` is a module URL or file path whose default export (`WorkerSetup`)
@@ -417,8 +492,8 @@ by `src/index.ts` or `src/kit.ts`):
 - `fold(log)` is the state a log, or any prefix of one, gives (`INV-4`).
   `apply(state, entry)` is one step of it, from `emptyState()`.
 - A `State` holds `entities` (each an `Entity`: `kind` and `fields`),
-  `links`, `game` (the globals), `rng` (the rules' dice), `nextId`, `kindIds` (how many
-  entities of each kind were created),
+  `links`, `game` (the globals), `rng` (the rules' dice), `givenIds` (the highest
+  number in an id core gave, by kind), `kindIds` (how many entities of each kind were created),
   `streams` (each seat's), `ground`, `ended`, and `experience` (each agent's reports). Every value in it is a
   `Value`: plain JSON data.
 - A `GameEvent` is one log entry ([`format.md`](format.md) "The log").
@@ -448,7 +523,7 @@ Node and prints the timings.
 Two things to know when embedding:
 
 - Document validators are pre-generated ahead of time as standalone JavaScript
-  ([`src/validators.ts`](../src/validators.ts)), so core calls neither
+  ([`src/validators/`](../src/validators/)), so core calls neither
   `new Function` nor `eval` and runs with every document validated under a
   strict content security policy (no `unsafe-eval`).
 - A match is not transferable while it runs, but `snapshot()` and the log are
@@ -468,16 +543,16 @@ them. Both tables are closed and guarded by tests.
 | `hidden` | Reading something hidden from the viewer. |
 | `missing` | An entity, address, seat, declaration, or driver that does not exist. |
 | `invalid-value` | A value of the wrong type, out of range, or failing a kind or cell check. |
-| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` outside a prompt. |
+| `not-allowed` | A write or ruling the rules do not allow: an immutable layer, a non-referee seat, a duplicate id, a `done` with no repeating prompt above it, an export that could not be imported. |
 | `no-option` | Choosing an option that is not offered, or by anything but an integer index. |
 | `ambiguous-option` | Choosing by intent when more than one option matches. |
 | `no-decision` | A call that needs a pending decision when there is none, or after the match has ended. |
-| `cycle` | A derived value that depends on itself. |
+| `cycle` | A derived value, or a path search, that depends on itself. |
 | `limit` | A bound reached, such as the flow's step bound. |
-| `diverged` | `replay` or `fork` found the rules and the log disagree, or the log is malformed. |
+| `diverged` | `replay` or `fork` found the rules and the log disagree, `Match.restore` was given a snapshot that is not this match's, or the log or snapshot is malformed or of another format. |
 | `expression` | An expression failed while being evaluated. |
 | `no-space` | A space function where the ruleset or match has no space, or a cell off the map. |
-| `wrong-registry` | A behavior or expression compiled against another registry. |
+| `wrong-registry` | A behavior compiled against another registry, or a coverage tracker made for one. |
 
 `CompileError` issue codes (`CompileErrorCode`):
 
@@ -490,7 +565,7 @@ them. Both tables are closed and guarded by tests.
 | `duplicate` | A name or cell declared twice. |
 | `type` | An expression or value of the wrong type. |
 | `closed` | A change to what the base ruleset keeps closed. |
-| `cycle` | A cycle the compiler refuses. |
+| `cycle` | A cycle the compiler refuses, such as functions that call one another. |
 | `invalid` | Any other rule the compiler checks. |
 
 ## Every export
@@ -500,14 +575,17 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 
 | Export | Kind | Is |
 |---|---|---|
-| `compile` | function | Kit, ruleset, and extensions to a `Registry`. |
+| `compile` | function | Kit, ruleset, modules, and extensions to a `Registry`. |
 | `compileBehaviors` | function | Behavior sets to `Behaviors`, against a registry. |
 | `compileExpression` | function | One expression to an `Expression`, against a registry. |
-| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions` (`host`, `maps`). |
+| `loadScenario` | function | A scenario document to a `Scenario`, with `ScenarioOptions`: `host`; `maps`, by id; `content`, a `ContentLibrary` of the same registry; `entrants`, an `ExportDoc` for each [slot](format.md#slots), by name. |
+| `exportEntities` | function | Entities of a match, by id, to an `ExportDoc` that a slot of another scenario takes ([Exports](format.md#exports)). |
 | `loadMap` | function | A map document to a `SpaceMap`. |
+| `loadContent` | function | [Content documents](format.md#content-documents) to a `ContentLibrary`, against a registry. |
 | `Match` | class | A match: [Driving a match](#driving-a-match); `MatchOptions`. |
 | `findOptions` | function | [Choosing by intent](#choosing-by-intent). |
 | `replay`, `fork` | function | [Replay and forks](#replay-and-forks); `ReplayOptions`, `ForkOptions`. |
+| `analyzeMatch`, `analyzeMatches` | function | [Analyzing matches](#analyzing-matches). |
 | `RandomSeat`, `UtilitySeat`, `bindSeats` | class, function | [Drivers](#drivers). |
 | `createCoverage` | function | [Rule coverage](#rule-coverage). |
 | `playMatch`, `summarize`, `hashLog`, `hashMap`, `hashScenario` | function | [Records](#records); `PlayMatchOptions`. |
@@ -518,16 +596,19 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
 | `FORMAT_VERSION` | constant | The `format:` this build reads: 4. |
-| `Registry`, `AddressInfo`, `BehaviorSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior. |
+| `Registry`, `AddressInfo`, `BehaviorSpec`, `SelectSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior, its `select` a `SelectSpec`. |
+| `ContentLibrary`, `ContentEntry` | type | Loaded content: `registry`, and `entries` by id in the order written; an entry is its document's id (`content`), `kind`, `fields` and `links`. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |
 | `Expression`, `ExpressionOptions`, `EvaluateOptions` | type | [Expressions of your own](#expressions-of-your-own). |
-| `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, and `maxDecisions`. |
+| `Scenario`, `ScenarioOptions` | type | A loaded scenario: its `map`, `mapAt(state)`, `maxDecisions`, and `history`, what built the entrants in its slots: the `steps`, the `entrants` as they were exported, and `built`, which entity of the steps each one is, by its id in the match. |
 | `Decision`, `Option`, `OptionQuery`, `RangeSpec`, `Seat`, `SeatChoice`, `SeatRequest`, `Snapshot`, `Authored` | type | A match's decisions, option queries, ranged bounds, drivers, snapshots, and referee changes. |
 | `Evidence`, `Report`, `PublicEntity`, `PublicMap`, `PublicGrid`, `PublicPlane` | type | What a `SeatRequest` holds ([`format.md`](format.md#driver-requests)). |
 | `Explanation`, `IntentExplanation`, `Candidate`, `GateResult`, `DomainTrace` | type | [Explaining a decision](#explaining-a-decision). |
+| `ChoiceExplanation`, `OptionScore`, `ScoreParts`, `TermScore`, `GoalScore`, `PredictionAsked` | type | [Explaining a choice](#explaining-a-choice). |
 | `CoverageTracker`, `CoverageReport`, `CoverageSummary`, `CoverageRatio`, `IntentCoverage`, `ProcedureCoverage`, `ReactionCoverage`, `BranchCoverage` | type | [Rule coverage](#rule-coverage). |
+| `MatchAnalysis`, `TermDominance`, `IgnoredTerm`, `PredictionScore`, `AnalyzedMatch`, `AnalyzeOptions` | type | [Analyzing matches](#analyzing-matches). |
 | `State`, `Entity`, `GameEvent`, `Value` | type | [State and randomness](#state-and-randomness). |
 | `MatchRecord`, `PlayMatchOptions`, `SeatRecord` | type | [Records](#records). |
 | `SimulateOptions`, `DriverSpec`, `SeatBinding`, `SimResult`, `SimError`, `BatchSummary` | type | [Batch simulation](#batch-simulation). |
 | `SpaceHost`, `SpaceMap`, `HostCall`, `Point`, `Place`, `CellValues` | type | The host contract ([`host.md`](host.md)). |
-| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ScenarioDoc`, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |
+| `RulesetDoc`, `ExtensionDoc`, `KitDoc`, `PatternDoc`, `BehaviorSetDoc`, `MapDoc`, `ContentDoc`, `ScenarioDoc`, `ExportDoc` with its `ExportedEntity`s, `BuildStep`s and `Entrant`s, and the types they are built from | type | The documents, as [`format.md`](format.md) describes them ([`src/format.ts`](../src/format.ts)). |

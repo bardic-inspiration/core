@@ -1,0 +1,19 @@
+# Scores for the Bard's intents, laid over the default set.
+format: 4
+behaviorSet: { id: bard }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+
+behaviors:
+  company:
+    intents:
+      # A friend in the thick of it has the most use for the die.
+      inspireAlly: "target in mates() && seen().size() > 0 ? 60 + 10 * seen().filter(f, between(f, target) <= 5).size() : -1"
+      regainInspiration: -1
+      useBardic: 10
+      keepBardic: 1
+      peerlessSkill: 10
+      forgoPeerless: 1
+      cuttingWords: 10
+      forgoCuttingWords: 1
+      singCountercharm: 10
+      forgoCountercharm: 1

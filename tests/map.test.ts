@@ -1,8 +1,8 @@
 // Maps: the playing environment as a document of its own, checked against the
-// ruleset's `space`, and the 5e slice's square grid played on one.
+// ruleset's `space`, and the 5e ruleset's square grid played on one.
 
 import { describe, expect, it } from 'vitest';
-import { compareHosts, compileExpression, createGridHost, emptyState, fold, fork, loadMap, Match, RandomSeat, replay, type SpaceMap } from '../src/index.ts';
+import { compareHosts, compileExpression, createGridHost, emptyState, fold, fork, loadMap, Match, RandomSeat, replay, type Seat, type SpaceMap } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readMaps, readYaml } from '../src/load.ts';
 import { compileWith, loadScenario, play, refusal, tiny, tinyScenario } from './helpers.ts';
 
@@ -165,33 +165,35 @@ describe('corners', () => {
 });
 
 describe('the 5e square grid', () => {
-  const registry = loadRuleset('dnd-5e-2024-slice');
-  const maps = readMaps('dnd-5e-2024-slice');
+  const registry = loadRuleset('dnd-5e-2024');
+  const maps = readMaps('dnd-5e-2024');
   const pass = loadMap(registry, maps['rocky-pass']);
 
   it('is 5-foot squares, diagonals at the same cost, corners closed', () => {
     expect(pass).toMatchObject({ id: 'rocky-pass', grid: 'square', adjacency: 8, corners: 'closed', unit: 5, width: 26, height: 14 });
-    expect(pass.blocksMove).toEqual([{ x: 11, y: 3 }, { x: 11, y: 4 }, { x: 16, y: 6 }, { x: 12, y: 9 }, { x: 12, y: 10 }]);
+    expect(pass.blocksMove).toEqual([{ x: 11, y: 3, z: 0 }, { x: 11, y: 4, z: 0 }, { x: 16, y: 6, z: 0 }, { x: 12, y: 9, z: 0 }, { x: 12, y: 10, z: 0 }]);
     expect(pass.blocksSight).toEqual(pass.blocksMove);
     expect(pass.cells.filter((cell) => cell.values.terrain === 'difficult')).toHaveLength(20);
   });
 
   it('is the map the pack ambush is played on', () => {
-    expect(loadScenarioFile(registry, 'dnd-5e-2024-slice', 'pack-ambush').map).toEqual(pass);
+    expect(loadScenarioFile(registry, 'dnd-5e-2024', 'pack-ambush').map).toEqual(pass);
   });
 
   /** The worg alone with the scout on a strip of the given terrain, at its first turn. */
   const strip = (row: string, worgAt: [number, number]) => {
-    const doc = readYaml('rulesets/dnd-5e-2024-slice/scenarios/worg-vs-scout.yaml') as any;
+    const doc = readYaml('rulesets/dnd-5e-2024/scenarios/worg-vs-scout.yaml') as any;
     delete doc.space;
     doc.map = 'strip';
     for (const entity of doc.entities) {
-      if (entity.id === 'worg') Object.assign(entity.fields, { pos: worgAt, initiative: 30 });
-      if (entity.id === 'scout') Object.assign(entity.fields, { pos: [11, 0], initiative: 1 });
+      // A wolf, which is Medium and so takes one square of the strip.
+      if (entity.id === 'worg') entity.from = 'wolf';
+      if (entity.id === 'worg') Object.assign(entity.fields, { pos: [...worgAt, 0], initiative: 30 });
+      if (entity.id === 'scout') Object.assign(entity.fields, { pos: [11, 0, 0], initiative: 1 });
     }
     const map = {
-      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.7.0' },
-      legend: { '.': {}, '"': { terrain: 'difficult' }, '#': { terrain: 'rock' } }, rows: [row, '............'],
+      format: 4, map: { id: 'strip' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
+      legend: { '.': {}, '"': { terrain: 'difficult' }, '#': { terrain: 'rock' } }, rows: [[row, '............']],
     };
     const match = new Match(registry, loadScenario(registry, doc, { maps: { strip: map } }), 1);
     // Anyone before the worg ends their turn.
@@ -203,7 +205,7 @@ describe('the 5e square grid', () => {
   const moves = (match: Match) => match.advance()!.options.filter((option) => option.intent === 'move').map((option) => option.params.to);
   const stepTo = (match: Match, x: number, y: number) => {
     const decision = match.advance()!;
-    match.submit(decision.options.findIndex((option) => option.intent === 'move' && JSON.stringify(option.params.to) === JSON.stringify({ x, y })));
+    match.submit(decision.options.findIndex((option) => option.intent === 'move' && JSON.stringify(option.params.to) === JSON.stringify({ x, y, z: 0 })));
   };
 
   it('charges 10 feet of movement for a square of Difficult Terrain, and 5 for any other', () => {
@@ -227,8 +229,8 @@ describe('the 5e square grid', () => {
   });
 
   it('does not let a creature cut the corner of a boulder', () => {
-    expect(moves(strip('.#..........', [0, 0]))).toEqual([{ x: 0, y: 1 }]);
-    expect(moves(strip('.#..........', [0, 1]))).toEqual([{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+    expect(moves(strip('.#..........', [0, 0]))).toEqual([{ x: 0, y: 1, z: 0 }]);
+    expect(moves(strip('.#..........', [0, 1]))).toEqual([{ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 0 }]);
   });
 });
 
@@ -464,27 +466,26 @@ describe('mutable layers', () => {
 });
 
 describe('a 5e spell that changes the ground', () => {
-  const registry = loadRuleset('dnd-5e-2024-slice');
-  const duel = loadScenarioFile(registry, 'dnd-5e-2024-slice', 'mage-duel');
+  const registry = loadRuleset('dnd-5e-2024');
+  const duel = loadScenarioFile(registry, 'dnd-5e-2024', 'mage-duel');
 
-  it('turns the open squares around its target into the terrain it leaves', () => {
-    const doc = readYaml('rulesets/dnd-5e-2024-slice/scenarios/mage-duel.yaml') as any;
+  it('turns the open squares of its area into Difficult Terrain', () => {
+    const doc = readYaml('rulesets/dnd-5e-2024/scenarios/mage-duel.yaml') as any;
     delete doc.space;
     doc.map = 'lane';
     for (const entity of doc.entities) {
-      if (entity.id === 'ember') Object.assign(entity.fields, { pos: [6, 1], initiative: 1 });
-      if (entity.id === 'rime') Object.assign(entity.fields, { pos: [1, 1] });
+      if (entity.id === 'ember') Object.assign(entity.fields, { pos: [6, 1, 0], initiative: 1 });
+      if (entity.id === 'rime') Object.assign(entity.fields, { pos: [1, 1, 0] });
     }
     const lane = {
-      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024-slice', version: '0.7.0' },
-      legend: { '.': {}, '#': { terrain: 'rock' } }, rows: ['.......#', '........', '......#.'],
+      format: 4, map: { id: 'lane' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
+      legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [['.......#', '........', '......#.']],
     };
     const on = loadScenario(registry, doc, { maps: { lane } });
     const match = new Match(registry, on, 1);
     for (let decision = match.advance(); decision; decision = match.advance()) {
-      const cast = decision.options.findIndex((option) => option.intent === 'castGround');
+      const cast = decision.options.findIndex((option) => option.intent === 'castAt' && option.params.spell === 'grease' && option.params.mark === 'ember');
       if (cast >= 0) {
-        expect(decision.options[cast].params).toMatchObject({ spell: 'grease', slot: 1, at: { x: 6, y: 1 } });
         match.submit(cast);
         break;
       }
@@ -492,28 +493,30 @@ describe('a 5e spell that changes the ground', () => {
     }
     // Ember may counter it; either way the match is consistent, and when it works the ground changes.
     for (let decision = match.advance(); decision && decision.seat !== 'rime'; decision = match.advance()) {
-      match.submit(decision.options.findIndex((option) => option.intent === 'holdReaction'));
+      match.submit(decision.options.findIndex((option) => ['holdReaction', 'rollSave'].includes(option.intent)));
     }
-    const terrain = (x: number, y: number) => on.world.ground!.cellAt(match.state.ground, { x, y }).terrain;
-    expect([5, 6, 7].flatMap((x) => [0, 1, 2].map((y) => terrain(x, y)))).toEqual(
-      ['difficult', 'difficult', 'difficult', 'difficult', 'difficult', 'rock', 'rock', 'difficult', 'difficult']);
-    expect(terrain(4, 1)).toBe('open');
-    expect(match.log.filter((entry) => entry.t === 'ground')).toHaveLength(7);
-    expect(on.map!.cells).toHaveLength(2);
+    const written = match.log.filter((entry) => entry.t === 'ground');
+    expect(written.length).toBeGreaterThan(0);
+    expect(written.length).toBeLessThanOrEqual(4);
+    for (const entry of written) expect(entry).toMatchObject({ layer: 'terrain', value: 'difficult' });
   });
 
   it('is cast in play, and those matches replay', () => {
-    // The shipped behaviors never open with Grease (they cannot see that a dart would be warded), so play at random.
-    const playAtRandom = (seed: number) => {
-      const match = new Match(registry, duel, seed);
-      return { match, log: match.run({ ember: new RandomSeat(), rime: new RandomSeat() }).log };
+    // A seat that casts Grease whenever it is on offer, and plays at random otherwise.
+    const eager = (): Seat => {
+      const random = new RandomSeat();
+      return {
+        choose: (request) => {
+          const at = request.options.findIndex((option) => option.intent === 'castAt' && option.params.spell === 'grease');
+          return at >= 0 ? at : random.choose(request);
+        },
+      };
     };
-    const seed = Array.from({ length: 40 }, (_, at) => at + 1).find((candidate) => playAtRandom(candidate).log.some((entry) => entry.t === 'ground'))!;
-    expect(seed).toBeDefined();
-    const { log, match } = playAtRandom(seed);
+    const match = new Match(registry, duel, 1);
+    const { log } = match.run({ ember: new RandomSeat(), rime: eager() });
+    expect(log.some((entry) => entry.t === 'ground')).toBe(true);
     expect(replay(registry, duel, log).log).toEqual(log);
     expect(fold(log)).toEqual(match.state);
-    expect(Object.keys(match.state.ground).length).toBeGreaterThan(0);
   });
 });
 

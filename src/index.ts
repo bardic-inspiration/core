@@ -11,20 +11,26 @@ export { compileBehaviors } from './compile/behaviors.ts';
 export type { Behaviors } from './compile/behaviors.ts';
 export { CompileError, RuleError } from './compile/program.ts';
 export type {
-  Registry, AddressInfo, BehaviorSpec, CellLayerSpec, CompileErrorCode, CompileIssue, RuleErrorCode,
+  Registry, AddressInfo, BehaviorSpec, SelectSpec, CellLayerSpec, CompileErrorCode, CompileIssue, RuleErrorCode,
 } from './compile/program.ts';
 export { compileExpression } from './expression.ts';
 export type { Expression, ExpressionOptions, EvaluateOptions } from './expression.ts';
-export { loadScenario } from './runtime/scenario.ts';
+export { exportEntities, loadScenario } from './runtime/export.ts';
 export type { Scenario, ScenarioOptions } from './runtime/scenario.ts';
 export { loadMap } from './runtime/map.ts';
+export { loadContent } from './runtime/content.ts';
+export type { ContentEntry, ContentLibrary } from './runtime/content.ts';
 export { Match, findOptions } from './runtime/match.ts';
 export type {
-  Authored, Candidate, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery, RangeSpec, SeatChoice, Snapshot,
+  Authored, Candidate, ChoiceExplanation, Decision, DomainTrace, Explanation, GateResult, IntentExplanation, MatchOptions, Option, OptionQuery,
+  OptionScore, RangeSpec, SeatChoice, Snapshot,
 } from './runtime/match.ts';
-export type { Evidence, PublicEntity, PublicGrid, PublicMap, PublicPlane, Report, Seat, SeatRequest } from './runtime/request.ts';
+export type { Evidence, GoalScore, PublicEntity, PublicGrid, PublicMap, PublicPlane, Report, ScoreParts, Seat, SeatRequest, TermScore } from './runtime/request.ts';
+export type { PredictionAsked } from './runtime/predict.ts';
 export { RandomSeat, UtilitySeat, bindSeats } from './runtime/seats.ts';
 export { replay, fork } from './runtime/replay.ts';
+export { analyzeMatch, analyzeMatches } from './runtime/analyze.ts';
+export type { AnalyzedMatch, AnalyzeOptions, IgnoredTerm, MatchAnalysis, PredictionScore, TermDominance } from './runtime/analyze.ts';
 export type { ForkOptions, ReplayOptions } from './runtime/replay.ts';
 export { apply, emptyState, fold } from './runtime/state.ts';
 export type { Entity, GameEvent, State, Value } from './runtime/state.ts';

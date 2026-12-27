@@ -25,7 +25,7 @@ npm run play -- holdem four-handed 1
 |---|---|
 | Ask | The first decision names agent `p-west` and seat `west`. Inspect `match.request()` at this prompt to see the options in order (fold, call, raise) and the bounds for a raise (40 to 1000). Only West's own reports are in this request. |
 | Choose | West has no default behavior. The random driver chooses to call. A different driver could suspect a bluff and raise to 40 on the same offer. |
-| Record | The `intent` names the call and records `of: 3`. The writes that follow it carry the intent's `cause`. The chip writes point back to the choice through `cause`. |
+| Record | The `intent` names the call and records `of: 3`. The writes its effects make, such as those that move the chips, carry its `seq` as their `cause`. |
 
 To try the alternative, [fork](api.md#replay-and-forks) at that first
 `intent`, call `advance()`, then `submit(2, { to: 40 })`. The new
@@ -64,25 +64,19 @@ private. Each branch replays without the driver that chose it.
 ### Choose
 
 - A **driver** is given a request and returns either the index of one option or
-  `{ index, values? }` when the chosen option has `ranges`:
-
-  | Field | Holds |
-  |---|---|
-  | `reports`, `recall` | The deciding agent's reports now held, and what it recalls. |
-  | `entities`, `actor`, `map` | The public kinds' live entities with their public fields, the deciding agent's id when its kind is public, and the public map. |
-  | `options` | The decision's options. |
-  | `pick(count)` | An integer in `[0, count)` drawn from the seat's own stream. |
-
-  The request names no hidden state ([`api.md`](api.md#drivers)).
-
+  `{ index, values? }` when the chosen option has `ranges`. The request holds the
+  deciding agent's evidence, the options, and `pick(count)`, a draw from the
+  seat's own stream, and names no hidden state. [`api.md`](api.md#drivers) lists
+  its fields.
 - Bundled drivers keep no private state between decisions and draw only
   through `pick`. Core cannot make a human or external driver forget
   evidence seen while controlling another agent.
 - A seat's stream is keyed by the match seed and the seat, and is apart from
   the rules' dice.
 - Two drivers ship. The random driver picks uniformly (and picks uniformly
-  across steps for ranged params). The utility driver takes the option its
-  behavior scores highest, picks among ties, and evaluates `chooseParam` for
+  across steps for ranged params). The utility driver takes an option by its
+  behavior's scores, as the behavior's [`select`](format.md#selection) says
+  (the highest, picking among ties, or a weighted draw), and evaluates `chooseParam` for
   ranged params (defaulting to `min`), both over the request's evidence.
 - A run can bind a driver or a behavior by name. Unbound seats use their
   scenario's behavior if present and the random driver otherwise. Binding
@@ -119,7 +113,7 @@ private. Each branch replays without the driver that chose it.
 ## Evidence
 
 An agent decides on what it was told: the reports it holds, what it recalls
-(a report it still holds is in both), and the public kinds and map
+(a report it still holds is in both), and the public kinds, globals and map
 ([`format.md`](format.md) "Visibility"). One request serves legality
 (domains and gates) and scoring alike, and is built for the deciding agent,
 even when another agent shares its seat. If only a familiar is told of a
@@ -165,16 +159,24 @@ either behavior set: each reproduces its own log.
 
 ## Behaviors
 
-- A behavior gives a **score** per intent: a numeric expression over that
-  intent's discrete params, evaluated over the deciding agent's evidence.
-  An intent it does not score counts as 0.
+- A behavior gives a **score** per intent, evaluated over the deciding agent's
+  evidence: a numeric expression over that intent's discrete params, or
+  weighted **terms**, each a consideration that maps one input to `[0, 1]`,
+  summed or taken as a geometric mean
+  ([`format.md`](format.md#considerations)). An intent it does not score
+  counts as 0.
 - A **goal** has a name, a condition, and a factor per intent. While its
   condition holds for an option, that option's score is multiplied by the
   factor. Goals apply in the order declared. A negative factor reverses a
   score.
-- Behavior sets given together merge in order: a later set adds behaviors,
-  and adds to or replaces the scores and goals of earlier ones, a goal by
-  its name.
+- A behavior may `extend` another and override parts of it. Behavior sets
+  given together merge in order: a later set adds behaviors, adds to or
+  replaces the intents, terms and goals of earlier ones, and replaces their
+  helpers and considerations by name
+  ([`format.md`](format.md#inheritance-and-merging)).
+- A behavior's `select` turns its scores into a choice: the best option, or a
+  weighted draw from the seat's stream
+  ([`format.md`](format.md#selection)).
 - A behavior set is compiled against one registry, and scoring with it in a
   match of another is an error.
 
@@ -185,3 +187,91 @@ either behavior set: each reproduces its own log.
   host call made. Its legal candidates are the decision's options, in order.
 - Explaining changes nothing in the match. It explains the offer. A driver's
   reasons for selecting one option are separate from those gate results.
+- [`match.explainChoice(behavior)`](api.md#explaining-a-choice) shows how a
+  named behavior scores the pending decision: each option's terms, goals,
+  ranged values and the predictions its scoring asked for. It changes nothing
+  in the match and draws from no stream. It is that behavior's evaluation of
+  the offer: it cannot establish why an external driver chose, or reveal an
+  outcome the agent has not observed. With one behavior and identical evidence
+  and options, [paired runs](testing.md#paired-runs) give equal explanations.
+
+## Measuring
+
+[`analyzeMatch` and `analyzeMatches`](api.md#analyzing-matches) show whether a
+behavior's settings do anything, which is apart from whether they win. They
+work after play, from a log and the behaviors: the log is replayed, and at each
+decision of a seat bound to a behavior, that behavior scores the offer again.
+Nothing they work out reaches a driver.
+
+- **`dominance`** has one entry for each behavior, intent and
+  [term](format.md#considerations). A score written as one expression is not a
+  term. It counts the decisions that offered the intent:
+  - `flipRate`: the fraction where leaving out the term, and its weight,
+    changes which options score highest. Ties count, so making or breaking
+    one is a change.
+  - `varianceShare`: how much of what moves the intent's score is this term,
+    from 0 to 1. The shares of an intent's terms add up to 1, or are all 0 when
+    none of them ever varies.
+    1. For each option of the intent, take the change in its score, active goals
+       included, when the term's part is replaced by its mean over all the
+       decisions. The part is `weight * value` under `sum`, and
+       `pow(value, weight / total)`, the factor it gives, under `product`.
+    2. Add up the squares of those changes. Each decision counts once, shared
+       equally by its options of the intent. A decision with a score that is not
+       a finite number is left out.
+    3. Divide by the same sum over all the intent's terms.
+
+    Under `sum`, with no goals, step 2 gives the variance of what the term adds.
+    Where a decision offers no other intent, the mean is that decision's own,
+    since only differences between its options can decide it. Two options that
+    score almost alike don't raise a share, because nothing is divided by the
+    variance of one decision's scores. Under `product` a veto counts for the
+    score it takes away. A term that never varies has a share of exactly 0,
+    whatever its weight. Only an intent with two or more terms can say whether
+    one dominates: a lone term that varies always has a share of 1.
+- **`ignored`** lists the terms with a `flipRate` of 0 and a `varianceShare`
+  under 0.01. A term of an intent never offered is in neither list. A term
+  that never varies can still matter, by deciding between its intent and
+  another, which its `flipRate` shows.
+- **`optionEntropy`** is the mean, over the decisions, of the Shannon entropy,
+  in nats, of the draw [`select`](format.md#selection) makes: 0 where `best`
+  has one top option.
+- **`prediction`** compares what each agent
+  [predicted](format.md#prediction) with the next intent its target took,
+  for each behavior and agent id. A target is the subject of the last report
+  the agent was given under that key ([Recognition](format.md#recognition)),
+  else the entity of that id. `brier` is the mean, over predictions, of the
+  squared differences between each intent's probability and 1 for the intent
+  taken or 0 for any other, from 0 to 2. A target given no chance of anything
+  scores 1. `accuracy` is the fraction where the intent taken is the one
+  `predictTop` names. A prediction of the agent itself, of a key that stands
+  for no entity, or of a target that takes no later intent is not counted.
+
+A match played by the random driver or a person can be measured too: bind a
+behavior to the seat, and it is asked what it would have scored.
+
+## What scoring is held to
+
+The aim is a model that responds to its configuration, not the one that wins
+most: a dull goblin plays like a dull goblin, and a reckless barbarian like a
+reckless barbarian. Two shipped sets are held to it, one of them for a game
+with no tactics on a map (`INV-1`): those of
+[5e](rulesets/dnd-5e-2024.md#how-its-creatures-play) and
+[hold 'em](rulesets/holdem.md#the-players). Each property is tested on
+seeds 1 to 40 of its fixtures, with the thresholds in
+[`tests/properties.ts`](../tests/properties.ts):
+
+| Property | Holds when |
+|---|---|
+| **Probability response** | Under `weighted` selection, of two options in the draw with different scores, the higher is chosen more often than the lower by 10 percentage points or more, over every such pair. The second-best score is also chosen more often than the third. |
+| **Profile differentiation** | Two profiles in the same seat are at least 0.25 apart, summing over the intents how much their frequencies differ (L1). What each profile's `doc` says it does more or less often than another holds. |
+| **Evidence improves prediction** | Of two agents with the same behavior, the one the rules report more to has a [`brier`](#measuring) lower by 0.05 or more. |
+| **No term dominates or is ignored** | No term of an intent with several has a [`varianceShare`](#measuring) over 0.9, and no term of an intent that was offered has one of 0. |
+
+- **Intent frequencies say what a profile does, not to whom or where.** Two
+  profiles that differ only in the enemy they go for are the same by this
+  measure, so a fixture compares profiles that do different things.
+- **A term is held to its share over a suite, not over one match.** Where
+  nothing it reads ever varies, as in a duel on open ground, its share is 0.
+- **`npm run properties`** measures the shipped 5e scenarios, and every pair of
+  5e profiles, on the same seeds. It takes too long for `npm run check`.

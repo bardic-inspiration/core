@@ -1,0 +1,2920 @@
+# Using equipment: items that are drunk, thrown, spread, lit, tied or worked with, and what a creature knows of them.
+# What a creature wears, wields and carries is `equipment`.
+format: 4
+module: { id: gear, title: Using equipment }
+ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+requires: [core, equipment, combat, magic]
+
+enums:
+  # What using an item takes. `none` is an item nothing is done with in this way.
+  useCost: [none, magic, utilize, bonus, free]
+  lastCharge: [none, destroyed, mundane]
+  recharge: [none, dawn, shortRest, longRest, cooldown]
+  toolTask:
+    [identifySubstance, startFire, detectPoisonedDrink, identifyAlcohol, flourishWriting, pryOpen, draftMap, modifyFootwear,
+     improveFood, detectBadFood, readGlass, appraiseGem, decorateLeather, chiselStone, paintImage, readCeramic, mendClothing,
+     sewDesign, carveWood, applyMakeup, mimicWriting, duplicateSeal, spotCheating, winGame, identifyPlant, playTune,
+     improviseSong, plotCourse, stargaze, detectPoisonedObject, pickLock, disarmTrap, assembleScrap, sealDoor, knotRope,
+     throwHook, knotString, hammerSpike, digHole, ringBell, blowWhistle]
+
+tables:
+  toolAbility:
+    { none: str, alchemists: int, brewers: int, calligraphers: dex, carpenters: str, cartographers: wis, cobblers: dex,
+      cooks: wis, glassblowers: int, jewelers: int, leatherworkers: dex, masons: str, painters: wis, potters: int,
+      smiths: str, tinkers: dex, weavers: dex, woodcarvers: dex, disguise: cha, forgery: dex, dice: wis,
+      dragonchess: wis, playingCards: wis, threeDragonAnte: wis, herbalism: int, bagpipes: cha, drum: cha, dulcimer: cha,
+      flute: cha, horn: cha, lute: cha, lyre: cha, panFlute: cha, shawm: cha, viol: cha, navigators: wis, poisoners: int,
+      thieves: dex, rope: dex, grapplingHook: dex, string: dex, spikes: str, shovel: str, bell: str, whistle: str }
+  # The DC of each Utilize task, 0 for one that needs no check.
+  taskDc:
+    { identifySubstance: 15, startFire: 15, detectPoisonedDrink: 15, identifyAlcohol: 10, flourishWriting: 15,
+      pryOpen: 20, draftMap: 15, modifyFootwear: 10, improveFood: 10, detectBadFood: 15, readGlass: 15, appraiseGem: 15,
+      decorateLeather: 10, chiselStone: 10, paintImage: 10, readCeramic: 15, mendClothing: 10, sewDesign: 10,
+      carveWood: 10, applyMakeup: 10, mimicWriting: 15, duplicateSeal: 20, spotCheating: 10, winGame: 20,
+      identifyPlant: 10, playTune: 10, improviseSong: 15, plotCourse: 10, stargaze: 15, detectPoisonedObject: 10,
+      pickLock: 15, disarmTrap: 15, assembleScrap: 20, sealDoor: 20, knotRope: 10, throwHook: 13, knotString: 0,
+      hammerSpike: 0, digHole: 0, ringBell: 0, blowWhistle: 0 }
+  # The seconds a task takes beyond the action.
+  taskSeconds:
+    { identifySubstance: 0, startFire: 0, detectPoisonedDrink: 0, identifyAlcohol: 0, flourishWriting: 0, pryOpen: 0,
+      draftMap: 0, modifyFootwear: 0, improveFood: 0, detectBadFood: 0, readGlass: 0, appraiseGem: 0, decorateLeather: 0,
+      chiselStone: 0, paintImage: 0, readCeramic: 0, mendClothing: 0, sewDesign: 0, carveWood: 0, applyMakeup: 0,
+      mimicWriting: 0, duplicateSeal: 0, spotCheating: 0, winGame: 0, identifyPlant: 0, playTune: 0, improviseSong: 0,
+      plotCourse: 0, stargaze: 0, detectPoisonedObject: 0, pickLock: 0, disarmTrap: 0, assembleScrap: 0, sealDoor: 0,
+      knotRope: 0, throwHook: 0, knotString: 0, hammerSpike: 0, digHole: 3600, ringBell: 0, blowWhistle: 0 }
+
+globals:
+  # The piece of gear the check the GM calls for next is helped by, and whether someone helps with it.
+  aid: { type: string, default: "" }
+  aidHelped: { type: bool, default: false }
+  dawnAt: { type: int, default: -1, doc: "`game.time` when the last dawn came, or -1 before the first one that is known." }
+
+functions:
+  strays:
+    doc: >-
+      Whether what a creature is attuned to is more than 100 feet from it: where the GM says so, or where all that lie or are
+      carried on the map are that far off.
+    params: { who: creature, id: string }
+    type: bool
+    value: >-
+      !who.wields.exists(w, w.id == id) && !who.dons.exists(a, a.id == id) && !who.holds.exists(h, h.id == id || h.contains.exists(j, j.id == id))
+        && (id in who.leftBehind || cel.bind(places,
+          all.creature.filter(c, c.id != who.id && (c.wields.exists(w, w.id == id) || c.dons.exists(a, a.id == id) || c.holds.exists(h, h.id == id || h.contains.exists(j, j.id == id)))).map(c, feetBetween(c.pos, c.takes, who.pos, who.takes))
+            + all.loose.filter(l, l.weapon.exists(w, w.id == id) || l.item.exists(i, i.id == id)).map(l, feetBetween(l.pos, 1, who.pos, who.takes)),
+          places.size() > 0 && places.all(f, f > 100)))
+  lootable:
+    doc: Whether what a creature has on it can be taken with no more than a hand, as from the dead and the Unconscious.
+    params: { c: creature }
+    type: bool
+    value: "c.dead || c.unconscious"
+  handing:
+    doc: What the actor may let go of. A weapon that is also an item goes as the item.
+    params: {}
+    type: list<string>
+    value: >-
+      reports.gear.filter(g, !g.fields.contained).map(g, g.key)
+        + (reports.me[0].fields.held + reports.me[0].fields.stowed.filter(w, !(w in reports.me[0].fields.held)))
+          .filter(w, !(w in reports.me[0].fields.clings) && !reports.gear.exists(g, w in g.fields.doubles))
+  mayHand:
+    doc: Whether the actor has the interaction or the action that letting go of a thing takes.
+    params: { thing: string }
+    type: bool
+    value: >-
+      cel.bind(me, reports.me[0].fields, me.action > 0 || 'utilize' in me.may
+        || (reports.gear.exists(g, g.key == thing) ? !me.handled : me.grabs > 0))
+  onPatch:
+    doc: Whether any cell of a space there is one of the cells.
+    params: { at: cell, side: int, cells: list<cell> }
+    type: bool
+    value: "cells.exists(c, within(c, at, side))"
+  usable:
+    doc: Whether what needs Attunement or wearing works for the creature now, and an application that takes time is not made on its turn.
+    params: { who: creature, it: item }
+    type: bool
+    value: "((!it.attunement && it.slot == 'none') || who.activeItems.exists(i, i.id == it.id)) && !dulled(who, it) && (it.applySeconds == 0 || !who.acting)"
+  spare:
+    doc: Whether nobody holds or carries the item, and it is neither laid on the ground nor binding anyone.
+    params: { it: item }
+    type: bool
+    value: "it.holders.size() == 0 && it.containers.size() == 0 && it.layers.size() == 0 && !all.loose.exists(l, l.item.exists(i, i.id == it.id)) && !all.effect.exists(e, (e.bond || e.shoes > 0) && e.item == it.id)"
+  taskSkills:
+    doc: The skill a task is also a check of, so that proficiency in both the tool and it gives Advantage.
+    params: { task: toolTask }
+    type: list<skill>
+    value: >-
+      task in ['startFire', 'plotCourse', 'stargaze'] ? ['survival']
+        : task in ['detectPoisonedDrink', 'detectBadFood', 'detectPoisonedObject'] ? ['perception']
+        : task in ['pryOpen', 'sealDoor'] ? ['athletics']
+        : task in ['readGlass', 'appraiseGem', 'readCeramic'] ? ['investigation']
+        : task in ['applyMakeup', 'mimicWriting', 'winGame'] ? ['deception']
+        : task in ['pickLock', 'disarmTrap', 'duplicateSeal', 'knotRope'] ? ['sleightOfHand']
+        : task == 'spotCheating' ? ['insight'] : task == 'identifyPlant' ? ['nature']
+        : task in ['playTune', 'improviseSong'] ? ['performance'] : task == 'throwHook' ? ['acrobatics'] : []
+
+kinds:
+  item:
+    fields:
+      useCost: { type: useCost, default: none }
+      craftDays: { type: int, default: 0, doc: "The days crafting it takes, when its price or rarity doesn't set them." }
+      craftCost: { type: int, default: 0, doc: "Its raw materials in Copper Pieces, when its price or rarity doesn't set them." }
+      consumable: { type: bool, default: false, doc: Using it uses it up. }
+      perSize: { type: bool, default: false, doc: "One covers a Medium creature, and each size larger takes one more of the same name." }
+      administer: { type: bool, default: false, doc: It may be given to another within 5 feet. }
+      anchors: { type: bool, default: false, doc: "Its wearer can rope itself to where it is, as with a Climber's Kit." }
+      stabilizes: { type: bool, default: false, doc: "Used on a creature at 0 Hit Points, which becomes Stable with no check." }
+      ladder: { type: bool, default: false, doc: "A ladder, which stands 10 feet tall." }
+      command: { type: bool, default: false, doc: "A command word works it, so its user must be able to speak." }
+      applySeconds: { type: int, default: 0, doc: "The time applying it takes, as an oil's." }
+      healDice: { type: int, default: 0 }
+      healDie: { type: int, default: 4 }
+      healFlat: { type: int, default: 0 }
+      tempDice: { type: int, default: 0 }
+      tempDie: { type: int, default: 4 }
+      tempFlat: { type: int, default: 0 }
+      imposes: { type: condition, default: none }
+      removes: { type: list<condition>, default: [] }
+      exhaustionChange: { type: int, default: 0, doc: "Exhaustion levels it gives, or takes away when negative." }
+      lasts: { type: int, default: 0, doc: "Seconds what it leaves on its user lasts, or 0 until something ends it." }
+      saveAdvantage: { type: list<condition>, default: [], doc: Advantage on saves to avoid or end these. }
+      perfumes: { type: bool, default: false }
+      endCost: { type: useCost, default: none, doc: What ending its effect early takes. }
+      endsOnRemoval: { type: bool, default: false, doc: Its effect ends when it is removed. }
+      endsIncapacitated: { type: bool, default: false, doc: Its effect ends if its user dies or is Incapacitated. }
+      chargesMax: { type: int, default: 0 }
+      charges: { type: int, default: 0, carry: true }
+      chargeCost: { type: int, default: 1 }
+      regainDice: { type: int, default: 0 }
+      regainDie: { type: int, default: 6 }
+      regainFlat: { type: int, default: 0 }
+      lastCharge: { type: lastCharge, default: none, doc: What a 1 on the d20 rolled for spending the last charge does. }
+      recharge: { type: recharge, default: none, doc: When a property that is used once comes back. }
+      used: { type: bool, default: false, carry: true }
+      cooldown: { type: int, default: 0 }
+      readyIn: { type: int, default: 0, carry: true, doc: Seconds until it may be used again. }
+      durationMax: { type: int, default: 0, doc: Seconds it can be active in all. }
+      durationLeft: { type: int, default: 0, carry: true }
+      active: { type: bool, default: false, carry: true }
+      regenDice: { type: int, default: 0 }
+      regenDie: { type: int, default: 6 }
+      regenFlat: { type: int, default: 0 }
+      regenEvery: { type: int, default: 0, doc: "Seconds between the Hit Points it restores, or 0." }
+      regenClock: { type: int, default: 0, carry: true }
+      throwRange: { type: int, default: 0, doc: "How far it is thrown in place of an attack, or 0." }
+      harmDice: { type: int, default: 0 }
+      harmDie: { type: int, default: 6 }
+      harmFlat: { type: int, default: 0 }
+      harmType: { type: damageType, default: fire }
+      harmsTypes: { type: list<creatureType>, default: [], doc: "The creature types it damages, or every one when empty." }
+      ignites: { type: bool, default: false }
+      restrains: { type: bool, default: false, doc: "A thrown one holds what fails its save, a Huge or larger creature never." }
+      oils: { type: bool, default: false }
+      spreadRange: { type: int, default: 0, doc: "How far off it is spread or set, or 0." }
+      spreadWidth: { type: int, default: 1, doc: "Squares along each side of what it covers." }
+      spreadDc: { type: int, default: 0 }
+      halts: { type: bool, default: false, doc: "What fails its save has Speed 0 until its next turn." }
+      tethers: { type: bool, default: false, doc: What it catches is held until freed. }
+      bindDc: { type: int, default: 0, doc: "The check that binds a creature with it, or 0." }
+      bindSkill: { type: skill, default: athletics }
+      bindsHelpless: { type: bool, default: false, doc: "It goes on one that is Incapacitated with no check, and on nobody else. Its user names who else may take it off." }
+      bindsPlanes: { type: bool, default: false, doc: The bound can't teleport or travel to another plane. }
+      burstEvery: { type: int, default: 0, doc: "Seconds between two tries to burst it, or 0 for no limit." }
+      escapeDc: { type: int, default: 0 }
+      escapeSkill: { type: skill, default: athletics }
+      escapeDamage: { type: int, default: 0, doc: Damage each failed escape deals. }
+      burstDc: { type: int, default: 0 }
+      lockDc: { type: int, default: 0, doc: "The check with Thieves' Tools that opens it, or 0." }
+      othersFree: { type: bool, default: false, doc: A creature within 5 feet may free the one it holds. }
+      shackles: { type: bool, default: false, doc: The bound have Disadvantage on attack rolls. }
+      fixed: { type: bool, default: false, doc: "It is attached to something fixed, which Restrains." }
+      bindsUpTo: { type: size, default: gargantuan }
+      bindsFrom: { type: size, default: tiny, doc: The smallest it binds. }
+      burns: { type: bool, default: false, doc: It is lit and burns for a time. }
+      burnSeconds: { type: int, default: 0, carry: true }
+      usesOil: { type: bool, default: false }
+      lit: { type: bool, default: false, carry: true }
+      brightRadius: { type: int, default: 0, doc: "Feet of Bright Light it sheds while lit." }
+      dimRadius: { type: int, default: 0, doc: Feet of Dim Light beyond that. }
+      cone: { type: bool, default: false, doc: "It sheds its light in a Cone, as a Bullseye Lantern does." }
+      hoods: { type: bool, default: false, doc: "It has a hood, as a Hooded Lantern does, which lowers it to Dim Light in 5 feet." }
+      hooded: { type: bool, default: false, carry: true }
+      lightsFire: { type: bool, default: false, doc: A tinderbox. }
+      focusesSunlight: { type: bool, default: false, doc: A magnifying glass. }
+      air: { type: int, default: -1, carry: true, doc: "Seconds of air a closed space has left for one creature, or -1 when it holds none." }
+      airMax: { type: int, default: -1 }
+      breathesAnywhere: { type: bool, default: false, doc: "Its bearer needs no air of a closed space, as with `waterBreathing` none of the water's." }
+      fuel: { type: bool, default: false, doc: A flask of it fuels a lamp. }
+      coats: { type: bool, default: false, doc: A vial that coats a weapon or ammunition. }
+      coatDie: { type: int, default: 4 }
+      coatShots: { type: int, default: 3 }
+      coatLasts: { type: int, default: 60 }
+      curseDisadvantage: { type: list<d20Kind>, default: [], doc: "Tests a cursed one hampers for as long as its bearer is attuned, on or off." }
+      language: { type: string, default: "", doc: A language it lets its bearer know. }
+      catches: { type: bool, default: false, doc: Its bearer may take a ranged attack aimed at one within 5 feet. }
+      ammunitionKind: { type: ammunition, default: none, doc: "Magic ammunition of this kind, or none." }
+      ammunitionBonus: { type: int, default: 0 }
+      pieces: { type: int, default: 0, carry: true, doc: Pieces of the magic ammunition that still are magic. }
+      studyAbility: { type: ability, default: int }
+      studyGain: { type: int, default: 0, doc: "The increase a book gives, or 0." }
+      studyHours: { type: int, default: 0, carry: true }
+      studiedFor: { type: int, default: 0, carry: true, doc: Seconds since its study was begun. }
+      dormantFor: { type: int, default: 0, carry: true, doc: Seconds it stays dormant. }
+      selfRepairs: { type: bool, default: false, doc: "Damaged, it regains 1 Hit Point every 5 minutes while it has at least 1." }
+      mendClock: { type: int, default: 0, carry: true }
+      sentient: { type: bool, default: false }
+      mind: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: "A sentient item's Intelligence, Wisdom and Charisma." }
+      senses: { type: int, default: 0, carry: true, doc: Feet a sentient item perceives to. }
+      darkvision: { type: bool, default: false, carry: true }
+      seizedSince: { type: bool, default: false, carry: true, doc: It has tried to take control since the last dawn. }
+      aidSkills: { type: list<skill>, default: [] }
+      aidAbilities: { type: list<ability>, default: [] }
+      aidBonus: { type: int, default: 0 }
+      aidAdvantage: { type: bool, default: false }
+      helperAdvantage: { type: bool, default: false }
+      coldImmune: { type: bool, default: false }
+      coldAdvantage: { type: bool, default: false }
+      soundFeet: { type: int, default: 0 }
+      reach: { type: int, default: 0, doc: How far off it touches something. }
+    derived:
+      ready:
+        type: bool
+        doc: It can be used now.
+        value: >-
+          !self.mundane && self.useCost != 'none' && (self.chargesMax == 0 || self.charges >= self.chargeCost) && !self.used
+            && self.readyIn == 0 && (self.durationMax == 0 || self.durationLeft > 0)
+    checks:
+      - { that: "self.charges >= 0 && self.charges <= self.chargesMax", message: an item's charges run from none to all }
+      - { that: "!(self.sentient && (self.consumable || self.category in ['potion', 'scroll']))", message: a single-use item is never sentient }
+
+  armor:
+    fields:
+      catches: { type: bool, default: false, public: true, doc: Its bearer may take a ranged attack aimed at one within 5 feet. }
+
+  effect:
+    fields:
+      item: { type: string, default: "", doc: The id of the item it comes from. }
+      onRemoval: { type: bool, default: false }
+      onIncapacity: { type: bool, default: false }
+      saveAdvantage: { type: list<condition>, default: [] }
+      perfumed: { type: bool, default: false }
+      immuneFrom: { type: string, default: "", doc: The id of a weapon whose save it has made and is immune to. }
+      seized: { type: bool, default: false, doc: "A sentient item's control, which damage may break." }
+      saveDc: { type: int, default: 0 }
+      potion: { type: bool, default: false, doc: A potion's effect. }
+      oiled: { type: bool, default: false, doc: "Covered in oil, which fire sets burning." }
+      bond: { type: bool, default: false, doc: Something binds it. }
+      shoes: { type: int, default: 0, carry: true, doc: How many of a set of magic horseshoes are on its hooves. }
+      escapeEither: { type: bool, default: false, doc: "Acrobatics gets it out as well as `escapeSkill` does, whichever it is better at, as with a grapple." }
+      escapeSkill: { type: skill, default: athletics }
+      escapeDc: { type: int, default: 0 }
+      escapeDamage: { type: int, default: 0 }
+      burstDc: { type: int, default: 0 }
+      lockDc: { type: int, default: 0 }
+      othersFree: { type: bool, default: false }
+      shackled: { type: bool, default: false }
+      bindsPlanes: { type: bool, default: false }
+      openers: { type: list<string>, default: [], carry: true, doc: Ids of those who can take it off with a Utilize action. }
+      burstEvery: { type: int, default: 0 }
+      burstAfter: { type: int, default: 0, carry: true, doc: "`game.time` before which it can't be burst again." }
+      coats: { type: string, default: "", doc: A weapon's id or a kind of ammunition. }
+      poisonDie: { type: int, default: 4 }
+      shots: { type: int, default: 0 }
+    derived:
+      suppressible: { sources: { item: "self.potion || (self.item != '' && all.item.exists(i, i.id == self.item && enchanted(i)))" } }
+
+  creature:
+    derived:
+      planeBound: { sources: { shackles: "self.effects.size() > 0 && self.effects.exists(e, e.bindsPlanes)" } }
+      lamps:
+        type: list<weapon>
+        value: "self.itemsNulled ? [] : self.held.filter(w, w.id in self.ablaze && (w.brightRadius > 0 || w.dimRadius > 0))"
+      shineBright:
+        sources:
+          lamps: "([0] + self.holds.filter(i, i.lit && !i.cone && !i.hooded).map(i, i.brightRadius)).max()"
+          blades: "([0] + self.lamps.map(w, w.brightRadius + (w.sunlight ? self.sunSpread : 0))).max()"
+      shineReach:
+        sources:
+          lamps: "([0] + self.holds.filter(i, i.lit && !i.cone).map(i, i.hooded ? 5 : i.brightRadius + i.dimRadius)).max()"
+          blades: "([0] + self.lamps.map(w, w.brightRadius + w.dimRadius + (w.sunlight ? 2 * self.sunSpread : 0))).max()"
+      coneBright: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius)).max()" } }
+      coneReach: { sources: { lamps: "([0] + self.holds.filter(i, i.lit && i.cone).map(i, i.brightRadius + i.dimRadius)).max()" } }
+      abilityScore:
+        sources:
+          study: "self.studied[a] > 0 && !self.polymorphed && (!self.shaped || a in ['int', 'wis', 'cha']) ? min(30, self.naturalAbility[a] + self.studied[a]) : 0"
+      # An item that raises Constitution raises the maximum for each level, or each Hit Die of a monster. It counts what
+      # it holds and is attuned to, not `activeItems`: the maximum falls only where `capHp` can cut what is above it, so
+      # neither an Antimagic Field nor a new form takes it away.
+      hpBoost:
+        sources:
+          constitution: >-
+            self.holds.size() == 0 && self.studied['con'] == 0 ? 0 : max(0, floorDiv(max(
+              ([self.ownAbility['con'] + self.studied['con']]
+                + self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+                  && i.setsScore > 0 && i.setsAbility == 'con').map(i, i.setsScore)).max(),
+              ([0] + self.holds.filter(i, !i.mundane && !(i.id in self.doffed) && (!i.attunement || i.id in self.attuned) && (!i.orbits || i.orbiting)
+                  && i.raisesBy > 0 && i.raisesAbility == 'con').map(i, min(i.raisesTo, self.ownAbility['con'] + i.raisesBy))).max())
+              - self.abilityDrain['con'] - 10, 2) - self.ownConMod)
+              * (self.characterLevel > 0 ? self.characterLevel : self.ownHitDice)
+      catchesShots:
+        type: bool
+        doc: It may take a ranged attack aimed at one within 5 feet.
+        value: >-
+          self.activeItems.exists(i, i.catches)
+            || (self.shieldHeld && !self.itemsNulled && self.dons.exists(a, a.catches && !(a.id in self.doffed) && (!a.attunement || a.id in self.attuned)))
+      addsToHits: { sources: { ammunition: "self.nocked != ''" } }
+      languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
+    fields:
+      shown: { type: "list<string>", default: [], carry: true, doc: "Ids of the items held out to it that it knew by name." }
+      learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
+      studied: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: What study has added to its scores. }
+      nocked: { type: string, default: "", carry: true, doc: The id of the magic ammunition it fires. }
+      nockBonus: { type: int, default: 0, carry: true, doc: The bonus of the piece in the air. }
+      hazarded: { type: "list<string>", default: [], carry: true, doc: What spread on the ground has already worked on it this turn. }
+
+  patch:
+    doc: Something spread or set on the ground.
+    fields:
+      cells: { type: list<cell> }
+      saveDc: { type: int, default: 0 }
+      harmDice: { type: int, default: 0 }
+      harmDie: { type: int, default: 4 }
+      harmFlat: { type: int, default: 0 }
+      harmType: { type: damageType, default: piercing }
+      imposes: { type: condition, default: none }
+      halts: { type: bool, default: false }
+      tethers: { type: bool, default: false }
+      ladder: { type: bool, default: false, doc: A ladder stood in these cells. }
+      escapeDc: { type: int, default: 0 }
+      escapeSkill: { type: skill, default: athletics }
+      escapeDamage: { type: int, default: 0 }
+      oil: { type: bool, default: false }
+      burning: { type: bool, default: false }
+      expiresAt: { type: int, default: 0 }
+
+relations:
+  lays: { from: patch, to: item, inverse: layers, carry: true }
+  # Who is shut inside a closed space, such as an extradimensional container.
+  shuts: { from: item, to: creature, inverse: shutIn, carry: true }
+
+reports:
+  # Whom a ranged attack is aimed at, told to one who may take it instead.
+  intercept:
+    recall: false
+    fields: { who: string }
+  # An item the creature holds, keyed by the item's id.
+  gear:
+    recall: false
+    subject: item
+    fields:
+      name: string
+      cost: useCost
+      ready: bool
+      administer: bool
+      anchors: bool
+      stabilizes: bool
+      cone: bool
+      hoods: bool
+      orbits: bool
+      orbiting: bool
+      ladder: bool
+      throwRange: int
+      oils: bool
+      spreadRange: int
+      binds: bool
+      tool: toolKind
+      lit: bool
+      burns: bool
+      lights: bool
+      coats: bool
+      endCost: useCost
+      active: bool
+      # Whether it is doing something that its holder may end early.
+      ends: bool
+      charges: int
+      regains: int
+      contained: bool
+      doubles: "list<string>"
+      holdsWeight: int
+  # What a dead or Unconscious creature beside it has on it, in the open: not what a bag holds. Its key is the body's id and
+  # the thing's. `name` is empty for a magic item it does not know.
+  spoils:
+    recall: false
+    fields: { of: string, thing: string, name: string, category: itemCategory, weight: int }
+  # What another holds out to it, told before it is asked.
+  offered:
+    recall: false
+    fields: { from: string, name: string, category: itemCategory, weight: int }
+  # A creature it can see that something binds.
+  bound:
+    recall: false
+    subject: creature
+    fields: { burstable: bool, lockable: bool, others: bool, escapable: bool, opens: bool }
+  # Whom the user of shackles may still name, told before it is asked.
+  openers:
+    recall: false
+    fields: { who: "list<string>" }
+
+signals:
+  dawn.broke: { params: {} }
+  item.demands: { params: { creature: creature, item: string } }
+  task.done: { params: { creature: creature, task: toolTask, success: bool } }
+  sound.made: { params: { creature: creature, feet: int, heard: "list<string>" } }
+  item.used: { params: { creature: creature, item: string } }
+  potion.soured: { params: { drinker: creature }, doc: "Two potions became an ingested poison, which the GM chooses and rules with `swallow`." }
+
+reactions:
+  - on: creature.told
+    doc: What it holds, but for what has merged into the form it is in, and who it sees bound.
+    do:
+      - let: { merged: "who.shaped ? who.holds.filter(i, !(i.id in who.wears[0].worn)).map(i, i.id) : []" }
+      - each: any
+        in: all.item
+        do:
+          - if: "!who.holds.exists(i, !(i.id in merged) && (i.id == any.id || i.contains.exists(j, j.id == any.id)))"
+            then:
+              - withdraw: { to: who, report: gear, key: any.id }
+      - each: held
+        in: "all.item.filter(i, who.holds.exists(h, !(h.id in merged) && (h.id == i.id || h.contains.exists(j, j.id == i.id))))"
+        do:
+          - call: tellGear
+            with: { who: who, item: held, contained: "!who.holds.exists(h, h.id == held.id)" }
+      - each: seen
+        in: all.creature
+        do:
+          - if: "seen.effects.exists(e, e.bond) && sees(who, seen)"
+            then:
+              - observe:
+                  to: who
+                  report: bound
+                  key: seen.id
+                  subject: seen
+                  with:
+                    burstable: "seen.effects.exists(e, e.bond && e.burstDc > 0 && game.time >= e.burstAfter)"
+                    escapable: "seen.effects.exists(e, e.bond && e.escapeDc > 0)"
+                    opens: "seen.effects.exists(e, e.bond && who.id in e.openers)"
+                    lockable: "seen.effects.exists(e, e.bond && e.lockDc > 0)"
+                    others: "seen.effects.exists(e, e.bond && e.othersFree)"
+            else:
+              - withdraw: { to: who, report: bound, key: seen.id }
+
+  - on: creature.told
+    doc: What lies open to its hand on a body beside it.
+    do:
+      # Told afresh each time, since what lay open before may be gone, or out of reach.
+      - withdraw: { to: who, report: spoils }
+      - let:
+          bodies: >-
+            who.defeated ? [] : all.creature.filter(c, (c.dead || c.unconscious) && c.id != who.id && c.wields.size() + c.holds.size() > 0
+              && c.plane == who.plane && atFeet(c, who, 5) && spots(who, c.pos))
+      - each: body
+        in: bodies
+        do:
+          - each: blade
+            in: "body.wields.filter(w, !body.holds.exists(i, i.doubles.exists(d, d.id == w.id)))"
+            do:
+              - observe: { to: who, report: spoils, key: "body.id + '/' + blade.id", with: { of: body.id, thing: blade.id, name: blade.name, category: "'weapon'", weight: blade.weight } }
+          - each: thing
+            in: body.holds
+            do:
+              - observe: { to: who, report: spoils, key: "body.id + '/' + thing.id", with: { of: body.id, thing: thing.id, name: "thingName(who, thing)", category: thing.category, weight: thing.heft } }
+  - on: spell.arriving
+    doc: Shackles that hold a creature to its plane stop a teleport, and no step through an open portal.
+    when: "who.effects.size() > 0 && who.planeBound && !game.portal"
+    do:
+      - let: { stopped: true }
+  - on: item.parted
+    doc: What an item was doing for its bearer ends, and the bearer is told no more of it.
+    do:
+      - withdraw: { to: who, report: gear, key: item.id }
+      - if: "item.active || item.orbiting"
+        then:
+          - set: { item.active: false, item.orbiting: false }
+      - call: capHp
+        with: { who: who }
+      - if: "who.nocked == item.id"
+        then:
+          - set: { who.nocked: "''" }
+      - each: over
+        in: "all.effect.filter(e, e.item == item.id && e.onRemoval)"
+        do:
+          - destroy: over
+  - on: item.landed
+    doc: A lit light set down goes on shining where it lies. One that sheds a Cone shines on nothing.
+    when: "item.lit && !item.cone"
+    do:
+      - create:
+          kind: glow
+          as: left
+          fields:
+            pos: at
+            bright: "item.hooded ? 0 : item.brightRadius"
+            reach: "item.hooded ? 5 : item.brightRadius + item.dimRadius"
+            item: item.id
+  - on: item.raised
+    when: "item.lit"
+    do:
+      - each: left
+        in: "all.glow.filter(g, g.item == item.id)"
+        do:
+          - destroy: left
+
+  - on: d20.prepare
+    doc: Advantage on saves against a condition, what shackles do, and a curse.
+    do:
+      - if: "test == 'save' && game.saveAgainst != 'none' && (roller.effects.exists(e, e.saveAdvantage.exists(c, savesAgainst(c))) || roller.activeItems.exists(i, i.saveAdvantage.exists(c, savesAgainst(c))))"
+        then:
+          - let: { advantage: true }
+      - if: "test == 'save' && game.saveAgainst == 'exhaustion' && roller.holds.exists(i, i.coldAdvantage)"
+        then:
+          - let: { advantage: true }
+      - if: "test == 'attack' && roller.effects.exists(e, e.shackled)"
+        then:
+          - let: { disadvantage: true }
+  - on: d20.prepare
+    doc: A piece of gear helps the check it is used on.
+    when: "test == 'check' && game.aid != ''"
+    do:
+      - each: tool
+        in: "roller.holds.filter(i, i.id == game.aid && (i.aidSkills.exists(s, s in skills) || ability in i.aidAbilities))"
+        do:
+          - let: { bonus: "bonus + tool.aidBonus" }
+          - if: "tool.aidAdvantage || (tool.helperAdvantage && game.aidHelped)"
+            then:
+              - let: { advantage: true }
+          - set: { game.aid: "''" }
+  - on: d20.prepare
+    doc: Perfume helps Persuade an Indifferent Humanoid within 5 feet.
+    when: "test == 'check' && 'persuasion' in skills && roller.effects.exists(e, e.perfumed)"
+    do:
+      - if: "all.creature.exists(c, c.id == game.other && c.attitude == 'indifferent' && c.ownCreatureType == 'humanoid' && atFeet(c, roller, 5))"
+        then:
+          - let: { advantage: true }
+
+  - on: condition.gained
+    doc: An item's effect that needs its user able ends.
+    when: "target.incapacitated"
+    do:
+      - each: over
+        in: "all.effect.filter(e, e.onIncapacity && e.source == target)"
+        do:
+          - destroy: over
+  - on: hp.empty
+    do:
+      - each: over
+        in: "all.effect.filter(e, e.onIncapacity && e.source == target)"
+        do:
+          - destroy: over
+
+  - on: attack.dealt
+    doc: A coated weapon's poison.
+    when: "weapon.damageType in ['piercing', 'slashing'] && !target.defeated"
+    do:
+      - let: { done: false }
+      - each: venom
+        in: "attacker.effects.filter(e, e.coats == weapon.id || (ranged && e.coats != '' && e.coats == string(weapon.ammunition)))"
+        do:
+          - if: "!done && !target.immuneTo[weapon.damageType]"
+            then:
+              - let: { done: true }
+              - roll: { as: poison, d: venom.poisonDie }
+              - set: { game.sameHit: true }
+              - call: harm
+                with: { by: attacker, target: target, amount: poison, damageType: "'poison'" }
+              - each: still
+                in: "[venom]"
+                do:
+                  - set: { still.shots: "still.shots - 1" }
+                  - if: "still.shots <= 0"
+                    then:
+                      - destroy: still
+  - on: wound.incoming
+    doc: Burning oil on an oiled creature.
+    when: "damageType == 'fire'"
+    do:
+      - each: slick
+        in: "target.effects.filter(e, e.oiled)"
+        do:
+          - let: { amount: "amount + 5" }
+          - destroy: slick
+
+  - on: turn.start
+    do:
+      - each: any
+        in: all.creature
+        do:
+          - set: { any.hazarded: "[]" }
+  - on: creature.entered
+    do:
+      - each: spot
+        in: "all.patch.filter(p, onPatch(creature.pos, creature.takes, p.cells) && !onPatch(from, creature.takes, p.cells))"
+        do:
+          - call: spring
+            with: { creature: creature, patch: spot }
+  - on: turn.end
+    doc: Burning oil also burns whoever ends a turn in it.
+    do:
+      - each: spot
+        in: "all.patch.filter(p, p.burning && !actor.defeated && !actor.riding && onPatch(actor.pos, actor.takes, p.cells))"
+        do:
+          - call: spring
+            with: { creature: actor, patch: spot }
+
+  - on: d20.prepare
+    doc: A cursed item hampers its attuned bearer, on or off, and magic ammunition adds its bonus.
+    do:
+      - if: "all.item.exists(i, i.cursed && i.id in roller.attuned && test in i.curseDisadvantage)"
+        then:
+          - let: { disadvantage: true }
+      - if: "test == 'attack' && roller.nockBonus > 0"
+        then:
+          - let: { bonus: "bonus + roller.nockBonus" }
+          - set: { roller.nockBonus: "0" }
+
+  - on: spell.cast
+    doc: A shot that was never rolled leaves no bonus behind it.
+    when: "caster.nockBonus > 0"
+    do:
+      - set: { caster.nockBonus: "0" }
+  - on: attack.aimed
+    doc: Magic ammunition is in the air, and a shield may draw the shot.
+    do:
+      - set: { attacker.nockBonus: "0" }
+      - if: ranged
+        then:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == ammunition && ammunition != 'none' && i.pieces > 0)"
+            do:
+              - set: { attacker.nockBonus: quiver.ammunitionBonus }
+          - each: bearer
+            in: >-
+              all.creature.filter(c, c.id != target.id && c.id != attacker.id && c.able && c.reaction > 0
+                && c.catchesShots && atFeet(c, target, 5) && knowsOf(c, target))
+            do:
+              - if: "redirected == ''"
+                then:
+                  - observe: { to: bearer, report: intercept, key: "'intercept'", with: { who: target.id } }
+                  - prompt:
+                      agent: bearer
+                      offer: [intercepting]
+                      as: { chose: take }
+                      default: { take: false }
+                  - withdraw: { to: bearer, report: intercept, key: "'intercept'" }
+                  - if: chose
+                    then:
+                      - set: { bearer.reaction: "bearer.reaction - 1" }
+                      - let: { redirected: bearer.id }
+
+  - on: blow.dealing
+    doc: Magic ammunition adds its bonus to the damage.
+    when: "ranged && form == 'weapon' && attacker.nocked != ''"
+    do:
+      - each: bow
+        in: "all.weapon.filter(w, w.id == using && w.ammunition != 'none')"
+        do:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == bow.ammunition && i.pieces > 0)"
+            do:
+              - let: { amount: "amount + quiver.ammunitionBonus" }
+
+  - on: attack.dealt
+    doc: What a magic weapon does on a hit, and magic ammunition that has taken effect is spent.
+    do:
+      - if: "ranged && weapon.ammunition != 'none'"
+        then:
+          - each: quiver
+            in: "attacker.holds.filter(i, i.id == attacker.nocked && i.ammunitionKind == weapon.ammunition && i.pieces > 0)"
+            do:
+              - each: still
+                in: "[quiver]"
+                do:
+                  - set: { still.pieces: "still.pieces - 1" }
+                  - if: "still.pieces == 0"
+                    then:
+                      - call: discard
+                        with: { item: still }
+      - if: "natural == 20 && !target.defeated && weapon.naturalExhaustion > 0 && empowered(weapon, attacker, target)"
+        then:
+          - call: exhaust
+            with: { creature: target, levels: weapon.naturalExhaustion }
+      - if: "weapon.onHitDc > 0 && empowered(weapon, attacker, target) && !target.defeated && !target.effects.exists(e, e.immuneFrom == weapon.id)"
+        then:
+          - set: { game.saveAgainst: weapon.onHitCondition, game.saveMagic: weapon.magical, game.saveBy: attacker.id }
+          - call: savingThrow
+            with: { creature: target, ability: weapon.onHitSave, dc: weapon.onHitDc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - if: weapon.immuneAfterSave
+                then:
+                  - create: { kind: effect, as: proof, fields: { source: attacker, immuneFrom: weapon.id, timeLeft: 86400 } }
+                  - link: { rel: affects, from: proof, to: target }
+            else:
+              - if: "weapon.onHitDice > 0"
+                then:
+                  - roll: { as: worse, n: weapon.onHitDice, d: weapon.onHitDie }
+                  - call: harm
+                    with: { by: attacker, target: target, amount: worse, damageType: weapon.onHitType }
+              - if: "weapon.onHitCondition != 'none' && !target.defeated"
+                then:
+                  - call: impose
+                    with: { target: target, condition: weapon.onHitCondition, source: attacker, ends: "'never'", lasts: weapon.onHitLasts, knockedOut: false, asleep: false }
+      - if: "weapon.destroysAtHp > 0 && empowered(weapon, attacker, target) && !target.defeated && target.hp <= weapon.destroysAtHp"
+        then:
+          - call: die
+            with: { creature: target }
+
+  - on: damage.landed
+    doc: A creature a sentient item controls saves again when it takes damage, once for one blow.
+    when: "amount > 0 && !target.defeated"
+    do:
+      - each: hold
+        in: "target.effects.filter(e, e.seized)"
+        do:
+          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true }
+          - call: savingThrow
+            with: { creature: target, ability: "'cha'", dc: hold.saveDc }
+            as: { saved: saved }
+          - if: saved
+            then:
+              - destroy: hold
+
+  - on: time.passed
+    doc: >-
+      Attunement ends when its prerequisites are no longer met, or the item has been more than 100 feet away for 24
+      hours.
+    do:
+      - each: owner
+        in: "all.creature.filter(c, c.attuned.size() > 0)"
+        do:
+          - each: id
+            in: owner.attuned
+            do:
+              - let: { fit: "all.item.filter(i, i.id == id).all(i, meetsAttunement(owner, i.classes, i.spellcasters)) && all.weapon.filter(w, w.id == id).all(w, meetsAttunement(owner, w.classes, w.spellcasters)) && all.armor.filter(a, a.id == id).all(a, meetsAttunement(owner, a.classes, a.spellcasters))", far: "strays(owner, id)" }
+              - if: "far || (id in owner.strayed && owner.strayed[id] > 0)"
+                then:
+                  - set: { "owner.strayed[id]": "far ? (id in owner.strayed ? owner.strayed[id] : 0) + seconds : 0" }
+              - if: "!fit || (far && owner.strayed[id] >= 86400)"
+                then:
+                  - call: endAttunement
+                    with: { who: owner, id: id }
+
+  - on: attunement.ended
+    doc: An Ioun Stone in orbit falls as if dropped.
+    do:
+      - each: stone
+        in: "who.holds.filter(i, i.id == id && i.orbiting)"
+        do:
+          - call: letGoItem
+            with: { from: who, item: stone, at: who.pos }
+
+  - on: rest.finished
+    doc: A Short Rest spent on an item's properties teaches them, but never its curse.
+    when: "!long && creature.learning != ''"
+    do:
+      - set: { creature.identified: "creature.identified + [creature.learning]", creature.learning: "''" }
+  - on: rest.interrupted
+    do:
+      - set: { creature.learning: "''" }
+
+  - on: rest.finished
+    doc: A property that comes back on a rest.
+    do:
+      - each: back
+        in: "creature.holds.filter(i, i.recharge == 'shortRest' || (long && i.recharge == 'longRest'))"
+        do:
+          - set: { back.used: false, back.durationLeft: back.durationMax }
+
+  - on: time.passed
+    doc: What waits on an item counts down, or up.
+    do:
+      - each: slick
+        in: "all.thing.filter(t, t.oiled > 0)"
+        do:
+          - set: { slick.oiled: "max(0, slick.oiled - seconds)" }
+      - each: slow
+        in: "all.item.filter(i, i.readyIn > 0 || i.dormantFor > 0 || i.studyHours > 0)"
+        do:
+          - set:
+              slow.readyIn: "max(0, slow.readyIn - seconds)"
+              slow.dormantFor: "max(0, slow.dormantFor - seconds)"
+              slow.studiedFor: "slow.studyHours > 0 ? slow.studiedFor + seconds : slow.studiedFor"
+
+  - on: time.passed
+    doc: A dawn has come once a whole day has passed since the last one, or since the match began. Each day brings one.
+    when: "game.time - max(0, game.dawnAt) >= 86400"
+    do:
+      - while: "game.time - max(0, game.dawnAt) >= 86400"
+        do:
+          - call: breakDawn
+            with: { at: "max(0, game.dawnAt) + 86400" }
+  - on: rest.finished
+    doc: >-
+      A Long Rest is a night, and ends with a dawn behind it, unless one came in the 16 hours before its end, which is what
+      must lie between two Long Rests.
+    when: "long && (game.dawnAt < 0 || game.time - game.dawnAt >= 57600)"
+    do:
+      - call: breakDawn
+        with: { at: game.time }
+
+  - on: time.passed
+    doc: Active items run down, lights burn, spread oil burns out, and an item restores Hit Points.
+    do:
+      - each: running
+        in: "all.item.filter(i, i.active && i.durationMax > 0)"
+        do:
+          - set: { running.durationLeft: "max(0, running.durationLeft - seconds)" }
+          - if: "running.durationLeft == 0"
+            then:
+              - set: { running.active: false }
+              - each: spent
+                in: "all.effect.filter(e, e.item == running.id)"
+                do:
+                  - destroy: spent
+      - each: flame
+        in: "all.item.filter(i, i.lit)"
+        do:
+          - set: { flame.burnSeconds: "max(0, flame.burnSeconds - seconds)" }
+          - if: "flame.burnSeconds == 0"
+            then:
+              - set: { flame.lit: false }
+              - if: flame.consumable
+                then:
+                  - call: discard
+                    with: { item: flame }
+      # A light set down goes out with what sheds it. One a spell made, on a thing or on nothing, is the spell's to end.
+      - each: dead
+        in: >-
+          all.glow.filter(g, g.item != '' && !all.thing.exists(t, t.id == g.item)
+            && !all.item.exists(i, i.id == g.item && i.lit))
+        do:
+          - destroy: dead
+      - each: hurt
+        in: "all.item.filter(i, i.selfRepairs && i.hp > 0 && i.hp < i.hpMax)"
+        do:
+          - set: { hurt.mendClock: "hurt.mendClock + seconds" }
+          - while: "hurt.mendClock >= 300 && hurt.hp < hurt.hpMax"
+            do:
+              - set: { hurt.mendClock: "hurt.mendClock - 300", hurt.hp: "hurt.hp + 1" }
+      - each: vault
+        in: "all.item.filter(i, i.air >= 0 && i.shuts.size() > 0)"
+        do:
+          - set: { vault.air: "max(0, vault.air - seconds * vault.shuts.size())" }
+          - if: "vault.air == 0"
+            then:
+              - each: inside
+                in: "vault.shuts.filter(c, !c.activeItems.exists(i, i.breathesAnywhere))"
+                do:
+                  - set: { inside.breathLeft: "0", inside.choking: true }
+      - each: over
+        in: "all.patch.filter(p, p.expiresAt > 0 && p.expiresAt <= game.time)"
+        do:
+          - destroy: over
+      - each: bearer
+        in: "all.creature.filter(c, !c.dead && c.activeItems.exists(i, i.regenEvery > 0))"
+        do:
+          - each: ring
+            in: "bearer.activeItems.filter(i, i.regenEvery > 0)"
+            do:
+              - set: { ring.regenClock: "ring.regenClock + seconds" }
+              - while: "ring.regenClock >= ring.regenEvery"
+                do:
+                  - set: { ring.regenClock: "ring.regenClock - ring.regenEvery" }
+                  - if: "bearer.hp >= 1 && bearer.hp < bearer.hpMax"
+                    then:
+                      - let: { back: ring.regenFlat }
+                      - if: "ring.regenDice > 0"
+                        then:
+                          - roll: { as: rolled, n: ring.regenDice, d: ring.regenDie }
+                          - let: { back: "back + (bearer.healsMax ? ring.regenDice * ring.regenDie : rolled)" }
+                      - call: heal
+                        with: { target: bearer, amount: back }
+
+procedures:
+  capHp:
+    doc: Hit Points above a maximum that what has left it no longer raises go with it.
+    params: { who: creature }
+    do:
+      - if: "who.hp > who.hpMax"
+        then:
+          - set: { who.hp: who.hpMax }
+
+  breakDawn:
+    doc: A dawn comes, and what recharges at it does.
+    params: { at: int }
+    do:
+      - set: { game.dawnAt: at }
+      - emit: dawn.broke
+      - each: it
+        in: all.item
+        do:
+          - set: { it.seizedSince: false }
+          - if: "it.recharge == 'dawn'"
+            then:
+              - set: { it.used: false }
+          - if: "it.chargesMax > 0 && it.charges < it.chargesMax && !it.mundane && (it.regainDice > 0 || it.regainFlat > 0)"
+            then:
+              - let: { back: it.regainFlat }
+              - if: "it.regainDice > 0"
+                then:
+                  - roll: { as: rolled, n: it.regainDice, d: it.regainDie }
+                  - let: { back: "back + rolled" }
+              - set: { it.charges: "min(it.chargesMax, it.charges + back)" }
+
+  handOver:
+    doc: Pays for letting go of a weapon or an item a creature has, and says which it is.
+    params: { who: creature, thing: string }
+    returns: { weapon: list<weapon>, item: list<item> }
+    do:
+      - let: { item: "who.holds.filter(i, i.id == thing)" }
+      - let: { weapon: "item.size() > 0 ? [] : who.wields.filter(w, w.id == thing)" }
+      - if: "weapon.size() > 0"
+        then:
+          - call: interact
+            with: { who: who }
+        else:
+          - call: handle
+            with: { who: who }
+
+  tellGear:
+    params: { who: creature, item: item, contained: bool }
+    do:
+      - let: { knows: "item.id in who.attuned || item.id in who.identified" }
+      - observe:
+          to: who
+          report: gear
+          key: item.id
+          subject: item
+          with:
+            name: item.name
+            cost: item.useCost
+            ready: "item.ready && usable(who, item)"
+            administer: item.administer
+            anchors: item.anchors
+            stabilizes: item.stabilizes
+            cone: item.cone
+            hoods: item.hoods
+            orbits: "item.orbits && item.id in who.attuned"
+            orbiting: "item.orbiting && item.id in who.attuned"
+            ladder: item.ladder
+            throwRange: item.throwRange
+            oils: item.oils
+            spreadRange: item.spreadRange
+            binds: "item.bindDc > 0 || item.bindsHelpless"
+            tool: item.tool
+            lit: item.lit
+            burns: item.burns
+            lights: item.lightsFire
+            coats: item.coats
+            endCost: item.endCost
+            active: item.active
+            ends: "item.endCost != 'none' && (item.active || all.effect.exists(e, e.item == item.id))"
+            charges: "knows ? item.charges : -1"
+            regains: "knows ? item.regainDice * item.regainDie + item.regainFlat : -1"
+            contained: contained
+            doubles: "item.doubles.map(w, w.id)"
+            holdsWeight: item.holdsWeight
+
+  payCost:
+    doc: Pays what using something takes. It fails for a creature that has not got it.
+    params: { who: creature, cost: useCost }
+    returns: { paid: bool }
+    do:
+      - let: { paid: "cost != 'bonus' || who.bonus > 0" }
+      - if: "paid && cost == 'bonus'"
+        then:
+          - call: takeBonus
+            with: { who: who }
+      - if: "cost == 'magic' || cost == 'utilize'"
+        then:
+          - call: takeAction
+            with: { who: who, kind: "cost == 'magic' ? 'magicItem' : 'utilize'" }
+            as: { took: paid }
+          - let: { paid: took }
+
+  attackSpend:
+    doc: One attack of the Attack action, which `parts` says what it may be, or `swap` for what an attack is given up for.
+    params: { who: creature, parts: "list<string>" }
+    returns: { paid: bool }
+    do:
+      - call: payAttack
+        with: { who: who, parts: parts }
+        as: { paid: paid }
+      - if: paid
+        then:
+          - set: { who.grabs: "who.grabs + 1" }
+
+  discard:
+    doc: An item is gone, and whoever held it is told no more of it.
+    params: { item: item }
+    do:
+      - each: owner
+        in: "all.creature.filter(c, c.holds.exists(i, i.id == item.id))"
+        do:
+          - each: still
+            in: "[item]"
+            do:
+              - call: partWith
+                with: { who: owner, item: still }
+      - each: left
+        in: "all.loose.filter(l, l.item.exists(i, i.id == item.id))"
+        do:
+          - destroy: left
+      - each: bound
+        in: "all.creature.filter(c, item.id in c.attuned)"
+        do:
+          - call: endAttunement
+            with: { who: bound, id: item.id }
+      - destroy: item
+
+  give:
+    doc: What an item leaves on a creature, lasting as long as the item says.
+    params: { from: creature, to: creature, item: item, lasts: int }
+    do:
+      - if: "item.imposes == 'none' || !to.immuneToCondition[item.imposes]"
+        then:
+          - create:
+              kind: effect
+              as: left
+              fields:
+                condition: item.imposes
+                source: from
+                item: item.id
+                onRemoval: item.endsOnRemoval
+                onIncapacity: item.endsIncapacitated
+                saveAdvantage: item.saveAdvantage
+                perfumed: item.perfumes
+                timeLeft: lasts
+                potion: "item.category == 'potion'"
+          - link: { rel: affects, from: left, to: to }
+          - if: "item.imposes != 'none'"
+            then:
+              - emit: condition.gained
+                with: { target: to, condition: item.imposes }
+
+  mixPotions:
+    doc: The Potion Miscibility table, rolled by one who drinks a potion while another's effect is on it.
+    params: { drinker: creature }
+    returns: { half: int, forever: bool }
+    do:
+      - let: { half: 2, forever: false, roll: 50 }
+      - if: "drinker.effects.exists(e, e.potion)"
+        then:
+          - roll: { as: rolled, d: 100 }
+          - let: { roll: rolled }
+      # 01: both lose their effects, and explode.
+      - if: "roll == 1"
+        then:
+          - let: { half: 0 }
+          - each: old
+            in: "drinker.effects.filter(e, e.potion)"
+            do:
+              - destroy: old
+          - roll: { as: blast, n: 4, d: 10 }
+          - each: caught
+            in: "all.creature.filter(c, !c.defeated && feetBetween(drinker.pos, drinker.takes, c.pos, c.takes) <= 5)"
+            do:
+              - call: harm
+                with: { by: drinker, target: caught, amount: blast, damageType: "'force'" }
+      # 02 to 08 poison, which the GM chooses, and 09 to 15 nothing: both are lost.
+      - if: "roll >= 2 && roll <= 15"
+        then:
+          - let: { half: 0 }
+          - each: old
+            in: "drinker.effects.filter(e, e.potion)"
+            do:
+              - destroy: old
+      - if: "roll >= 2 && roll <= 8"
+        then:
+          - emit: potion.soured
+            with: { drinker: drinker }
+      # 16 to 25 one is lost, 91 to 99 one doubled, and which of the two is an even chance.
+      - if: "roll >= 16 && roll <= 25"
+        then:
+          - roll: { as: which, d: 2 }
+          - if: "which == 1"
+            then:
+              - let: { half: 0 }
+            else:
+              - each: old
+                in: "drinker.effects.filter(e, e.potion)"
+                do:
+                  - destroy: old
+      - if: "roll >= 26 && roll <= 35"
+        then:
+          - let: { half: 1 }
+          - each: old
+            in: "drinker.effects.filter(e, e.potion && e.timeLeft > 0)"
+            do:
+              - set: { old.timeLeft: "floorDiv(old.timeLeft, 2)" }
+      - if: "roll >= 91 && roll <= 99"
+        then:
+          - let: { half: 4 }
+      # 00: the new one's effect stays.
+      - if: "roll == 100"
+        then:
+          - let: { forever: true }
+
+  activate:
+    doc: What using an item does to whom it is used on, and what it costs the item.
+    params: { user: creature, item: item, target: creature }
+    do:
+      # What it does is read before anything happens that may end it.
+      - let:
+          potion: "item.category == 'potion'"
+          stabilizes: item.stabilizes
+          healDice: item.healDice
+          healDie: item.healDie
+          healFlat: item.healFlat
+          tempDice: item.tempDice
+          tempDie: item.tempDie
+          tempFlat: item.tempFlat
+          removes: item.removes
+          tires: item.exhaustionChange
+      - if: "item.applySeconds > 0"
+        then:
+          - call: passTime
+            with: { seconds: item.applySeconds }
+      - emit: item.used
+        with: { creature: user, item: item.id }
+      # Mixed with another potion still at work, `half` is how many halves of its numbers and time this one has.
+      - let: { half: 2, forever: false }
+      - if: potion
+        then:
+          - call: mixPotions
+            with: { drinker: target }
+            as: { half: half, forever: forever }
+      - if: "stabilizes && half > 0"
+        then:
+          - call: stabilize
+            with: { target: target }
+      - if: "healDice > 0 || healFlat > 0"
+        then:
+          - let: { back: healFlat }
+          - if: "healDice > 0"
+            then:
+              - roll: { as: rolled, n: healDice, d: healDie }
+              - let: { back: "back + (target.healsMax ? healDice * healDie : rolled)" }
+          - call: heal
+            with: { target: target, amount: "floorDiv(back * half, 2)" }
+      - if: "tempDice > 0 || tempFlat > 0"
+        then:
+          - let: { buffer: tempFlat }
+          - if: "tempDice > 0"
+            then:
+              - roll: { as: more, n: tempDice, d: tempDie }
+              - let: { buffer: "buffer + more" }
+          - call: grantTemp
+            with: { creature: target, amount: "floorDiv(buffer * half, 2)" }
+      - each: ended
+        in: "half > 0 ? removes : []"
+        do:
+          - call: liftCondition
+            with: { target: target, condition: ended }
+      - if: "tires > 0 && half > 0"
+        then:
+          - call: exhaust
+            with: { creature: target, levels: tires }
+      - if: "tires < 0 && half > 0"
+        then:
+          - set: { target.exhaustion: "max(0, target.exhaustion + tires)" }
+      - each: still
+        in: "[item]"
+        do:
+          - if: "half > 0 && (still.imposes != 'none' || still.saveAdvantage.size() > 0 || still.perfumes)"
+            then:
+              - call: give
+                with: { from: user, to: target, item: still, lasts: "forever ? 0 : floorDiv(still.lasts * half, 2)" }
+      - each: still
+        in: "[item]"
+        do:
+          - if: "still.durationMax > 0"
+            then:
+              - set: { still.active: true }
+          # One that runs for a time in all is used up when that is, not by being started.
+          - if: "still.recharge != 'none' && still.durationMax == 0"
+            then:
+              - set: { still.used: "still.recharge != 'cooldown'", still.readyIn: "still.recharge == 'cooldown' ? still.cooldown : 0" }
+          - if: "still.chargesMax > 0"
+            then:
+              - call: spendCharges
+                with: { who: user, item: still, count: still.chargeCost }
+            else:
+              - if: still.consumable
+                then:
+                  - call: discard
+                    with: { item: still }
+
+  spendCharges:
+    doc: A creature spends an item's charges, unless a feature of its own saves them, and what spending the last one does.
+    params: { who: creature, item: item, count: int }
+    do:
+      - if: "who.savesCharges && count > 0"
+        then:
+          - emit: charges.spending
+            with: { who: who, item: item, count: count }
+            as: { spent: count }
+          - let: { count: spent }
+      - set: { item.charges: "max(0, item.charges - count)" }
+      - if: "item.charges == 0 && count > 0"
+        then:
+          - if: "item.lastCharge != 'none'"
+            then:
+              - roll: { as: fate, d: 20 }
+              - if: "fate == 1"
+                then:
+                  - if: "item.lastCharge == 'destroyed'"
+                    then:
+                      - call: discard
+                        with: { item: item }
+                    else:
+                      - set: { item.mundane: true }
+            else:
+              # Charges that never come back take the property with them.
+              - if: "item.regainDice == 0 && item.regainFlat == 0"
+                then:
+                  - set: { item.mundane: true }
+
+  spring:
+    doc: What is spread on the ground works on a creature in it, once a turn.
+    params: { creature: creature, patch: patch }
+    do:
+      - if: >-
+          !patch.ladder && !creature.defeated && !creature.riding && !(patch.id in creature.hazarded)
+            && (patch.burning || (!patch.oil && creature.hold == 'ground'))
+        then:
+          - set: { creature.hazarded: "creature.hazarded + [patch.id]" }
+          - if: patch.burning
+            then:
+              - call: harm
+                with: { by: creature, target: creature, amount: patch.harmFlat, damageType: patch.harmType }
+            else:
+              - set: { game.saveAgainst: patch.imposes }
+              - call: savingThrow
+                with: { creature: creature, ability: "'dex'", dc: patch.saveDc }
+                as: { saved: saved }
+              - if: "!saved"
+                then:
+                  - let: { damage: patch.harmFlat }
+                  - if: "patch.harmDice > 0"
+                    then:
+                      - roll: { as: rolled, n: patch.harmDice, d: patch.harmDie }
+                      - let: { damage: "damage + rolled" }
+                  - if: "damage > 0"
+                    then:
+                      - call: harm
+                        with: { by: creature, target: creature, amount: damage, damageType: patch.harmType }
+                  - if: "patch.imposes != 'none'"
+                    then:
+                      - call: impose
+                        with: { target: creature, condition: patch.imposes, source: creature, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }
+                  - if: "patch.halts && !patch.tethers"
+                    then:
+                      - create: { kind: effect, as: stopped, fields: { source: creature, ends: "'sourceTurnStart'", speedBonus: -1000 } }
+                      - link: { rel: affects, from: stopped, to: creature }
+                  - if: patch.tethers
+                    then:
+                      - create:
+                          kind: effect
+                          as: caught
+                          fields:
+                            source: creature
+                            bond: true
+                            speedBonus: -1000
+                            escapeSkill: patch.escapeSkill
+                            escapeDc: patch.escapeDc
+                            escapeDamage: patch.escapeDamage
+                            othersFree: true
+                            item: "patch.lays.size() > 0 ? patch.lays[0].id : ''"
+                      - link: { rel: affects, from: caught, to: creature }
+                      - destroy: patch
+
+  harmItem:
+    doc: >-
+      Damage to an item. It is Immune to Poison and Psychic damage, a magic item other than a potion or scroll has
+      Resistance to all the rest, and an Artifact is not harmed.
+    params: { item: item, amount: int, damageType: damageType }
+    do:
+      - let: { dealt: "damageType in ['poison', 'psychic'] || damageType in item.immuneDamage || item.rarity == 'artifact' ? 0 : max(0, amount)" }
+      - if: "item.rarity != 'mundane' && item.category != 'potion' && item.category != 'scroll'"
+        then:
+          - let: { dealt: "floorDiv(dealt, 2)" }
+      - if: "dealt > 0 && item.extradimensional && damageType == 'piercing'"
+        then:
+          - call: rupture
+            with: { item: item }
+        else:
+          - set: { item.hp: "max(0, item.hp - dealt)" }
+          - if: "item.hp == 0"
+            then:
+              - each: freed
+                in: "all.effect.filter(e, e.bond && e.item == item.id)"
+                do:
+                  - destroy: freed
+              - call: discard
+                with: { item: item }
+
+  rupture:
+    doc: An extradimensional container overloaded or pierced is destroyed, and what was in it is lost.
+    params: { item: item }
+    do:
+      - each: lost
+        in: item.contains
+        do:
+          - destroy: lost
+      - call: discard
+        with: { item: item }
+
+  toolCheck:
+    doc: >-
+      A check with a tool: its ability, the Proficiency Bonus once for the tool or a skill, and Advantage for both.
+    params: { who: creature, tool: toolKind, skills: list<skill>, dc: int }
+    returns: { success: bool }
+    do:
+      - let:
+          skilled: "skills.size() > 0 ? skills.map(s, who.skillProficiency[s]).max() : 0"
+          both: "tool in who.ownTools && skills.exists(s, who.proficiencyHalves[s] >= 2)"
+      - set: { game.tool: string(tool) }
+      - call: d20Test
+        with:
+          roller: who
+          test: "'check'"
+          ability: "tables.toolAbility[tool]"
+          skills: skills
+          bonus: "who.mod[tables.toolAbility[tool]] + (tool in who.ownTools ? max(who.pb, skilled) : skilled)"
+          advantage: both
+          disadvantage: false
+          dc: dc
+        as: { total: total, success: success }
+      - set: { game.tool: "''" }
+      - call: answer
+        with: { creature: who, total: total, dc: dc, success: success }
+
+  bindWith:
+    doc: Ties a creature up with an item, which leaves its holder's hands for as long as it binds.
+    params: { by: creature, item: item, target: creature, legs: bool }
+    do:
+      - create:
+          kind: effect
+          as: tie
+          fields:
+            condition: "((legs && !item.shackles && !item.bindsHelpless) || item.fixed) ? 'restrained' : 'none'"
+            bindsPlanes: item.bindsPlanes
+            burstEvery: item.burstEvery
+            source: by
+            bond: true
+            item: item.id
+            escapeSkill: item.escapeSkill
+            escapeDc: item.escapeDc
+            escapeDamage: item.escapeDamage
+            burstDc: item.burstDc
+            lockDc: item.lockDc
+            othersFree: item.othersFree
+            shackled: item.shackles
+      - link: { rel: affects, from: tie, to: target }
+      - each: owner
+        in: "all.creature.filter(c, c.holds.exists(i, i.id == item.id))"
+        do:
+          - unlink: { rel: holds, from: owner, to: item }
+          - withdraw: { to: owner, report: gear, key: item.id }
+      - if: item.bindsHelpless
+        then:
+          - call: nameOpeners
+            with: { by: by, target: target, tie: tie }
+      - if: "(legs && !item.shackles && !item.bindsHelpless) || item.fixed"
+        then:
+          - emit: condition.gained
+            with: { target: target, condition: "'restrained'" }
+
+  nameOpeners:
+    doc: The user of shackles names, one at a time, who besides itself may take them off.
+    params: { by: creature, target: creature, tie: effect }
+    do:
+      - let: { openers: "[by.id]", open: "by.sees.filter(c, c.id != by.id && c.id != target.id && !c.defeated).map(c, c.id)" }
+      - while: "open.size() > 0"
+        do:
+          - observe: { to: by, report: openers, key: "'openers'", with: { who: open } }
+          - prompt:
+              agent: by
+              offer: [naming]
+              as: { chose: named }
+              default: { named: "''" }
+          - let: { openers: "chose == '' ? openers : openers + [chose]", open: "chose == '' ? [] : open.filter(i, i != chose)" }
+      - withdraw: { to: by, report: openers, key: "'openers'" }
+      - set: { tie.openers: openers }
+
+  untie:
+    doc: A binding ends, and what bound is in the hands of whoever undid it.
+    params: { who: creature, bond: effect }
+    do:
+      - each: still
+        in: "[bond]"
+        do:
+          - each: rope
+            in: "all.item.filter(i, i.id == still.item)"
+            do:
+              - call: takeUp
+                with: { who: who, item: rope }
+      - destroy: bond
+
+intents:
+  takeShot:
+    doc: Become the target of the ranged attack in its place.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: true }
+
+  letShot:
+    doc: Let the attack go where it was aimed.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: false }
+
+  identify:
+    doc: A Short Rest in contact with an item or a weapon, to learn its properties. It is not the rest that attunes.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - if: "actor.holds.exists(i, i.id == item) || actor.wields.exists(w, w.id == item) || actor.dons.exists(a, a.id == item)"
+        then:
+          - let: { idle: "actor.resting == 'none'" }
+          - call: beginRest
+            with: { creature: actor, kind: "'short'" }
+          - if: "idle && actor.resting == 'short'"
+            then:
+              - set: { actor.learning: item }
+
+  taste:
+    doc: A little taste tells what a Potion does.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - if: "actor.holds.exists(i, i.id == item && i.category == 'potion') && !(item in actor.identified)"
+        then:
+          - set: { actor.identified: "actor.identified + [item]" }
+
+  farOff:
+    doc: An item or a weapon it is attuned to is more than 100 feet off, or back within it.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+      away: { type: bool, in: "[false, true]" }
+    effects:
+      - set: { actor.leftBehind: "actor.leftBehind.filter(i, i != item) + (away ? [item] : [])" }
+
+  nock:
+    doc: Fire a magic piece of ammunition it holds, or none.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - set: { actor.nocked: item }
+
+  studyBook:
+    doc: >-
+      Hours spent studying a book. 48 of them within 6 days give its increase, once, and its magic sleeps for a century.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+      hours: { type: int, range: { min: 1, max: 16 } }
+    effects:
+      - each: book
+        in: "actor.holds.filter(i, i.id == item && i.studyGain > 0 && i.dormantFor == 0)"
+        do:
+          - if: "book.studyHours == 0 || book.studiedFor > 518400"
+            then:
+              - set: { book.studyHours: "0", book.studiedFor: "0" }
+          - call: passTime
+            with: { seconds: "hours * 3600" }
+          - each: still
+            in: "[book]"
+            do:
+              - set: { still.studyHours: "still.studyHours + hours" }
+              - if: "still.studyHours >= 48"
+                then:
+                  - set: { "actor.studied[still.studyAbility]": "actor.studied[still.studyAbility] + still.studyGain" }
+                  - set: { still.studyHours: "0", still.dormantFor: "3153600000" }
+
+  awaken:
+    doc: Rolls a sentient item's Intelligence, Wisdom and Charisma, 4d6 dropping the lowest, and its senses.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "all.item.filter(i, i.id == item && i.sentient)"
+        do:
+          - each: trait
+            in: "['int', 'wis', 'cha']"
+            do:
+              - let: { total: 0, least: 7 }
+              - each: die
+                in: "range(4)"
+                do:
+                  - roll: { as: face, d: 6 }
+                  - let: { total: "total + face", least: "min(least, face)" }
+              - set: { "it.mind[trait]": "total - least" }
+          - roll: { as: sight, d: 4 }
+          - set: { it.senses: "sight == 1 ? 30 : sight == 2 ? 60 : 120", it.darkvision: "sight == 4" }
+
+  conflict:
+    doc: >-
+      The bearer has crossed a sentient item: a Charisma save against 12 plus its Charisma modifier, or it makes its
+      demands. What they are is the GM's.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "actor.holds.filter(i, i.id == item && i.sentient)"
+        do:
+          - set: { game.saveMagic: true }
+          - call: savingThrow
+            with: { creature: actor, ability: "'cha'", dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - emit: item.demands
+                with: { creature: actor, item: it.id }
+
+  seize:
+    doc: >-
+      A defied sentient item tries to take control: a Charisma save, or Charmed for 1d12 hours and bound to obey. It
+      can't try again before the next dawn.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "actor.holds.filter(i, i.id == item && i.sentient && !i.seizedSince)"
+        do:
+          - let: { dc: "12 + floorDiv(it.mind['cha'] - 10, 2)" }
+          - set: { it.seizedSince: true }
+          - set: { game.saveAgainst: "'charmed'", game.saveMagic: true }
+          - call: savingThrow
+            with: { creature: actor, ability: "'cha'", dc: dc }
+            as: { saved: saved }
+          - if: "!saved && !actor.immuneToCondition['charmed']"
+            then:
+              - roll: { as: span, d: 12 }
+              - create:
+                  kind: effect
+                  as: grip
+                  fields:
+                    condition: "'charmed'"
+                    source: actor
+                    item: it.id
+                    seized: true
+                    saveDc: dc
+                    timeLeft: "span * 3600"
+              - link: { rel: affects, from: grip, to: actor }
+              - emit: condition.gained
+                with: { target: actor, condition: "'charmed'" }
+
+  strikeThing:
+    doc: An attack with a weapon on an object, whose damage one that maximizes its dice against objects does in full.
+    actor: creature
+    params:
+      weapon: { type: string, in: "['']" }
+      thing: { type: string, in: "['']" }
+    effects:
+      - each: blade
+        in: "actor.wields.filter(w, w.id == weapon)"
+        do:
+          - each: it
+            in: "all.thing.filter(t, t.id == thing)"
+            do:
+              - call: d20Test
+                with:
+                  { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb + (empowered(blade, actor, actor) ? blade.bonus : 0)",
+                    advantage: false, disadvantage: false, dc: it.armorClass }
+                as: { natural: natural, success: success }
+              - if: "natural != 1 && (natural == 20 || success)"
+                then:
+                  - let: { damage: "blade.flat + actor.mod['str'] + (empowered(blade, actor, actor) ? blade.bonus : 0)" }
+                  - if: "blade.dice > 0"
+                    then:
+                      - let: { rolled: "blade.dice * blade.die" }
+                      - if: "!blade.maximizesVsObjects"
+                        then:
+                          - roll: { as: dealt, n: blade.dice, d: blade.die }
+                          - let: { rolled: dealt }
+                      - let: { damage: "damage + rolled" }
+                  - emit: thing.dealing
+                    with: { attacker: actor, ability: "'str'", weapon: blade.id, critical: "natural == 20", damageType: blade.damageType, amount: damage }
+                    as: { full: amount }
+                  - each: still
+                    in: "[it]"
+                    do:
+                      - call: harmThing
+                        with: { thing: still, amount: full, damageType: blade.damageType }
+
+  improvise:
+    doc: >-
+      Attack with a weapon against its design, or an object: 1d4 plus the ability modifier, with no Proficiency Bonus. A
+      ranged weapon swung in melee is one, and a weapon not made to be thrown, thrown to 20 or 60 feet.
+    actor: creature
+    params:
+      weapon: { type: string, in: "['']" }
+      target: { type: string, in: "['']" }
+    effects:
+      - each: blade
+        in: "actor.held.filter(w, w.id == weapon)"
+        do:
+          - each: victim
+            in: "all.creature.filter(c, c.id == target)"
+            do:
+              - let: { thrown: "!atFeet(actor, victim, 5)" }
+              - if: >-
+                  (thrown ? !blade.thrown && !blade.ranged : blade.ranged) && atFeet(actor, victim, 60)
+                    && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)
+                then:
+                  - call: attackSpend
+                    with: { who: actor, parts: "['weapon']" }
+                    as: { paid: paid }
+                  - if: paid
+                    then:
+                      - if: thrown
+                        then:
+                          - call: letGo
+                            with: { from: actor, weapon: blade, at: victim.pos }
+                      - let: { ability: "thrown ? 'dex' : 'str'" }
+                      - call: rollAttack
+                        with:
+                          { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, bonus: "actor.mod[ability]",
+                            ranged: thrown, normalRange: "thrown ? 20 : 5", unwieldy: false, opportunity: false }
+                        as: { hit: hit, critical: critical, edge: edge }
+                      - let: { dealt: 0 }
+                      - if: hit
+                        then:
+                          - roll: { as: rolled, n: "critical ? 2 : 1", d: 4 }
+                          - call: openBlow
+                            with: { target: victim }
+                            as: { opened: opened, held: held, before: before }
+                          - call: tallyHit
+                            with:
+                              { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown,
+                                critical: critical, edge: edge, opportunity: false, damageType: blade.damageType,
+                                amount: "rolled + actor.mod[ability]", more: 0, moreType: blade.damageType }
+                            as: { total: total }
+                          - set: { game.melee: "!thrown", game.critical: critical }
+                          - call: harm
+                            with: { by: actor, target: victim, amount: total, damageType: blade.damageType }
+                            as: { dealt: dealt }
+                          - if: "!victim.defeated"
+                            then:
+                              - emit: blow.landed
+                                with:
+                                  { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ranged: thrown, critical: critical,
+                                    edge: edge, weapon: true, dealt: dealt, dealtMore: 0 }
+                          - call: closeBlow
+                            with: { by: actor, target: victim, opened: opened, held: held, before: before }
+                      - if: actor.followsAttacks
+                        then:
+                          - emit: attack.over
+                            with: { attacker: actor, target: victim, form: "'weapon'", using: blade.id, ability: ability, ranged: thrown, hit: hit, critical: critical, edge: edge, dealt: dealt, dealtMore: 0, opportunity: false }
+
+  tossStone:
+    doc: As a Magic action, toss an Ioun Stone into orbit, where it works. No more than three orbit at once.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbits && !g.fields.orbiting && !g.fields.contained).map(g, g.key) : []"
+    gate: >-
+      !reports.me[0].fields.handless && reports.me[0].fields.magic && (reports.me[0].fields.action > 0 || 'magicItem' in reports.me[0].fields.may)
+        && reports.gear.filter(g, g.fields.orbiting).size() < 3
+    effects:
+      - each: stone
+        in: "targets(item)"
+        do:
+          - call: payCost
+            with: { who: actor, cost: "'magic'" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { stone.orbiting: true }
+      - call: refresh
+        with: { who: actor }
+
+  seizeStones:
+    doc: As a Utilize action, seize and stow any number of the Ioun Stones that orbit it.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.orbiting).map(g, g.key) : []"
+    gate: "!reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
+    effects:
+      - each: stone
+        in: "targets(item)"
+        do:
+          - call: payCost
+            with: { who: actor, cost: "'utilize'" }
+            as: { paid: paid }
+          - if: paid
+            then:
+              - set: { stone.orbiting: false }
+              - call: capHp
+                with: { who: actor }
+      - call: refresh
+        with: { who: actor }
+
+  use:
+    doc: Use an item it holds, on itself or, where the item may be given, on one within 5 feet.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.ready && g.fields.throwRange == 0 && g.fields.spreadRange == 0 && !g.fields.binds && !g.fields.contained).map(g, g.key) : []"
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, (c.key == reports.known[0].fields.self
+              || (reports.gear.exists(g, g.key == item && g.fields.administer) && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))
+            && (!reports.gear.exists(g, g.key == item && g.fields.stabilizes) || (c.fields.down && !c.fields.stable))).map(c, c.key)
+    gate: >-
+      !reports.me[0].fields.crowded && !reports.me[0].fields.handless &&
+      cel.bind(me, reports.me[0].fields,
+        cel.bind(cost, reports.gear.filter(g, g.key == item)[0].fields.cost,
+          cost == 'free' || (cost == 'bonus' ? me.bonus > 0 : (cost != 'magic' || me.magic) && (me.action > 0 || (cost == 'magic' ? 'magicItem' : 'utilize') in me.may))))
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - each: whom
+            in: "targets(target)"
+            do:
+              - if: "thing.ready && usable(actor, thing) && !dulled(whom, thing) && (!thing.command || (actor.canSpeak && !('silenced' in actor.conditions))) && (whom == actor || (thing.administer && atFeet(actor, whom, 5))) && (!thing.stabilizes || whom.dying) && (!thing.perSize || actor.holds.filter(i, i.name == thing.name).size() > max(0, tables.sizeRank[whom.curSize] - tables.sizeRank['medium']))"
+                then:
+                  - call: payCost
+                    with: { who: actor, cost: thing.useCost }
+                    as: { paid: paid }
+                  - if: paid
+                    then:
+                      - let: { extra: "thing.perSize ? max(0, tables.sizeRank[whom.curSize] - tables.sizeRank['medium']) : 0" }
+                      - each: more
+                        in: "actor.holds.filter(i, i.id != thing.id && i.name == thing.name)"
+                        do:
+                          - if: "extra > 0"
+                            then:
+                              - let: { extra: "extra - 1" }
+                              - call: discard
+                                with: { item: more }
+                      - each: still
+                        in: "[thing]"
+                        do:
+                          - call: activate
+                            with: { user: actor, item: still, target: whom }
+      - call: refresh
+        with: { who: actor }
+
+  endEffect:
+    doc: End what an item it holds is doing, early.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.ends && (g.fields.endCost != 'bonus' || reports.me[0].fields.bonus > 0)).map(g, g.key) : []"
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - if: "thing.active || all.effect.exists(e, e.item == thing.id)"
+            then:
+              - call: payCost
+                with: { who: actor, cost: thing.endCost }
+                as: { paid: paid }
+              - if: paid
+                then:
+                  - set: { thing.active: false }
+                  - each: over
+                    in: "all.effect.filter(e, e.item == thing.id)"
+                    do:
+                      - destroy: over
+      - call: refresh
+        with: { who: actor }
+
+  throwItem:
+    doc: >-
+      Throw an item in place of an attack. Its target saves against 8 plus the thrower's Dexterity modifier and
+      Proficiency Bonus. All but Oil is thrown at one it can see.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.throwRange > 0 && !g.fields.contained).map(g, g.key) : []"
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && (c.fields.seen || reports.gear.exists(g, g.key == item && g.fields.oils))
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= reports.gear.filter(g, g.key == item)[0].fields.throwRange).map(c, c.key)
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - if: "atFeet(actor, victim, thing.throwRange) && (thing.oils || sees(actor, victim)) && clearLine(actor.pos, actor.takes, victim.pos, victim.takes)"
+                then:
+                  # What it does is read before anything happens that may end it.
+                  - let:
+                      net: thing.restrains
+                      imposes: thing.imposes
+                      dice: thing.harmDice
+                      die: thing.harmDie
+                      flat: thing.harmFlat
+                      harmType: thing.harmType
+                      harms: "thing.harmsTypes.size() == 0 || victim.ownCreatureType in thing.harmsTypes"
+                      ignites: thing.ignites
+                      oils: thing.oils
+                  - call: attackSpend
+                    with: { who: actor, parts: "['swap']" }
+                    as: { paid: paid }
+                  - if: paid
+                    then:
+                      - let: { saved: "net && tables.sizeRank[victim.curSize] >= tables.sizeRank['huge']" }
+                      - if: "!saved"
+                        then:
+                          - set: { game.saveAgainst: "net ? 'restrained' : imposes", game.saveBy: actor.id }
+                          - call: shelter
+                            with: { from: actor.pos, side: actor.takes, target: victim }
+                          - call: savingThrow
+                            with: { creature: victim, ability: "'dex'", dc: "8 + actor.mod['dex'] + actor.pb" }
+                            as: { saved: saved }
+                          - set: { game.saveCover: 0 }
+                      - if: "!saved"
+                        then:
+                          - if: "(dice > 0 || flat > 0) && harms"
+                            then:
+                              - let: { damage: flat }
+                              - if: "dice > 0"
+                                then:
+                                  - roll: { as: rolled, n: dice, d: die }
+                                  - let: { damage: "damage + rolled" }
+                              - call: harm
+                                with: { by: actor, target: victim, amount: damage, damageType: harmType }
+                          - if: "ignites && !victim.burning && !victim.defeated"
+                            then:
+                              - create: { kind: effect, as: flame, fields: { source: actor, hazard: "'burning'" } }
+                              - link: { rel: affects, from: flame, to: victim }
+                          - if: oils
+                            then:
+                              - create: { kind: effect, as: slick, fields: { source: actor, oiled: true, timeLeft: 60 } }
+                              - link: { rel: affects, from: slick, to: victim }
+                      # A net stays on what it holds, and lies where it missed.
+                      - if: "net && !saved"
+                        then:
+                          - each: still
+                            in: "[thing]"
+                            do:
+                              - call: bindWith
+                                with: { by: actor, item: still, target: victim, legs: true }
+                        else:
+                          - each: still
+                            in: "[thing]"
+                            do:
+                              - if: "still.consumable"
+                                then:
+                                  - call: discard
+                                    with: { item: still }
+                                else:
+                                  - call: letGoItem
+                                    with: { from: actor, item: still, at: victim.pos }
+      - call: refresh
+        with: { who: actor }
+
+  throwAtThing:
+    doc: >-
+      Ruled by the GM. Throw an item at an object within its range in place of an attack. An object fails the save.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.throwRange > 0 && !g.fields.contained).map(g, g.key) : []"
+      thing: { type: string, in: "['']" }
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.attacksLeft > 0 || reports.me[0].fields.action > 0 || 'attack' in reports.me[0].fields.may || 'swap' in reports.me[0].fields.left)"
+    effects:
+      - each: flask
+        in: "targets(item)"
+        do:
+          - each: object
+            in: "all.thing.filter(t, t.id == thing)"
+            do:
+              # One with no cell of its own is within range as the GM says.
+              - if: "object.lies.size() == 0 || object.lies.exists(c, feetBetween(actor.pos, actor.takes, c, 1) <= flask.throwRange)"
+                then:
+                  - let:
+                      damage: flask.harmFlat
+                      dice: flask.harmDice
+                      die: flask.harmDie
+                      harmType: flask.harmType
+                      harms: "flask.harmsTypes.size() == 0"
+                      ignites: flask.ignites
+                      oils: flask.oils
+                  - call: attackSpend
+                    with: { who: actor, parts: "['swap']" }
+                    as: { paid: paid }
+                  - if: paid
+                    then:
+                      - if: "dice > 0"
+                        then:
+                          - roll: { as: rolled, n: dice, d: die }
+                          - let: { damage: "damage + rolled" }
+                      - each: struck
+                        in: "[object]"
+                        do:
+                          - if: oils
+                            then:
+                              - set: { struck.oiled: 60 }
+                          - if: "ignites && struck.flammable"
+                            then:
+                              - set: { struck.burning: true }
+                          - if: "damage > 0 && harms"
+                            then:
+                              - call: harmThing
+                                with: { thing: struck, amount: damage, damageType: harmType }
+                      - each: spent
+                        in: "[flask]"
+                        do:
+                          - if: spent.consumable
+                            then:
+                              - call: discard
+                                with: { item: spent }
+      - call: refresh
+        with: { who: actor }
+
+  spread:
+    doc: Spread or set what it holds over squares near it, as a Utilize action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.spreadRange > 0 && !g.fields.contained).map(g, g.key) : []"
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields, cel.bind(far, reports.gear.filter(g, g.key == item)[0].fields.spreadRange,
+            cellsWithin(me.pos, far + (me.takes - 1) * 5).filter(p, fits(p, 1, false) && rests(p, 1)
+              && feetBetween(me.pos, me.takes, p, 1) <= far && clearLine(me.pos, me.takes, p, 1))))
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - if: "mayAct(actor, 'utilize') && feetBetween(actor.pos, actor.takes, at, 1) <= thing.spreadRange"
+            then:
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
+              - create:
+                  kind: patch
+                  as: laid
+                  fields:
+                    cells: "(thing.spreadWidth == 2 ? [at, at.offset(1, 0, 0), at.offset(0, 1, 0), at.offset(1, 1, 0)] : [at]).filter(c, fits(c, 1, false) && rests(c, 1))"
+                    saveDc: thing.spreadDc
+                    harmDice: "thing.oils ? 0 : thing.harmDice"
+                    harmDie: thing.harmDie
+                    harmFlat: "thing.oils ? 5 : thing.harmFlat"
+                    harmType: "thing.oils ? 'fire' : thing.harmType"
+                    imposes: thing.imposes
+                    halts: thing.halts
+                    tethers: thing.tethers
+                    escapeDc: thing.escapeDc
+                    escapeSkill: thing.escapeSkill
+                    escapeDamage: thing.escapeDamage
+                    oil: thing.oils
+              - link: { rel: lays, from: laid, to: thing }
+              - unlink: { rel: holds, from: actor, to: thing }
+              - withdraw: { to: actor, report: gear, key: thing.id }
+      - call: refresh
+        with: { who: actor }
+
+  bind:
+    doc: >-
+      Bind a Grappled, Incapacitated or Restrained creature within 5 feet, as a Utilize action. What goes on the helpless
+      with no check needs one that is Incapacitated.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.binds && !g.fields.contained).map(g, g.key) : []"
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key != reports.known[0].fields.self
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5).map(c, c.key)
+      legs: { type: bool, in: "[false, true]" }
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - each: victim
+            in: "targets(target)"
+            do:
+              - if: >-
+                  mayAct(actor, 'utilize') && atFeet(actor, victim, 5)
+                    && (victim.incapacitated || (!thing.bindsHelpless && ('grappled' in victim.conditions || victim.restrained)))
+                    && tables.sizeRank[victim.curSize] <= tables.sizeRank[thing.bindsUpTo]
+                    && tables.sizeRank[victim.curSize] >= tables.sizeRank[thing.bindsFrom]
+                then:
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
+                  - let: { on: true }
+                  - if: "!thing.bindsHelpless"
+                    then:
+                      - call: abilityTest
+                        with: { creature: actor, ability: "tables.skillAbility[thing.bindSkill]", skills: "[thing.bindSkill]", dc: thing.bindDc, advantage: false, disadvantage: false }
+                        as: { success: success }
+                      - let: { on: success }
+                  - if: on
+                    then:
+                      - each: still
+                        in: "[thing]"
+                        do:
+                          - call: bindWith
+                            with: { by: actor, item: still, target: victim, legs: legs }
+      - call: refresh
+        with: { who: actor }
+
+  escape:
+    doc: An action and a check to free itself, or one within 5 feet, from what binds.
+    actor: creature
+    params:
+      who:
+        type: string
+        contact: bound
+        in: >-
+          reports.me[0].fields.able ? reports.bound.filter(b, (b.key == reports.known[0].fields.self && b.fields.escapable)
+            || (b.fields.others && reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may)"
+    effects:
+      - each: caught
+        in: "targets(who)"
+        do:
+          - if: "mayAct(actor, 'other') && (caught == actor || atFeet(actor, caught, 5))"
+            then:
+              - let: { done: false }
+              - each: tie
+                in: "caught.effects.filter(e, e.bond && e.escapeDc > 0 && (caught == actor || e.othersFree))"
+                do:
+                  - if: "!done"
+                    then:
+                      - let: { done: true, hurts: tie.escapeDamage, by: "tie.escapeEither && actor.skillBonus['acrobatics'] > actor.skillBonus[tie.escapeSkill] ? 'acrobatics' : tie.escapeSkill" }
+                      - call: takeAction
+                        with: { who: actor, kind: "'other'" }
+                      - call: abilityTest
+                        with: { creature: actor, ability: "tables.skillAbility[by]", skills: "[by]", dc: tie.escapeDc, advantage: false, disadvantage: false }
+                        as: { success: success }
+                      - if: success
+                        then:
+                          - call: untie
+                            with: { who: actor, bond: tie }
+                        else:
+                          - if: "hurts > 0"
+                            then:
+                              - call: harm
+                                with: { by: caught, target: caught, amount: hurts, damageType: "'piercing'" }
+      - call: refresh
+        with: { who: actor }
+
+  unshackle:
+    doc: "A Utilize action to take off shackles it put on, or was named for by the one who did, from a creature within 5 feet."
+    actor: creature
+    params:
+      who:
+        type: string
+        contact: bound
+        in: >-
+          reports.me[0].fields.able ? reports.bound.filter(b, b.fields.opens && reports.contact.exists(c, c.key == b.key
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5)).map(b, b.key) : []
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
+    effects:
+      - each: caught
+        in: "targets(who).filter(c, atFeet(actor, c, 5))"
+        do:
+          - call: takeAction
+            with: { who: actor, kind: "'utilize'" }
+          - each: tie
+            in: "caught.effects.filter(e, e.bond && actor.id in e.openers)"
+            do:
+              - call: untie
+                with: { who: actor, bond: tie }
+      - call: refresh
+        with: { who: actor }
+
+  nameKeeper:
+    doc: Name one more creature that may take the shackles off.
+    actor: creature
+    returns: { named: string }
+    params:
+      target: { type: string, contact: contact, in: "reports.openers[0].fields.who" }
+    effects:
+      - let: { named: target }
+
+  nameNoMore:
+    doc: Nobody else may take them off.
+    actor: creature
+    returns: { named: string }
+    effects:
+      - let: { named: "''" }
+
+  burst:
+    doc: An action and a Strength (Athletics) check to break what binds it, which destroys it.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'other' in reports.me[0].fields.may) && reports.bound.exists(b, b.key == reports.known[0].fields.self && b.fields.burstable)"
+    effects:
+      - let: { done: false }
+      - each: tie
+        in: "actor.effects.filter(e, e.bond && e.burstDc > 0 && game.time >= e.burstAfter)"
+        do:
+          - if: "!done && mayAct(actor, 'other')"
+            then:
+              - let: { done: true }
+              - call: takeAction
+                with: { who: actor, kind: "'other'" }
+              - call: abilityTest
+                with: { creature: actor, ability: "'str'", skills: "['athletics']", dc: tie.burstDc, advantage: false, disadvantage: false }
+                as: { success: success }
+              - if: success
+                then:
+                  - each: still
+                    in: "[tie]"
+                    do:
+                      - each: rope
+                        in: "all.item.filter(i, i.id == still.item)"
+                        do:
+                          - destroy: rope
+                  - destroy: tie
+                else:
+                  - each: still
+                    in: "[tie]"
+                    do:
+                      - set: { still.burstAfter: "still.burstEvery > 0 ? game.time + still.burstEvery : 0" }
+      - call: refresh
+        with: { who: actor }
+
+  pickBond:
+    doc: "Open the lock of what binds a creature, without the key, with Thieves' Tools."
+    actor: creature
+    params:
+      who:
+        type: string
+        contact: bound
+        in: >-
+          reports.me[0].fields.able && reports.gear.exists(g, g.fields.tool == 'thieves') ? reports.bound.filter(b, b.fields.lockable
+            && (b.key == reports.known[0].fields.self || reports.contact.exists(c, c.key == b.key && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5))).map(b, b.key) : []
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)"
+    effects:
+      - each: caught
+        in: "targets(who)"
+        do:
+          - let: { done: false }
+          - each: tie
+            in: "caught.effects.filter(e, e.bond && e.lockDc > 0)"
+            do:
+              - if: "!done && mayAct(actor, 'utilize') && actor.holds.exists(i, i.tool == 'thieves')"
+                then:
+                  - let: { done: true }
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
+                  - call: toolCheck
+                    with: { who: actor, tool: "'thieves'", skills: "['sleightOfHand']", dc: tie.lockDc }
+                    as: { success: success }
+                  - if: success
+                    then:
+                      - call: untie
+                        with: { who: actor, bond: tie }
+      - call: refresh
+        with: { who: actor }
+
+  attackItem:
+    doc: An attack roll against an item as an object, and its damage.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+      amount: { type: int, range: { min: 0, max: 1000 } }
+      damageType:
+        type: damageType
+        in: "['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'force', 'radiant', 'acid', 'lightning', 'necrotic', 'poison', 'psychic', 'thunder']"
+    effects:
+      - each: it
+        in: "all.item.filter(i, i.id == item)"
+        do:
+          - call: d20Test
+            with:
+              { roller: actor, test: "'attack'", ability: "'str'", skills: "[]", bonus: "actor.mod['str'] + actor.pb",
+                advantage: false, disadvantage: false, dc: it.ac }
+            as: { natural: natural, success: success }
+          - if: "natural != 1 && (natural == 20 || success)"
+            then:
+              - emit: thing.dealing
+                with: { attacker: actor, ability: "'str'", weapon: "''", critical: "natural == 20", damageType: damageType, amount: amount }
+                as: { dealt: amount }
+              - each: still
+                in: "[it]"
+                do:
+                  - call: harmItem
+                    with: { item: still, amount: dealt, damageType: damageType }
+
+  utilize:
+    doc: One task with a tool or piece of gear it holds, as a Utilize action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.tool != 'none' && !g.fields.contained).map(g, g.key) : []"
+      task:
+        type: toolTask
+        in: >-
+          cel.bind(tool, reports.gear.filter(g, g.key == item)[0].fields.tool,
+            tool == 'alchemists' ? ['identifySubstance', 'startFire'] : tool == 'brewers' ? ['detectPoisonedDrink', 'identifyAlcohol']
+            : tool == 'calligraphers' ? ['flourishWriting'] : tool == 'carpenters' ? ['sealDoor', 'pryOpen'] : tool == 'cartographers' ? ['draftMap']
+            : tool == 'cobblers' ? ['modifyFootwear'] : tool == 'cooks' ? ['improveFood', 'detectBadFood'] : tool == 'glassblowers' ? ['readGlass']
+            : tool == 'jewelers' ? ['appraiseGem'] : tool == 'leatherworkers' ? ['decorateLeather'] : tool == 'masons' ? ['chiselStone']
+            : tool == 'painters' ? ['paintImage'] : tool == 'potters' ? ['readCeramic'] : tool == 'smiths' ? ['pryOpen']
+            : tool == 'tinkers' ? ['assembleScrap'] : tool == 'weavers' ? ['mendClothing', 'sewDesign'] : tool == 'woodcarvers' ? ['carveWood']
+            : tool == 'disguise' ? ['applyMakeup'] : tool == 'forgery' ? ['mimicWriting', 'duplicateSeal']
+            : tool in ['dice', 'dragonchess', 'playingCards', 'threeDragonAnte'] ? ['spotCheating', 'winGame']
+            : tool == 'herbalism' ? ['identifyPlant']
+            : tool in ['bagpipes', 'drum', 'dulcimer', 'flute', 'horn', 'lute', 'lyre', 'panFlute', 'shawm', 'viol'] ? ['playTune', 'improviseSong']
+            : tool == 'navigators' ? ['plotCourse', 'stargaze'] : tool == 'poisoners' ? ['detectPoisonedObject']
+            : tool == 'thieves' ? ['pickLock', 'disarmTrap'] : tool == 'rope' ? ['knotRope'] : tool == 'grapplingHook' ? ['throwHook']
+            : tool == 'string' ? ['knotString'] : tool == 'spikes' ? ['hammerSpike'] : tool == 'shovel' ? ['digHole']
+            : tool == 'bell' ? ['ringBell'] : ['blowWhistle'])
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key == reports.known[0].fields.self
+            || (task == 'modifyFootwear' && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5)).map(c, c.key)
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - each: whom
+            in: "targets(target)"
+            do:
+              - if: "mayAct(actor, 'utilize')"
+                then:
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
+                  - let: { success: true, sounds: thing.soundFeet }
+                  - if: "tables.taskDc[task] > 0"
+                    then:
+                      - call: toolCheck
+                        with: { who: actor, tool: thing.tool, skills: "taskSkills(task)", dc: "tables.taskDc[task]" }
+                        as: { success: success }
+                  - if: "tables.taskSeconds[task] > 0"
+                    then:
+                      - call: passTime
+                        with: { seconds: "tables.taskSeconds[task]" }
+                  - if: "success && task == 'modifyFootwear'"
+                    then:
+                      - create: { kind: effect, as: spring, fields: { source: actor, helps: "['acrobatics']" } }
+                      - link: { rel: affects, from: spring, to: whom }
+                  - if: "sounds > 0"
+                    then:
+                      - emit: sound.made
+                        with:
+                          creature: actor
+                          feet: sounds
+                          heard: "all.creature.filter(c, c.id != actor.id && !c.deafened && !c.unconscious && atFeet(c, actor, sounds)).map(c, c.id)"
+                  - emit: task.done
+                    with: { creature: actor, task: task, success: success }
+      - call: refresh
+        with: { who: actor }
+
+  hood:
+    doc: Lower a Hooded Lantern's hood to Dim Light in 5 feet, or raise it, as a Bonus Action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 ? reports.gear.filter(g, g.fields.hoods && g.fields.lit).map(g, g.key) : []"
+    effects:
+      - each: lamp
+        in: "targets(item)"
+        do:
+          - if: "actor.bonus > 0"
+            then:
+              - call: takeBonus
+                with: { who: actor }
+              - set: { lamp.hooded: "!lamp.hooded" }
+      - call: refresh
+        with: { who: actor }
+
+  aimLantern:
+    doc: Point a lit lantern that sheds a Cone another way.
+    actor: creature
+    params:
+      way:
+        type: cell
+        in: "reports.gear.exists(g, g.fields.cone && g.fields.lit) ? cellsWithin(reports.me[0].fields.pos, 5).filter(p, p != reports.me[0].fields.pos) : []"
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless && reports.me[0].fields.able"
+    effects:
+      - set: { actor.beamX: "way.x - actor.pos.x", actor.beamY: "way.y - actor.pos.y", actor.beamZ: "way.z - actor.pos.z" }
+      - call: refresh
+        with: { who: actor }
+
+  light:
+    doc: Light what burns, with a tinderbox, as a Bonus Action.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.gear.exists(g, g.fields.lights) ? reports.gear.filter(g, g.fields.burns && !g.fields.lit).map(g, g.key) : []"
+    effects:
+      - each: flame
+        in: "targets(item)"
+        do:
+          - if: "actor.bonus > 0 && flame.burnSeconds > 0 && actor.holds.exists(i, i.lightsFire)"
+            then:
+              - call: takeBonus
+                with: { who: actor }
+              - set: { flame.lit: true }
+      - call: refresh
+        with: { who: actor }
+
+  putOut:
+    doc: Put out what burns, as a Utilize action. What is left of it burns when lit again.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.lit).map(g, g.key) : []"
+    effects:
+      - each: flame
+        in: "targets(item)"
+        do:
+          - if: "mayAct(actor, 'utilize')"
+            then:
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
+              - set: { flame.lit: false }
+      - call: refresh
+        with: { who: actor }
+
+  dropItem:
+    doc: >-
+      Let a weapon or an item fall where it stands, as the turn's free interaction or a Utilize action. A lit light goes on
+      shining there.
+    actor: creature
+    params:
+      item: { type: string, in: "reports.me[0].fields.able ? handing() : []" }
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
+    effects:
+      - call: handOver
+        with: { who: actor, thing: item }
+        as: { weapon: weapon, goods: item }
+      - each: blade
+        in: weapon
+        do:
+          - call: letGo
+            with: { from: actor, weapon: blade, at: actor.pos }
+      - each: it
+        in: goods
+        do:
+          - call: letGoItem
+            with: { from: actor, item: it, at: actor.pos }
+      - call: refresh
+        with: { who: actor }
+
+  giveItem:
+    doc: >-
+      Hold a weapon or an item out to a creature within 5 feet, as the turn's free interaction or a Utilize action. It is
+      the other's if it takes it, which needs a free hand.
+    actor: creature
+    params:
+      item: { type: string, in: "reports.me[0].fields.able ? handing() : []" }
+      target:
+        type: string
+        contact: contact
+        in: >-
+          reports.contact.filter(c, c.key != reports.known[0].fields.self && c.fields.seen && c.fields.able
+            && feetBetween(c.fields.pos, c.fields.takes, reports.me[0].fields.pos, reports.me[0].fields.takes) <= 5).map(c, c.key)
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless && mayHand(item)"
+    effects:
+      - call: handOver
+        with: { who: actor, thing: item }
+        as: { weapon: weapon, goods: item }
+      - each: other
+        in: "targets(target)"
+        do:
+          - let: { heavy: "(weapon.map(w, w.weight) + goods.map(i, i.heft)).sum()" }
+          - call: refresh
+            with: { who: other }
+          - observe:
+              to: other
+              report: offered
+              key: "'offered'"
+              with:
+                from: actor.id
+                name: "weapon.size() > 0 ? weapon[0].name : thingName(other, goods[0])"
+                category: "weapon.size() > 0 ? 'weapon' : string(goods[0].category)"
+                weight: heavy
+          - each: it
+            in: "goods.filter(i, thingName(other, i) != '' && !(i.id in other.shown))"
+            do:
+              - set: { other.shown: "other.shown + [it.id]" }
+          - prompt:
+              agent: other
+              offer: [handed]
+              as: { took: take }
+              default: { take: false }
+          - withdraw: { to: other, report: offered, key: "'offered'" }
+          - if: took
+            then:
+              - each: blade
+                in: weapon
+                do:
+                  - call: giveUp
+                    with: { who: actor, weapon: blade }
+                  - call: takeInHand
+                    with: { who: other, weapon: blade }
+              - each: it
+                in: goods
+                do:
+                  - call: partWith
+                    with: { who: actor, item: it }
+                  - call: takeUp
+                    with: { who: other, item: it }
+              - call: refresh
+                with: { who: other }
+      - call: refresh
+        with: { who: actor }
+
+  acceptItem:
+    doc: Take what is held out into a free hand, if it can carry it.
+    actor: creature
+    returns: { take: bool }
+    gate: >-
+      cel.bind(me, reports.me[0].fields, me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+        && reports.offered.exists(o, o.fields.weight <= me.room))
+    effects:
+      - let: { take: true }
+
+  declineItem:
+    doc: Leave what is held out with its holder.
+    actor: creature
+    returns: { take: bool }
+    effects:
+      - let: { take: false }
+
+  takeFrom:
+    doc: >-
+      Take a weapon or an item from the body of a dead or Unconscious creature within 5 feet, into a free hand, as the turn's
+      free interaction or a Utilize action.
+    actor: creature
+    params:
+      item: { type: string, in: "reports.spoils.map(s, s.key)" }
+    gate: >-
+      cel.bind(me, reports.me[0].fields,
+        !me.crowded && me.able && !me.shaped && !me.handless && me.hands + (me.shield ? 1 : 0) < 2
+          && reports.spoils.exists(s, s.key == item && s.fields.weight <= me.room
+            && ((s.fields.category == 'weapon' ? me.grabs > 0 : !me.handled) || me.action > 0 || 'utilize' in me.may)))
+    effects:
+      - each: body
+        in: "all.creature.filter(c, lootable(c) && atFeet(c, actor, 5) && item.startsWith(c.id + '/'))"
+        do:
+          - each: blade
+            in: "body.wields.filter(w, body.id + '/' + w.id == item)"
+            do:
+              - call: interact
+                with: { who: actor }
+              - call: giveUp
+                with: { who: body, weapon: blade }
+              - call: takeInHand
+                with: { who: actor, weapon: blade }
+          - each: thing
+            in: "body.holds.filter(i, body.id + '/' + i.id == item)"
+            do:
+              - call: handle
+                with: { who: actor }
+              - call: partWith
+                with: { who: body, item: thing }
+              - call: takeUp
+                with: { who: actor, item: thing }
+      - call: refresh
+        with: { who: actor }
+
+  coat:
+    doc: Coat a weapon, or three pieces of ammunition, as a Bonus Action.
+    actor: creature
+    gate: "!reports.me[0].fields.shaped && !reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 ? reports.gear.filter(g, g.fields.coats && !g.fields.contained).map(g, g.key) : []"
+      on: { type: string, in: "reports.known[0].fields.weapons + ['arrow', 'bolt', 'bullet', 'needle']" }
+    effects:
+      - each: vial
+        in: "targets(item)"
+        do:
+          - if: "actor.bonus > 0"
+            then:
+              - call: takeBonus
+                with: { who: actor }
+              - create:
+                  kind: effect
+                  as: venom
+                  fields:
+                    source: actor
+                    coats: on
+                    poisonDie: vial.coatDie
+                    shots: "on in ['arrow', 'bolt', 'bullet', 'needle'] ? vial.coatShots : 1"
+                    timeLeft: vial.coatLasts
+              - link: { rel: affects, from: venom, to: actor }
+              - call: discard
+                with: { item: vial }
+      - call: refresh
+        with: { who: actor }
+
+  # What the GM, or a rule with no action of its own, does with equipment. Nothing schedules them.
+  shutIn:
+    doc: The creature is shut inside a closed space, whose air those in it share.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: vault
+        in: "all.item.filter(i, i.id == item && i.airMax >= 0 && !i.shuts.exists(c, c.id == actor.id))"
+        do:
+          - link: { rel: shuts, from: vault, to: actor }
+
+  letOut:
+    doc: The creature gets out, and breathes. An emptied space fills with fresh air.
+    actor: creature
+    effects:
+      - each: vault
+        in: "all.item.filter(i, i.shuts.exists(c, c.id == actor.id))"
+        do:
+          - unlink: { rel: shuts, from: vault, to: actor }
+          - if: "vault.shuts.size() == 0"
+            then:
+              - set: { vault.air: vault.airMax }
+      - set: { actor.choking: false, actor.breathLeft: "-1" }
+
+  wearItem:
+    doc: Put an item on as it is meant to be worn.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - each: it
+        in: "actor.holds.filter(i, i.id == item)"
+        do:
+          - if: "it.slot == 'none' || it.slot == 'ring' || !actor.holds.exists(j, j.id != it.id && j.slot == it.slot && !(j.id in actor.doffed))"
+            then:
+              - set: { actor.doffed: "actor.doffed.filter(i, i != it.id)" }
+
+  removeItem:
+    doc: Take an item off, or stow it.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+    effects:
+      - if: "actor.holds.exists(i, i.id == item) && !(item in actor.doffed)"
+        then:
+          - set: { actor.doffed: "actor.doffed + [item]" }
+          - call: capHp
+            with: { who: actor }
+          - each: running
+            in: "actor.holds.filter(i, i.id == item && i.active)"
+            do:
+              - set: { running.active: false }
+          - each: over
+            in: "all.effect.filter(e, e.item == item && e.onRemoval)"
+            do:
+              - destroy: over
+
+  dawn:
+    doc: The GM has the next dawn come, before a day or a Long Rest has brought it.
+    actor: creature
+    effects:
+      - call: breakDawn
+        with: { at: game.time }
+
+  commandWeapon:
+    doc: A Bonus Action starts the magic of a weapon in hand, or ends it, for one attuned to it.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.bonus > 0"
+    params:
+      weapon: { type: weapon, in: "all.weapon.filter(w, w.id in reports.me[0].fields.commandable)" }
+    effects:
+      - if: "actor.bonus > 0 && weapon.command && actor.held.exists(w, w.id == weapon.id) && weapon.id in actor.attuned"
+        then:
+          - let: { on: "!(weapon.id in actor.ablaze)" }
+          - call: takeBonus
+            with: { who: actor }
+          - set:
+              actor.ablaze: "on ? actor.ablaze + [weapon.id] : actor.ablaze.filter(i, i != weapon.id)"
+              actor.sunSpread: "weapon.sunlight ? 0 : actor.sunSpread"
+      - call: refresh
+        with: { who: actor }
+
+  tuneBlade:
+    doc: A Magic action widens or narrows a blade of sunlight's light by 5 feet, from 10 to 30.
+    actor: creature
+    gate: "!reports.me[0].fields.crowded && reports.me[0].fields.able && reports.me[0].fields.magic && reports.me[0].fields.action > 0 && reports.me[0].fields.lit.size() > 0"
+    params:
+      feet: { type: int, in: "[-5, 5].filter(f, reports.me[0].fields.spread + f >= -5 && reports.me[0].fields.spread + f <= 15)" }
+    effects:
+      - if: "actor.action > 0 && actor.lamps.exists(w, w.sunlight)"
+        then:
+          - set: { actor.action: "actor.action - 1", actor.sunSpread: "max(-5, min(15, actor.sunSpread + feet))" }
+      - call: refresh
+        with: { who: actor }
+
+  kindle:
+    doc: >-
+      Light something that is not exposed fuel: a minute with a tinderbox, or about five with a magnifying glass in bright
+      sunlight.
+    actor: creature
+    params:
+      seconds: { type: int, range: { min: 60, max: 300, step: 240 } }
+    effects:
+      - if: "seconds == 300 ? actor.holds.exists(i, i.focusesSunlight) : actor.holds.exists(i, i.lightsFire)"
+        then:
+          - call: passTime
+            with: { seconds: seconds }
+
+  refuel:
+    doc: Fill a lamp or lantern with a flask of oil.
+    actor: creature
+    params:
+      lamp: { type: string, in: "['']" }
+      oil: { type: string, in: "['']" }
+    effects:
+      - each: flask
+        in: "actor.holds.filter(i, i.id == oil && i.fuel)"
+        do:
+          - each: flame
+            in: "actor.holds.filter(i, i.id == lamp && i.usesOil)"
+            do:
+              - set: { flame.burnSeconds: 21600 }
+              - call: discard
+                with: { item: flask }
+
+  lightGround:
+    doc: Set oil on the ground alight. It burns until the end of the turn 2 rounds on.
+    actor: creature
+    params:
+      at: { type: cell, in: "[]" }
+    effects:
+      - each: spot
+        in: "all.patch.filter(p, p.oil && at in p.cells)"
+        do:
+          - set: { spot.burning: true, spot.expiresAt: "game.time + 12" }
+
+  recoverSpread:
+    doc: Ten minutes gather up what was spread or set.
+    actor: creature
+    params:
+      at: { type: cell, in: "[]" }
+    effects:
+      - each: spot
+        in: "all.patch.filter(p, !p.oil && !p.ladder && at in p.cells)"
+        do:
+          - call: passTime
+            with: { seconds: 600 }
+          - each: thing
+            in: spot.lays
+            do:
+              - call: takeUp
+                with: { who: actor, item: thing }
+          - destroy: spot
+
+  anchor:
+    doc: >-
+      Rope itself to where it is with a Climber's Kit, as a Utilize action, where there is ground or something to hold.
+      It can then neither move nor fall more than 25 feet from there.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.anchors && !g.fields.contained).map(g, g.key) : []"
+    gate:
+      - >-
+        !reports.me[0].fields.crowded && !reports.me[0].fields.handless && reports.me[0].fields.riding == ''
+          && cel.bind(g, reports.gait.filter(g, g.key == 'self')[0].fields,
+            g.anchor.size() == 0 && (rests(g.pos, reports.me[0].fields.takes) || gripAt(g.pos, reports.me[0].fields.takes, g.spider) != ''))
+    effects:
+      - call: takeAction
+        with: { who: actor, kind: "'utilize'" }
+      - set: { actor.anchor: "[actor.pos]" }
+      - call: refresh
+        with: { who: actor }
+
+  unanchor:
+    doc: Undo its anchor, as a Bonus Action.
+    actor: creature
+    gate: >-
+      !reports.me[0].fields.crowded && !reports.me[0].fields.handless && reports.me[0].fields.able && reports.me[0].fields.bonus > 0
+        && reports.gait.filter(g, g.key == 'self')[0].fields.anchor.size() > 0
+    effects:
+      - call: takeBonus
+        with: { who: actor }
+      - set: { actor.anchor: "[]" }
+      # What the rope alone held up falls.
+      - call: settle
+      - call: refresh
+        with: { who: actor }
+
+  raiseLadder:
+    doc: >-
+      Stand a ladder it holds on the ground within 5 feet, as a Utilize action. It fills 10 feet upward, and going up or
+      down it takes climbing.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: "reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may) ? reports.gear.filter(g, g.fields.ladder && !g.fields.contained).map(g, g.key) : []"
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields, cellsWithin(me.pos, me.takes * 5).filter(p,
+            rests(p, 1) && terrainIs(p, 'open') && terrainIs(p.offset(0, 0, 1), 'open')
+              && feetBetween(me.pos, me.takes, p, 1) <= 5 && clearLine(me.pos, me.takes, p, 1)))
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    effects:
+      - each: thing
+        in: "targets(item)"
+        do:
+          - if: >-
+              mayAct(actor, 'utilize') && terrainIs(at, 'open') && terrainIs(at.offset(0, 0, 1), 'open')
+                && feetBetween(actor.pos, actor.takes, at, 1) <= 5
+            then:
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
+              - create: { kind: patch, as: stood, fields: { cells: "[at, at.offset(0, 0, 1)]", ladder: true } }
+              - link: { rel: lays, from: stood, to: thing }
+              - each: rung
+                in: stood.cells
+                do:
+                  - at: rung
+                    set: { terrain: "'ladder'" }
+              - unlink: { rel: holds, from: actor, to: thing }
+              - withdraw: { to: actor, report: gear, key: thing.id }
+      - call: refresh
+        with: { who: actor }
+
+  throwGrapple:
+    doc: >-
+      Throw a Grappling Hook with a rope tied to it at a ledge or another catch within 50 feet, as a Utilize action. On a
+      DC 13 Dexterity (Acrobatics) check it catches, and the rope hangs down to be climbed. `takeLadder` takes it back.
+    actor: creature
+    params:
+      item:
+        type: string
+        contact: gear
+        in: >-
+          reports.me[0].fields.able && (reports.me[0].fields.action > 0 || 'utilize' in reports.me[0].fields.may)
+            && reports.gear.exists(g, g.fields.tool == 'rope' && !g.fields.contained)
+            ? reports.gear.filter(g, g.fields.tool == 'grapplingHook' && !g.fields.contained).map(g, g.key) : []
+      at:
+        type: cell
+        in: >-
+          cel.bind(me, reports.me[0].fields, cellsWithin(me.pos, 50).filter(p,
+            p.z > me.pos.z && terrainIs(p, 'open') && around(p).exists(n, solid(n)) && clearLine(me.pos, me.takes, p, 1)))
+    gate: "!reports.me[0].fields.crowded && !reports.me[0].fields.handless"
+    effects:
+      - each: hook
+        in: "targets(item)"
+        do:
+          - each: rope
+            in: "actor.holds.filter(i, i.tool == 'rope').filter(i, i.id == actor.holds.filter(j, j.tool == 'rope').map(j, j.id).first())"
+            do:
+              - if: "mayAct(actor, 'utilize') && terrainIs(at, 'open') && feetBetween(actor.pos, actor.takes, at, 1) <= 50"
+                then:
+                  - call: takeAction
+                    with: { who: actor, kind: "'utilize'" }
+                  - call: abilityTest
+                    with: { creature: actor, ability: "'dex'", skills: "['acrobatics']", dc: 13, advantage: false, disadvantage: false }
+                    as: { caught: success }
+                  - if: caught
+                    then:
+                      - let:
+                          hang: >-
+                            range(at.z + 1).filter(i, range(i + 1).all(j, terrainIs(at.offset(0, 0, -j), 'open')))
+                              .map(i, at.offset(0, 0, -i))
+                      - create: { kind: patch, as: stood, fields: { cells: hang, ladder: true } }
+                      - each: rung
+                        in: stood.cells
+                        do:
+                          - at: rung
+                            set: { terrain: "'ladder'" }
+                      - each: part
+                        in: "actor.holds.filter(i, i.id == hook.id || i.id == rope.id)"
+                        do:
+                          - link: { rel: lays, from: stood, to: part }
+                          - unlink: { rel: holds, from: actor, to: part }
+                          - withdraw: { to: actor, report: gear, key: part.id }
+      - call: refresh
+        with: { who: actor }
+
+  takeLadder:
+    doc: Take up a ladder that was stood, from within 5 feet, as a Utilize action. Whoever it held up falls.
+    actor: creature
+    params:
+      at: { type: cell, in: "[]" }
+    effects:
+      - each: spot
+        in: "all.patch.filter(p, p.ladder && at in p.cells)"
+        do:
+          - if: "mayAct(actor, 'utilize') && feetBetween(actor.pos, actor.takes, at, 1) <= 5"
+            then:
+              - call: takeAction
+                with: { who: actor, kind: "'utilize'" }
+              - each: rung
+                in: spot.cells
+                do:
+                  - at: rung
+                    set: { terrain: "'open'" }
+              - each: thing
+                in: spot.lays
+                do:
+                  - call: takeUp
+                    with: { who: actor, item: thing }
+              - destroy: spot
+              - call: settle
+      - call: refresh
+        with: { who: actor }
+
+  probe:
+    doc: Touch a square within a pole's reach, which springs what is set there with nobody in it.
+    actor: creature
+    params:
+      at: { type: cell, in: "[]" }
+    effects:
+      - if: "actor.holds.exists(i, i.reach > 0 && feetBetween(actor.pos, actor.takes, at, 1) <= i.reach)"
+        then:
+          - each: spot
+            in: "all.patch.filter(p, p.tethers && at in p.cells)"
+            do:
+              - each: thing
+                in: spot.lays
+                do:
+                  - set: { thing.mundane: false }
+              - destroy: spot
+
+  useAid:
+    doc: >-
+      The next check the creature makes that a piece of gear it holds helps with has its help: a Costume, a Crowbar, a
+      Book or Map, a Magnifying Glass, a Portable Ram, a Pole.
+    actor: creature
+    params:
+      item: { type: string, in: "['']" }
+      helped: { type: bool, in: "[false, true]" }
+    effects:
+      - set: { game.aid: item, game.aidHelped: helped }
+
+  endureCold:
+    doc: A save against extreme cold, which a Bedroll passes and a Blanket helps.
+    actor: creature
+    params:
+      dc: { type: int, range: { min: 0, max: 40 } }
+    effects:
+      - if: "!actor.holds.exists(i, i.coldImmune && !(i.id in actor.doffed) && (!i.attunement || i.id in actor.attuned)) && !actor.resisting['cold'] && !actor.immuneTo['cold']"
+        then:
+          - set: { game.saveAgainst: "'exhaustion'" }
+          - call: savingThrow
+            with: { creature: actor, ability: "'con'", dc: dc }
+            as: { saved: saved }
+          - if: "!saved"
+            then:
+              - call: exhaust
+                with: { creature: actor, levels: 1 }
+
+menus:
+  turn: [dropItem, giveItem, takeFrom, unshackle]
+  handed: [acceptItem, declineItem]
+  naming: [nameKeeper, nameNoMore]
+  intercepting: [takeShot, letShot]

@@ -5,18 +5,26 @@
 // reported together; any issue refuses the whole ruleset.
 
 import { Environment } from '@marcbachmann/cel-js';
-import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc } from '../format.ts';
-import { cellKey, plain, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
+import type { EffectDoc, Expr, FieldDoc, RulesetDoc, VisibleDoc, DerivedDoc } from '../format.ts';
+import { SYNC, cellKey, holdsCell, plain, registerEquality, registerFunctions, tracedHost, type Cell, type Point } from '../lib/functions.ts';
 import { emptyState, heldOf, recalled, type Experience, type Held, type Value } from '../runtime/state.ts';
-import { experienceDep, invalid, normalize, type Session } from '../runtime/session.ts';
+import {
+  GROUND_DEP, containsRef, experienceDep, fieldDep, globalDep, invalid, kindDep, normalize, relationDep, type Reads, type Session,
+} from '../runtime/session.ts';
+import { PREDICTIONS } from '../runtime/predict.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
-import { checkStatic, collectCellReads, collectSelfReads, readsWholeCell } from './checks.ts';
+import { PATH_FUNCTIONS, PATH_LOCALS, pathCallProblem, registerPathFunctions } from './paths.ts';
+import { RESERVED_PARAMS, callFrames, celReserves } from './calls.ts';
+import { Answers, answersByGround, keepable } from './memo.ts';
+import { checkStatic, collectCalls, collectCellReads, collectFreeNames, collectSelfReads, findCycles, readsWholeCell } from './checks.ts';
 import { layer, type LayerInput, type Layered } from './layers.ts';
+import { COMBINES, compose } from './compose.ts';
+import { authorAt, outOfReach } from './modules.ts';
 import {
   CompileError, RuleError,
   type Binding, type CellLayerSpec, type CompileErrorCode, type Compiled, type FieldSpec, type Fx, type IntentSpec, type KindSpec,
-  type ProcedureSpec, type Registry, type ReportSpec, type SetTarget, type SignalSpec, type VisibleSpec,
+  type ProcedureSpec, type Registry, type ReportSpec, type PathSpec, type SetTarget, type SignalSpec, type VisibleSpec,
   TARGETS,
 } from './program.ts';
 
@@ -31,10 +39,18 @@ interface MemoryDoc { to: Expr; report: string; key?: Expr; with?: Record<string
 const RESERVED_VARS = new Set(['game', 'all', 'space', 'tables', 'seats', 'cel', 'self', 'seat', 'viewer']);
 
 type Vars = Map<string, ValueType>;
+/** An evidence expression's variables, one of which may be named by its CEL type alone. */
+type EvidenceVars = ReadonlyMap<string, ValueType | string>;
 interface Scope {
   vars: Vars;
   parent?: Scope;
 }
+
+/** The expressions of a derived value, each under where it is written: its `value`, or its sources in the order taken. */
+const derivedExprs = ({ combine, value, sources }: DerivedDoc): [string, Expr][] =>
+  combine === undefined
+    ? (value === undefined ? [] : [['value', value]])
+    : Object.entries(sources ?? {}).map(([name, source]) => [`sources.${name}`, source]);
 
 const STRING: ValueType = { k: 'string' };
 const INT: ValueType = { k: 'int' };
@@ -141,8 +157,36 @@ export function compile(input: LayerInput): Registry {
 }
 
 /** Resolves a merged document, adding every reason to refuse it to `issues`. */
-export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
+export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): Registry {
   const issue = (code: CompileErrorCode, path: string, message: string) => issues.push({ code, path: `ruleset.${path}`, message });
+
+  const authors = new Map<string, string>();
+  /** The module that wrote what is at `path`, which each name in an expression there asks for. */
+  const authorOf = (path: string): string => {
+    let author = authors.get(path);
+    if (author === undefined) authors.set(path, author = ownership ? authorAt(ownership, path) : '');
+    return author;
+  };
+  /** Refuses a module's naming, at `path`, of what its `requires` does not cover. `key` is what `Ownership` calls it. */
+  const reach = (path: string, key: string, what: string, report: (code: CompileErrorCode, path: string, message: string) => unknown = issue) => {
+    const why = ownership && outOfReach(ownership, authorOf(path), key, what);
+    if (why) report('closed', path, why);
+  };
+  const refuseShared = (path: string, kind: string) => {
+    if (kinds.get(kind)?.shared) issue('invalid', path, `"${kind}" is a shared kind: nothing creates or destroys one, writes its fields, or links from it`);
+  };
+  const reachName = (path: string, noun: string, name: string) => reach(path, `${noun} ${name}`, `${noun} "${name}"`);
+  const reachMember = (path: string, kind: string, member: string, report?: Parameters<typeof reach>[3]) =>
+    reach(path, `member ${kind}.${member}`, `member "${kind}.${member}"`, report);
+  const reachType = (path: string, t: ValueType): void => {
+    if (t.k === 'enum') reachName(path, 'enum', t.name);
+    else if (t.k === 'ref') reachName(path, 'kind', t.kind);
+    else if (t.k === 'list') reachType(path, t.of);
+    else if (t.k === 'map') {
+      reachType(path, t.key);
+      reachType(path, t.val);
+    }
+  };
 
   // ── Names and types ──────────────────────────────────────────────────────
   const enums = new Map(Object.entries(doc.enums ?? {}));
@@ -155,7 +199,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   const type = (text: string, path: string): ValueType => {
     try {
-      return parseType(text, names);
+      const parsed = parseType(text, names);
+      reachType(path, parsed);
+      return parsed;
     } catch (error) {
       const message = (error as Error).message;
       issue(message.startsWith('unknown type') ? 'unknown' : 'type', path, message);
@@ -171,7 +217,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const staticWorld = { host: undefined as never, space: { width: 0, height: 0, unit: 1 }, seats: doc.seats ?? [] };
   const fieldSpec = (name: string, raw: string | FieldDoc, path: string): FieldSpec => {
     const fieldDoc = typeof raw === 'string' ? { type: raw } : raw;
-    const spec: FieldSpec = { name, type: type(fieldDoc.type, `${path}.type`), public: (fieldDoc as { public?: boolean }).public === true };
+    const spec: FieldSpec = { name, type: type(fieldDoc.type, `${path}.type`), public: (fieldDoc as { public?: boolean }).public === true, carry: (fieldDoc as { carry?: boolean }).carry === true };
     if (fieldDoc.default !== undefined) {
       const value = normalize(spec.type, fieldDoc.default);
       const reason = invalid(registry, staticWorld, emptyState(), spec.type, value);
@@ -183,7 +229,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   };
 
   const kinds = new Map<string, KindSpec>();
-  const relations = new Map<string, { from: string; to: string }>();
+  const relations = new Map<string, { from: string; to: string; carry: boolean }>();
   const globals = new Map<string, FieldSpec>();
   const registry = {
     doc, id: doc.ruleset.id, version: doc.ruleset.version, layers, seats: doc.seats, enums,
@@ -191,7 +237,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     globals, kinds, relations,
     signals: new Map<string, SignalSpec>(), procedures: new Map<string, ProcedureSpec>(),
     intents: new Map<string, IntentSpec>(), cellLayers: new Map<string, CellLayerSpec>(),
-    reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), schedules: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
+    paths: new Map<string, PathSpec>(), reports: new Map<string, ReportSpec>(), blocks: new Map<string, Fx[]>(), schedules: new Set<string>(), addresses: new Map(), tables: {}, secrets: false, active: null, trace: null,
   } as unknown as Registry;
 
   const vertical = registry.space.vertical === true && registry.space.grid === 'square';
@@ -242,6 +288,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       const at = `${path}.fields.${field}`;
       try {
         const fieldType = parseType(text, names);
+        reachType(at, fieldType);
         const item = fieldType.k === 'list' ? fieldType.of : fieldType;
         if (SCALAR_FIELDS.has(item.k)) fields.set(field, fieldType);
         else issue('type', at, `a report field holds a bool, int, number, string, enum, cell, or a list of one of these, not a ${showType(fieldType)}`);
@@ -251,6 +298,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
     }
     if (report.subject !== undefined && !names.kinds.has(report.subject)) issue('unknown', `${path}.subject`, `unknown kind "${report.subject}"`);
+    else if (report.subject !== undefined) reachName(`${path}.subject`, 'kind', report.subject);
     registry.reports.set(name, { name, fields, ...(report.subject === undefined ? {} : { subject: report.subject }), recall: report.recall !== false });
   }
 
@@ -271,6 +319,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const spec: KindSpec = {
       name, fields: new Map(), derived: new Map(), traversals: new Map(), checks: [],
       public: (kindDoc as { public?: boolean }).public === true,
+      shared: kindDoc.content === 'shared',
       handle: undefined as never,
     };
     for (const [field, raw] of Object.entries(kindDoc.fields ?? {})) {
@@ -280,7 +329,21 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     for (const [derived, derivedDoc] of Object.entries(kindDoc.derived ?? {})) {
       const path = `kinds.${name}.derived.${derived}`;
       claim(name, derived, path);
-      const derivedType = type(derivedDoc.type, `${path}.type`);
+      const { combine, sources, value } = derivedDoc;
+      const composed = combine !== undefined || sources !== undefined;
+      const lacks = (key: string, what = 'a derived value') => issue('invalid', path, `${what} needs ${key}`);
+      if (derivedDoc.type === undefined) lacks('type');
+      if (!composed && value === undefined) lacks('value');
+      if (composed) {
+        if (value !== undefined) issue('invalid', `${path}.value`, 'a composed derived value takes combine and sources in place of value');
+        if (combine === undefined) lacks('combine', 'a composed derived value');
+      }
+      const derivedType = derivedDoc.type === undefined ? INT : type(derivedDoc.type, `${path}.type`);
+      // With `each`, the sources give one key's value, and `combine` is over those.
+      const combined = derivedDoc.each !== undefined && derivedType.k === 'map' ? derivedType.val : derivedType;
+      if (combine !== undefined && derivedDoc.type !== undefined && !COMBINES[combine].includes(combined.k)) {
+        issue('type', `${path}.combine`, `"${combine}" does not combine ${showType(combined)}: it takes ${COMBINES[combine].join(' or ')}`);
+      }
       let each: { variable: string; keys: string[] } | undefined;
       if (derivedDoc.each !== undefined) {
         if (derivedType.k === 'map' && derivedType.key.k === 'enum') {
@@ -290,6 +353,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       spec.derived.set(derived, { name: derived, type: derivedType, each, value: undefined as never });
     }
     if (kindDoc.agent) {
+      reachMember(`kinds.${name}.agent.seat`, name, kindDoc.agent.seat);
       const seatField = spec.fields.get(kindDoc.agent.seat);
       if (!seatField) {
         issue('unknown', `kinds.${name}.agent.seat`, `unknown field "${kindDoc.agent.seat}" on kind "${name}"`);
@@ -308,7 +372,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     if (!from) issue('unknown', `${path}.from`, `unknown kind "${relation.from}"`);
     if (!to) issue('unknown', `${path}.to`, `unknown kind "${relation.to}"`);
     if (!from || !to) continue;
-    relations.set(name, { from: relation.from, to: relation.to });
+    reachName(`${path}.from`, 'kind', from.name);
+    reachName(`${path}.to`, 'kind', to.name);
+    relations.set(name, { from: relation.from, to: relation.to, carry: relation.carry === true });
     claim(from.name, name, path);
     from.traversals.set(name, { rel: name, side: 'from', other: to.name });
     if (relation.inverse) {
@@ -326,6 +392,13 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     if (fieldType.k === 'map') return namesPrivateKind(fieldType.val);
     return undefined;
   };
+  for (const [name, raw] of Object.entries(doc.globals ?? {})) {
+    const spec = globals.get(name)!;
+    if (!spec.public) continue;
+    const hidden = namesPrivateKind(spec.type);
+    if (hidden !== undefined) issue('invalid', `globals.${name}.public`, `global "${name}" cannot be public: its type names the private kind "${hidden}"`);
+    else if (typeof raw !== 'string' && raw.visible !== undefined) issue('invalid', `globals.${name}.public`, `global "${name}" cannot be public and also say visible`);
+  }
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const kind = kinds.get(name)!;
     if (kind.public && kindDoc.visible !== undefined) {
@@ -340,6 +413,16 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       else if (hidden !== undefined) issue('invalid', path, `field "${field}" cannot be public: its type names the private kind "${hidden}"`);
       else if (typeof raw !== 'string' && raw.visible !== undefined) issue('invalid', path, `field "${field}" cannot be public and also say visible`);
     }
+  }
+
+  // A path's name and params are read before any expression is checked, since the path functions are typed by them.
+  for (const [name, path] of Object.entries(registry.space.paths ?? {})) {
+    const at = `space.paths.${name}`;
+    const params = [...types(path.params, `${at}.params`)].map(([param, paramType]) => {
+      if (PATH_LOCALS.includes(param)) issue('invalid', `${at}.params.${param}`, `"${param}" is a reserved name`);
+      return { name: param, type: paramType };
+    });
+    registry.paths.set(name, { name, params } as PathSpec);
   }
 
   // ── The CEL environment: one type per kind, generated from the declarations ──
@@ -385,66 +468,97 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   registry.cellData = (values) => new CellData(Object.fromEntries([...registry.cellLayers.values()]
     .filter((layer) => Object.hasOwn(values, layer.name))
     .map((layer) => [layer.name, layer.type.k === 'int' ? BigInt(values[layer.name] as number) : values[layer.name]])));
+  // What a cell holds is one object until play writes to that cell, and rules ask about one cell many times. Cells never
+  // written to can share that object, and the library takes one object for equal to itself, so each call gives one of its
+  // own that reads through to it: whether two cells hold alike would tell of a private layer. Copying the values instead
+  // takes ten times as long once a ruleset has more than about 25 layers.
+  const cellsRead = new WeakMap<object, CellData>();
   env.registerFunction('cellAt(Cell): CellData', ((cell: Cell) => {
     const ctx = spaceNow();
     const at = plain(cell);
     if (at.x < 0 || at.y < 0 || at.x >= ctx.width || at.y >= ctx.height || (ctx.levels !== undefined && (at.z! < 0 || at.z! >= ctx.levels))) {
       throw new RuleError('no-space', `cellAt: ${at.z === undefined ? `(${at.x}, ${at.y})` : `(${at.x}, ${at.y}, ${at.z})`} is off the map`);
     }
-    return registry.cellData(ctx.cellAt(at));
-  }) as never);
+    const values = ctx.cellAt(at);
+    let data = cellsRead.get(values);
+    if (data === undefined) cellsRead.set(values, data = registry.cellData(values) as CellData);
+    return Object.create(data) as CellData;
+  }) as never, SYNC);
 
-  /** A class whose getters read through the session it was made for. */
-  const reader = (members: Record<string, (self: { $s: Session; id: string }) => unknown>) => {
+  type Self = { $s: Session; id: string };
+  /** One member of a reader: how it is read, and what was read of the state to give it. */
+  interface Member { read(self: Self): unknown; deps?(self: Self): Reads | undefined }
+  /**
+   * A class whose getters read through the session it was made for. That session's state never changes, so each member
+   * is read once, and an answer given again only records what it depends on. A traced read is always made anew.
+   */
+  const reader = (members: Record<string, Member>) => {
     const Reader = class {
       declare $s: Session;
       id: string;
+      #known: Map<string, { value: unknown; deps: Reads | undefined }> | undefined;
       constructor(session: Session, id: string) {
         Object.defineProperty(this, '$s', { value: session, enumerable: false });
         this.id = id;
       }
+      static get(self: Reader, member: string, { read, deps }: Member): unknown {
+        if (registry.trace) return read(self);
+        const known = self.#known?.get(member);
+        if (!known) {
+          const value = read(self);
+          (self.#known ??= new Map()).set(member, { value, deps: undefined });
+          return value;
+        }
+        if (deps) {
+          known.deps ??= deps(self);
+          if (known.deps === undefined) return read(self);
+          self.$s.note(known.deps);
+        }
+        return known.value;
+      }
     };
-    for (const [member, read] of Object.entries(members)) {
-      Object.defineProperty(Reader.prototype, member, { get(this: { $s: Session; id: string }) { return read(this); }, enumerable: true });
+    type Reader = InstanceType<typeof Reader>;
+    for (const [name, member] of Object.entries(members)) {
+      Object.defineProperty(Reader.prototype, name, { get(this: Reader) { return Reader.get(this, name, member); }, enumerable: true });
     }
     return Reader;
   };
 
   for (const spec of kinds.values()) {
-    const members: Record<string, (self: { $s: Session; id: string }) => unknown> = {};
+    const members: Record<string, Member> = {};
     const fields: Record<string, string> = { id: 'string' };
     for (const field of spec.fields.values()) {
-      members[field.name] = (self) => self.$s.readField(self.id, spec, field.name);
+      members[field.name] = { read: (self) => self.$s.readField(self.id, spec, field.name), deps: (self) => fieldDep(self.id, field.name) };
       fields[field.name] = celType(field.type);
     }
     for (const derived of spec.derived.values()) {
-      members[derived.name] = (self) => self.$s.readDerived(self.id, spec, derived.name);
+      members[derived.name] = { read: (self) => self.$s.readDerived(self.id, spec, derived.name), deps: (self) => self.$s.derivedDeps(self.id, derived.name) };
       fields[derived.name] = celType(derived.type);
     }
     for (const [name, traversal] of spec.traversals) {
-      members[name] = (self) => self.$s.readRelation(self.id, spec, name);
+      members[name] = { read: (self) => self.$s.readRelation(self.id, spec, name), deps: (self) => relationDep(traversal.rel, traversal.side, self.id) };
       fields[name] = `list<kind.${traversal.other}>`;
     }
     spec.handle = reader(members);
     env.registerType(`kind.${spec.name}`, { ctor: spec.handle, fields } as never);
-    env.registerOperator(`kind.${spec.name} == kind.${spec.name}`, ((a: { id: string }, b: { id: string }) => a.id === b.id) as never);
+    registerEquality<{ id: string }>(env, `kind.${spec.name}`, (a, b) => a.id === b.id);
     env.registerFunction(`aware(kind.${spec.name}): bool`, ((entity: { id: string }) => {
       const session = registry.active;
       return session ? session.isAware(entity.id) : true;
-    }) as never);
+    }) as never, SYNC);
     env.registerFunction(`aware(kind.${spec.name}, string): bool`, ((entity: { id: string }, field: string) => {
       const session = registry.active;
       return session ? session.isAwareField(entity.id, spec, field) : true;
-    }) as never);
+    }) as never, SYNC);
   }
 
-  const Game = reader(Object.fromEntries([...globals.keys()].map((name) => [name, (self) => self.$s.readGlobal(name)])));
-  const All = reader(Object.fromEntries([...kinds.keys()].map((name) => [name, (self) => self.$s.entitiesOf(name)])));
+  const Game = reader(Object.fromEntries([...globals.keys()].map((name) => [name, { read: (self) => self.$s.readGlobal(name), deps: () => globalDep(name) }])));
+  const All = reader(Object.fromEntries([...kinds.keys()].map((name) => [name, { read: (self) => self.$s.entitiesOf(name), deps: () => kindDep(name) }])));
   const Space = reader({
-    width: (self) => BigInt(self.$s.world.space.width),
-    height: (self) => BigInt(self.$s.world.space.height),
-    unit: (self) => BigInt(self.$s.world.space.unit),
-    ...(vertical ? { levels: (self: { $s: Session }) => BigInt(self.$s.world.space.levels!) } : {}),
+    width: { read: (self) => BigInt(self.$s.world.space.width) },
+    height: { read: (self) => BigInt(self.$s.world.space.height) },
+    unit: { read: (self) => BigInt(self.$s.world.space.unit) },
+    ...(vertical ? { levels: { read: (self: Self) => BigInt(self.$s.world.space.levels!) } } : {}),
   });
   class Tables {}
   const celTables = new Tables() as Record<string, unknown>;
@@ -506,12 +620,28 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       recalledOf[report.name] = listOf(recalled);
     }
   }
-  const evidenceMap = (members: Record<string, (session: Session, agent: string) => object[]>) => class {
-    constructor(session: Session, agent: string) {
-      for (const [name, list] of Object.entries(members)) {
-        Object.defineProperty(this, name, { get: () => list(session, agent), enumerable: true });
+  const evidenceMap = (members: Record<string, (session: Session, agent: string) => object[]>) => {
+    // One is made for every intent offered, so its lists are read through the class. The names its instances hold are
+    // private ones, which no report can have.
+    class Held {
+      readonly #session: Session;
+      readonly #agent: string;
+      constructor(session: Session, agent: string) {
+        this.#session = session;
+        this.#agent = agent;
+      }
+      /** The agent whose evidence this is, when `session` reads it. */
+      static agentIn(held: Held, session: Session): string | undefined {
+        return held.#session === session ? held.#agent : undefined;
+      }
+      static read(held: Held, list: (session: Session, agent: string) => object[]): object[] {
+        return list(held.#session, held.#agent);
       }
     }
+    for (const [name, list] of Object.entries(members)) {
+      Object.defineProperty(Held.prototype, name, { get(this: Held) { return Held.read(this, list); }, enumerable: true });
+    }
+    return Held;
   };
   const Reports = evidenceMap(currentOf);
   const Recalls = evidenceMap(recalledOf);
@@ -525,7 +655,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         if (!session) throw new RuleError('expression', 'recallOf: no match is being played');
         if (!session.state.entities[agent.id]) throw new RuleError('invalid-value', 'recallOf needs a live agent');
         return new Recalls(session, agent.id);
-      }) as never);
+      }) as never, SYNC);
     }
   }
   registry.evidenceFor = (session, agent) => ({ reports: new Reports(session, agent), recall: new Recalls(session, agent) });
@@ -537,28 +667,128 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const full = env.clone();
   full.registerVariable('game', 'Game').registerVariable('all', 'All').registerVariable('space', 'Space')
     .registerVariable('tables', 'Tables').registerVariable('seats', 'list<string>');
+  // A path reads the whole state, so only the full scope can ask for one.
+  registerPathFunctions(full, registry, spaceNow);
   registry.tables = structuredClone(doc.tables ?? {}) as Record<string, Value>;
   registry.globalsFor = (session) => ({
     game: new Game(session, 'game'), all: new All(session, 'all'), space: new Space(session, 'space'),
     tables: celTables, seats: session.world.seats,
   });
-  // What a deciding agent can read: its evidence, the public map, the tables and the space's dimensions.
+  // What a deciding agent can read: its evidence, the public map, the public globals, the tables and the space's dimensions.
   const evidence = env.clone();
   evidence.registerVariable('reports', 'Reports').registerVariable('recall', 'Recalls').registerVariable('space', 'Space')
     .registerVariable('tables', 'Tables').registerVariable('all', 'All');
+  if ([...globals.values()].some((spec) => spec.public)) evidence.registerVariable('game', 'Game');
 
-  const environments = new Map<string, Environment>();
-  const envFor = (vars: ReadonlyMap<string, ValueType | 'CellData'>, root: Environment): Environment => {
-    const entries = [...vars].map(([name, varType]) => [name, typeof varType === 'string' ? varType : celType(varType)] as const)
-      .sort(([a], [b]) => a.localeCompare(b));
-    const key = `${root === full ? '' : root === evidence ? 'evidence;' : 'static;'}${entries.map(([name, cel]) => `${name}:${cel}`).join(';')}`;
-    let scoped = environments.get(key);
-    if (!scoped) {
-      scoped = root.clone();
-      for (const [name, cel] of entries) scoped.registerVariable(name, cel);
-      environments.set(key, scoped);
+  // ── Functions: signatures first, so any expression may call any of them ──
+  /** What an expression may read, by where it is written: a space's rules and checks, the rules, or evidence scope. */
+  type ScopeName = 'space' | 'rules' | 'evidence';
+  const roots: Record<ScopeName, Environment> = { space: staticEnv, rules: full, evidence };
+  /** One function's value, as one scope compiles it. */
+  interface FunctionBody { compiled: Compiled; findings: Finding[]; issues: { code: CompileErrorCode; message: string }[]; ast?: Node }
+  interface FunctionSpec {
+    name: string; params: Map<string, ValueType>; type: ValueType; value: Expr; bodies: Record<ScopeName, FunctionBody>;
+    /**
+     * How long what it gives for one list of arguments stands: while the ground does, when it reads its arguments, the
+     * tables and the map alone, or in one state, or in one state for one deciding agent, whose evidence it reads.
+     */
+    kept?: { by: 'map'; readsGround: boolean } | { by: 'state' } | { by: 'evidence' };
+  }
+  const functions = new Map<string, FunctionSpec>();
+  /** Functions that are refused where they are declared, so that no call of one is refused again. */
+  const refusedFunctions = new Set<string>();
+  // A function's value is checked with its params and the variables always in scope, so it is given no other.
+  const frames = callFrames(({ game, all, space, tables, seats, reports, recall }) => ({ game, all, space, tables, seats, reports, recall }));
+  const answersOf = answersByGround();
+  /** The agent whose evidence the expression being evaluated reads from `session`, if it has any. */
+  const agentOf = (session: Session): string | undefined => {
+    const { reports } = frames.current();
+    return reports instanceof Reports ? Reports.agentIn(reports, session) : undefined;
+  };
+  /** What a function gives for `args`, called from `scope`: what it gave before, where that still stands. */
+  const callFunction = (spec: FunctionSpec, scope: ScopeName, args: unknown[]): unknown => {
+    const run = () => frames.call(spec.bodies[scope].compiled, spec.params.keys(), args);
+    const session = registry.active;
+    // A traced caller is shown every question its answer took, so each is asked again.
+    if (!spec.kept || !session || registry.trace) return run();
+    if (spec.kept.by === 'evidence') {
+      const agent = agentOf(session);
+      return agent === undefined ? run() : session.readCall(spec, spec.params.values(), args, run, agent);
     }
-    return scoped;
+    if (spec.kept.by === 'state') return session.readCall(spec, spec.params.values(), args, run);
+    if (spec.kept.readsGround) session.noteDep(GROUND_DEP);
+    const byFunction = session.groundAnswers ??= answersOf(session);
+    let answers = byFunction.get(spec);
+    if (!answers) byFunction.set(spec, answers = new Answers([...spec.params.values()], session.world.space));
+    const key = answers.keyOf(args);
+    let answer = answers.get(key);
+    if (answer === undefined) answers.keep(key, answer = session.untracked(run));
+    return answer;
+  };
+  // Asked of the bare environment: a clone that lists its functions before its first is registered shares that one with
+  // every other clone.
+  const callable = new Set([
+    ...env.getDefinitions().functions.map((found) => found.name), ...(registry.paths.size > 0 ? PATH_FUNCTIONS : []), 'targets', ...PREDICTIONS,
+  ]);
+  for (const [name, functionDoc] of Object.entries(doc.functions ?? {})) {
+    const path = `functions.${name}`;
+    const before = issues.length;
+    const params = new Map(Object.entries(functionDoc.params ?? {}).map(([param, text]) => {
+      const at = `${path}.params.${param}`;
+      if (RESERVED_PARAMS.has(param) || celReserves(param)) issue('invalid', at, `"${param}" is a reserved name`);
+      return [param, type(text, at)] as const;
+    }));
+    const spec = { name, params, type: type(functionDoc.type, `${path}.type`), value: functionDoc.value } as FunctionSpec;
+    if (callable.has(name)) {
+      issue('duplicate', path, `expressions already have a function "${name}"`);
+      continue;
+    }
+    if (celReserves(name)) {
+      issue('invalid', path, `"${name}" is a reserved name`);
+      continue;
+    }
+    if (issues.length > before) refusedFunctions.add(name);
+    functions.set(name, spec);
+    const signature = `${name}(${[...params.values()].map(celType).join(', ')}): ${celType(spec.type)}`;
+    for (const scope of Object.keys(roots) as ScopeName[]) {
+      roots[scope].registerFunction(signature, ((...args: unknown[]) => callFunction(spec, scope, args)) as never, SYNC);
+    }
+  }
+
+  /**
+   * The environments expressions are checked in, with the variables each has. One is a copy of its whole root, names
+   * and types, and a big ruleset has thousands of different scopes. So expressions share one for as long as no name
+   * in them would mean another thing there: a variable is added where it is first needed, and one of another type, or
+   * a name that is no variable of this scope, goes to another environment.
+   */
+  const environments = new WeakMap<Environment, { probe: Environment; probed: Set<string>; known: { env: Environment; types: Map<string, string> }[] }>();
+  const envFor = (vars: ReadonlyMap<string, ValueType | string>, root: Environment, code: string): Environment => {
+    const wanted = new Map<string, string | undefined>();
+    for (const name of code.match(/[A-Za-z_]\w*/g) ?? []) {
+      if (wanted.has(name)) continue;
+      const varType = vars.get(name);
+      wanted.set(name, varType === undefined || typeof varType === 'string' ? varType : celType(varType));
+    }
+    let shared = environments.get(root);
+    if (!shared) environments.set(root, shared = { probe: root.clone(), probed: new Set(), known: [] });
+    const { probe, probed, known } = shared;
+    // A name that no variable may have is refused by the library, whether or not the expression names it.
+    for (const name of vars.keys()) {
+      if (probed.has(name)) continue;
+      probe.registerVariable(name, 'dyn');
+      probed.add(name);
+    }
+    let scoped = known.find(({ types }) => {
+      for (const [name, cel] of wanted) if (types.has(name) && types.get(name) !== cel) return false;
+      return true;
+    });
+    if (!scoped) known.push(scoped = { env: root.clone(), types: new Map() });
+    for (const [name, cel] of wanted) {
+      if (cel === undefined || scoped.types.has(name)) continue;
+      scoped.env.registerVariable(name, cel);
+      scoped.types.set(name, cel);
+    }
+    return scoped.env;
   };
 
   const FAILED: Compiled = { source: '', path: '', type: 'dyn', run: () => { throw new RuleError('expression', 'expression did not compile'); } };
@@ -574,7 +804,16 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   // ── Reading a checked expression ─────────────────────────────────────────
   // The checker leaves its type on every node it checks, in the scope the node is in, so no part of an expression is
   // ever cut out and checked again.
-  interface Node { op: string; args: unknown; checkedType?: { name: string } }
+  interface Node {
+    op: string;
+    args: unknown;
+    checkedType?: { name: string };
+    /** What the library runs in place of a macro: a comprehension, or a `cel.bind`. Each keeps one scope for all its runs. */
+    meta?: { alternate?: { args: { iterCtx?: MacroScope } }; macro?: { bindCtx?: MacroScope } };
+    evaluate?: (ev: { run: (node: Node, ctx: unknown) => unknown }, node: Node, ctx: unknown) => unknown;
+  }
+  /** The scope of a macro's body: the name it binds, what a comprehension has gathered, and the scope around it. */
+  interface MacroScope { iterValue: unknown; accuValue: unknown; reuse(parent: unknown): unknown }
   const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && typeof (value as Node).op === 'string';
   const isMember = (node: Node): boolean => node.op === '.' || node.op === '.?';
   const COMPREHENSIONS = new Set(['all', 'exists', 'exists_one', 'filter', 'map']);
@@ -631,6 +870,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const [name, given] = node.op === 'call' ? node.args as [string, Node[]] : [];
     if (name === 'has') return; // It asks whether something is there, and reads nothing.
     const key = isMember(node) || node.op === '[]' ? namedBy(node) : undefined;
+    if (name !== undefined && functions.has(name) && given!.some((arg) => /\bdyn\b/.test(typeOf(arg) ?? 'dyn'))) {
+      report('type', path, `the type of an argument of "${name}" cannot be determined (in \`${text}\`)`);
+    }
     const map = key === undefined ? undefined : declaredOf((node.args as [Node])[0]);
     const problem = map?.k === 'map' ? keyProblem(map, key!) : undefined;
     if (problem !== undefined) report('type', path, `${problem} (in \`${text}\`)`);
@@ -646,9 +888,160 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     for (const child of childrenOf(node)) checkLiterals(child, text, path, report);
   };
 
+  /** A type whose members are names a ruleset declares. */
+  const NAMING_TYPE = /\b(Game|All|Tables|Reports|Recalls|CellData|kind\.[A-Za-z_]\w*)\b/;
+  const NOUNS: Record<string, string> = { Game: 'global', All: 'kind', Tables: 'table', Reports: 'report', Recalls: 'report', CellData: 'layer' };
+  /** Refuses every declaration a module's expression names that its `requires` does not cover (`INV-2`). */
+  const checkReach = (node: Node, path: string, report: (code: CompileErrorCode, path: string, message: string) => unknown): void => {
+    const refuseHere = (why: string) => report('closed', path, `module "${authorOf(path)}" ${why}`);
+    if (!binds(node)) {
+      // A value held where its type is lost could be asked for any name, so it may not be held there at all.
+      if (/\bdyn\b/.test(typeOf(node) ?? '') && childrenOf(node).some((child) => NAMING_TYPE.test(typeOf(child) ?? ''))) {
+        refuseHere('holds a value here where its type is lost, so what it names cannot be checked against requires');
+      }
+      if (isMember(node) || node.op === '[]' || node.op === '[?]') {
+        const target = typeOf((node.args as [Node])[0]) ?? '';
+        const kind = kindOf(target);
+        const noun = Object.hasOwn(NOUNS, target) ? NOUNS[target] : undefined;
+        const name = namedBy(node);
+        if ((kind !== undefined || noun !== undefined) && name === undefined) refuseHere('computes a name here, so it cannot be checked against requires');
+        else if (kind !== undefined) reachMember(path, kind, name!, report);
+        else if (noun !== undefined) reach(path, `${noun} ${name}`, `${noun} "${name}"`, report);
+      }
+      if (node.op === 'call') {
+        const [called, given] = node.args as [string, Node[]];
+        if (functions.has(called)) reach(path, `function ${called}`, `function "${called}"`, report);
+        // A path function names its path as a literal: any other argument is refused where the call is checked.
+        if ((PATH_FUNCTIONS as readonly string[]).includes(called) && typeof given[0]?.args === 'string') reach(path, `path ${given[0].args}`, `path "${given[0].args}"`, report);
+        const kind = called === 'aware' && given.length === 2 ? kindOf(typeOf(given[0])) : undefined;
+        if (kind !== undefined && typeof given[1].args === 'string') reachMember(path, kind, given[1].args, report);
+      }
+    }
+    for (const child of childrenOf(node)) checkReach(child, path, report);
+  };
+  /** A derived value or a function, whose own expression decides where it can be read or called. */
+  type Named = { kind: string; name: string } | { fn: string };
+  /** What an expression reads that its scope might not have: a reason it cannot, or something named, in the order found. */
+  type Finding = string | Named;
+  /** Where the expression being looked into notes what it reads by name, in place of a verdict on it. */
+  let noting: Finding[] | undefined;
+
+  /**
+   * Has every call of a function work out its arguments from the first to the last, as the library starts from the last,
+   * and every question whether a list holds a cell use what core knows of the list, as the library goes through it all.
+   */
+  const inOrder = (node: Node, scope: ScopeName): void => {
+    if (node.op === 'in') {
+      const [item, list] = node.args as [Node, Node];
+      if (typeOf(item) === 'Cell' && typeOf(list) === 'list<Cell>') {
+        node.evaluate = (ev, _node, ctx) => {
+          const cell = ev.run(item, ctx) as Cell;
+          return holdsCell(ev.run(list, ctx) as Cell[], cell);
+        };
+      }
+    }
+    const [name, given] = node.op === 'call' ? node.args as [string, Node[]] : [];
+    const called = functions.get(name ?? '');
+    if (called) {
+      node.evaluate = (ev, _node, ctx) => {
+        const args: unknown[] = [];
+        for (const arg of given!) args.push(ev.run(arg, ctx));
+        return callFunction(called, scope, args);
+      };
+    }
+    for (const child of childrenOf(node)) inOrder(child, scope);
+  };
+  /** Refuses each function an expression calls that its scope may not. */
+  const checkCalls = (ast: Node, scope: ScopeName, refuseCall: (message: string) => void): void => {
+    if (functions.size === 0) return;
+    const calls = new Set<string>();
+    collectCalls(ast, calls);
+    for (const called of calls) {
+      if (!functions.has(called)) continue;
+      if (noting) noting.push({ fn: called });
+      else {
+        const problem = problemOf(scope, { fn: called });
+        if (problem !== undefined) refuseCall(problem);
+      }
+    }
+  };
+
+  /**
+   * Evaluates checked expressions in the root of the scope each was checked in. Checking needs an environment that has
+   * the expression's own variables. Evaluating needs only the types, which its root has too, so the expression does
+   * not keep the other alive. The library runs an expression only in the environment that parsed it: here that is one
+   * literal for each root, which gives the value of the expression put in its place.
+   */
+  const evaluators = new WeakMap<Environment, (ast: Node, context: Record<string, unknown>) => unknown>();
+  const evaluatorOf = (root: Environment) => {
+    let evaluator = evaluators.get(root);
+    if (!evaluator) {
+      const stand = root.parse('true');
+      stand.check();
+      let running: Node;
+      (stand.ast as unknown as Node).evaluate = (ev, _node, ctx) => ev.run(running, ctx);
+      evaluators.set(root, evaluator = (ast, context) => {
+        running = ast;
+        return stand(context);
+      });
+    }
+    return evaluator;
+  };
+
+  /** The scopes the library keeps on a checked expression, one for each part of it that binds a name for its body. */
+  const macroScopes = (node: Node): MacroScope[] => {
+    const own = binds(node) ? node.meta?.alternate?.args.iterCtx ?? node.meta?.macro?.bindCtx : undefined;
+    return [...(own ? [own] : []), ...childrenOf(node).flatMap(macroScopes)];
+  };
+  /**
+   * Empties them. After a run they hold its variables, and with those its session and the whole state: an expression
+   * lives as long as the ruleset, and would hold the last match it ran in for as long.
+   */
+  const letGo = (scopes: MacroScope[]): void => {
+    for (const scope of scopes) {
+      scope.reuse(undefined);
+      scope.iterValue = scope.accuValue = undefined;
+    }
+  };
+  /**
+   * Runs `first`, which is `code` in `root` with `vars`, and has another of it for each depth at which it runs inside
+   * itself, as a derived value does that reads itself on another entity. The library keeps where a comprehension is
+   * (its item, what it has gathered, and the variables around it) on the parsed expression, one for all runs, so a run
+   * inside another would leave the outer one with its own. Another is parsed once, when a run first gets that deep.
+   * `scopes` are those `first` keeps.
+   */
+  const reentrant = (first: Node, scopes: MacroScope[], code: string, vars: [string, ValueType | string][], root: Environment, scope: ScopeName): Compiled['run'] => {
+    const evaluate = evaluatorOf(root);
+    const again = (): { ast: Node; scopes: MacroScope[] } => {
+      const parsed = envFor(new Map(vars), root, code).parse(code);
+      parsed.check();
+      const ast = parsed.ast as unknown as Node;
+      inOrder(ast, scope);
+      return { ast, scopes: macroScopes(ast) };
+    };
+    const copies = [{ ast: first, scopes }];
+    let depth = 0;
+    return (context) => {
+      const at = depth++;
+      let copy: (typeof copies)[number] | undefined;
+      try {
+        copy = copies[at] ??= again();
+        return evaluate(copy.ast, context);
+      } finally {
+        depth--;
+        if (copy) letGo(copy.scopes);
+      }
+    };
+  };
+
+  const checkPaths = (node: Node, refuseCall: (message: string) => void): void => {
+    const problem = pathCallProblem(registry, node, typeOf);
+    if (problem !== undefined) refuseCall(problem);
+    for (const child of childrenOf(node)) checkPaths(child, refuseCall);
+  };
   /** Parses and type-checks one expression. `expected` lists the CEL types it may have. */
   const expr = (
-    source: Expr, vars: ReadonlyMap<string, ValueType | 'CellData'>, path: string, expected?: string[],
+    source: Expr, vars: ReadonlyMap<string, ValueType | string>, path: string, expected?: string[],
     report: (code: CompileErrorCode, path: string, message: string) => unknown = issue, prefix = 'ruleset.', root = full, onAst?: (ast: Node) => void,
   ): Compiled => {
     const text = String(source);
@@ -666,8 +1059,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       return fail('invalid', 'targets(param) names a contact parameter of the intent, and only its effects read it: not a gate, a domain or a bound');
     }
     try {
-      const scoped = envFor(vars, root);
+      const scoped = envFor(vars, root, code);
       const parsed = scoped.parse(code);
+      const { ast } = parsed;
       const checked = parsed.check();
       if (!checked.valid) {
         const message = String(checked.error?.message ?? 'invalid expression').split('\n')[0];
@@ -678,24 +1072,78 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       if (expected && !expected.some((want) => celAssignable(actual, want))) {
         return fail('type', `is ${actual}, but ${expected.join(' or ')} is needed`);
       }
-      checkLiterals(parsed.ast, code, path, report);
-      onAst?.(parsed.ast);
-      return { source: text, path: `${prefix}${path}`, type: actual, run: (context) => parsed(context) };
+      checkLiterals(ast, code, path, report);
+      // Only the full scope has the path functions; elsewhere the names are free.
+      if (root === full) checkPaths(ast, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
+      // A derived value looked into for another's sake is checked where it is declared, not here.
+      if (ownership && prefix === 'ruleset.' && !noting && authorOf(path)) {
+        checkReach(ast, path, (kind, at, message) => report(kind, at, `${message} (in \`${text}\`)`));
+      }
+      const scope: ScopeName = root === staticEnv ? 'space' : root === full ? 'rules' : 'evidence';
+      checkCalls(ast, scope, (message) => report('invalid', path, `${message} (in \`${text}\`)`));
+      onAst?.(ast);
+      const names = new Set<string>();
+      collectFreeNames(ast, names);
+      const reads = [...names];
+      inOrder(ast, scope);
+      const evaluate = evaluatorOf(root);
+      const scopes = macroScopes(ast);
+      const run: Compiled['run'] = scopes.length > 0
+        ? reentrant(ast, scopes, code, [...vars].filter(([name]) => reads.includes(name)), root, scope)
+        : (context) => evaluate(ast, context);
+      const compiled: Compiled = { source: text, path: `${prefix}${path}`, type: actual, reads, run };
+      return functions.size > 0 ? frames.framed(compiled) : compiled;
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
       return fail(celCode(error, message), message);
     }
   };
+  /** Refuses, once an expression is checked, each literal it can give that is no value of `type`: an enum's, a fixed seat, or a key of a map. */
+  const held = (type: ValueType, source: Expr, path: string) => (ast: Node): void => {
+    const said = new Set<string>();
+    const look = (node: Node | undefined, want: ValueType): void => {
+      if (!node) return;
+      const args = node.args as Node[];
+      if (node.op === '?:') return [args[1], args[2]].forEach((branch) => look(branch, want));
+      if (node.op === 'rcall') {
+        const [method, receiver, [, ...rest]] = node.args as [string, Node, Node[]];
+        if (method === 'bind' && receiver.op === 'id' && receiver.args === 'cel') look(rest[1], want);
+        else if (method === 'map' && want.k === 'list') look(rest.at(-1), want.of);
+      } else if (want.k === 'list') {
+        if (node.op === 'list') for (const item of args) look(item, want.of);
+        else if (node.op === '+') for (const side of args) look(side, want);
+      } else if (want.k === 'map' && node.op === 'map') {
+        for (const [key, value] of node.args as [Node, Node][]) {
+          look(key, want.key);
+          look(value, want.val);
+        }
+      } else if (node.op === 'value' && typeof node.args === 'string') {
+        const problem = want.k === 'enum' || want.k === 'seat' ? keyProblem({ k: 'map', key: want, val: want }, node.args) : undefined;
+        if (problem !== undefined && !said.has(problem)) issue('type', path, `${problem} (in \`${String(source)}\`)`);
+        if (problem !== undefined) said.add(problem);
+      }
+    };
+    look(ast, type);
+  };
+  /** Compiles what gives a value of `type` to whatever `path` writes. */
+  const valueOf = (source: Expr, vars: ReadonlyMap<string, ValueType | string>, path: string, type: ValueType): Compiled =>
+    expr(source, vars, path, [celType(type)], issue, 'ruleset.', full, held(type, source, path));
   // ── Evidence scope ───────────────────────────────────────────────────────
   // A rule that shapes an offer or a score reads the deciding agent's evidence and the public map, and nothing
-  // else of the world: no `game`, `all`, entity, effect local, seat, memory or other observer. Those names are
-  // not in the environment, so a read of one, direct or through a value built from it, fails at the expression.
+  // else of the world: no private global, kind or field, effect local, seat, memory or other observer. A name that
+  // holds nothing public is not in the environment, so a read of it fails at the expression.
   const publicLayer = (name: string): boolean => (doc.space?.layers?.[name] as { public?: boolean } | undefined)?.public === true;
   /** The private layers a space rule reads, which close the map functions that use it. */
   const privateReads = (rule: 'blocksMove' | 'blocksSight'): string[] => {
     const source = registry.space[rule];
     if (source === undefined) return [];
-    const { ast } = staticEnv.parse(String(source));
+    let ast: Parameters<typeof readsWholeCell>[0];
+    try {
+      ({ ast } = staticEnv.parse(String(source)));
+    } catch {
+      // What does not parse is refused where the rule is compiled.
+      return [];
+    }
     // A rule that uses the whole cell, not a named layer of it, may read any layer.
     const reads = new Set<string>(readsWholeCell(ast) ? registry.cellLayers.keys() : []);
     collectCellReads(ast, reads);
@@ -709,11 +1157,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   const holds = (node: Node, pattern: RegExp): boolean => childrenOf(node).some((child) => pattern.test(typeOf(child) ?? '') || holds(child, pattern));
   const CELL_TYPE = /\bCellData\b/;
   const ENTITY_TYPE = /\b(All|kind\.[A-Za-z_]\w*)\b/;
-  /** What one derived value's own expression reads that an agent might not: a reason it cannot be read, or another derived value, in the order found. */
-  type Finding = string | { kind: string; name: string };
+  const GAME_TYPE = /\bGame\b/;
+  const withoutSource = (message: string): string => message.replace(/ \(in `[^`]*`\)$/, '');
+  /** What one derived value's own expression reads that an agent might not. */
   const findings = new Map<string, Finding[]>();
-  /** Where the expression being looked into notes the derived values it reads, in place of a verdict on them. */
-  let noting: Finding[] | undefined;
   const findingsOf = (kindName: string, name: string): Finding[] => {
     const key = `${kindName}.${name}`;
     const known = findings.get(key);
@@ -728,8 +1175,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const found: Finding[] = [];
     noting = found;
     try {
-      evidenceExpr(kindDocs[kindName].derived![name].value, vars, `kinds.${kindName}.derived.${name}.value`, [celType(want)],
-        (_code, _at, message) => found.push(message.replace(/ \(in `[^`]*`\)$/, '')));
+      for (const [part, source] of derivedExprs(kindDocs[kindName].derived![name])) {
+        evidenceExpr(source, vars, `kinds.${kindName}.derived.${name}.${part}`, [celType(want)],
+          (_code, _at, message) => found.push(withoutSource(message)));
+      }
     } finally {
       noting = undefined;
     }
@@ -737,20 +1186,25 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     return found;
   };
   /**
-   * Why a derived value cannot be read in evidence scope, or undefined when it can: the first reason among all it
+   * Why `scope` cannot read a derived value or call a function, or undefined when it can: the first reason among all it
    * reaches. Only the findings are kept, never a verdict reached part of the way round a cycle, so asking about one
-   * value never changes the answer for another.
+   * thing never changes the answer for another. Any rule can read a derived value, so only evidence scope asks of one.
    */
-  const derivedProblem = (kindName: string, name: string, reached = new Set<string>()): string | undefined => {
-    reached.add(`${kindName}.${name}`);
-    for (const finding of findingsOf(kindName, name)) {
-      if (typeof finding === 'string') return finding;
-      if (reached.has(`${finding.kind}.${finding.name}`)) continue;
-      const problem = derivedProblem(finding.kind, finding.name, reached);
-      if (problem !== undefined) return `the derived value ${finding.kind}.${finding.name} cannot be read: ${problem}: an agent cannot read it`;
+  const problemOf = (scope: ScopeName, named: Named, reached = new Set<string>()): string | undefined => {
+    const keyOf = (it: Named): string => ('fn' in it ? it.fn : `${it.kind}.${it.name}`);
+    if ('fn' in named && refusedFunctions.has(named.fn)) return undefined;
+    reached.add(keyOf(named));
+    const said = (problem: string) => ('fn' in named ? `the function "${named.fn}" cannot be called here: ${problem}` : problem);
+    for (const finding of 'fn' in named ? functions.get(named.fn)!.bodies[scope].findings : findingsOf(named.kind, named.name)) {
+      if (typeof finding === 'string') return said(finding);
+      if (reached.has(keyOf(finding))) continue;
+      const problem = problemOf(scope, finding, reached);
+      if (problem !== undefined) return said('fn' in finding ? problem : unreadable(finding, problem));
     }
     return undefined;
   };
+  const unreadable = ({ kind, name }: { kind: string; name: string }, problem: string): string =>
+    `the derived value ${kind}.${name} cannot be read: ${problem}: an agent cannot read it`;
   /** Why an agent cannot read `member` of an entity of `kindName`, or undefined when it can. */
   const memberProblem = (kindName: string, member: string): string | undefined => {
     const kind = kinds.get(kindName)!;
@@ -763,19 +1217,22 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         noting.push({ kind: kindName, name: member });
         return undefined;
       }
-      const problem = derivedProblem(kindName, member);
+      const problem = problemOf('evidence', { kind: kindName, name: member });
       return problem === undefined ? undefined : `the derived value ${kindName}.${member} cannot be read: ${problem}`;
     }
     if (kind.traversals.has(member)) return `the relation ${kindName}.${member} is private`;
     return undefined;
   };
-  /** Refuses what an agent cannot read by one member or index access: a private layer, kind, field, derived value or relation. */
+  /** Refuses what an agent cannot read by one member or index access: a private layer, global, kind, field, derived value or relation. */
   const checkAccess = (node: Node, refuseRead: (message: string) => void): void => {
     const targetType = typeOf((node.args as [Node])[0]);
     const member = namedBy(node);
     if (targetType === 'CellData') {
       if (member === undefined) refuseRead("a cell's layer must be named, not computed, in evidence");
       else if (!publicLayer(member)) refuseRead(`the layer "${member}" is private: an agent cannot read it`);
+    } else if (targetType === 'Game') {
+      if (member === undefined) refuseRead('a global must be named, not computed, in evidence');
+      else if (globals.has(member) && !globals.get(member)!.public) refuseRead(`the global "${member}" is private: an agent cannot read it`);
     } else if (targetType === 'All') {
       if (member === undefined) refuseRead('a kind must be named, not computed, in evidence');
       else if (kinds.has(member) && !kinds.get(member)!.public) refuseRead(`the kind "${member}" is private: an agent cannot list it`);
@@ -794,11 +1251,12 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const own = typeOf(node);
     // Fail closed: nothing is known of what such a node reads.
     if (own === undefined) return refuseRead('the type of what it reads cannot be determined');
-    // A cell or an entity held where its type is lost, as in `dyn(cellAt(c))` or `[actor, 1]`, can be asked for
-    // any layer or member by a name the checker cannot see, so one may not be held there at all.
+    // A cell, an entity or `game` held where its type is lost, as in `dyn(cellAt(c))` or `[actor, 1]`, can be asked
+    // for any layer or member by a name the checker cannot see, so one may not be held there at all.
     if (/\bdyn\b/.test(own)) {
       if (holds(node, CELL_TYPE)) return refuseRead("a cell's layers must be named, and here its type is lost");
       if (holds(node, ENTITY_TYPE)) return refuseRead("an entity's members must be named, and here its type is lost");
+      if (holds(node, GAME_TYPE)) return refuseRead('a global must be named, and here its type is lost');
     }
     // A value of a private kind, held in any way, is an entity an agent cannot know.
     for (const named of own.matchAll(/\bkind\.([A-Za-z_]\w*)/g)) {
@@ -821,8 +1279,9 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   };
   /** Compiles an expression in evidence scope. `vars` are the prior public parameters. */
   const evidenceExpr = (
-    source: Expr, vars: Vars, path: string, expected?: string[],
+    source: Expr, vars: EvidenceVars, path: string, expected?: string[],
     report: (code: CompileErrorCode, path: string, message: string) => void = issue, prefix = 'ruleset.',
+    root = evidence, onAst?: (ast: Node) => void,
   ): Compiled => {
     const text = String(source);
     const said = new Set<string>();
@@ -833,16 +1292,141 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     return expr(source, vars, path, expected, (code, at, message) => {
       const name = /^Unknown variable: (\w+)/.exec(message)?.[1];
       if (name !== undefined) {
-        once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
-      } else once(code, at, message);
-    }, prefix, evidence, (ast) => checkEvidence(ast, (message) => once('invalid', path, `${message} (in \`${text}\`)`)));
+        once(code, at, `"${name}" is outside the agent's evidence: only reports, recall, public kinds and globals, the public map, tables, the space's size and earlier public parameters can be read here (in \`${text}\`)`);
+      } else {
+        const asked = PATH_FUNCTIONS.find((called) => message.includes(`for '${called}(`) || message.includes(`for ${called}(`) || message.includes(`: ${called}`));
+        const own = asked !== undefined && !root.getDefinitions().functions.some((found) => found.name === asked);
+        once(code, at, own ? `a path reads the whole state, so evidence scope has no ${asked} (in \`${text}\`)` : message);
+      }
+    }, prefix, root, (ast) => {
+      checkEvidence(ast, (message) => once('invalid', path, `${message} (in \`${text}\`)`));
+      onAst?.(ast);
+    });
   };
+
+  // Each function's value is compiled once in each scope, and may be called where it compiles.
+  /** What a function asks the host, or the ground, neither of which there is where a space's rules are worked out. */
+  const HOST_CALLS = ['inBounds', 'distance', 'neighbors', 'cellsWithin', 'lineOfSight', 'cellAt'];
+  /** Why a scope cannot call a function, in the words of what its value reads, from what the compiler said of that value. */
+  const functionReason = (scope: ScopeName, message: string): string => {
+    if (scope === 'evidence') return message;
+    const name = /^Unknown variable: (\w+)/.exec(message)?.[1];
+    if (name === 'reports' || name === 'recall') return `it reads "${name}", which is a deciding agent's evidence`;
+    if (scope === 'space' && name !== undefined && RESERVED_VARS.has(name)) return `it reads "${name}", and a space's rules and checks read the tables alone`;
+    if (scope === 'space' && PATH_FUNCTIONS.some((called) => message.includes(`'${called}(`))) return "it asks for a path, and a space's rules and checks are worked out before there is a map";
+    return message;
+  };
+  const functionCalls = new Map<string, Set<string>>();
+  const functionReads = new Map<string, Set<string>>();
+  const evidenceReaders = new Set<string>();
+  for (const { name, value } of functions.values()) {
+    const calls = new Set<string>();
+    functionCalls.set(name, calls);
+    try {
+      const { ast } = full.parse(String(value));
+      collectCalls(ast, calls);
+      const reads = new Set<string>();
+      collectFreeNames(ast, reads);
+      functionReads.set(name, reads);
+      if (reads.has('reports') || reads.has('recall')) evidenceReaders.add(name);
+    } catch {
+      // What does not parse is refused below.
+    }
+  }
+  for (const spec of functions.values()) {
+    spec.bodies = Object.fromEntries((Object.keys(roots) as ScopeName[]).map((scope) => {
+      const body: FunctionBody = { compiled: FAILED, findings: [], issues: [] };
+      if (refusedFunctions.has(spec.name)) return [scope, body];
+      const note = (code: CompileErrorCode, _path: string, message: string) => {
+        body.issues.push({ code, message });
+        body.findings.push(functionReason(scope, withoutSource(message)));
+      };
+      const compileIn = scope === 'evidence' ? evidenceExpr : expr;
+      noting = body.findings;
+      try {
+        body.compiled = compileIn(spec.value, spec.params, `functions.${spec.name}.value`, [celType(spec.type)], note, 'ruleset.', roots[scope], (ast) => { body.ast = ast; });
+      } finally {
+        noting = undefined;
+      }
+      if (scope === 'space' && body.ast) {
+        const calls = new Set<string>();
+        collectCalls(body.ast, calls);
+        const asked = HOST_CALLS.find((called) => calls.has(called));
+        if (asked) body.findings.push(`it asks the host "${asked}", and a space's rules and checks are worked out before there is a map`);
+      }
+      return [scope, body];
+    })) as Record<ScopeName, FunctionBody>;
+  }
+  for (const cycle of findCycles(functionCalls)) issue('cycle', `functions.${cycle[0]}`, `functions call one another: ${cycle.join(' -> ')}`);
+  /**
+   * Whether a function, with every one it calls, reads nothing but its arguments, the tables and the map. No entity
+   * reaches one: it takes none, and it names nothing that holds any. That leaves the path functions, whose paths read
+   * the state.
+   */
+  const ofMap = (name: string, seen = new Set<string>()): boolean => {
+    seen.add(name);
+    const { params } = functions.get(name)!;
+    const reads = functionReads.get(name);
+    return reads !== undefined && ![...params.values()].some(containsRef)
+      && [...reads].every((read) => params.has(read) || read === 'tables' || read === 'space' || read === 'cel')
+      && [...functionCalls.get(name)!].every((called) => (functions.has(called)
+        ? seen.has(called) || ofMap(called, seen)
+        : !(PATH_FUNCTIONS as readonly string[]).includes(called)));
+  };
+  const readsGround = (name: string, seen = new Set<string>()): boolean => {
+    seen.add(name);
+    return [...functionCalls.get(name)!].some((called) => (functions.has(called)
+      ? !seen.has(called) && readsGround(called, seen)
+      : called !== 'distance' && HOST_CALLS.includes(called)));
+  };
+  /** Whether a function reads the deciding agent's evidence, itself or through what it calls. */
+  const readsEvidence = (name: string, seen = new Set<string>()): boolean => {
+    seen.add(name);
+    return evidenceReaders.has(name) || [...functionCalls.get(name)!].some((called) => functions.has(called) && !seen.has(called) && readsEvidence(called, seen));
+  };
+  for (const spec of functions.values()) {
+    if (![...spec.params.values()].every(keepable)) continue;
+    if (ofMap(spec.name)) spec.kept = { by: 'map', readsGround: readsGround(spec.name) };
+    else if (functionReads.has(spec.name)) spec.kept = { by: readsEvidence(spec.name) ? 'evidence' : 'state' };
+  }
+  const nowhere = [...functions.values()].filter(({ name }) => problemOf('rules', { fn: name }) !== undefined && problemOf('evidence', { fn: name }) !== undefined);
+  for (const { name } of nowhere) refusedFunctions.add(name);
+  for (const { name, value, bodies } of nowhere) {
+    const scope = readsEvidence(name) ? 'evidence' : 'rules';
+    const at = `functions.${name}.value`;
+    for (const { code, message } of bodies[scope].issues) issue(code, at, message);
+    for (const finding of bodies[scope].findings) {
+      const problem = typeof finding === 'string' ? undefined : problemOf(scope, finding);
+      if (problem !== undefined) issue('invalid', at, `${'fn' in (finding as Named) ? problem : unreadable(finding as { kind: string; name: string }, problem)} (in \`${value}\`)`);
+    }
+  }
+  if (ownership) {
+    for (const { name, value, bodies } of functions.values()) {
+      const at = `functions.${name}.value`;
+      const ast = bodies.rules.ast ?? bodies.evidence.ast;
+      if (ast && authorOf(at)) checkReach(ast, at, (code, path, message) => issue(code, path, `${message} (in \`${value}\`)`));
+    }
+  }
+
+  const withoutSeat = (vars: EvidenceVars): EvidenceVars => new Map([...vars].filter(([name]) => name !== 'seat'));
   registry.compileExpr = (source, vars, path, into, expected, options) => {
     if (options?.evidence) {
-      const found = new Map([...vars].filter(([name]) => name !== 'seat')) as Vars;
-      return evidenceExpr(source, found, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+      return evidenceExpr(source, withoutSeat(vars), path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
     }
     return expr(source, vars, path, expected, (code, at, message) => into.push({ code, path: at, message }), '');
+  };
+
+  registry.evidenceFunctions = () => new Set(evidence.getDefinitions().functions.map((found) => found.name));
+  registry.evidenceScope = (functions) => {
+    const root = evidence.clone();
+    for (const added of functions) {
+      const signature = `${added.name}(${added.params.map(celType).join(', ')}): ${celType(added.type)}`;
+      root.registerFunction(signature, ((...args: unknown[]) => added.call(args.slice(0, added.params.length))) as never, SYNC);
+    }
+    return (source, vars, path, into, expected, calls) => evidenceExpr(
+      source, withoutSeat(vars), path, expected, (code, at, message) => into.push({ code, path: at, message }), '', root,
+      calls && ((ast) => collectCalls(ast, calls)),
+    );
   };
 
   for (const rule of ['blocksMove', 'blocksSight'] as const) {
@@ -851,6 +1435,28 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       const compiled = expr(source, new Map([['cell', 'CellData']]), `space.${rule}`, ['bool'], issue, 'ruleset.', staticEnv);
       registry[rule] = { ...compiled, run: (context) => compiled.run({ ...context, tables: celTables }) };
     }
+  }
+
+  // ── Paths: what each step is, costs, and is barred by ────────────────────
+  for (const [name, path] of Object.entries(registry.space.paths ?? {})) {
+    const at = `space.paths.${name}`;
+    const spec = registry.paths.get(name)!;
+    const params: [string, ValueType][] = spec.params.map((param) => [param.name, param.type]);
+    if ((path.state === undefined) !== (path.nextState === undefined)) issue('invalid', at, 'state and nextState are given together');
+    if (path.state) {
+      const stateType = type(path.state.type, `${at}.state.type`);
+      if (stateType.k !== 'int' && stateType.k !== 'enum') issue('type', `${at}.state.type`, `a route's state is an int or an enum, not a ${showType(stateType)}`);
+      const reason = invalid(registry, staticWorld, emptyState(), stateType, path.state.init);
+      if (reason) issue('type', `${at}.state.init`, reason);
+      spec.state = { type: stateType, init: path.state.init };
+    }
+    const cell: ValueType = { k: 'cell' };
+    if (path.step !== undefined) spec.step = expr(path.step, new Map([['from', cell], ...params]), `${at}.step`, ['list<Cell>']);
+    const stepVars: Vars = new Map([['from', cell], ['to', cell], ...(spec.state ? [['route', spec.state.type] as const] : []), ...params]);
+    spec.cost = expr(path.cost, stepVars, `${at}.cost`, ['int']);
+    if (path.least !== undefined) spec.least = path.least;
+    if (path.passable !== undefined) spec.passable = expr(path.passable, stepVars, `${at}.passable`, ['bool']);
+    if (path.nextState !== undefined && spec.state) spec.nextState = expr(path.nextState, stepVars, `${at}.nextState`, [celType(spec.state.type)]);
   }
 
   // What every cell must pass. The default cell is checked here, once; a map's cells when it loads; a written cell when it is written.
@@ -920,6 +1526,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       } else if (!agentKindSet.has(key)) {
         issue('unknown', `${path}.${key}`, `"${key}" is not a declared agent kind`);
       } else {
+        reachName(`${path}.${key}`, 'kind', key);
         const vars: Vars = new Map([...(self ?? []), ['viewer', { k: 'ref', kind: key }]]);
         byKind.set(key, expr(value, vars, `${path}.${key}`, ['bool']));
       }
@@ -938,6 +1545,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     registry.secrets = true;
   }
   const derivedReads = new Map<string, Map<string, Set<string>>>();
+  const initReads = new Map<string, Map<string, Set<string>>>();
   for (const [name, kindDoc] of Object.entries(kindDocs)) {
     const spec = kinds.get(name)!;
     const self: Vars = new Map([['self', { k: 'ref', kind: name }]]);
@@ -952,7 +1560,12 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       if (typeof raw !== 'string' && raw.init !== undefined) {
         const fieldType = spec.fields.get(field)!.type;
-        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)]);
+        const reads = new Set<string>();
+        initReads.set(name, (initReads.get(name) ?? new Map<string, Set<string>>()).set(field, reads));
+        spec.fields.get(field)!.init = expr(raw.init, self, `kinds.${name}.fields.${field}.init`, [celType(fieldType)], issue, 'ruleset.', full, (ast) => {
+          collectSelfReads(ast, reads);
+          held(fieldType, raw.init!, `kinds.${name}.fields.${field}.init`)(ast);
+        });
       }
     }
     const kindReads = new Map<string, Set<string>>();
@@ -968,10 +1581,13 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
       const reads = new Set<string>();
       kindReads.set(derived, reads);
-      derivedSpec.value = expr(
-        derivedDoc.value, vars, `kinds.${name}.derived.${derived}.value`, [celType(want)],
-        issue, 'ruleset.', full, (ast) => collectSelfReads(ast, reads),
-      );
+      const at = `kinds.${name}.derived.${derived}`;
+      const compiled = derivedExprs(derivedDoc).map(([part, source]) =>
+        expr(source, vars, `${at}.${part}`, [celType(want)], issue, 'ruleset.', full, (ast) => {
+          collectSelfReads(ast, reads);
+          held(want, source, `${at}.${part}`)(ast);
+        }));
+      derivedSpec.value = derivedDoc.combine === undefined ? compiled[0] : compose(derivedDoc.combine, compiled, `ruleset.${at}`, celType(want));
     }
     (kindDoc.checks ?? []).forEach((check, index) => {
       spec.checks.push({ that: expr(check.that, self, `kinds.${name}.checks.${index}.that`, ['bool']), message: check.message });
@@ -1023,7 +1639,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           // A driver's value is as plain as a report's: a seat or a map has no place in an option.
           const item = param.type.k === 'list' ? param.type.of : param.type;
           if (!SCALAR_FIELDS.has(item.k)) {
-            issue('type', `intents.${name}.params.${param.name}`, `a parameter holds a bool, int, number, string, enum, cell, an entity of a public kind, or a list of one of these, not a ${showType(param.type)}`);
+            issue('type', `intents.${name}.params.${param.name}`, `a parameter holds a bool, int, number, string, enum, cell, a list of one of these, or an entity of a public kind, not a ${showType(param.type)}`);
           }
         }
       }
@@ -1031,13 +1647,15 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         issue('invalid', `intents.${name}.params.${param.name}`, 'a parameter cannot declare both "in" and "range"');
       }
       if (param.contact !== undefined) {
+        reachName(`intents.${name}.params.${param.name}.contact`, 'report', param.contact);
         const reportSpec = registry.reports.get(param.contact);
         if (param.type.k !== 'string') issue('type', `intents.${name}.params.${param.name}.contact`, 'a contact is offered by its key: the parameter must be a string');
         else if (!reportSpec) issue('unknown', `intents.${name}.params.${param.name}.contact`, `unknown report "${param.contact}"`);
         else if (reportSpec.subject === undefined) issue('invalid', `intents.${name}.params.${param.name}.contact`, `the report "${param.contact}" has no subject, so it has no contacts`);
         if (param.range !== undefined) issue('invalid', `intents.${name}.params.${param.name}`, 'a contact parameter cannot have a range');
       }
-      if (param.source === undefined && param.range === undefined) discreteVars.set(param.name, param.type);
+      // Only what the prompt gives has its value from the start: a list or a contact is chosen in the order written.
+      if (param.source === undefined && param.range === undefined && param.contact === undefined) discreteVars.set(param.name, param.type);
     }
     const spec: IntentSpec = { name, params: [], gates: [], effects: `intents.${name}.effects`, actor: intent.actor, returns: types(intent.returns, `intents.${name}.returns`) };
     for (const returned of spec.returns.keys()) {
@@ -1046,6 +1664,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       }
     }
     const actorKind = intent.actor;
+    reachName(`intents.${name}.actor`, 'kind', actorKind);
     if (!kinds.get(actorKind)?.agent) issue(kinds.has(actorKind) ? 'type' : 'unknown', `intents.${name}.actor`, `"${actorKind}" is not a declared agent kind`);
     // The acting agent is in evidence when every agent knows its kind.
     else if (kinds.get(actorKind)!.public) discreteVars.set('actor', { k: 'ref', kind: actorKind });
@@ -1059,8 +1678,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     for (const param of params) {
       if (param.source === undefined && param.range === undefined) {
         compiledByName.set(param.name, { name: param.name, type: param.type, ...contactOf(param.contact) });
+        discreteVars.set(param.name, param.type);
       } else if (param.source !== undefined && param.range === undefined) {
-        const domain = ex(param.source, discreteVars, `intents.${name}.params.${param.name}.in`, [`list<${celType(param.type)}>`]);
+        const at = `intents.${name}.params.${param.name}.in`;
+        const domain = evidenceExpr(param.source, discreteVars, at, [`list<${celType(param.type)}>`], issue, 'ruleset.', evidence, held({ k: 'list', of: param.type }, param.source, at));
         compiledByName.set(param.name, { name: param.name, type: param.type, in: domain, ...contactOf(param.contact) });
         discreteVars.set(param.name, param.type);
       }
@@ -1099,9 +1720,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
 
   for (const [name, entries] of Object.entries(doc.menus ?? {})) {
     if (registry.intents.has(name)) issue('duplicate', `menus.${name}`, `"${name}" is already an intent`);
-    for (const entry of entries) {
+    entries.forEach((entry, index) => {
       if (!registry.intents.has(entry)) issue('unknown', `menus.${name}`, `unknown intent "${entry}"`);
-    }
+      reachName(`menus.${name}.${index}`, 'intent', entry);
+    });
   }
 
   // ── Effects ─────────────────────────────────────────────────────────────
@@ -1111,7 +1733,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
     const out: (Binding & { type: ValueType })[] = [];
     for (const [name, wantedType] of wanted) {
       if (given?.[name] === undefined) issue('invalid', path, `${what} needs "${name}"`);
-      else out.push({ name, type: wantedType, value: expr(given[name], visible(scope), `${path}.with.${name}`, [celType(wantedType)]) });
+      else out.push({ name, type: wantedType, value: valueOf(given[name], visible(scope), `${path}.with.${name}`, wantedType) });
     }
     for (const name of Object.keys(given ?? {})) {
       if (!wanted.has(name)) issue('unknown', `${path}.with.${name}`, `${what} takes no "${name}"`);
@@ -1147,8 +1769,11 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       const here = () => visible(scope);
       if ('let' in fx) {
         const vars = Object.entries(fx.let as Record<string, Expr>).map(([name, source]) => {
-          const value = expr(source, here(), `${path}.let.${name}`);
-          return { name, value, type: bind(name, value.type, `${path}.let.${name}`) };
+          let given: Node | undefined;
+          const value = expr(source, here(), `${path}.let.${name}`, undefined, issue, 'ruleset.', full, (ast) => { given = ast; });
+          const type = bind(name, value.type, `${path}.let.${name}`);
+          if (given) held(type, source, `${path}.let.${name}`)(given);
+          return { name, value, type };
         });
         out.push({ op: 'let', vars });
       } else if ('roll' in fx) {
@@ -1161,9 +1786,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const at = expr(fx.at, here(), `${path}.at`, ['Cell']);
         const writes = Object.entries(fx.set as Record<string, Expr>).flatMap(([name, source]) => {
           const layer = registry.cellLayers.get(name);
+          reachName(`${path}.set.${name}`, 'layer', name);
           if (!layer) issue('unknown', `${path}.set.${name}`, 'the ruleset declares no such cell layer');
           else if (!layer.mutable) issue('invalid', `${path}.set.${name}`, `the layer "${name}" is not mutable, so play cannot write it`);
-          else return [{ layer: name, type: layer.type, value: expr(source, here(), `${path}.set.${name}`, [celType(layer.type)]) }];
+          else return [{ layer: name, type: layer.type, value: valueOf(source, here(), `${path}.set.${name}`, layer.type) }];
           return [];
         });
         out.push({ op: 'ground', at, writes });
@@ -1174,13 +1800,16 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           const indexed = /^([^.[\]]+)\.([^.[\]]+)\[(.+)\]$/.exec(address);
           const [owner, field, key, ...rest] = indexed ? [indexed[1], indexed[2]] : address.split('.');
           let spec: FieldSpec | undefined;
-          if (owner === 'game') spec = globals.get(field);
-          else {
+          if (owner === 'game') {
+            spec = globals.get(field);
+            reachName(at, 'global', field);
+          } else {
             const ownerType = here().get(owner);
             if (!ownerType || ownerType.k !== 'ref') {
               issue(ownerType ? 'type' : 'unknown', at, `"${owner}" is not an entity in scope`);
               return [];
             }
+            reachMember(at, ownerType.kind, field);
             spec = kinds.get(ownerType.kind)!.fields.get(field);
             if (!spec && kinds.get(ownerType.kind)!.derived.has(field)) {
               issue('invalid', at, `"${field}" is derived; write its inputs instead`);
@@ -1191,6 +1820,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
             issue('unknown', at, `no such address "${address}"`);
             return [];
           }
+          if (owner !== 'game') refuseShared(at, (here().get(owner) as { kind: string }).kind);
           let target = spec.type;
           if (indexed) {
             if (spec.type.k !== 'map') {
@@ -1198,7 +1828,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
               return [];
             }
             const index = expr(indexed[3], here(), `${at}.key`, ['string']);
-            return [{ target: { owner, field, index, type: spec.type.val }, value: expr(source, here(), at, [celType(spec.type.val)]) }];
+            return [{ target: { owner, field, index, type: spec.type.val }, value: valueOf(source, here(), at, spec.type.val) }];
           }
           if (key !== undefined) {
             if (spec.type.k !== 'map') {
@@ -1211,10 +1841,10 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
             // Only the scenario says which seats there are, so the key is checked when the write runs, as a computed one is.
             if (spec.type.key.k === 'seat' && !doc.seats) {
               const index = expr(JSON.stringify(key), here(), `${at}.key`, ['string']);
-              return [{ target: { owner, field, index, type: target }, value: expr(source, here(), at, [celType(target)]) }];
+              return [{ target: { owner, field, index, type: target }, value: valueOf(source, here(), at, target) }];
             }
           }
-          return [{ target: { owner, field, key, type: target }, value: expr(source, here(), at, [celType(target)]) }];
+          return [{ target: { owner, field, key, type: target }, value: valueOf(source, here(), at, target) }];
         });
         out.push({ op: 'set', writes });
       } else if ('create' in fx) {
@@ -1223,12 +1853,15 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           issue('unknown', `${path}.create.kind`, `unknown kind "${fx.create.kind}"`);
           return;
         }
+        reachName(`${path}.create.kind`, 'kind', kind.name);
+        refuseShared(`${path}.create.kind`, kind.name);
         const given = (fx.create.fields ?? {}) as Record<string, Expr>;
+        for (const name of Object.keys(given)) reachMember(`${path}.create.fields.${name}`, kind.name, name);
         const fields: Binding[] = [];
         for (const [name, source] of Object.entries(given)) {
           const spec = kind.fields.get(name);
           if (!spec) issue('unknown', `${path}.create.fields.${name}`, `${kind.name} has no field "${name}"`);
-          else fields.push({ name, value: expr(source, here(), `${path}.create.fields.${name}`, [celType(spec.type)]) });
+          else fields.push({ name, value: valueOf(source, here(), `${path}.create.fields.${name}`, spec.type) });
         }
         for (const spec of kind.fields.values()) {
           if (!(spec.name in given) && spec.default === undefined && !spec.init) {
@@ -1240,15 +1873,18 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
       } else if ('destroy' in fx) {
         const target = expr(fx.destroy, here(), `${path}.destroy`);
         if (target !== FAILED && !target.type.startsWith('kind.')) issue('type', `${path}.destroy`, `destroy takes an entity, not a ${target.type}`);
+        else refuseShared(`${path}.destroy`, target.type.slice(5));
         out.push({ op: 'destroy', target });
       } else if ('link' in fx || 'unlink' in fx) {
         const op = 'link' in fx ? 'link' : 'unlink';
         const spec = fx[op];
         const relation = relations.get(spec.rel);
+        reachName(`${path}.${op}.rel`, 'relation', spec.rel);
         if (!relation) {
           issue('unknown', `${path}.${op}.rel`, `unknown relation "${spec.rel}"`);
           return;
         }
+        refuseShared(`${path}.${op}.from`, relation.from);
         out.push({
           op, rel: spec.rel,
           from: expr(spec.from, here(), `${path}.${op}.from`, [`kind.${relation.from}`]),
@@ -1291,6 +1927,8 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const used = new Set<string>();
         const withTypes = new Map<string, ValueType>();
         const menus = doc.menus ?? {};
+        // Only the names written here are reached: what another module adds to a menu is offered with it.
+        (spec.offer as string[]).forEach((entry, at) => reachName(`${path}.prompt.offer.${at}`, Object.hasOwn(menus, entry) ? 'menu' : 'intent', entry));
         const offer = [...new Set((spec.offer as string[]).flatMap((entry) => menus[entry] ?? [entry]))];
         for (const offered of offer) {
           const intent = registry.intents.get(offered);
@@ -1317,7 +1955,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           const wanted = withTypes.get(name)!;
           return [{
             name, type: wanted,
-            value: evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)]),
+            value: evidenceExpr(source, new Map(), `${path}.prompt.with.${name}`, [celType(wanted)], issue, 'ruleset.', evidence, held(wanted, source, `${path}.prompt.with.${name}`)),
           }];
         });
         // What the offered intents return: a name each declares keeps one type.
@@ -1340,7 +1978,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           }
           if (!returnedType) return [];
           // The default is worked out in the caller's scope, before the prompt.
-          return [{ name: returned, type: returnedType, value: expr(source, here(), `${path}.prompt.default.${returned}`, [celType(returnedType)]) }];
+          return [{ name: returned, type: returnedType, value: valueOf(source, here(), `${path}.prompt.default.${returned}`, returnedType) }];
         });
         if (spec.ifNone) block(spec.ifNone, scope, `${path}.ifNone`);
         const as = Object.entries(asDoc).flatMap(([local, returned]) => {
@@ -1368,6 +2006,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         out.push({ op: 'done' });
       } else if ('emit' in fx) {
         const signal = registry.signals.get(fx.emit);
+        reachName(`${path}.emit`, 'signal', fx.emit);
         if (!signal) {
           issue('unknown', `${path}.emit`, `unknown signal "${fx.emit}"`);
           return;
@@ -1388,6 +2027,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         out.push({ op: 'emit', signal: signal.name, args, as });
       } else if ('call' in fx) {
         const procedure = registry.procedures.get(fx.call);
+        reachName(`${path}.call`, 'procedure', fx.call);
         if (!procedure) {
           issue('unknown', `${path}.call`, `unknown procedure "${fx.call}"`);
           return;
@@ -1407,6 +2047,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const spec = (op === 'observe' ? (fx as ObserveDoc).observe : (fx as WithdrawDoc).withdraw);
         const here_ = `${path}.${op}`;
         const report = registry.reports.get(spec.report);
+        reachName(`${here_}.report`, 'report', spec.report);
         if (!report) issue('unknown', `${here_}.report`, `unknown report "${spec.report}"`);
         const to = expr(spec.to, here(), `${here_}.to`);
         if (to !== FAILED && !(to.type.startsWith('kind.') && kinds.get(to.type.slice(5))?.agent)) {
@@ -1423,7 +2064,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           for (const [field, source] of Object.entries(given)) {
             const wanted = report.fields.get(field);
             if (!wanted) issue('unknown', `${here_}.with.${field}`, `report "${report.name}" has no field "${field}"`);
-            else fields.push({ name: field, value: expr(source, here(), `${here_}.with.${field}`, [celType(wanted)]) });
+            else fields.push({ name: field, value: valueOf(source, here(), `${here_}.with.${field}`, wanted) });
           }
           for (const field of report.fields.keys()) {
             if (!(field in given)) issue('invalid', `${here_}.with`, `report "${report.name}" needs "${field}"`);
@@ -1441,6 +2082,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
         const spec = (fx as unknown as Record<MemoryOp, MemoryDoc>)[op];
         const here_ = `${path}.${op}`;
         const report = registry.reports.get(spec.report);
+        reachName(`${here_}.report`, 'report', spec.report);
         if (!report) issue('unknown', `${here_}.report`, `unknown report "${spec.report}"`);
         else if (!report.recall) issue('invalid', `${here_}.report`, `report "${report.name}" is current evidence only: nothing is recalled`);
         const to = expr(spec.to, here(), `${here_}.to`);
@@ -1453,7 +2095,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
           for (const [field, source] of Object.entries(spec.with)) {
             const wanted = report.fields.get(field);
             if (!wanted) issue('unknown', `${here_}.with.${field}`, `report "${report.name}" has no field "${field}"`);
-            else fields.push({ name: field, value: expr(source, here(), `${here_}.with.${field}`, [celType(wanted)]) });
+            else fields.push({ name: field, value: valueOf(source, here(), `${here_}.with.${field}`, wanted) });
           }
           for (const field of report.fields.keys()) {
             if (!(field in spec.with)) issue('invalid', `${here_}.with`, `report "${report.name}" needs "${field}"`);
@@ -1495,6 +2137,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   (doc.reactions ?? []).forEach((reaction, index) => {
     const signal = registry.signals.get(reaction.on);
+    reachName(`reactions.${index}.on`, 'signal', reaction.on);
     if (!signal) {
       issue('unknown', `reactions.${index}.on`, `unknown signal "${reaction.on}"`);
       return;
@@ -1531,7 +2174,7 @@ export function resolve({ doc, layers }: Layered, issues: Issue[]): Registry {
   }
   for (const [name, tableType] of Object.entries(tableTypes)) address(`tables.${name}`, 'table', tableType);
 
-  checkStatic(registry, derivedReads, issue);
+  checkStatic(registry, derivedReads, initReads, issue);
 
   return registry;
 }

@@ -26,6 +26,26 @@ export type Point = { x: number; y: number; z?: number };
 /** A cell's name as a key: `x,y` on a flat map, `x,y,z` on a vertical one. */
 export const cellKey = (cell: Point): string => (cell.z === undefined ? `${cell.x},${cell.y}` : `${cell.x},${cell.y},${cell.z}`);
 
+/** How long a list of cells is before it is worth an index. */
+const INDEXED = 8;
+/** The keys of the cells in each list asked about more than once, or null for one asked about once. */
+const cellIndexes = new WeakMap<readonly Cell[], Set<string> | null>();
+const nameOf = (cell: Cell): string => `${cell.x},${cell.y},${cell.z}`;
+
+/**
+ * Whether `cells` holds `cell`. A rule asks this of one long list for cell after cell, as of an area's, so a list asked
+ * about again is indexed. No list an expression is given or makes ever changes.
+ */
+export function holdsCell(cells: readonly Cell[], cell: Cell): boolean {
+  if (cells.length > INDEXED) {
+    let index = cellIndexes.get(cells);
+    if (index === null) cellIndexes.set(cells, index = new Set(cells.map(nameOf)));
+    if (index) return index.has(nameOf(cell));
+    cellIndexes.set(cells, null);
+  }
+  return cells.some((other) => other.x === cell.x && other.y === cell.y && other.z === cell.z);
+}
+
 /** Cells in row order: ascending `z`, then `y`, then `x`. */
 export const rowOrder = (a: Point, b: Point): number => (a.z ?? 0) - (b.z ?? 0) || a.y - b.y || a.x - b.x;
 
@@ -152,6 +172,12 @@ function cornered(ctx: SpaceContext, from: Point, to: Point): boolean {
   return false;
 }
 
+/** The cells a step from `at` may end in: adjacent, not blocked, and not past a closed corner. */
+export function neighborsOf(ctx: SpaceContext, at: Point): Point[] {
+  const closed = ctx.corners === 'closed';
+  return ctx.host.adjacent(at).filter((other) => !ctx.blocksMove(other) && !(closed && cornered(ctx, at, other)));
+}
+
 export function floorDiv(a: bigint, b: bigint): bigint {
   const quotient = a / b;
   return a % b !== 0n && (a < 0n) !== (b < 0n) ? quotient - 1n : quotient;
@@ -171,13 +197,22 @@ function sortBy<T>(items: T[], keys: bigint[]): T[] {
     .map((entry) => entry.item);
 }
 
+/** Said of every function and operator core registers. Unsaid, the library checks each operand of each call for a promise. */
+export const SYNC = { async: false };
+
+/** Registers `==` for two values of one type. */
+export function registerEquality<T>(env: Environment, type: string, same: (a: T, b: T) => boolean): void {
+  // The library takes the same options here as for a function, and its types leave them out.
+  (env.registerOperator as (signature: string, handler: unknown, options: typeof SYNC) => unknown).call(env, `${type} == ${type}`, same, SYNC);
+}
+
 /**
  * Registers the library. `space` returns the geometry host and live ground of
  * the evaluation in progress. `cellAt` is registered by the compiler, which
  * generates its return type from the ruleset's cell layers.
  */
 export function registerFunctions(env: Environment, space: () => SpaceContext, vertical = false): void {
-  const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never);
+  const fn = (signature: string, handler: (...args: any[]) => unknown) => env.registerFunction(signature, handler as never, SYNC);
   env.registerType('Cell', { ctor: Cell, fields: vertical ? { x: 'int', y: 'int', z: 'int' } : { x: 'int', y: 'int' } } as never);
 
   // Integer and decimal math.
@@ -212,7 +247,7 @@ export function registerFunctions(env: Environment, space: () => SpaceContext, v
   fn('range(int): list<int>', (n: bigint) => Array.from({ length: Number(n) }, (_, i) => BigInt(i)));
 
   // Cell arithmetic: core's own, no host needed.
-  env.registerOperator('Cell == Cell', ((a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.z === b.z) as never);
+  registerEquality<Cell>(env, 'Cell', (a, b) => a.x === b.x && a.y === b.y && a.z === b.z);
   fn('Cell.offset(int, int): Cell', (c: Cell, dx: bigint, dy: bigint) => new Cell(c.x + dx, c.y + dy, c.z));
   if (vertical) {
     fn('cell(int, int, int): Cell', (x: bigint, y: bigint, z: bigint) => new Cell(x, y, z));
@@ -231,14 +266,7 @@ export function registerFunctions(env: Environment, space: () => SpaceContext, v
       && (ctx.levels === undefined || (at.z! >= 0 && at.z! < ctx.levels)) && !ctx.blocksMove(at);
   });
   fn('distance(Cell, Cell): int', (a: Cell, b: Cell) => BigInt(space().host.distance(plain(a), plain(b))));
-  fn('neighbors(Cell): list<Cell>', (c: Cell) => {
-    const ctx = space();
-    const at = plain(c);
-    const closed = ctx.corners === 'closed';
-    return ctx.host.adjacent(at)
-      .filter((other) => !ctx.blocksMove(other) && !(closed && cornered(ctx, at, other)))
-      .map(lift);
-  });
+  fn('neighbors(Cell): list<Cell>', (c: Cell) => neighborsOf(space(), plain(c)).map(lift));
   fn('cellsWithin(Cell, int): list<Cell>', (c: Cell, range: bigint) => {
     const ctx = space();
     return ctx.host.cellsInRange(plain(c), Number(range))

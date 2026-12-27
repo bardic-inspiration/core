@@ -6,7 +6,7 @@ import {
   bindSeats, compile, compileBehaviors, compileExpression, loadScenario as loadScenarioWith, Match,
   type Behaviors, type BehaviorSetDoc, type GameEvent, type Registry, type Scenario, type Seat, type State,
 } from '../src/index.ts';
-import { loadKit, readMaps, readYaml } from '../src/load.ts';
+import { loadKit, readMaps, readContent, readYaml } from '../src/load.ts';
 import { standardKit } from '../src/kit.ts';
 
 export const fixture = (name: string): any => parse(readFileSync(new URL(`./fixtures/${name}.yaml`, import.meta.url), 'utf8'));
@@ -156,10 +156,53 @@ export function formOffers(doc: any, form: (source: any) => any): void {
 
 /** Loads a scenario with the maps that ship for its ruleset on hand, unless others are given. */
 export const loadScenario = (registry: Registry, doc: unknown, options: Parameters<typeof loadScenarioWith>[2] = {}): Scenario =>
-  loadScenarioWith(registry, doc, { maps: readMaps(registry.id), ...options });
+  loadScenarioWith(registry, doc, { maps: readMaps(registry.id), content: readContent(registry, registry.id), ...options });
+
+/** Advances, rolling each 5e saving throw that is asked about, and gives what is asked next. */
+export function rollSaves(match: Match) {
+  for (let decision = match.advance(); ; decision = match.advance()) {
+    const roll = decision?.options.findIndex((option) => option.intent === 'rollSave') ?? -1;
+    if (roll < 0) return decision;
+    match.submit(roll);
+  }
+}
+
+/** The 5e intents that ask for a place once they are chosen, and what a test calls that place. */
+const PLACED: Record<string, 'at' | 'to'> = {
+  castWall: 'at', castStep: 'to', castDoor: 'to', castDispelArea: 'at', castStorm: 'at', castSummon: 'to', callFamiliar: 'to', recallFamiliar: 'to',
+  monsterTeleport: 'to', blinkStep: 'to', cloudJaunt: 'to', moveEye: 'to', moveLights: 'to', moveHand: 'to', throwGlobe: 'to', tendPlants: 'at', wishPlace: 'at',
+};
+
+/** Points at a cell of the space, `up` feet above it, in answer to a 5e `placeAt`. */
+export function placeAt(match: Match, seat: string, cell: { x: number; y: number; z: number }, up = 0): void {
+  const decision = match.advance();
+  const z = cell.z + up / 5;
+  const index = decision?.seat !== seat ? -1 : decision.options.findIndex((option) => {
+    const at = option.params.at as { x: number; y: number; z: number };
+    return option.intent === 'placeAt' && at.x === cell.x && at.y === cell.y && at.z <= z && z <= at.z + option.ranges!.up.max / 5;
+  });
+  if (index < 0) throw new Error(`${seat} cannot place it at ${JSON.stringify(cell)}, ${up} feet up; legal: ${JSON.stringify(decision?.options)}`);
+  match.submit(index, { up: 5 * (z - (decision!.options[index].params.at as { z: number }).z) });
+}
 
 /** Advances to the next decision and takes the first option matching `want`; fails if none does. */
 export function choose(match: Match, seat: string, intent: string, want: Record<string, unknown> = {}): void {
+  // What is asked in two steps is chosen in both.
+  const place = PLACED[intent];
+  if (place && place in want) {
+    const { [place]: cell, up, ...rest } = want;
+    choose(match, seat, intent, rest);
+    match.advance();
+    return placeAt(match, seat, cell as { x: number; y: number; z: number }, up as number | undefined);
+  }
+  if (intent === 'readySpell' && 'trigger' in want) {
+    const { slot, pool, trigger, ...rest } = want;
+    choose(match, seat, intent, rest);
+    match.advance();
+    return choose(match, seat, 'readyAt', { trigger, ...(slot === undefined ? {} : { slot }), ...(pool === undefined ? {} : { pool }) });
+  }
+  // A 5e creature asked to make a saving throw rolls it, unless the test is about that choice.
+  if (intent !== 'rollSave' && intent !== 'failSave') rollSaves(match);
   const decision = match.advance();
   if (!decision) throw new Error(`the match ended before ${seat} could ${intent}`);
   if (decision.seat !== seat) throw new Error(`expected ${seat} to decide, but it is ${decision.seat}'s decision`);
@@ -185,7 +228,7 @@ export function read(registry: Registry, scenario: Scenario, state: State, sourc
 export function until(match: Match, seat: string, intent?: string): void {
   for (let decision = match.advance(); decision; decision = match.advance()) {
     if (decision.seat === seat && (!intent || decision.options.some((option) => option.intent === intent))) return;
-    const pass = decision.options.findIndex((option) => ['endTurn', 'holdReaction', 'idle', 'check', 'fold'].includes(option.intent));
+    const pass = decision.options.findIndex((option) => ['endTurn', 'holdReaction', 'idle', 'check', 'fold', 'rollSave', 'finishOff'].includes(option.intent));
     if (pass < 0) throw new Error(`${decision.seat} has no way to pass: ${JSON.stringify(decision.options)}`);
     match.submit(pass);
   }

@@ -43,7 +43,8 @@ Three things hold for all four host functions:
 
 - **Pure.** The same map and arguments give the same answer every time. A
   host keeps no state between calls and reads nothing but the map's geometry
-  (and `isBlocked` in `lineOfSight`).
+  (and `isBlocked` in `lineOfSight`). Core relies on it: it may keep an answer
+  for as long as the ground stands, and not ask again.
 - **Ordered.** `adjacent` and `cellsInRange` return cells in row order:
   ascending `y`, then ascending `x`. The order is part of the contract,
   because it decides the order of a seat's options, and that reaches the log.
@@ -70,7 +71,7 @@ over as plain data
 | `defaults` | The layer values of every cell not listed in `cells`. |
 | `cells` | The cells the map gives values to: `{ x, y, values }`, every layer filled in. |
 | `blocksMove`, `blocksSight` | The cells the ruleset's two space rules hold for, as `{ x, y }`, in row order. |
-| `places` | Named places, by name: `{ x, y }`, with a `width` and `height` when it is an area. In cells on a grid, in game units without one. |
+| `places` | Named places, by name: `{ x, y }`, with a `width` and `height` when it is an area, and on a vertical map a `z`, and `levels` for an area. In cells on a grid, in game units without one. |
 
 ```ts
 const scenario = loadScenario(registry, doc, { host: (map) => myGeometryHost(map) });
@@ -113,8 +114,10 @@ come back with none.
 The bundled strategy (`UtilitySeat`) scores from a driver's request alone, so it
 builds a host of its own from the [public map](format.md#the-public-map) the
 request shows. `bindSeats` and `simulate` have it use the factory `loadScenario`
-was given, which is then also called while a match is played, at least once for
-each decision the strategy takes. That map has no `id` and no `places`, and holds
+was given, which is then also called while a match is played. Its host is kept for
+as long as the map stands, so the factory is called once for each state of the map
+a strategy decides on. A request whose map is a copy, such as one sent to a
+worker, has a host built for it alone. That map has no `id` and no `places`, and holds
 public layers alone. A factory answers from the map it is handed: one that
 answers from what it knows of the real map would tell a strategy what the rules
 do not.

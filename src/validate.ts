@@ -6,7 +6,7 @@
 import type { CompileIssue as Issue } from './compile/program.ts';
 import { FORMAT_VERSION } from './format.ts';
 import type { DocumentType } from './schemas.ts';
-import { behaviorSet, extension, kit, map, ruleset, scenario } from './validators.ts';
+import { behaviorSet, content, entityExport, extension, kit, map, module, ruleset, scenario } from './validators.ts';
 
 export type { Issue };
 
@@ -26,11 +26,14 @@ export interface Validator {
 
 export const validators: Record<DocumentType, Validator> = {
   ruleset: ruleset as Validator,
+  module: module as Validator,
   extension: extension as Validator,
   kit: kit as Validator,
   behaviorSet: behaviorSet as Validator,
   map: map as Validator,
   scenario: scenario as Validator,
+  content: content as Validator,
+  entityExport: entityExport as Validator,
 };
 
 /** Whether an unknown key is one that format 3 had and format 4 retires. */
