@@ -1434,6 +1434,8 @@ reports:
       movement: int
       pace: int
       rises: bool
+      # Whether nothing makes it Prone, itself included.
+      steady: bool
       halted: bool
       heldAtStart: bool
       # Whether it may only do one of moving, acting and taking a Bonus Action.
@@ -1822,8 +1824,14 @@ reactions:
     do:
       - call: refresh
         with: { who: creature }
+  - on: form.taken
+    do:
+      - call: outgrow
+  - on: size.changed
+    do:
+      - call: outgrow
   - on: guise.taking
-    doc: So does one that takes a form of its own.
+    doc: One that takes a form of its own moves to where it fits, too.
     when: "guise.size.size() > 0 && tables.squaresBySize[guise.size[0]] > creature.squares"
     do:
       - call: makeRoom
@@ -2264,9 +2272,10 @@ procedures:
   settle:
     doc: >-
       Puts right what a change of place, plane or condition leaves: a grapple whose grappler is Incapacitated or too far
-      off ends, a rider that is not where its mount is has come off it, and whatever nothing holds up falls. The rules call
-      it after anything moves and after a condition is gained.
+      off ends, a rider that is not where its mount is has come off it, one whose mount is too small for it falls off, and
+      whatever nothing holds up falls. The rules call it after anything moves and after a condition is gained.
     do:
+      - call: outgrow
       - each: rider
         in: "all.creature.filter(c, c.riding && (c.pos != c.rides[0].pos || c.plane != c.rides[0].plane))"
         do:
@@ -2307,6 +2316,15 @@ procedures:
                   - call: fall
                     with: { who: loose }
                   - let: { again: "again || loose.pos != from" }
+
+  outgrow:
+    doc: A rider falls off a mount that is no longer at least one size larger than it, whichever of the two has changed.
+    do:
+      - each: rider
+        in: "all.creature.filter(c, c.riding && tables.sizeRank[c.curSize] >= tables.sizeRank[c.rides[0].curSize])"
+        do:
+          - call: unseat
+            with: { rider: rider, save: false }
 
   carry:
     doc: A rider's space is its mount's.
@@ -3381,6 +3399,7 @@ procedures:
             # One held during its turn keeps what it had left, and has none to use until it is free.
             movement: "who.halted ? 0 : max(0, who.movement)"
             pace: who.pace
+            steady: "who.immuneToCondition['prone']"
             rises: "who.pace > 0 && !who.halted && !who.pinnedDown"
             halted: who.halted
             heldAtStart: who.heldAtStart
@@ -3395,8 +3414,8 @@ procedures:
             held: who.held.map(w, w.id)
             hands: who.handsBusy
             stowed: who.stowed
-            commandable: "who.held.filter(w, w.command && w.id in who.attuned).map(w, w.id)"
-            lit: "who.itemsNulled ? [] : who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
+            commandable: "who.itemsNulled || who.shaped ? [] : who.held.filter(w, w.command && w.id in who.attuned).map(w, w.id)"
+            lit: "who.itemsNulled || who.shaped ? [] : who.held.filter(w, w.id in who.ablaze && w.sunlight).map(w, w.id)"
             spread: who.sunSpread
             room: who.carryCapacity - who.carried
             hindered: who.untrainedArmor
@@ -4508,7 +4527,7 @@ intents:
     actor: creature
     gate: >-
       !reports.me[0].fields.defeated && !reports.me[0].fields.prone && !reports.me[0].fields.halted && reports.me[0].fields.riding == ''
-        && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded
+        && reports.me[0].fields.pace > 0 && !reports.me[0].fields.crowded && !reports.me[0].fields.steady
     effects:
       - call: impose
         with: { target: actor, condition: "'prone'", source: actor, ends: "'never'", lasts: 0, knockedOut: false, asleep: false }

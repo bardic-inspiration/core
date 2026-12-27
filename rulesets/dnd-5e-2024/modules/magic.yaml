@@ -855,6 +855,7 @@ kinds:
       kept: { type: bool, default: false, carry: true, doc: Its caster has taken the Magic action for it this turn. }
       offered: { type: bool, default: false, carry: true, doc: Its casting was finished as its caster's turn started. }
       choices: { type: "list<string>", default: [], doc: The other effects its spell left to the caster. }
+      ending: { type: bool, default: false, doc: "It is ending, and what hears of that may yet act." }
       held: { type: bool, default: false, carry: true, doc: It was readied and waits for its trigger. }
       placed: { type: bool, default: false, doc: It has an area on the map. }
       plane: { type: plane, init: self.caster.plane, doc: "The plane it was cast on, where its area stays unless it surrounds the caster." }
@@ -1900,46 +1901,57 @@ procedures:
             with: { work: lost }
 
   endSpell:
-    doc: The one way a lasting spell ends. What it keeps up goes with it. One that is over already stays so.
+    doc: >-
+      The one way a lasting spell ends. What it keeps up goes with it. One that is over already stays so, and one that is
+      ending is ended once, though its caster falls as it goes and loses Concentration on it.
     params: { work: ongoing }
     do:
+      - let: { again: false }
       - each: ending
         in: "[work]"
         do:
-          - emit: spell.ended
-            with: { work: work, caster: work.caster, spell: work.spell }
-      # A rule that heard of it may have ended it too.
-      - each: ending
-        in: "[work]"
-        do:
-          - withdraw: { to: work.caster, report: sustained, key: work.id }
-          - let: { touched: "work.upholds.map(e, e.affects)" }
-          # One the spell held smaller grows back, and moves to where it has room.
-          - let:
-              sizes: >-
-                all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))).map(c, c.id + '/' + string(c.squares))
-          - each: held
-            in: work.upholds
-            do:
-              - destroy: held
-          - set: { game.ongoings: "max(0, game.ongoings - 1)" }
-          - destroy: work
-          # A raised Hit Point maximum falls back, and Hit Points with it.
-          - each: who
-            in: "all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id)) && c.hp > c.hpMax)"
-            do:
-              - set: { who.hp: who.hpMax }
-          - each: grown
-            in: >-
-              all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))
-                && !((c.id + '/' + string(c.squares)) in sizes))
-            do:
-              - emit: creature.growing
-                with: { creature: grown, size: grown.curSize, refused: false }
-          # What it held aloft falls.
-          - if: "all.creature.exists(c, !c.heldUp && touched.exists(t, t.exists(o, o.id == c.id)))"
+          - let: { again: ending.ending }
+          - if: "!again"
             then:
-              - call: settle
+              - set: { ending.ending: true }
+              - emit: spell.ended
+                with: { work: work, caster: work.caster, spell: work.spell }
+      - each: ending
+        in: "[work]"
+        do:
+          - if: "!again"
+            then:
+              - withdraw: { to: work.caster, report: sustained, key: work.id }
+              - let: { touched: "work.upholds.map(e, e.affects)" }
+              # One the spell held smaller grows back, and moves to where it has room.
+              - let:
+                  sizes: >-
+                    all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))).map(c, c.id + '/' + string(c.squares))
+              - each: held
+                in: work.upholds
+                do:
+                  - destroy: held
+              - set: { game.ongoings: "max(0, game.ongoings - 1)" }
+              - destroy: work
+              # A raised Hit Point maximum falls back, and Hit Points with it.
+              - each: who
+                in: "all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id)) && c.hp > c.hpMax)"
+                do:
+                  - set: { who.hp: who.hpMax }
+              - each: grown
+                in: >-
+                  all.creature.filter(c, touched.exists(t, t.exists(o, o.id == c.id))
+                    && !((c.id + '/' + string(c.squares)) in sizes))
+                do:
+                  - emit: creature.growing
+                    with: { creature: grown, size: grown.curSize, refused: false }
+              - if: "touched.exists(t, t.size() > 0)"
+                then:
+                  - emit: size.changed
+              # What it held aloft falls.
+              - if: "all.creature.exists(c, !c.heldUp && touched.exists(t, t.exists(o, o.id == c.id)))"
+                then:
+                  - call: settle
 
   lapse:
     doc: A spell that was there to leave an effect, and has none left, is over.

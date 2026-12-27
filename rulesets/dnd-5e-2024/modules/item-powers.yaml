@@ -49,17 +49,24 @@ reactions:
     when: "who.holds.size() > 0 && who.holds.exists(i, i.stores > 0 || i.retributive > 0 || i.talisman)"
     do:
       - each: thing
-        in: "who.holds.filter(i, usable(who, i) && !i.mundane)"
+        in: "who.holds.filter(i, i.stores > 0 || i.retributive > 0 || i.talisman)"
         do:
-          - if: "thing.stores > 0"
+          - let: { works: "usable(who, thing) && !thing.mundane" }
+          - if: "works && thing.stores > 0"
             then:
               - observe: { to: who, report: storing, key: thing.id, with: { item: thing.id } }
-          - if: "thing.retributive > 0"
+            else:
+              - withdraw: { to: who, report: storing, key: thing.id }
+          - if: "works && thing.retributive > 0"
             then:
               - observe: { to: who, report: breakable, key: thing.id, with: { item: thing.id } }
-          - if: "thing.talisman && thing.charges > 0"
+            else:
+              - withdraw: { to: who, report: breakable, key: thing.id }
+          - if: "works && thing.talisman && thing.charges > 0"
             then:
               - observe: { to: who, report: talismans, key: thing.id, with: { item: thing.id } }
+            else:
+              - withdraw: { to: who, report: talismans, key: thing.id }
   - on: d20.prepare
     doc: What turns spells gives Advantage on saves against them, and against no other magic.
     when: "test == 'save' && game.saveMagic && !game.saveTrait && roller.holds.size() > 0 && roller.activeItems.exists(i, i.turnsSpells)"

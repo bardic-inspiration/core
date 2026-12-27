@@ -767,7 +767,7 @@ intents:
     actor: creature
     params:
       paladin: { type: string, contact: contact, in: "reports.auras.size() > 0 ? reports.auras[0].fields.from : []" }
-    gate: "reports.auras.size() > 0 && paladin != reports.auras[0].fields.chosen"
+    gate: "!reports.me[0].fields.defeated && reports.auras.size() > 0 && paladin != reports.auras[0].fields.chosen"
     effects:
       - set: { actor.auraChoice: paladin }
       - call: refresh

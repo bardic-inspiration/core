@@ -145,6 +145,7 @@ reactions:
     when: "spell.eye && work.placed"
     do:
       - set: { caster.duskSensors: "caster.duskSensors.filter(p, p != work.aim)" }
+      - withdraw: { to: caster, report: s1Spirit, key: work.id }
   - on: spell.ended
     when: "(spell.eye || spell.clairvoyant) && work.placed"
     do:

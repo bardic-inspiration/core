@@ -56,7 +56,7 @@ describe('the effects of one spell cast twice', () => {
     act(match, 'a', 'castResize', { spell: 'enlarge-reduce', option: 'enlarge-reduce-enlarge', target: 'b' });
     passTurn(match, 'a');
     act(match, 'c', 'castResize', { spell: 'enlarge-reduce', option: 'enlarge-reduce-reduce', target: 'b' });
-    expect(value(match, 'b', 'boons.map(b, b.id)')).toEqual(['enlarge-reduce-reduce']);
+    expect([value(match, 'b', 'boons.map(b, b.id)'), value(match, 'b', 'curSize')]).toEqual([['enlarge-reduce-reduce'], 'small']);
   });
   it('are one spell’s by its forms too: two Enhance Abilities help with the later ability alone', () => {
     const match = twice(['enhance-ability', 'enhance-ability-str', 'enhance-ability-dex'], [], { side: 'red', at: [2, 3] }, {

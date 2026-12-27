@@ -151,6 +151,7 @@ One test plays matches in headless Chromium. Install it once with
 | `npm run stats -- <rows.jsonl>` | Summarizes what a batch played. |
 | `npm run bench` | Times every scenario in Node against the performance targets. |
 | `npm run properties` | Measures the shipped 5e scenarios against [what scoring is held to](docs/decisions.md#what-scoring-is-held-to). |
+| `npm run wild`, `npm run ended` | Look for a choice in 5e that stops a match ([`docs/testing.md`](docs/testing.md#random-matches-of-5e)). |
 | `npm run browser` | Times every scenario in a browser worker against Node. |
 
 ## Project layout

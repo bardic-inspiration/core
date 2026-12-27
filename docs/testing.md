@@ -80,6 +80,46 @@ one. A case that compares two plays of a seed plays it again.
   ([`api.md`](api.md) "Rule coverage").
 - A flaky test is a defect to fix, not a reason to re-run CI until it passes.
 
+## Random matches of 5e
+
+`npm run wild` plays 300 random matches of 5e by [`tests/dnd-wild.ts`](../tests/dnd-wild.ts), and exits 1 if one threw.
+It takes some forty minutes on four cores, so it is run by hand: before a release, and after a change to how 5e's turns, forms
+or lasting effects work. `npm run wild -- --from 17 --matches 1 --watch` plays one of them again and prints each choice.
+
+- **Who plays:** a character of each class in turn, at levels 1, 5, 11 and 20, a mage with 14 random spells and three
+  feats, each stat block in turn, two monsters and a hero, with random magic items on three of them. Their seats choose
+  at random, and the GM now and then lets time or a rest go by.
+- **What it looks for:** each intent on offer is also tried on a copy of the match, up to four times. A choice that stops
+  the match is a fault, and so is a creature that is asked a hundred times in a row with no turn to end. A choice after
+  which only its cost has changed is printed at the end, as an offer that did nothing.
+- **What it lets do nothing:** the list below.
+
+[`tests/dnd-ended.ts`](../tests/dnd-ended.ts) looks for what is left on offer after something has ended. It uses a spell,
+an item, a stat block or a class's features, ends it in every way that something ends (time, its caster, Dispel Magic,
+Banishment, death, an Antimagic Field, another form, being dropped), and takes whatever is still offered. `npm run ended`
+does so with every spell, item and stat block and each class at level 20, in some five minutes on four cores, and exits 1
+where it finds a fault. Run it after a change to a module that others of 5e build on, such as `combat`, `magic`, `gear`
+or `lasting`, and with a new class or batch of spells, items or monsters. `npm run ended -- flame-blade` does one.
+`check` holds a share to it (`tests/dnd-ended-*.test.ts`): each that was once at fault, one of each kind, and a part of
+each class.
+
+**What they let by, and why:**
+
+| Let by | Why |
+|---|---|
+| Shaking a sleeper awake, binding a creature, commanding a Reaction, compelling a direction | Whether it can work isn't told, or may have changed since. |
+| A breath, a charge, the attack of Conjure Fey's spirit, Detect Magic's look for auras, Mage Hand | They may find nobody, or nothing. |
+| Holding an item out, using a tool | The other may refuse, and the GM says what comes of a tool. |
+| A Celestial steed's touch | The edge of an Antimagic Field isn't told. |
+| Water Walk's dip where there is no liquid | A fault left as it is: it does nothing and costs nothing. |
+| Escaping, bursting or undoing a bond after what made it is gone | The bond is still there. |
+| Casting a spell again, dismissing it, or finishing a long casting | The spell is still known. |
+| Attacking with, drawing, stowing or binding with a magic thing in an Antimagic Field | It is still a weapon or a chain. |
+| What is on offer straight after a referee's ruling at a creature's own turn | It learns of it at the next thing it does. A throw there is still a fault. |
+| The fourth choice and on of one intent at one decision | Time. The first three of each are tried. |
+
+The names are in `VAIN` and `STAYS` in the two files.
+
 ## Reconstruction
 
 A match must be the same however it is rebuilt.

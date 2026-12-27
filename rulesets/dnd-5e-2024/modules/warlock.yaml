@@ -167,7 +167,7 @@ kinds:
 reports:
   # What a Warlock's invocations let it do.
   pact:
-    fields: { has: "list<string>", conjured: string, offered: "list<string>" }
+    fields: { has: "list<string>", conjured: string, offered: "list<string>", deals: string }
   # Held while Magical Cunning would bring back a slot: it has the use, and has spent a slot of Pact Magic.
   cunning:
     recall: false
@@ -601,9 +601,9 @@ reactions:
     doc: A Warlock is told its invocations.
     when: >-
       who.warlockLevel > 0 && !recallOf(who).pact.exists(r, r.fields.has == who.invocations
-        && r.fields.conjured == (who.pactConjured ? who.pactWeapon : ''))
+        && r.fields.conjured == (who.pactConjured ? who.pactWeapon : '') && r.fields.deals == string(who.pactDamage))
     do:
-      - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations, conjured: "who.pactConjured ? who.pactWeapon : ''", offered: "all.weapon.filter(w, w.weaponOfferedBy.size() > 0).map(w, w.id)" } }
+      - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations, deals: string(who.pactDamage), conjured: "who.pactConjured ? who.pactWeapon : ''", offered: "all.weapon.filter(w, w.weaponOfferedBy.size() > 0).map(w, w.id)" } }
 
   - on: creature.told
     when: "who.warlockLevel >= 2"
@@ -1131,7 +1131,8 @@ intents:
     doc: What the pact weapon deals from now.
     actor: creature
     params:
-      kind: { type: warlockDamage, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? ['normal', 'necrotic', 'psychic', 'radiant'] : []" }
+      kind: { type: warlockDamage, in: "reports.pact.exists(r, 'pactOfTheBlade' in r.fields.has) ? ['normal', 'necrotic', 'psychic', 'radiant'].filter(k, k != reports.pact[0].fields.deals) : []" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - set: { actor.pactDamage: kind }
       - call: refresh
@@ -1225,6 +1226,7 @@ intents:
     actor: creature
     params:
       origin: { type: warlockOrigin, in: "reports.pact.exists(r, 'gazeOfTwoMinds' in r.fields.has) ? ['own', 'familiar'] : []" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - if: "origin == 'own'"
         then:

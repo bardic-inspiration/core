@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Match, Registry } from '../src/index.ts';
 import { read, rollSaves } from './helpers.ts';
 import { act, at, duel, has, used } from './dnd-spells-4.ts';
+import { ward } from './dnd-screens.ts';
 import { fields, offers, rule, signals, table, value, withModule, type Who, type Table } from './dnd-table.ts';
 
 const cell = (x: number, y = 2) => ({ x, y, z: 0 });
@@ -64,6 +65,15 @@ describe('the Otherworldly Steed', () => {
     turnTo(match);
     act(match, 'a', 'healingTouch', { target: 'a' });
     expect(value(match, 'a', 'hp')).toBe(17);
+  });
+
+  it('touches nobody out of its reach, and pays for a touch that an Antimagic Field stops', () => {
+    const match = party(['antimagic-field'], [steed('celestial'), foe({ at: at(12) }), { id: 'c', side: 'red', at: at(4) }], {}, { at: [6, 2] });
+    ward(match, 'a');
+    turnTo(match);
+    expect([...new Set(match.advance()!.options.filter((o) => o.intent === 'healingTouch').map((o) => o.params.target))].sort()).toEqual(['c', 's']);
+    act(match, 'a', 'healingTouch', { target: 'c' });
+    expect([fields(match, 's').bonus, fields(match, 's').giftSpent]).toEqual([0, false]);
   });
 
   it('regains what its rider regains from a level 1+ spell within 5 feet', () => {

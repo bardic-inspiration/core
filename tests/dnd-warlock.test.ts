@@ -407,7 +407,10 @@ describe('Pact of the Blade', () => {
 
   it('deals Necrotic, Psychic or Radiant damage, or its own', () => {
     const match = armed(3, [], [15, 4], {}, { fields: { immune: ['slashing'] } });
+    const kinds = () => (match.advance(), match.request().options.filter((o) => o.intent === 'pactDamageType').map((o) => o.params.kind));
+    expect(kinds()).toEqual(['necrotic', 'psychic', 'radiant']);
     act(match, 'a', 'pactDamageType', { kind: 'radiant' });
+    expect(kinds()).toEqual(['normal', 'necrotic', 'psychic']);
     act(match, 'a', 'attack', { weapon: 'sword', target: 'b' });
     expect(lost(match, 'b')).toBe(7);
   });

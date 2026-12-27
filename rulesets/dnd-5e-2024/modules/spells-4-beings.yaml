@@ -56,7 +56,7 @@ reactions:
   - on: creature.told
     when: "who.steed"
     do:
-      - if: "!who.giftSpent"
+      - if: "!who.giftSpent && !who.itemsNulled"
         then:
           - observe: { to: who, report: gift, key: "'gift'", with: { gift: "string(who.statBlock[0].creatureType)" } }
         else:
@@ -386,14 +386,14 @@ intents:
     doc: A Celestial steed's Bonus Action, which restores 2d8 plus the spell's level to a creature within 5 feet.
     actor: creature
     params:
-      target: { type: string, contact: contact, in: "reports.gift.size() == 0 ? [] : reports.contact.map(c, c.key) + [reports.known[0].fields.self]" }
-    gate: "reports.gift.exists(g, g.fields.gift == 'celestial') && reports.me[0].fields.bonus > 0"
+      target: { type: string, contact: contact, in: "reports.gift.size() == 0 ? [] : reports.contact.filter(c, feetBetween(reports.me[0].fields.pos, reports.me[0].fields.takes, c.fields.pos, c.fields.takes) <= 5).map(c, c.key)" }
+    gate: "reports.me[0].fields.able && reports.gift.exists(g, g.fields.gift == 'celestial') && reports.me[0].fields.bonus > 0"
     effects:
+      - call: takeBonus
+        with: { who: actor }
       - each: patient
         in: "targets(target).filter(c, atFeet(actor, c, 5) && (c == actor || flows(actor, c)) && !actor.itemsNulled && !c.itemsNulled)"
         do:
-          - call: takeBonus
-            with: { who: actor }
           - set: { actor.giftSpent: true }
           - roll: { as: healed, n: 2, d: 8 }
           - call: heal
@@ -500,6 +500,7 @@ intents:
     actor: creature
     params:
       from: { type: string, in: "reports.summons.map(r, r.key)" }
+    gate: "!reports.me[0].fields.defeated"
     effects:
       - set: { "actor.blockedSenders[from]": 28800 }
       - withdraw: { to: actor, report: summons, key: from }

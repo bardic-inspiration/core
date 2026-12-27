@@ -474,8 +474,8 @@ reactions:
           report: bladeArts
           key: who.id
           with:
-            swift: "who.held.filter(w, 'swiftStrike' in w.wonders && empowered(w, who, who)).map(w, w.id)"
-            venom: "who.held.filter(w, 'venomous' in w.wonders && !(w.id in who.envenomed) && empowered(w, who, who)).map(w, w.id)"
+            swift: "who.held.filter(w, !who.shaped && 'swiftStrike' in w.wonders && empowered(w, who, who)).map(w, w.id)"
+            venom: "who.held.filter(w, !who.shaped && 'venomous' in w.wonders && !(w.id in who.envenomed) && empowered(w, who, who)).map(w, w.id)"
   - on: turn.start
     doc: A compelled Elemental's turn is its compeller's to play. It has its move and its action, and no Bonus Action.
     when: "actor.effects.size() > 0 && actor.effects.exists(e, e.obeys)"
@@ -525,21 +525,27 @@ reactions:
       - if: "who.activeItems.exists(i, 'elementalBane' in i.wonders)"
         then:
           - observe: { to: who, report: compels, key: who.id, with: { feet: 60 } }
+  - on: item.parted
+    when: "'elementalBane' in item.wonders"
+    do:
+      - withdraw: { to: who, report: compels }
 
   - on: creature.told
     doc: Which pearls can give back a spell slot.
     when: "who.holds.size() > 0 && who.holds.exists(i, 'pearl' in i.wonders)"
     do:
       - each: thing
-        in: "who.activeItems.filter(i, 'pearl' in i.wonders && !i.used)"
+        in: "who.holds.filter(i, 'pearl' in i.wonders)"
         do:
-          - if: "['1', '2', '3'].exists(l, l in who.slotsSpent && who.slotsSpent[l] > 0)"
+          - if: "!thing.used && who.activeItems.exists(i, i == thing) && ['1', '2', '3'].exists(l, l in who.slotsSpent && who.slotsSpent[l] > 0)"
             then:
               - observe:
                   to: who
                   report: pearls
                   key: thing.id
                   with: { item: thing.id, levels: "[1, 2, 3].filter(l, string(l) in who.slotsSpent && who.slotsSpent[string(l)] > 0)" }
+            else:
+              - withdraw: { to: who, report: pearls, key: thing.id }
 
   - on: creature.told
     doc: Whose hooves beside it a horseshoe of its may go on, or come off.

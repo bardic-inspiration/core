@@ -234,6 +234,14 @@ describe('Tiny Hut', () => {
     expect(state(hut([9, 1]), "all.ongoing.filter(w, w.spell.id == 'tiny-hut' && w.placed).size()")).toBe(1);
   });
 
+  it('leaves nothing where its casting is given up before it stands', () => {
+    const match = table([{ id: 'a', side: 'red', at: [1, 4], knows: ['tiny-hut'], fields: { castsAs: 5, noMaterial: true } }, { id: 'b', side: 'blue', at: [9, 1] }],
+      { initiative: [20, 1], entities: spellEntities(['tiny-hut']), space: wide });
+    act(match, 'a', 'beginCast', { spell: 'tiny-hut', rite: false });
+    act(match, 'a', 'dismiss');
+    expect(state(match, 'all.ongoing.size()')).toBe(0);
+  });
+
   it('lets those inside pass and bars all others', () => {
     const match = hut();
     passTurn(match, 'a');

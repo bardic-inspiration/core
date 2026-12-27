@@ -96,6 +96,11 @@ reactions:
     when: "game.nulls > 0"
     do:
       - call: hush
+  - on: plane.changed
+    doc: One back from another plane in a field stands in it, as nothing teleports into one. `hush` moves what a spell brought.
+    when: "game.nulls > 0 && who.plane != 'away' && who.raisedBy.size() == 0"
+    do:
+      - call: hush
   - on: spell.aimed
     when: "game.nulls > 0"
     do:

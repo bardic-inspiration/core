@@ -966,6 +966,16 @@ describe('away from a fight', () => {
     expect([fields(match, 'a').sensors, fields(match, 'a').bonus]).toEqual([[cell(7, 1)], 0]);
   });
 
+  it('the Arcane Eye strikes nobody, and is not there to move once it has ended', () => {
+    const match = cast('arcane-eye', { b: { at: [4, 1] } });
+    act(match, 'a', 'castAt', { spell: 'arcane-eye', slot: 4, mark: 'b' });
+    end(match, 'a', 'b');
+    const eye = () => match.advance()!.options.map((o) => o.intent).filter((i) => ['moveEye', 'feySpiritStep'].includes(i));
+    expect([...new Set(eye())]).toEqual(['moveEye']);
+    act(match, 'a', 'dismiss');
+    expect(eye()).toEqual([]);
+  });
+
   it('Animate Dead raises a Skeleton from bones or a Zombie from a corpse under the caster’s control', () => {
     const match = later('animate-dead', 3, 60, { also: ['skeleton-stats', 'zombie-stats'] });
     act(match, 'a', 'castSummon', { spell: 'animate-dead', variant: 'zombie-stats', to: cell(2, 1) });

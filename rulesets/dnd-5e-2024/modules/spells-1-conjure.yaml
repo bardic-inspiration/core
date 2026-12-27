@@ -532,7 +532,7 @@ intents:
     doc: Have the spirit just conjured attack a creature within 5 feet of it.
     actor: creature
     params:
-      which: { type: string, in: "reports.s1Spirit.filter(r, r.fields.spell != 'arcane-hand').map(r, r.key)" }
+      which: { type: string, in: "reports.s1Spirit.filter(r, all.spell.exists(s, s.id == r.fields.spell && s.spirit)).map(r, r.key)" }
       target:
         type: string
         contact: contact
@@ -554,7 +554,7 @@ intents:
     doc: Take a Bonus Action to teleport the spirit up to 30 feet and have it attack again.
     actor: creature
     params:
-      which: { type: string, in: "reports.s1Spirit.filter(r, r.fields.spell != 'arcane-hand').map(r, r.key)" }
+      which: { type: string, in: "reports.s1Spirit.filter(r, all.spell.exists(s, s.id == r.fields.spell && s.spirit)).map(r, r.key)" }
       to:
         type: cell
         in: >-

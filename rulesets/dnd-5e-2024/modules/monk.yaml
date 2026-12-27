@@ -761,7 +761,7 @@ intents:
   quiveringStill:
     doc: End the vibrations harmlessly.
     actor: creature
-    gate: "reports.monkState.size() > 0 && reports.monkState[0].fields.palm"
+    gate: "!reports.me[0].fields.defeated && reports.monkState.size() > 0 && reports.monkState[0].fields.palm"
     effects:
       - each: shaken
         in: "all.effect.filter(e, e.quivering && e.source == actor)"

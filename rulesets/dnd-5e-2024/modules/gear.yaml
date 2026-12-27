@@ -323,6 +323,7 @@ kinds:
       addsToHits: { sources: { ammunition: "self.nocked != ''" } }
       languagesFromItems: { type: list<string>, value: "self.activeItems.map(i, i.language).filter(l, l != '')" }
     fields:
+      shown: { type: "list<string>", default: [], carry: true, doc: "Ids of the items held out to it that it knew by name." }
       learning: { type: string, default: "", carry: true, doc: The item the Short Rest it is in is spent learning. }
       studied: { type: "map<ability,int>", default: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, carry: true, doc: What study has added to its scores. }
       nocked: { type: string, default: "", carry: true, doc: The id of the magic ammunition it fires. }
@@ -382,9 +383,12 @@ reports:
       tool: toolKind
       lit: bool
       burns: bool
+      lights: bool
       coats: bool
       endCost: useCost
       active: bool
+      # Whether it is doing something that its holder may end early.
+      ends: bool
       charges: int
       regains: int
       contained: bool
@@ -419,16 +423,17 @@ signals:
 
 reactions:
   - on: creature.told
-    doc: What it holds, and who it sees bound.
+    doc: What it holds, but for what has merged into the form it is in, and who it sees bound.
     do:
+      - let: { merged: "who.shaped ? who.holds.filter(i, !(i.id in who.wears[0].worn)).map(i, i.id) : []" }
       - each: any
         in: all.item
         do:
-          - if: "!who.holds.exists(i, i.id == any.id || i.contains.exists(j, j.id == any.id))"
+          - if: "!who.holds.exists(i, !(i.id in merged) && (i.id == any.id || i.contains.exists(j, j.id == any.id)))"
             then:
               - withdraw: { to: who, report: gear, key: any.id }
       - each: held
-        in: "all.item.filter(i, who.holds.exists(h, h.id == i.id || h.contains.exists(j, j.id == i.id)))"
+        in: "all.item.filter(i, who.holds.exists(h, !(h.id in merged) && (h.id == i.id || h.contains.exists(j, j.id == i.id))))"
         do:
           - call: tellGear
             with: { who: who, item: held, contained: "!who.holds.exists(h, h.id == held.id)" }
@@ -957,9 +962,11 @@ procedures:
             tool: item.tool
             lit: item.lit
             burns: item.burns
+            lights: item.lightsFire
             coats: item.coats
             endCost: item.endCost
             active: item.active
+            ends: "item.endCost != 'none' && (item.active || all.effect.exists(e, e.item == item.id))"
             charges: "knows ? item.charges : -1"
             regains: "knows ? item.regainDice * item.regainDie + item.regainFlat : -1"
             contained: contained
@@ -1776,7 +1783,7 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.endCost != 'none').map(g, g.key) : []"
+        in: "reports.me[0].fields.able ? reports.gear.filter(g, g.fields.ends && (g.fields.endCost != 'bonus' || reports.me[0].fields.bonus > 0)).map(g, g.key) : []"
     effects:
       - each: thing
         in: "targets(item)"
@@ -2338,7 +2345,7 @@ intents:
       item:
         type: string
         contact: gear
-        in: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 ? reports.gear.filter(g, g.fields.burns && !g.fields.lit).map(g, g.key) : []"
+        in: "reports.me[0].fields.able && reports.me[0].fields.bonus > 0 && reports.gear.exists(g, g.fields.lights) ? reports.gear.filter(g, g.fields.burns && !g.fields.lit).map(g, g.key) : []"
     effects:
       - each: flame
         in: "targets(item)"
@@ -2430,6 +2437,10 @@ intents:
                 name: "weapon.size() > 0 ? weapon[0].name : thingName(other, goods[0])"
                 category: "weapon.size() > 0 ? 'weapon' : string(goods[0].category)"
                 weight: heavy
+          - each: it
+            in: "goods.filter(i, thingName(other, i) != '' && !(i.id in other.shown))"
+            do:
+              - set: { other.shown: "other.shown + [it.id]" }
           - prompt:
               agent: other
               offer: [handed]

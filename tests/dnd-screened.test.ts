@@ -193,6 +193,28 @@ describe('an Antimagic Field and what spells go on doing', () => {
   });
 });
 
+describe('one that comes back from another plane into an Antimagic Field', () => {
+  it('is out of the form a spell gave it from the moment it is back', () => {
+    const match = field([
+      mage('a', [1, 2], 'red', ['polymorph']), mage('k', [12, 4], 'red', ['banishment']), mage('f', [7, 4], 'red', [NULL]),
+      { id: 'b', side: 'blue', at: [6, 2], fields: { hitDice: 20 } },
+    ], { rolls: Array(60).fill(1) });
+    act(match, 'a', 'castShape', { spell: 'polymorph', slot: 4, target: 'b' }, false);
+    act(match, 'a', 'pickShape', { form: 'wolf-stats' });
+    end(match, 'a');
+    act(match, 'k', 'cast', { spell: 'banishment', slot: 4, target: 'b' });
+    end(match, 'k');
+    ward(match, 'f');
+    const dismiss = (id: string, spell: string) => rule(match, id, 'dismiss', { which: read(match, `all.ongoing.filter(w, w.spell.id == '${spell}')[0].id`) });
+    const seen = () => [fields(match, 'b').plane, value(match, 'b', 'inNull'), value(match, 'b', 'shaped'), fields(match, 'b').tempHp];
+    expect(seen()).toEqual(['away', false, true, 11]);
+    dismiss('k', 'banishment');
+    expect(seen()).toEqual(['material', true, false, 0]);
+    dismiss('f', NULL);
+    expect(seen()).toEqual(['material', false, true, 11]);
+  });
+});
+
 describe('the Magic action where it is barred', () => {
   const storm = (more: string[]) => [mage('a', [1, 2], 'red', ['call-lightning', ...more]), mage('f', [2, 2], 'red', [NULL]), { id: 'b', side: 'blue', at: [9, 2] } as Who];
   it('is not taken inside an Antimagic Field, to call lightning on somebody outside', () => {
