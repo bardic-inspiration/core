@@ -6,6 +6,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 | Read | For |
 |---|---|
+| [`spec/breaking-changes.md`](spec/breaking-changes.md) | What changes now that the last release's documents, logs and snapshots need not keep working. |
 | [`spec/decisions.md`](spec/decisions.md) | What is undecided about how the bundled strategy chooses. |
 | [`spec/decisions-brief.md`](spec/decisions-brief.md) | Directions a driver could take, not contract: lookahead, hidden-value inference, reflection, and cross-match memory. |
 
