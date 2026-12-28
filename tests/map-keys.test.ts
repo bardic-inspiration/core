@@ -116,3 +116,27 @@ describe('a literal key of a map-typed value', () => {
     expect(refusal(() => compileWith(reading('game.score.nobody')))).toBe('');
   });
 });
+
+describe('a map keyed by an enum', () => {
+  /** The tiny ruleset with `name` as a color, and a global and a field that hold a number for each color. */
+  const doc = (name: string, price: Record<string, number>): any => {
+    const made = tiny();
+    made.enums.color = ['red', name];
+    made.globals.price = { type: 'map<color,int>', default: price };
+    made.kinds.token.fields.cost = { type: 'map<color,int>' };
+    return made;
+  };
+  const scenario = (cost: Record<string, number>): any => {
+    const made = tinyScenario();
+    for (const entity of made.entities) entity.fields = { ...entity.fields, color: 'red', cost };
+    return made;
+  };
+
+  it.each(['constructor', 'toString'])('is refused when it is missing a key named %s, which every object inherits', (name) => {
+    expect(refusal(() => compileWith(doc(name, { red: 1 })))).toMatch(new RegExp(`globals\\.price.*map is missing ${name}$`));
+    const registry = compileWith(doc(name, { red: 1, [name]: 2 }));
+    expect(() => loadScenario(registry, scenario({ red: 1 }))).toThrow(new RegExp(`map is missing ${name}`));
+    const whole = loadScenario(registry, scenario({ red: 1, [name]: 2 }));
+    expect(read(registry, whole, new Match(registry, whole, 1).state, `game.price['${name}'] + all.token[0].cost['${name}']`)).toBe(4);
+  });
+});
