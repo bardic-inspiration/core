@@ -88,7 +88,7 @@ export function invalid(registry: Registry, world: World, state: State, type: Va
         if (reason) return reason;
       }
       if (type.key.k === 'enum') {
-        const missing = registry.enums.get(type.key.name)!.filter((key) => !(key in value));
+        const missing = registry.enums.get(type.key.name)!.filter((key) => !Object.hasOwn(value, key));
         if (missing.length > 0) return `map is missing ${missing.join(', ')}`;
       }
       return null;
