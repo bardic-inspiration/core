@@ -1,7 +1,7 @@
 # The Musical Instruments as a Bard's Spellcasting Focus, and the catalogue that brings them into a match.
 format: 5
 content: { id: bard, version: 0.1.0, title: Bard }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   bard-bagpipes: { kind: item, fields: { name: Bagpipes, tool: bagpipes, weight: 6, price: 3000, focusFor: [bard] } }
   bard-drum: { kind: item, fields: { name: Drum, tool: drum, weight: 3, price: 600, focusFor: [bard] } }

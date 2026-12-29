@@ -563,7 +563,7 @@ A behavior set is its own document, kept apart from the rules it plays:
 ```yaml
 format: 5
 behaviorSet: { id: default }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 behaviors:
   skirmisher:
     intents:
@@ -1388,24 +1388,24 @@ tells one agent, `who`, and which the ruleset calls whenever that agent may
 have something to learn: before it decides, and after what it does. For each
 `c` of the kind, itself included:
 
-- **It knows of `c`:** it is told when `c` is new to it or what it is told has
-  changed, and otherwise not again. The `relation` then links them.
-- **It doesn't:** the report is withdrawn and the link ends. What it recalls of
-  `c` is forgotten where `gone` says so.
+- If `who` knows of `c`, the procedure calls [`observe`](#reports) with the
+  fields in `shows` and links them by the `relation`. A report that changes
+  nothing writes nothing.
+- Otherwise it withdraws the report and ends the link. It forgets what
+  `who` recalls of `c` where `gone` says so.
 
 The ruleset declares the `report`, with the kind as its `subject`, and the
 `relation`, which is how a rule reads whom an agent knows of now: what an agent
 recalls cannot say so, since one out of sight is recalled too. A rule that
-withdraws a contact itself unlinks it as well, or the agent isn't told when it
-sees that one again. The key of a contact is the id of the one it is about.
+withdraws a contact itself also unlinks it to keep the relation accurate.
+The key of a contact is the id of the one it is about.
 
 | Param | What it is | Default |
 |---|---|---|
 | `facts` | Values over `who` and `c`, worked out once and in order for the params below to name. They are worked out for one that `who` doesn't know of, too. | none |
 | `knows` | Whether `who` knows of `c`. | none: it must be given |
 | `shows` | An expression for each of the report's fields. It must say no more than `who` can know (`INV-6`). | none: it must be given |
-| `same` | Whether `r`, what `who` recalls of `c`, still says what `shows` does. A change in a field it leaves out is not told. | none: it must be given |
-| `gone` | Whether `r` is forgotten once `who` no longer knows of `c`. | `true` |
+| `gone` | Whether `r`, what `who` recalls of `c`, is forgotten once `who` no longer knows of `c`. | `true` |
 
 ```yaml
 uses:
@@ -1417,7 +1417,6 @@ uses:
       facts: { seen: "lineOfSight(who.pos, c.pos)" }
       knows: "seen || distance(who.pos, c.pos) <= 2"         # heard, when it isn't seen
       shows: { pos: c.pos, armed: "seen && c.armed" }
-      same: "r.fields.pos == c.pos && r.fields.armed == (seen && c.armed)"
       gone: "distance(who.pos, r.fields.pos) <= 1"           # it isn't where it was
 relations:
   knowsOf: { from: scout, to: scout, inverse: knownBy }
@@ -1425,8 +1424,8 @@ reports:
   contact: { subject: scout, fields: { pos: cell, armed: bool } }
 ```
 
-The report has to be one an agent recalls, so not `recall: false`: the rules tell
-what has changed from what was last told.
+The report must allow [recall](#recall). The procedure reads what `who`
+recalls to decide what to forget, even with the default `gone`.
 
 ## Layers
 
@@ -1870,11 +1869,17 @@ compiler refuses an unknown report, a missing or unknown field, a field of
 the wrong type, and a subject given or left out against the declaration. Use
 `each` to deliver to several agents, in authored order.
 
-A delivery appends one `observe` entry, under the cause of the intent or
-signal it ran under, and replaces the report the observer holds at
-`(report, key)`. Delivering a value again is a new entry. It also replaces
-what the observer can recall at that key. Only the agent named receives
-anything: an agent on the same seat does not.
+A delivery replaces the report the observer holds at `(report, key)` and,
+for a type it recalls, what it recalls there. Only the named agent receives
+it, even when another agent shares the seat.
+
+The log gets one `observe` entry, under the cause of the intent or signal it
+ran under, only if this changes `state.experience`. That happens when the agent
+holds no report there (including after a `withdraw`), a field or the subject
+differs, or the delivery changes what the agent recalls or clears a
+[recall edit](#recall). For a type with `recall: false`, only the report
+held matters. To record two identical deliveries as separate events, give
+them distinct keys or withdraw the first before the second.
 
 `withdraw: { to, report, key? }` removes the report held at that key. Without
 `key` it removes every report of that type from that agent, as one entry.

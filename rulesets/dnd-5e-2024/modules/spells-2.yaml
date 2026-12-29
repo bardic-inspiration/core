@@ -2,7 +2,7 @@
 # content/spells-2.yaml holds their numbers, and docs/rulesets/dnd-5e-2024/spells-2.md says what each does.
 format: 5
 module: { id: spells-2, title: "Spells, Create or Destroy Water to Gaseous Form" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, walls, summons, gear, toolbox, spell-move, revival, spell-rules, spellcraft, senses, spells-3]
 
 enums:

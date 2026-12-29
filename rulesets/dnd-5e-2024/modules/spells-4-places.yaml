@@ -2,7 +2,7 @@
 # there (SRD 5.2).
 format: 5
 module: { id: spells-4-places, title: "Spells, Mending to Shillelagh: places" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, gear, lasting, zones, walls, spell-rules, spellcraft, spell-move, senses, spells-4]
 
 globals:

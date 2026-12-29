@@ -388,7 +388,7 @@ export const standardKit: KitDoc = {
       }
     },
     "contacts": {
-      "doc": "What each agent is told of the others it knows of. One is told of another when it comes to know of it, and again when what shows of it has changed, and of nothing twice. When it no longer knows of it the report is withdrawn, and the memory too where `gone` says so. The relation holds whom it knows of now, itself perhaps included, which what it recalls cannot say. Emits the procedure `<report>To`, which tells one agent (`who`) of everyone. The ruleset declares the report, whose subject is the kind, and the relation, and says when an agent is told.",
+      "doc": "What each agent is told of the others it knows of. A report that changes nothing writes nothing. When it no longer knows of another the report is withdrawn, and the memory too where `gone` says so. The relation holds whom it knows of now, itself perhaps included, which what it recalls cannot say. Emits the procedure `<report>To`, which tells one agent (`who`) of everyone. The ruleset declares the report, whose subject is the kind, and the relation, and says when an agent is told.",
       "params": {
         "kind": {
           "doc": "The agent kind that is told of its own kind."
@@ -409,9 +409,6 @@ export const standardKit: KitDoc = {
         "shows": {
           "doc": "An expression for each of the report's fields."
         },
-        "same": {
-          "doc": "Expression for whether `r`, what `who` recalls of `c`, still says all that `shows` does. It names every field: a change in one it leaves out is not told."
-        },
         "gone": {
           "doc": "Expression for whether what `who` recalls of `c`, `r`, is forgotten when it no longer knows of it.",
           "default": "true"
@@ -420,7 +417,7 @@ export const standardKit: KitDoc = {
       "emits": {
         "procedures": {
           "${report}To": {
-            "doc": "Tells one of the kind of each it knows of, if that is new or has changed, and takes back each it doesn't.",
+            "doc": "Tells one of the kind of each it knows of and takes back each it doesn't.",
             "params": {
               "who": "${kind}"
             },
@@ -436,25 +433,20 @@ export const standardKit: KitDoc = {
                     "if": "${knows}",
                     "then": [
                       {
-                        "if": "!who.${relation}.exists(s, s.id == c.id) || !recallOf(who).${report}.exists(r, r.key == c.id && (${same}))",
-                        "then": [
-                          {
-                            "observe": {
-                              "to": "who",
-                              "report": "${report}",
-                              "key": "c.id",
-                              "subject": "c",
-                              "with": "${shows}" as never
-                            }
-                          },
-                          {
-                            "link": {
-                              "rel": "${relation}",
-                              "from": "who",
-                              "to": "c"
-                            }
-                          }
-                        ]
+                        "observe": {
+                          "to": "who",
+                          "report": "${report}",
+                          "key": "c.id",
+                          "subject": "c",
+                          "with": "${shows}" as never
+                        }
+                      },
+                      {
+                        "link": {
+                          "rel": "${relation}",
+                          "from": "who",
+                          "to": "c"
+                        }
                       }
                     ],
                     "else": [

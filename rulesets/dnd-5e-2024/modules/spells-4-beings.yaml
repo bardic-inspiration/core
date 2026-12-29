@@ -2,7 +2,7 @@
 # carries or says (SRD 5.2).
 format: 5
 module: { id: spells-4-beings, title: "Spells, Mending to Shillelagh: creatures" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, spell-rules, spell-move, summons, revival, gear, toolbox, characters, origins, spells-4]
 
 globals:

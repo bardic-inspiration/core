@@ -4,7 +4,7 @@
 # ends it. The healing and striking features are sources of composed values and reactions to shared signals.
 format: 5
 module: { id: cleric, title: Cleric }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, gear, spell-move, characters]
 
 enums:

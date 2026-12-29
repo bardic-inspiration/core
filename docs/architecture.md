@@ -304,10 +304,11 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   [`tests/functions.test.ts`](../tests/functions.test.ts). In the same way a
   fact is read from a state once, and what a driver is shown of an entity or
   a report type is made once and shown again until it changes, so a decision
-  doesn't cost more for content that nothing touches. An entry that changes no
-  fact a rule can read drops none of this: a signal, a roll, a choice, or a
-  report that says again what its agent holds. Held by
-  [`tests/session.test.ts`](../tests/session.test.ts).
+  doesn't cost more for content that nothing touches. A signal, a roll or a
+  choice changes no fact a rule can read and drops none of this. A
+  [report](format.md#reports) that leaves the agent's experience unchanged
+  writes no entry. Held by [`tests/session.test.ts`](../tests/session.test.ts)
+  and [`tests/reports.test.ts`](../tests/reports.test.ts).
 - **What a match leaves behind: nothing.** Once a match is dropped, no
   compiled ruleset, behavior set or scenario holds any of its state, so one
   process can play matches on one ruleset without end. What is kept lasts as

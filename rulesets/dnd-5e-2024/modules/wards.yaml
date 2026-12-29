@@ -6,7 +6,7 @@
 # it that saw it cast, has entered it or was stopped at its edge, or has searched it out.
 format: 5
 module: { id: wards, title: Glyphs and alarms }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones]
 
 kinds:

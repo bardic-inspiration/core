@@ -2,7 +2,7 @@
 # Short Rest.
 format: 5
 module: { id: binder, title: Binder }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:

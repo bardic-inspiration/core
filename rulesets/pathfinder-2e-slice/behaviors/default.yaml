@@ -1,7 +1,7 @@
 # Two ways to fight. ORC-NOTICE.md says what license this is under.
 format: 5
 behaviorSet: { id: default }
-ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.1 }
 
 helpers:
   ailing:

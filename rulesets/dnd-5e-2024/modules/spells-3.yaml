@@ -3,7 +3,7 @@
 # reacts to a signal and reads a field of the spell, so a match that casts none of them pays nothing.
 format: 5
 module: { id: spells-3, title: "Spells, Gate to Meld into Stone" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, summons, toolbox, spell-move, spell-rules, spellcraft]
 
 globals:

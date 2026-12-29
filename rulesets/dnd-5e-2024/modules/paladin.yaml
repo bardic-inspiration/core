@@ -6,7 +6,7 @@
 # Protection, Divine Sense and Abjure Foes are effects, so what ends an effect ends them.
 format: 5
 module: { id: paladin, title: Paladin }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, spellcraft, spell-rules, feats, characters]
 
 enums:

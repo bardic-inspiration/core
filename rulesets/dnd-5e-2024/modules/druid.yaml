@@ -1,7 +1,7 @@
 # The Druid and its Circle of the Land (SRD 5.2.1, pages 41 to 47). docs/rulesets/dnd-5e-2024/druid.md says how each is played.
 format: 5
 module: { id: druid, title: Druid }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters, summons, spells-2]
 
 enums:

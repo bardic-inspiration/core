@@ -2,7 +2,7 @@
 # far they reach, but isn't told what they do, so each is taken to be worth more than a blow.
 format: 5
 behaviorSet: { id: monsters }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 behaviors:
   company:

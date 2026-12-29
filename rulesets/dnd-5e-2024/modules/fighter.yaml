@@ -1,7 +1,7 @@
 # The Fighter, levels 1 to 20, with the Champion, its one subclass, which every Fighter of level 3 or more is.
 format: 5
 module: { id: fighter, title: Fighter }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, characters, feats]
 
 enums:

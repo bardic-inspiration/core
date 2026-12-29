@@ -1,7 +1,7 @@
 # Scores for the Cleric's intents, laid over the default set.
 format: 5
 behaviorSet: { id: cleric }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 behaviors:
   company:

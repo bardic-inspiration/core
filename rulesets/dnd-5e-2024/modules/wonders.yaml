@@ -2,7 +2,7 @@
 # `wonders`. Every rule looks first for what its bearer holds or is attuned to, so others pay nothing for it.
 format: 5
 module: { id: wonders, title: Wondrous items }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters, lasting, spell-move, gear, item-powers, item-spells, spells-3]
 
 enums:

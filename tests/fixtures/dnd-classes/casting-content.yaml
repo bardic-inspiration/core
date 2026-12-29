@@ -1,7 +1,7 @@
 # Spells for the tests of a character with several casting classes, some on the lists of two, and what brings them in.
 format: 5
 content: { id: test-casting, version: 0.22.0, title: Test casting spells }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 extensions: []
 entries:
   # On two lists: the Adept's (Wisdom) and the Scribe's (Intelligence), or the Sentry's (Wisdom).

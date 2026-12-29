@@ -1,7 +1,7 @@
 # Wish, and Simulacrum.
 format: 5
 module: { id: spells-5-wish, title: "Wish and Simulacrum" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, walls, summons, toolbox, spell-move, spells-2, spells-5]
 
 enums:

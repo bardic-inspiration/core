@@ -2,7 +2,7 @@
 # a raised shield, and dying and wounded with the recovery check.
 format: 5
 module: { id: conditions, title: Conditions }
-ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.1 }
 requires: [core]
 
 enums:

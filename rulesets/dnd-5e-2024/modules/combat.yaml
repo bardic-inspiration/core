@@ -6,7 +6,7 @@
 # own, and tells it in a reaction to `creature.told`.
 format: 5
 module: { id: combat, title: Combat }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment]
 
 uses:
@@ -66,12 +66,6 @@ uses:
         rideable: rideable
         trained: trained
         creatureType: looks
-      same: >-
-        r.fields.seen == seen && r.fields.pos == c.pos && r.fields.bloodied == hurt && r.fields.down == fallen && r.fields.side == c.side
-          && r.fields.able == ready && r.fields.prone == down && r.fields.paralyzed == stiff && r.fields.marked == marked && r.fields.invisible == unseen && r.fields.unconscious == asleep && r.fields.stable == steady
-          && r.fields.frightened == scared && r.fields.grappled == gripped && r.fields.restrained == bound
-          && r.fields.takes == c.takes && r.fields.hold == c.hold && r.fields.rank == tables.sizeRank[c.curSize]
-          && r.fields.rideable == rideable && r.fields.trained == trained && r.fields.creatureType == looks
       # Gone, as far as it can tell: seen defeated, or not where it was last seen. A defeat out of sight tells it nothing.
       gone: "(c.defeated && sees(who, c)) || distance(who.pos, r.fields.pos) <= 5"
   - pattern: duration
@@ -1398,7 +1392,7 @@ relations:
   exposureOn: { from: exposure, to: creature, inverse: exposures, carry: true }
   rides: { from: creature, to: creature, inverse: riders, carry: true }
   # Whom a creature holds a contact of now. What it recalls cannot say so, because a contact out of sight is recalled too.
-  # Only the rules read it. Whatever withdraws a contact unlinks it here, or the creature is not told when it sees it again.
+  # Only the rules read it. Whatever withdraws a contact unlinks it here too.
   sees: { from: creature, to: creature, inverse: seenBy, carry: true }
   watches: { from: creature, to: creature, inverse: watchedBy, carry: true }
   notices: { from: creature, to: loose, inverse: noticedBy, carry: true }
@@ -1769,9 +1763,7 @@ reactions:
                 with: { by: forcer, target: creature, to: string(spared), immune: true }
   - on: wound.shrugged
     doc: Told once, to one that knows of the creature it tried to hurt.
-    when: >-
-      by.id != target.id && by.sees.exists(s, s.id == target.id)
-        && !recallOf(by).resist.exists(k, k.key == target.id + '/' + to && k.fields.immune == immune)
+    when: "by.id != target.id && by.sees.exists(s, s.id == target.id)"
     do:
       - observe: { to: by, report: resist, key: "target.id + '/' + to", with: { to: to, immune: immune } }
   - on: damage.landed
@@ -2199,12 +2191,11 @@ procedures:
     params: { who: creature }
     do:
       - let: { weapons: "who.wields.map(w, w.id).filter(id, !(id in who.hilts))", mastered: "who.masteries.filter(id, who.wields.exists(w, w.id == id))", attacks: "who.attacks.map(a, a.id)", rank: "tables.sizeRank[who.curSize]" }
+      # Rebuild the attack list on a change of attacks, form or attack bonuses.
+      # A monster may have withdrawn a blow its current form bars.
       - if: >-
-          !recallOf(who).known.exists(k, k.fields.side == who.side && k.fields.speed == who.curSpeed && k.fields.hpMax == who.hpMax
-            && k.fields.reach == who.carriedReach && k.fields.nimbleEscape == who.curNimbleEscape && k.fields.weapons == weapons
-            && k.fields.mastered == mastered && k.fields.attacks == attacks && k.fields.allies == who.allies
-            && k.fields.str == who.curAbility['str'] && k.fields.strMod == who.mod['str'] && k.fields.dexMod == who.mod['dex']
-            && k.fields.pb == who.pb && k.fields.rank == rank)
+          !recallOf(who).known.exists(k, k.fields.attacks == attacks && k.fields.speed == who.curSpeed && k.fields.rank == rank
+            && k.fields.strMod == who.mod['str'] && k.fields.dexMod == who.mod['dex'] && k.fields.pb == who.pb)
         then:
           - each: other
             in: all.attack
@@ -2214,27 +2205,27 @@ procedures:
             in: who.attacks
             do:
               - observe: { to: who, report: blow, key: own.id, subject: own, with: { reach: "own.ranged ? 0 : own.reach", maxRange: own.maxRange, bonus: "who.toHit > -1000 ? who.toHit : who.bodyPb + who.mod[own.ability]", damage: "meanOf(who, own)", kind: own.damageType } }
-          - observe:
-              to: who
-              report: known
-              key: "'known'"
-              with:
-                self: who.id
-                side: who.side
-                speed: who.curSpeed
-                hpMax: who.hpMax
-                reach: who.carriedReach
-                nimbleEscape: who.curNimbleEscape
-                weapons: weapons
-                mastered: mastered
-                attacks: attacks
-                allies: who.allies
-                str: who.curAbility['str']
-                strMod: who.mod['str']
-                dexMod: who.mod['dex']
-                pb: who.pb
-                trained: "who.wields.filter(w, w.id in weapons && proficientWith(who, w)).map(w, w.id)"
-                rank: rank
+      - observe:
+          to: who
+          report: known
+          key: "'known'"
+          with:
+            self: who.id
+            side: who.side
+            speed: who.curSpeed
+            hpMax: who.hpMax
+            reach: who.carriedReach
+            nimbleEscape: who.curNimbleEscape
+            weapons: weapons
+            mastered: mastered
+            attacks: attacks
+            allies: who.allies
+            str: who.curAbility['str']
+            strMod: who.mod['str']
+            dexMod: who.mod['dex']
+            pb: who.pb
+            trained: "who.wields.filter(w, w.id in weapons && proficientWith(who, w)).map(w, w.id)"
+            rank: rank
 
   dropWeapons:
     doc: "Every weapon a creature carries, sheathed ones too, lands where it is."

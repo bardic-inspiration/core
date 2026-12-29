@@ -1,7 +1,7 @@
 # The Wizard and its Evoker (SRD 5.2.1, pages 77 to 82).
 format: 5
 module: { id: wizard, title: Wizard }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:

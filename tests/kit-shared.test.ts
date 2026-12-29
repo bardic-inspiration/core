@@ -158,7 +158,6 @@ describe('contacts', () => {
       facts: { apart: 'abs(who.at - c.at)', seen: 'apart <= 2', flag: "seen ? c.flag : ''" },
       knows: 'seen || apart == 3',
       shows: { at: 'c.at', flag: 'flag' },
-      same: 'r.fields.at == c.at && r.fields.flag == flag',
       gone: 'abs(who.at - r.fields.at) <= 2',
     },
   };
@@ -181,11 +180,21 @@ describe('contacts', () => {
     .map((entry: any) => (entry.t === 'observe' ? { ...entry.fields } : entry.t === 'memory' ? entry.op : entry.t));
   const links = (match: Match) => match.state.links.knowsOf;
 
+  it('refuses a caller-supplied comparison of the fields', () => {
+    const use = { ...contacts, with: { ...contacts.with, same: 'r.fields.at == c.at' } };
+    expect(refusal(() => compileWith(line([], use)))).toContain('pattern "contacts" has no param "same"');
+  });
+
   it('tells an agent of each it knows of, itself included, and no one else', () => {
     const match = run([tell]);
     expect(told(match)).toEqual([{ at: 1, flag: 'red' }]);
     expect(links(match)).toEqual([['p0', 'p0'], ['p0', 'p1']]);
     expect(match.log.filter((entry: any) => entry.t === 'observe').map((entry: any) => entry.agent)).toEqual(['p0', 'p0']);
+  });
+
+  it('restores a withdrawn report even while the relation and recall still stand', () => {
+    const take = { withdraw: { to: 'me', report: 'contact', key: 'other.id' } };
+    expect(told(run([tell, take, tell]))).toEqual([{ at: 1, flag: 'red' }, 'withdraw', { at: 1, flag: 'red' }]);
   });
 
   it('tells nothing twice, and a change once', () => {

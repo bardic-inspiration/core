@@ -4,28 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## A report that says nothing new
-
-Plan: #464, task #481.
-
-**What.** Telling an agent what it already holds and recalls writes nothing. Every other write that changes nothing is already left out; a report was the exception, so a ruleset tested for a change itself and named each field a third time to do it.
-
-**Shape.**
-
-- An `observe` is written only when applying it would change `state.experience`. That is when the agent holds no report at `(report, key)`, or one with other `fields` or another `subject`, or, for a type it recalls, when what it recalls there differs or is [edited](../docs/format.md#recall).
-- The kit's `contacts` pattern has no `same`. It tells `who` of each `c` it knows of whenever it is called.
-- The rules that test a report's fields against recall only to avoid telling it twice lose the test: five in `dnd-5e-2024` and one in `pathfinder-2e-slice`. Removing them changes no recorded match.
-- The recorded matches are regenerated once, for the change in core.
-
-**Not changing.** A report told after a `withdraw` is written, since the agent holds none. `withdraw` and `memory` entries. A rule that tests whether anything was told yet.
-
-A ruleset that means two tellings as two events gives each its own key, or withdraws the first.
-
-**Makes false.**
-
-- [`docs/format.md`](../docs/format.md#reports): "Delivering a value again is a new entry."
-- [`docs/format.md`](../docs/format.md#patterns): the `same` row and its example line, and "the rules tell what has changed from what was last told."
-
 ## Evaluations
 
 Two changes are measured before they are built. Each evaluation builds its section below as a [spike](../docs/workflow.md#spikes), scores it against the goals here with the `evaluate` skill, and posts the round on its issue: #483 and #484. A goal marked ★ is one a script measures, and the round keeps the script.

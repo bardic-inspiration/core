@@ -2,7 +2,7 @@
 # monsters.yaml and the familiars of spells-2.yaml. `druid-beasts` brings them into a match.
 format: 5
 content: { id: druid, version: 0.1.0, title: Druid }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   riding-horse-stats:
     kind: statBlock

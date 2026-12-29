@@ -2,7 +2,7 @@
 # werewolf at her side: maps/gatehouse.yaml.
 format: 5
 scenario: { id: devils-court, title: The devil's court }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 seats:
   ysolde: { behavior: defender }

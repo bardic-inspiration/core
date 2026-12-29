@@ -2,7 +2,7 @@
 # a Bugbear, kobolds on the crags, a Hippogriff above, and the Mage who leads them, behind the rest: maps/ravine-bridge.yaml.
 format: 5
 scenario: { id: ravine-bridge, title: The bridge over the ravine }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 seats:
   haldo: { behavior: defender }

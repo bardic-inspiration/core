@@ -11,7 +11,7 @@
 # Commons Attribution 4.0 International License, available at
 # https://creativecommons.org/licenses/by/4.0/legalcode.
 format: 5
-ruleset: { id: dnd-5e-2024, version: 0.22.0, title: D&D 5e (SRD 5.2) }
+ruleset: { id: dnd-5e-2024, version: 0.22.1, title: D&D 5e (SRD 5.2) }
 # Module order: each after what it requires, ties going to the earlier here. Each of those filled side by side has a
 # line of its own, set apart by a blank one, so that a module it adds goes on the line after its own.
 modules:

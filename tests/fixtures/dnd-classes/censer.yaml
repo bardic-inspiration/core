@@ -2,7 +2,7 @@
 # Incapacitated, and run, until they take damage or its owner is Incapacitated or dies.
 format: 5
 module: { id: censer, title: Censer }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, gear, spell-move, characters]
 
 enums:
