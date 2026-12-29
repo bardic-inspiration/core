@@ -61,15 +61,10 @@ describe('what an observer is given', () => {
     expect(firstDifference([seen(same, 't1')], [seen(different, 't1')])).toBeNull();
   });
 
-  it('keeps a rebinding private in both the requests and the transient reports across prompts', () => {
-    const doc = tiny();
-    doc.globals.switching = { type: 'bool', default: false };
-    doc.reports = { contact: { subject: 'token', fields: { description: 'string' } } };
-    const prompt = { prompt: { agent: 'all.token[0]', offer: ['bump'] } };
-    doc.flow = [
-      meet('all.token[0]', 'masked', 'all.token[0]'), prompt,
-      meet('all.token[0]', 'masked', 'game.switching ? all.token[1] : all.token[0]'), prompt,
-    ];
+  const subjects = (match: Match) => match.log.flatMap((e) => e.t === 'observe' ? [e.subject!.id] : []);
+
+  /** The same decisions through the second prompt, varying only the private switch. */
+  function pair(doc: any) {
     const registry = compile({ base: doc });
     const run = (switching: boolean) => {
       const match = new Match(registry, loadScenario(registry, { ...tinyScenario(), game: { switching } }), 1);
@@ -79,13 +74,57 @@ describe('what an observer is given', () => {
       match.advance();
       return { match, requests: [first, captureDecision(match)] };
     };
-    const same = run(false);
-    const changed = run(true);
-    const subjects = (match: Match) => match.log.flatMap((e) => e.t === 'observe' ? [e.subject!.id] : []);
+    return { same: run(false), changed: run(true) };
+  }
+
+  it('keeps a rebinding private in both the requests and the transient reports across prompts', () => {
+    const doc = tiny();
+    doc.globals.switching = { type: 'bool', default: false };
+    doc.reports = { contact: { subject: 'token', fields: { description: 'string' } } };
+    const prompt = { prompt: { agent: 'all.token[0]', offer: ['bump'] } };
+    doc.flow = [
+      meet('all.token[0]', 'masked', 'all.token[0]'), prompt,
+      meet('all.token[0]', 'masked', 'game.switching ? all.token[1] : all.token[0]'), prompt,
+    ];
+    const { same, changed } = pair(doc);
     expect(subjects(same.match)).toEqual(['t1']);
     expect(subjects(changed.match)).toEqual(['t1', 't2']);
     expect(firstDifference(same.requests, changed.requests)).toBeNull();
     expect(deliveries(same.match, 't1')).toEqual([{ report: 'contact', key: 'masked', fields: { description: 'a person in a mask' } }]);
+    expect(deliveries(changed.match, 't1')).toEqual(deliveries(same.match, 't1'));
+  });
+
+  it.each([
+    ['rebind', 'reports', false],
+    ['rebind', 'reports', true],
+    ['rebind', 'recall', true],
+    ['replaceMemory', 'recall', true],
+    ['fabricate', 'reports', true],
+    ['forget', 'recall', true],
+  ] as const)('keeps %s private when a gate reads signed zero in %s (recall %s)', (change, read, recall) => {
+    const doc = tiny();
+    doc.globals.switching = { type: 'bool', default: false };
+    doc.reports = { probe: { subject: 'token', fields: { n: 'number', list: 'list<number>' }, ...(recall ? {} : { recall: false }) } };
+    const agent = 'all.token[0]';
+    const target = { to: agent, report: 'probe', key: "'masked'" };
+    const tell = (n: string, list: string, subject = agent) => ({ observe: { ...target, subject, with: { n, list } } });
+    const edit = change === 'forget' ? { forget: target } : { [change]: { ...target, with: { n: '1.0', list: '[1.0]' } } };
+    // The two fields switch signs in opposite directions. Neither sign may become visible through its gate.
+    const negative = (field: string) => ({ actor: 'token', gate: `1.0 / ${read}.probe[0].fields.${field} < 0.0`, effects: [] });
+    doc.intents.scalar = negative('n');
+    doc.intents.item = negative('list[0]');
+    doc.flow = [
+      tell('0.0', '[-0.0]'), { prompt: { agent, offer: ['bump'] } },
+      ...(change === 'rebind' ? [] : [{ if: 'game.switching', then: [edit] }]),
+      tell('-0.0', '[0.0]', change === 'rebind' ? 'game.switching ? all.token[1] : all.token[0]' : agent),
+      { prompt: { agent, offer: ['bump', 'scalar', 'item'] } },
+    ];
+    const { same, changed } = pair(doc);
+    expect(subjects(same.match)).toEqual(['t1']);
+    expect(subjects(changed.match)).toEqual(['t1', change === 'rebind' ? 't2' : 't1']);
+    expect(changed.match.request().options).toEqual(same.match.request().options);
+    expect(same.match.request().options).toEqual([{ intent: 'bump', params: {} }]);
+    expect(firstDifference(same.requests, changed.requests)).toBeNull();
     expect(deliveries(changed.match, 't1')).toEqual(deliveries(same.match, 't1'));
   });
 

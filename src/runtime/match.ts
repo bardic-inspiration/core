@@ -31,7 +31,7 @@ import { optionNames, toldEntries, untoldEntries, withoutUntold } from './told.t
  * Refuses a snapshot that is not the match it claims to be, before anything runs: its format, its seed
  * metadata, and that its state and the bindings in its frames are what its own log folds to.
  */
-function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapshot): void {
+function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapshot): State['experience'] {
   const diverged = (message: string) => new RuleError('diverged', message);
   const input = snapshot as Partial<Snapshot> | null;
   if (input === null || typeof input !== 'object') throw diverged(`the snapshot is not a format ${FORMAT_VERSION} snapshot: expected an object holding format ${FORMAT_VERSION}`);
@@ -43,7 +43,8 @@ function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapsho
   if (first?.t !== 'seed') throw diverged(`the snapshot is not a format ${FORMAT_VERSION} snapshot: its log does not start with its seed`);
   checkMetadata(registry, scenario, first, 'the snapshot');
   if (input.seed !== first.seed) throw diverged(`the snapshot's seed (${JSON.stringify(input.seed)}) is not its log's (${JSON.stringify(first.seed)})`);
-  if (canonicalJson(fold(log!)) !== canonicalJson(input.state)) throw diverged('the snapshot\'s state is not what its log folds to');
+  const folded = fold(log!);
+  if (canonicalJson(folded) !== canonicalJson(input.state)) throw diverged('the snapshot\'s state is not what its log folds to');
   // A binding names the entry that created its entity, which may since be destroyed and its id created again.
   for (const frame of input.stack ?? []) {
     if (frame.f !== 'block') continue;
@@ -61,6 +62,8 @@ function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapsho
   if (!input.state!.ended && stack[stack.length - 1]?.f === 'prompt' && !input.offered && !input.stopped && typeof log![log!.length - 1].by !== 'string') {
     throw diverged('the snapshot is at a pending decision, but holds no bindings for its offer (offered)');
   }
+  // A snapshot can match as JSON but still hold -0 in memory. Use the canonical evidence we just rebuilt.
+  return folded.experience;
 }
 
 function affectedDeps(prevState: State, event: Write | Marker): string[] {
@@ -427,8 +430,8 @@ export class Match {
   }
 
   static restore(registry: Registry, scenario: Scenario, snapshot: Snapshot, options?: { coverage?: CoverageTracker }): Match {
-    checkSnapshot(registry, scenario, snapshot);
-    Match.restoring = structuredClone(snapshot);
+    const experience = checkSnapshot(registry, scenario, snapshot);
+    Match.restoring = structuredClone({ ...snapshot, state: { ...snapshot.state, experience } });
     try {
       return new Match(registry, scenario, snapshot.seed, options);
     } finally {

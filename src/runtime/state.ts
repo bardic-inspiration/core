@@ -223,6 +223,24 @@ const holds = (map: Record<string, unknown>, key: string, value: unknown): boole
 export const sameFacts = (a: State, b: State): boolean =>
   a.entities === b.entities && a.links === b.links && a.game === b.game && a.ground === b.ground && a.experience === b.experience;
 
+/** A gate can distinguish the two zeros by division. It must see the same one whether a write was skipped or saved through JSON. */
+function reportValue(value: Value): Value {
+  if (value === 0) return 0;
+  if (value === null || typeof value !== 'object') return value;
+  return Array.isArray(value) ? value.map(reportValue) : reportFields(value);
+}
+
+function reportFields(fields: Record<string, Value>): Record<string, Value> {
+  let result = fields;
+  for (const name of Object.keys(fields)) {
+    const value = reportValue(fields[name]);
+    if (Object.is(value, fields[name])) continue;
+    if (result === fields) result = { ...fields };
+    result[name] = value;
+  }
+  return result;
+}
+
 /** Reports compare as plain JSON, where -0 and 0 are the same even inside a list. */
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -301,10 +319,10 @@ export function apply(state: State, event: Write | Marker): State {
     case 'observe': {
       const held = heldOf(state, event.agent, event.report);
       const known = own(held, event.key);
-      const current = { fields: event.fields, ...(event.subject ? { subject: event.subject } : {}) };
+      const current = { fields: reportFields(event.fields), ...(event.subject ? { subject: event.subject } : {}) };
       const entry: Experience = { ...known, current };
       if (event.recall !== false) {
-        entry.base = event.fields;
+        entry.base = current.fields;
         delete entry.edit;
       }
       // Told again what it holds, an agent holds what it held.
@@ -346,7 +364,7 @@ function draft(state: State, event: Write | Marker): State {
         for (const key of keys) {
           const entry: Experience = { ...own(held, key) };
           if (event.op === 'restoreMemory') delete entry.edit;
-          else entry.edit = event.op === 'forget' ? {} : { fields: event.fields };
+          else entry.edit = event.op === 'forget' ? {} : { fields: reportFields(event.fields) };
           held = put(held, key, kept(entry));
         }
         draft.experience = withHeld(state, event.agent, event.report, held);

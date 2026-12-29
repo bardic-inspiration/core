@@ -299,15 +299,26 @@ describe('explained enumeration', () => {
 
   it.each(['min', 'max', 'step'] as const)('reports a hidden read of a range\'s %s without offering it (INV-6)', (part) => {
     const doc = tiny();
-    doc.intents.bid = { actor: 'token', params: { price: { type: 'int', range: { min: 1, max: 5, step: 1 } } }, effects: [] };
+    doc.intents.bid = {
+      actor: 'token',
+      params: { lot: { type: 'int', in: '[1, 2]' }, price: { type: 'int', range: { min: 1, max: 5, step: 1 } } },
+      effects: [],
+    };
     doc.flow = [{ prompt: { agent: 'all.token[0]', offer: ['bid', 'bump'] } }];
     const rules = compileWith(doc);
-    rules.intents.get('bid')!.params[0].range![part]!.run = () => { throw new RuleError('hidden', 'private field'); };
+    rules.intents.get('bid')!.params[1].range![part]!.run = () => { throw new RuleError('hidden', 'private field'); };
     const match = new Match(rules, loadScenario(rules, tinyScenario()), 1);
     expect(match.advance()!.options).toEqual([{ intent: 'bump', params: {} }]);
     const [bid] = match.explain().intents;
-    expect(bid.candidates).toEqual([{ params: {}, legal: false, gates: [] }]);
-    expect(bid.domains).toEqual([{ param: 'price', given: {}, size: 0, error: 'private field', calls: [] }]);
+    expect(bid.candidates).toEqual([
+      { params: { lot: 1 }, legal: false, gates: [] },
+      { params: { lot: 2 }, legal: false, gates: [] },
+    ]);
+    expect(bid.domains).toEqual([
+      { param: 'lot', given: {}, size: 2, calls: [] },
+      { param: 'price', given: { lot: 1 }, size: 0, error: 'private field', calls: [] },
+      { param: 'price', given: { lot: 2 }, size: 0, error: 'private field', calls: [] },
+    ]);
     expect(JSON.stringify(match.request())).not.toContain('private field');
   });
 

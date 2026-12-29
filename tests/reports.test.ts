@@ -284,6 +284,18 @@ describe('evidence rebuilt from the log', () => {
     expect(Object.hasOwn(Object, 'k')).toBe(false);
   });
 
+  it('normalizes signed zero in held and edited values without changing the source fields', () => {
+    const target = { agent: 't1', report: 'probe', key: 'k' };
+    const fields = { n: -0, cells: [{ x: 1, y: -0 }] };
+    const log: GameEvent[] = [
+      { seq: 0, t: 'observe', ...target, fields },
+      { seq: 1, t: 'memory', op: 'replaceMemory', ...target, fields },
+    ];
+    const expected = { n: 0, cells: [{ x: 1, y: 0 }] };
+    expect(fold(log).experience.t1.probe.k).toEqual({ current: { fields: expected }, base: expected, edit: { fields: expected } });
+    expect(fields).toEqual({ n: -0, cells: [{ x: 1, y: -0 }] });
+  });
+
   it('shares the evidence of other agents across a write', () => {
     const match = finish([{ each: 't', in: 'all.token', do: [shot('t')] }]);
     const before = match.state;

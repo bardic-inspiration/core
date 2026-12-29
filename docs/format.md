@@ -1877,10 +1877,13 @@ The log gets one `observe` entry, under the cause of the intent or signal it
 ran under, only if this changes `state.experience`. That happens when the agent
 holds no report there (including after a `withdraw`), a field or the subject
 differs, or the delivery changes what the agent recalls or clears a
-[recall edit](#recall). Fields compare as canonical JSON, so `0` and `-0`
-are equal even inside a list. For a type with `recall: false`, only the
-report held matters. To record two identical deliveries as separate events, give
-them distinct keys or withdraw the first before the second.
+[recall edit](#recall). For a type with `recall: false`, only the report held
+matters. To record two identical deliveries as separate events, give them
+distinct keys or withdraw the first before the second.
+
+Fields compare as canonical JSON. What an agent holds and recalls, including
+edits, uses `0` for both `0` and `-0`, even inside a list. Rules and drivers
+see the same zero before and after a JSON save.
 
 `withdraw: { to, report, key? }` removes the report held at that key. Without
 `key` it removes every report of that type from that agent, as one entry.

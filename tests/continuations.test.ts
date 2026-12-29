@@ -296,6 +296,62 @@ describe('a snapshot that is this match', () => {
     expect(world(restored)).toBe(world(match));
   });
 
+  it.each([
+    ['reports', 'observe'],
+    ['recall', 'observe'],
+    ['recall', 'restoreMemory'],
+    ['recall', 'replaceMemory'],
+    ['recall', 'fabricate'],
+  ] as const)('can replay a decision gated on signed zero in %s after %s, with and without JSON restore', (read, op) => {
+    const doc = tiny();
+    doc.reports = { probe: { fields: { n: 'number', list: 'list<number>' } } };
+    const agent = 'all.token[0]';
+    const target = { to: agent, report: 'probe', key: "'k'" };
+    const payload = (n: string) => ({ ...target, with: { n, list: `[1.0, ${n}]` } });
+    const fields = `${read}.probe[0].fields`;
+    doc.intents.check = { actor: 'token', gate: `1.0 / ${fields}.n > 0.0 && 1.0 / ${fields}.list[1] > 0.0`, effects: [] };
+    doc.flow = [
+      { observe: payload('-0.0') }, { observe: payload('0.0') },
+      ...(op === 'restoreMemory' ? [{ forget: target }] : []),
+      ...(op === 'replaceMemory' || op === 'fabricate' ? [{ [op]: payload('-0.0') }] : []),
+      { prompt: { agent, offer: ['bump'] } },
+      ...(op === 'restoreMemory' ? [{ restoreMemory: target }] : []),
+      { prompt: { agent, offer: ['bump', 'check'] } },
+    ];
+    const registry = compileWith(doc);
+    const scenario = loadScenario(registry, tinyScenario());
+    const match = new Match(registry, scenario, 1);
+    match.advance();
+    const restored = Match.restore(registry, scenario, JSON.parse(JSON.stringify(match.snapshot())));
+    for (const run of [restored, match]) {
+      take(run, 'bump');
+      expect(run.advance()!.options.map((option) => option.intent)).toEqual(['bump', 'check']);
+      take(run, 'check');
+      expect(run.advance()).toBeNull();
+      expect(run.log.filter((event) => event.t === 'observe')).toHaveLength(1);
+      expect(world(replay(registry, scenario, run.log))).toBe(world(run));
+    }
+    expect(world(restored)).toBe(world(match));
+  });
+
+  it('reads canonical evidence from a snapshot even when its in-memory fields hold negative zero', () => {
+    const doc = tiny();
+    doc.reports = { probe: { fields: { n: 'number' } } };
+    const agent = 'all.token[0]';
+    const target = { to: agent, report: 'probe', key: "'k'", with: { n: '0.0' } };
+    doc.flow = [{ observe: target }, { replaceMemory: target }, { prompt: { agent, offer: ['bump'] } }];
+    const registry = compileWith(doc);
+    const scenario = loadScenario(registry, tinyScenario());
+    const match = new Match(registry, scenario, 1);
+    match.advance();
+    const snapshot = match.snapshot();
+    const entry = snapshot.state.experience.t1.probe.k;
+    entry.current!.fields.n = entry.base!.n = entry.edit!.fields!.n = -0;
+    const restored = Match.restore(registry, scenario, snapshot);
+    expect(restored.state.experience).toEqual(match.state.experience);
+    expect(entry.current!.fields.n).toBe(-0);
+  });
+
   /** The mage points at the figure, and is asked again while the intent's effects still hold the binding. */
   const pointing = () => start((doc) => {
     doc.intents.point.effects.unshift({ prompt: { agent: 'actor', offer: ['shrug'], as: { extra: 'n' }, default: { n: '0' } } });
