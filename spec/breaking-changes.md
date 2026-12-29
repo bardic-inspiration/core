@@ -4,30 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## Faults refused
-
-Plan: #464, task #476.
-
-**What.** Three faults that load and then play wrongly are refused, as `INV-2` asks.
-
-**Shape.**
-
-- **A score that is not a finite number** stops the match with a `RuleError` (`invalid-value`) naming `behaviors.<name>.intents.<intent>` and the value. An expression score is held to what a [term](../docs/format.md#considerations) already is. The bundled strategy no longer leaves such an option out, or counts every option as equal when none has a number.
-
-  Why infinity too: the terms refuse it, and no shipped behavior scores one. The call was the spec author's.
-- **A range's `step`.** Written as a number, a `step` of 0 or less, or a fraction on an `int`, is refused at compile time with `invalid` at `intents.<intent>.params.<param>.range.step`. Worked out in play, the same fault stops the match with `invalid-value`.
-
-  A range with `min > max` still offers nothing, without error. Why: that is how a ruleset says there is nothing to choose, such as a raise with no chips.
-- **A cell layer named `levels` in a vertical space** is refused at compile time with `invalid` at `space.layers.levels`. In a vertical space `levels` in a legend entry is always [how high the symbol reaches](../docs/format.md#maps).
-
-**Not changing.** A flat space may have a layer named `levels`. A range's `min` and `max`.
-
-**Makes false.**
-
-- [`docs/format.md`](../docs/format.md#behaviors): "an option whose score is not a number is left out, and when no score is a number every option counts as equal."
-- [`docs/decisions.md`](../docs/decisions.md): a candidate whose range has "`step <= 0`, or (for `int`) a non-whole … `step`, is omitted."
-- [`docs/format.md`](../docs/format.md#maps): "Where the ruleset declares a layer named `levels`, the key is that layer, and a symbol fills one cell."
-
 ## No link twice
 
 Plan: #464, task #477.

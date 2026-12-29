@@ -218,6 +218,24 @@ describe('combining terms', () => {
     expect(() => combined('sum', [[0.5, '1.0 / 0.0']])).toThrow(RuleError);
   });
 
+  it('refuses a score that overflows when terms add up', () => {
+    expect(() => combined('sum', [[1, 1e308], [1, 1e308]])).toThrow(expect.objectContaining({
+      code: 'invalid-value', message: expect.stringMatching(/behaviors\.one\.intents\.wait.*Infinity/),
+    }));
+  });
+
+  it.each([
+    ['1.0 / 0.0', 0],
+    ['2.0', 1e308],
+  ] as const)('refuses a non-finite score before or after scaling %s by %s', (wait, factor) => {
+    const behaviors = compileBehaviors(registry, set({
+      behaviors: { one: { intents: { wait }, goals: [{ name: 'x', when: 'true', scale: { wait: factor } }] } },
+    }));
+    expect(() => scores(behaviors, 'one')).toThrow(expect.objectContaining({
+      code: 'invalid-value', message: expect.stringMatching(/behaviors\.one\.intents\.wait.*Infinity/),
+    }));
+  });
+
   it('applies goals after combining, in the order declared', () => {
     const behaviors = compileBehaviors(registry, set({
       considerations: { half: flat(0.5) },

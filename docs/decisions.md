@@ -48,8 +48,9 @@ private. Each branch replays without the driver that chose it.
   `step`) are evaluated over the deciding agent's evidence alone
   ([Evidence scope](format.md#evidence-scope)), which has no `seat`; one
   that would read anything hidden is refused when the ruleset compiles. A
-  candidate whose range has `min > max`, `step <= 0`, or (for `int`) a
-  non-whole `min`, `max`, or `step`, is omitted. Legal options with ranged params carry
+  candidate whose range has `min > max` or (for `int`) a non-whole `min` or
+  `max` is omitted. An [invalid step](format.md#intents) is refused when the
+  ruleset compiles or stops play when computed. Legal options with ranged params carry
   `ranges: Record<string, RangeSpec>`.
 - The **decision** is the seat, the deciding `agent` entity id, and its
   options, in enumeration order. The order reaches the log. The runtime
@@ -217,8 +218,7 @@ Nothing they work out reaches a driver.
        decisions. The part is `weight * value` under `sum`, and
        `pow(value, weight / total)`, the factor it gives, under `product`.
     2. Add up the squares of those changes. Each decision counts once, shared
-       equally by its options of the intent. A decision with a score that is not
-       a finite number is left out.
+       equally by its options of the intent.
     3. Divide by the same sum over all the intent's terms.
 
     Under `sum`, with no goals, step 2 gives the variance of what the term adds.

@@ -110,16 +110,18 @@ describe('select: weighted', () => {
       .forEach((share, mark) => expect(Math.abs(share - weights[mark] / total)).toBeLessThan(0.015));
   });
 
-  it('leaves out a score that is not a number, and draws among all when none is one', () => {
-    const some = draws({ intents: { mark: 'at == 1 ? 0.0 / 0.0 : 0.0' }, select: { mode: 'weighted' } }, 400);
-    expect(new Set(some)).toEqual(new Set([0, 2, 3]));
-    const none = draws({ intents: { mark: '0.0 / 0.0' }, select: { mode: 'weighted' } }, 400);
-    expect(new Set(none)).toEqual(new Set([0, 1, 2, 3]));
-  });
-
-  it('takes an infinite best score over every finite one', () => {
-    const chosen = draws({ intents: { mark: 'at >= 2 ? 1.0 / 0.0 : 5.0' }, select: { mode: 'weighted' } }, 400);
-    expect(new Set(chosen)).toEqual(new Set([2, 3]));
+  it.each([
+    ['at == 1 ? 0.0 / 0.0 : 0.0', 'NaN'],
+    ['0.0 / 0.0', 'NaN'],
+    ['at >= 2 ? 1.0 / 0.0 : 5.0', 'Infinity'],
+    ['-1.0 / 0.0', '-Infinity'],
+  ])('stops before drawing when %s gives %s', (mark, value) => {
+    const match = new Match(registry, scenario, 1);
+    const seat = new UtilitySeat(behaviorOf({ intents: { mark }, select: { mode: 'weighted' } }));
+    expect(() => match.step({ a: seat })).toThrow(expect.objectContaining({
+      name: 'RuleError', code: 'invalid-value', message: expect.stringMatching(new RegExp(`behaviors\\.it\\.intents\\.mark.*${value}`)),
+    }));
+    expect(match.log.some((e) => e.t === 'intent')).toBe(false);
   });
 
   it('goes on with the same choices from a snapshot, a replay and a fork (INV-3)', () => {

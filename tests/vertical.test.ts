@@ -184,10 +184,20 @@ describe('a vertical map', () => {
     expect(issues(() => loadMap(tower, heights([['###']], { '#': 0 }))).match(/whole number/g)).toHaveLength(1);
   });
 
-  it('leaves `levels` a layer where the ruleset declares one, and an undeclared one in a flat space (INV-2)', () => {
-    const layered = compileTower((d: any) => { d.space.layers.levels = { type: 'int', default: 0 }; });
-    const map = loadMap(layered, heights([['#'], ['.']], { '#': 7 }));
-    expect(map.cells).toEqual([{ x: 0, y: 0, z: 0, values: { solid: true, worn: 0, levels: 7 } }]);
+  it('reserves the layer name `levels` for height in a vertical space (INV-2)', () => {
+    expect(() => compileTower((d) => { d.space.layers.levels = { type: 'int', default: 0 }; })).toThrow(expect.objectContaining({
+      issues: [expect.objectContaining({ code: 'invalid', path: 'ruleset.space.layers.levels' })],
+    }));
+  });
+
+  it('reads `levels` as a layer only where declared in a flat space (INV-2)', () => {
+    const layered = compileTower((d) => {
+      delete d.space.vertical;
+      delete d.space.size;
+      d.space.layers.levels = { type: 'int', default: 0 };
+    });
+    const map = loadMap(layered, { ...heights([], { '#': 7 }), rows: ['#'] });
+    expect(map.cells).toEqual([{ x: 0, y: 0, values: { solid: true, worn: 0, levels: 7 } }]);
     const flat = compileTower((d: any) => { delete d.space.vertical; delete d.space.size; });
     expect(issues(() => loadMap(flat, { ...heights([], { '#': 2 }), rows: ['#'] }))).toMatch(/map\.legend\.#\.levels: the ruleset declares no such cell layer/);
   });

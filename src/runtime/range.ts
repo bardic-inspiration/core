@@ -1,5 +1,11 @@
 import type { RangeSpec } from './match.ts';
 
+/** The same requirement for a step written as a number and one computed in play. */
+export function stepProblem(type: RangeSpec['type'], step: number): string | undefined {
+  if (!Number.isFinite(step) || step <= 0) return `a step must be finite and above 0, got ${step}`;
+  if (type === 'int' && !Number.isInteger(step)) return `an int step must be a whole number, got ${step}`;
+}
+
 function stepTolerance(spec: RangeSpec): number {
   const step = spec.step!;
   const scale = Math.max(1, Math.abs(spec.min / step), Math.abs(spec.max / step));

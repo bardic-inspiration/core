@@ -13,7 +13,7 @@ import type { ValueType } from '../types.ts';
 import { CORE_VERSION } from '../version.ts';
 import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
-import { isStepAligned } from './range.ts';
+import { isStepAligned, stepProblem } from './range.ts';
 import {
   chooseValues, evidenceOf, explainScores, publicEntities, publicGlobals, publicMapOf, scoreOptions, type Evidence, type ScoreParts, type Seat, type SeatRequest,
 } from './request.ts';
@@ -1367,19 +1367,15 @@ export class Match {
             const min = Number(session.evalIn(r.min, context));
             const max = Number(session.evalIn(r.max, context));
             if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return null;
-            if (param.type.k === 'int') {
-              if (!Number.isInteger(min) || !Number.isInteger(max)) return null;
-              const step = r.step !== undefined ? Number(session.evalIn(r.step, context)) : 1;
-              if (!Number.isFinite(step) || step <= 0 || !Number.isInteger(step)) return null;
-              out[param.name] = { type: 'int', min, max, step };
+            const type = param.type.k === 'int' ? 'int' : 'number';
+            if (type === 'int' && (!Number.isInteger(min) || !Number.isInteger(max))) return null;
+            if (r.step !== undefined) {
+              const step = Number(session.evalIn(r.step, context));
+              const problem = stepProblem(type, step);
+              if (problem) throw new RuleError('invalid-value', `${r.step.path}: ${problem}`);
+              out[param.name] = { type, min, max, step };
             } else {
-              if (r.step !== undefined) {
-                const step = Number(session.evalIn(r.step, context));
-                if (!Number.isFinite(step) || step <= 0) return null;
-                out[param.name] = { type: 'number', min, max, step };
-              } else {
-                out[param.name] = { type: 'number', min, max };
-              }
+              out[param.name] = type === 'int' ? { type, min, max, step: 1 } : { type, min, max };
             }
           } catch (error) {
             if (error instanceof RuleError && error.code === 'hidden') return null;
