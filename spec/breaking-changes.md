@@ -4,23 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## No link twice
-
-Plan: #464, task #477.
-
-**What.** Nothing makes a link that exists. Two exceptions made one twice so that an older scenario and an older log kept their meaning; format 5 refuses both inputs.
-
-**Shape.**
-
-- A scenario's `links` are joined whatever its shape: a repeat is one link.
-- `match.author` writes nothing for a `link` that exists, in a replay as in play.
-
-**Not changing.** The `link` effect, content that gives a link twice, and an export that gives one twice, which is still refused.
-
-**Makes false.**
-
-- [`docs/format.md`](../docs/format.md#scenarios): "The one exception is a scenario with no `build`, no `slots` and no entity placed `from` content, whose own `links` are made as written, a repeat included."
-
 ## One call explains a choice
 
 Plan: #464, task #478.

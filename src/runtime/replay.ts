@@ -150,6 +150,7 @@ export function replayVisiting(
           let end = at + 1;
           while (end < until && log[end].by === next.by && log[end].t !== 'intent' && !log[end].pending) end++;
           match.author(next.by, log.slice(at, end).map(authored));
+          if (match.log.length === before) throw diverged(`the log differs at entry ${at}: the referee's changes wrote nothing`);
           decision = null;
         } else if (decision) {
           if (next.t !== 'intent') throw diverged(`the replay parts from the log at entry ${at}: seat "${decision.seat}" is to decide, the log has ${JSON.stringify(next)}`);

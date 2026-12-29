@@ -749,27 +749,38 @@ describe('a link that exists is not made again', () => {
     expect(pairs(match, 'rival')).toEqual([['bob', 'bob/page']]);
   });
 
-  // v2.0.0 made each of a scenario's links as written, and its logs hold what came of that.
-  const older = (extra: Record<string, unknown> = {}) => scenarioDoc({
+  const ring = { rel: 'carries', from: 'mira', to: 'ring' };
+  const repeated = scenarioDoc({
+    seats: { me: {}, dm: { referee: true } },
     entities: [{ id: 'mira', kind: 'hero', fields: { seat: 'me', pos: [0, 0] } }, { id: 'ring', kind: 'gear', fields: { owner: 'mira' } }],
-    links: [{ rel: 'carries', from: 'mira', to: 'ring' }, { rel: 'carries', from: 'mira', to: 'ring' }], ...extra,
+    links: [ring, { ...ring }],
   });
 
-  it('but a scenario that v2.0.0 could write keeps its own as written (INV-4)', () => {
-    const match = play(older(), [['fight']]);
-    expect(pairs(match, 'carries')).toHaveLength(2);
-    expect(match.state.entities.ring.fields.wear).toBe(2);
+  it('by a scenario without a build, slots or placements (INV-4)', () => {
+    const match = play(repeated, [['fight']]);
+    expect(pairs(match, 'carries')).toEqual([['mira', 'ring']]);
+    expect(match.log.filter((entry) => entry.t === 'link')).toHaveLength(1);
+    expect(match.state.entities.ring.fields.wear).toBe(1);
+    expect(replay(registry, load(repeated), match.log).state).toEqual(match.state);
   });
 
-  it('and a referee\'s repeat that a log holds is replayed (INV-4)', () => {
-    const doc = older({ seats: { me: {}, dm: { referee: true } } });
-    const match = new Match(registry, load(doc), 1);
+  it('by a referee in a batch that removes and restores it (INV-4)', () => {
+    const match = new Match(registry, load(repeated), 1);
+    match.advance();
+    const before = match.log.length;
+    match.author('dm', [{ link: ring }, { unlink: ring }, { link: ring }, { link: ring }]);
+    expect(match.log.slice(before).map((entry) => entry.t)).toEqual(['unlink', 'link']);
+    expect(replay(registry, load(repeated), plain(match.log)).log).toEqual(match.log);
+  });
+
+  it('on replay, so a log with a referee\'s repeat diverges at that entry (INV-4)', () => {
+    const match = new Match(registry, load(repeated), 1);
     match.advance();
     const log = plain(match.log);
-    const logged = { seq: log.length, t: 'link', rel: 'carries', from: 'mira', to: 'ring', by: 'dm', pending: true } as GameEvent;
-    const replayed = replay(registry, load(doc), [...log, logged]);
-    expect(replayed.log).toEqual([...log, logged]);
-    expect(pairs(replayed, 'carries')).toHaveLength(3);
+    const logged: GameEvent = { seq: log.length, t: 'link', ...ring, by: 'dm', pending: true };
+    expect(() => replay(registry, load(repeated), [...log, logged])).toThrow(expect.objectContaining({
+      code: 'diverged', message: expect.stringContaining(`entry ${log.length}`),
+    }));
   });
 });
 

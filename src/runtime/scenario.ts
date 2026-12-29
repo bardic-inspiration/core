@@ -311,9 +311,6 @@ export function buildScenario(
     });
   }
 
-  // v2.0.0 made each of a scenario's links as written, and its logs hold what came of that. It had no `build` or `slots`,
-  // and no content, so only a document it could have written keeps a repeat.
-  const asWritten = doc.build === undefined && doc.slots === undefined && !(doc.entities ?? []).some(({ from }) => from !== undefined);
   /** What reading either end of a link that waits reads. */
   const pending = new Set<string>();
   /**
@@ -336,8 +333,7 @@ export function buildScenario(
     if (state.entities[link.to]?.kind !== relation.to) {
       return issue(state.entities[link.to] ? 'type' : 'unknown', `links.${index}.to`, `"${link.to}" is not an existing ${relation.to}`);
     }
-    if (asWritten) write({ t: 'link', rel: link.rel, from: link.from, to: link.to });
-    else join(link.rel, link.from, link.to);
+    join(link.rel, link.from, link.to);
   });
 
   /**
