@@ -318,7 +318,7 @@ describe('what a score reads of a public kind', () => {
     const set = behaviors(registry, { step: 'piece.owner == actor.owner ? all.piece.size() + piece.weight : 0', grow: '1' });
     const match = new Match(registry, scenario, 'seed');
     const decision = match.advance()!;
-    const scores = match.scores(set.byName.get('eager')!, decision.seat, decision.options, decision.agent);
+    const scores = match.explainChoice(set.byName.get('eager')!).options.map(({ score }) => score);
     expect(scores).toEqual(decision.options.map((o) => (o.intent === 'step' ? 3 : 1)));
   });
 });

@@ -68,7 +68,7 @@ describe('agent-scoped decisions and adjudication (runtime)', () => {
     expect(decision.seat).toBe('a');
     expect(decision.agent).toBe('t1');
 
-    expect(match.scores(behaviors.byName.get('eager')!, decision.seat, decision.options, decision.agent)).toEqual([1]);
+    expect(match.explainChoice(behaviors.byName.get('eager')!).options.map(({ score }) => score)).toEqual([1]);
 
     match.submit(0);
     const entry = match.log.find((e) => e.t === 'intent');

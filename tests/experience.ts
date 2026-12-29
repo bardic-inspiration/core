@@ -29,13 +29,12 @@ export interface Difference {
  */
 export function captureDecision(match: Match, behavior?: BehaviorSpec): CapturedDecision {
   const request = match.request();
-  const decision = match.advance()!;
+  const options = behavior && match.explainChoice(behavior).options;
   return structuredClone({
     request: Object.fromEntries(Object.entries(request).filter(([, value]) => typeof value !== 'function')),
-    ...(behavior && {
-      scores: match.scores(behavior, decision.seat, decision.options, decision.agent),
-      suggestions: decision.options.flatMap((option, index) =>
-        (option.ranges ? [{ index, values: match.chooseParams(behavior, decision.seat, option, decision.agent) }] : [])),
+    ...(options && {
+      scores: options.map(({ score }) => score),
+      suggestions: options.flatMap(({ index, chosenValues }) => (chosenValues ? [{ index, values: chosenValues }] : [])),
     }),
   });
 }

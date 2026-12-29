@@ -356,14 +356,15 @@ describe('the drivers', () => {
     const match = play(0, registry);
     const seat = new UtilitySeat(eager);
     for (let i = 0; i < 8; i++) {
-      const decision = match.advance()!;
-      const engine = match.scores(eager, decision.seat, decision.options, decision.agent);
+      match.advance();
+      const { options } = match.explainChoice(eager);
+      const engine = options.map(({ score }) => score);
       const request = match.request();
       const chosen = seat.choose(request);
       const index = typeof chosen === 'number' ? chosen : chosen.index;
       expect(engine[index]).toBe(Math.max(...engine));
       if (typeof chosen !== 'number') {
-        expect(chosen.values).toEqual(match.chooseParams(eager, decision.seat, decision.options[index], decision.agent));
+        expect(chosen.values).toEqual(options[index].chosenValues);
       }
       match.submit(index, typeof chosen === 'number' ? undefined : chosen.values);
     }
@@ -384,7 +385,7 @@ describe('the drivers', () => {
     }
     const decision = match.advance()!;
     expect(decision.agent).toBe('wizard');
-    const engine = match.scores(eager, decision.seat, decision.options, decision.agent);
+    const engine = match.explainChoice(eager).options.map(({ score }) => score);
     expect(engine[decision.options.findIndex((o) => o.intent === 'wait')]).toBe(10 + name.length);
     expect(scoreRequest(eager, match.request())).toEqual(engine);
     for (const object of [Object.prototype, Object, Function.prototype, Object.prototype.toString]) {
@@ -417,9 +418,9 @@ describe('the drivers', () => {
       });
       const match = play(0, registry);
       const scored = () => {
-        const decision = match.advance()!;
+        match.advance();
         const request = match.request();
-        expect(scoreRequest(reader, request)).toEqual(match.scores(reader, decision.seat, decision.options, decision.agent));
+        expect(scoreRequest(reader, request)).toEqual(match.explainChoice(reader).options.map(({ score }) => score));
         return request.options[new UtilitySeat(reader).choose(request) as number].intent;
       };
       expect(scored()).toBe('look');
@@ -435,9 +436,9 @@ describe('the drivers', () => {
       while (match.advance()!.options[0].intent !== 'heft') match.submit(intentIndex(match, 'wait'));
       for (const [value, by] of [[7, 1], [9, 3], [8, 2]]) {
         match.author('ref', [{ ground: { at: [1, 1], layer: 'open_int', value } }]);
-        const decision = match.advance()!;
+        match.advance();
         expect(new UtilitySeat(reader).choose(match.request())).toEqual({ index: 0, values: { by } });
-        expect(match.chooseParams(reader, decision.seat, decision.options[0], decision.agent)).toEqual({ by });
+        expect(match.explainChoice(reader).options[0].chosenValues).toEqual({ by });
       }
     });
 
@@ -478,12 +479,12 @@ describe('a space with no grid', () => {
   it('shows its size, and the bundled strategy scores with it as the engine does', () => {
     const { registry, scenario, eager } = plane();
     const match = new Match(registry, scenario, 1);
-    const decision = match.advance()!;
+    match.advance();
     const request = match.request();
     expect(request.map).toEqual({ grid: 'none', unit: 2, width: 12, height: 8 });
     expect(Object.isFrozen(request.map)).toBe(true);
     expect(scoreRequest(eager, request)).toEqual([1282]);
-    expect(match.scores(eager, decision.seat, decision.options)).toEqual([1282]);
+    expect(match.explainChoice(eager).options.map(({ score }) => score)).toEqual([1282]);
   });
 
   it('has no map when the ruleset declares no space', () => {
@@ -512,7 +513,8 @@ describe('an engine with its own geometry', () => {
     for (let at = 0; at < 200; at++) {
       const decision = match.advance();
       if (!decision) break;
-      const scores = match.scores(set.byName.get(scenario.doc.seats[decision.seat].behavior!)!, decision.seat, decision.options);
+      const behavior = set.byName.get(scenario.doc.seats[decision.seat].behavior!)!;
+      const scores = match.explainChoice(behavior).options.map(({ score }) => score);
       const choice = seats[decision.seat].choose(match.request());
       const index = typeof choice === 'number' ? choice : choice.index;
       if (scores[index] < Math.max(...scores)) count++;

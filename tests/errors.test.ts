@@ -290,9 +290,9 @@ describe('RuleError codes', () => {
     const regB = compileWith(tiny());
     const scenario = loadScenario(regA, tinyScenario());
     const match = new Match(regA, scenario, 1);
-    const decision = match.advance()!;
+    match.advance();
     const foreign = compileBehaviors(regB, tinyBehaviors()).byName.get('eager')!;
-    expectRuleError(() => match.scores(foreign, decision.seat, decision.options), 'wrong-registry');
+    expectRuleError(() => match.explainChoice(foreign), 'wrong-registry');
   });
 });
 

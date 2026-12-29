@@ -67,8 +67,7 @@ const asking = (target: string, priors?: unknown) => ({
 const scoresOf = (registry: Registry, behavior: BehaviorSpec, match = playing(registry)): number[] => {
   const request = match.request();
   const scores = scoreRequest(behavior, request);
-  const decision = match.advance()!;
-  expect(match.scores(behavior, decision.seat, decision.options, decision.agent)).toEqual(scores);
+  expect(match.explainChoice(behavior).options.map(({ score }) => score)).toEqual(scores);
   return scores;
 };
 
@@ -166,8 +165,7 @@ describe('predicting', () => {
       one: asking('orc', even), two: asking('orc', { default: { hide: 1 }, precedentWeight: 2 }),
     }));
     const match = playing(registry);
-    const decision = match.advance()!;
-    const score = (name: string) => match.scores(byName.get(name)!, decision.seat, decision.options, decision.agent);
+    const score = (name: string) => match.explainChoice(byName.get(name)!).options.map(({ score }) => score);
     const second = [score('one'), score('two')][1];
     expect(second).toEqual([2 / 3, 1 / 3, 0]);
     expect(score('two')).toEqual(second);

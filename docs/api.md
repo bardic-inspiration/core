@@ -65,8 +65,7 @@ it (the seat, deciding agent and ordered options), and `submit(index, values?)` 
 | `match.experience(agentId)` | What a live agent holds and recalls now, as `{ reports, recall }`, with or without a decision pending. |
 | `match.violations()` | Every kind check that fails in the current state, as `id: message`. |
 | `match.explain()` | Why the pending decision offers what it does (below). |
-| `match.explainChoice(behavior)` | How `behavior` scores the pending decision's options ([Explaining a choice](#explaining-a-choice)). |
-| `match.scores(behavior, seat, options, agent?)`, `match.chooseParams(behavior, seat, option, agent?)` | A behavior's utility for each option, and its chosen ranged parameter values for one option, evaluated on the deciding agent's evidence. |
+| `match.explainChoice(behavior)` | How `behavior` scores each option of the pending decision and chooses its ranged parameter values ([Explaining a choice](#explaining-a-choice)). |
 | `match.request()` | What the deciding seat's driver is given ([Drivers](#drivers)). |
 | `match.snapshot()`, `Match.restore(registry, scenario, snapshot)` | The match as plain data at a decision, and back. |
 | `match.author(seat, changes)`, `match.adjudicate(seat, agentId, intent, params)` | A referee seat's changes and rulings. `adjudicate` takes the acting agent's entity id and derives the deciding seat from its declared `agent.seat` field. A change is one of `Authored`: a create, set, destroy, link, unlink, or `{ ground: { at, layer, value } }`, a write to a mutable layer. A `link` that exists writes nothing. |
@@ -135,7 +134,7 @@ intent with its probability, the likeliest first.
 |---|---|
 | `seat`, `agent`, `selectionMode` | Whose decision it is, and the mode of the behavior's [`select`](format.md#selection). |
 | `options[]` | Each option in order: its `index`, `intent`, `params` and `ranges`, and the fields below. |
-| `options[].score` | The number `match.scores` gives. |
+| `options[].score` | The option's utility after active goals scale it. |
 | `options[].combine` | `sum` or `product` for [terms](format.md#considerations); `scalar` for a score written as one expression. |
 | `options[].terms` | Each term's `name`, `input`, `curved` value, `weight` and `contribution`. A `scalar` score has one term, `score`, with its value and a weight of 1. An intent the behavior does not score has none. |
 | `options[].goals` | Each goal that scales the intent, in order: `name`, whether it is `active`, and its `factor`. |
@@ -312,9 +311,9 @@ a `SeatRequest` ([`decisions.md`](decisions.md) "Choose"):
 | `pick(count)` | An integer in `[0, count)` from the seat's own stream. |
 
 A request carries evidence alone: nothing hidden reaches a driver
-([`format.md`](format.md#driver-requests)). A behavior's scores are
-`match.scores` and `match.chooseParams`, which an engine may call on its own
-match.
+([`format.md`](format.md#driver-requests)). An engine can inspect a behavior's
+scores and chosen values for the pending decision with
+[`match.explainChoice(behavior)`](#explaining-a-choice).
 
 - `new RandomSeat()` picks uniformly.
 - `new UtilitySeat(behavior, { host }?)` takes an option by `behavior`'s

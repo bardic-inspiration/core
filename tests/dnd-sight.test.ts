@@ -276,7 +276,7 @@ describe('what each creature is reported', () => {
     ], { space: { legend: LEGEND, rows: [['..#..', '.....']], levels: 3 } });
     const asked = () => {
       const decision = match.advance()!;
-      const scores = match.scores(behavior, decision.seat, decision.options, decision.agent);
+      const scores = match.explainChoice(behavior).options.map(({ score }) => score);
       const toward = decision.options.findIndex((o) => o.intent === 'move' && o.params.mode === 'walk' && JSON.stringify(o.params.to) === JSON.stringify({ x: decision.agent === 'a' ? 4 : 1, y: 1, z: 0 }));
       return { agent: decision.agent, foe: match.request().reports.contact.some((r) => r.key === 'z'), attacks: decision.options.some((o) => o.intent === 'attack'), score: scores[toward] };
     };

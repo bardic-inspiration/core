@@ -4,24 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## One call explains a choice
-
-Plan: #464, task #478.
-
-**What.** An engine asks what a behavior makes of the pending decision with `match.explainChoice(behavior)`. It gives each option's score and the values chosen for its ranges, with what they were worked out from.
-
-**Shape.** `Match` has no `scores` and no `chooseParams`.
-
-Why not keep them for an agent that is not deciding: options exist only for the pending decision, so the `seat` and `agent` arguments named what the match already knows. The call was the spec author's.
-
-**Not changing.** `match.explainChoice` and `ChoiceExplanation`. What a driver calls on a request: `scoreRequest`, `chooseRequestValues`, `requestPrecedents`.
-
-**Makes false.**
-
-- [`docs/api.md`](../docs/api.md): the row for `match.scores(behavior, seat, options, agent?)` and `match.chooseParams(behavior, seat, option, agent?)`, and "A behavior's scores are `match.scores` and `match.chooseParams`".
-- [`docs/format.md`](../docs/format.md): "`Match.scores(behavior, seat, options, agent?)` and `Match.chooseParams` work a behavior out on the deciding agent's evidence", and the two places that name the three as an engine's.
-- [`docs/migration.md`](../docs/migration.md): "`match.scores` remains, and `match.chooseParams` is new".
-
 ## Leftovers
 
 Plan: #464, task #479.

@@ -15,7 +15,7 @@ import { instantiate, newEntityId } from './instantiate.ts';
 import { resolveCoverageSink, type CoverageSink, type CoverageTracker } from './coverage.ts';
 import { isStepAligned, stepProblem } from './range.ts';
 import {
-  chooseValues, evidenceOf, explainScores, publicEntities, publicGlobals, publicMapOf, scoreOptions, type Evidence, type ScoreParts, type Seat, type SeatRequest,
+  chooseValues, evidenceOf, explainScores, publicEntities, publicGlobals, publicMapOf, type Evidence, type ScoreParts, type Seat, type SeatRequest,
 } from './request.ts';
 import type { PredictionAsked, Predictions } from './predict.ts';
 import { hashSeed, nextRandom, rollDice } from './rng.ts';
@@ -470,10 +470,10 @@ export class Match {
     return withoutUntold(this.registry, agentViewOf(this.registry, this.state, this.scenario.world, agentId), this.toldTo([agentId]));
   }
 
-  /** The catalogue entries that `agents` have been told of, or that `options` or an offer to one of them that is pending names. */
-  private toldTo(agents: readonly string[], options: readonly Option[] = []): ReadonlySet<string> {
-    const offered = this.pending && this.pending.options !== options && agents.includes(this.pending.agent) ? this.pending.options : [];
-    return toldEntries(this.registry, this.state, agents, [...offered, ...options]);
+  /** The catalogue entries that `agents` have been told of or that a pending offer to one of them names. */
+  private toldTo(agents: readonly string[]): ReadonlySet<string> {
+    const offered = this.pending && agents.includes(this.pending.agent) ? this.pending.options : [];
+    return toldEntries(this.registry, this.state, agents, offered);
   }
 
   /**
@@ -768,41 +768,6 @@ export class Match {
     return { outcome: this.state.ended!, state: this.state, log: this.log };
   }
 
-  /** The session `agent` of `seat`, or the seat itself, weighs `options` in: it holds no catalogue entry that a request would leave out. */
-  private behaviorContext(seat: string, agent: string | undefined, where: string, options: readonly Option[]): { session: Session; evidence: Record<string, unknown>; agentId?: string } {
-    let agentId = agent;
-    if (agentId !== undefined) {
-      const resolved = this.resolveAgent(agentId, where);
-      if (resolved.seat !== seat) {
-        throw new RuleError('not-allowed', `${where}: agent "${agentId}" belongs to seat "${resolved.seat}", not "${seat}"`);
-      }
-    } else if (this.pending?.seat === seat) {
-      agentId = this.pending.agent;
-    } else if (this.registry.secrets && !this.scenario.doc.seats[seat]?.referee) {
-      throw new RuleError('no-decision', `${where}: seat "${seat}" has no pending decision and no agent was given`);
-    }
-    const known = agentId === undefined && this.scenario.doc.seats[seat]?.referee
-      ? this.state : withoutUntold(this.registry, this.state, this.toldTo(agentId === undefined ? [] : [agentId], options));
-    const session = known !== this.state ? new Session(this.registry, known, this.scenario.world, this.registry.secrets ? agentId : undefined)
-      : agentId !== undefined ? this.sessionFor(agentId) : this.sessionNow();
-    return { session, evidence: (agentId !== undefined && this.registry.evidenceFor(session, agentId)) || {}, agentId };
-  }
-
-  /** A behavior's utility for each option: its score expression, scaled by every goal that holds. */
-  scores(behavior: BehaviorSpec, seat: string, options: readonly Option[], agent?: string): number[] {
-    this.requireOwn(behavior);
-    const { session, varsOf } = this.scoringContext(seat, agent, 'scores', options);
-    return scoreOptions(behavior, session, options, varsOf);
-  }
-
-  /** A behavior's chosen ranged parameter values for one option, clamped and snapped to step (ties toward min, never above max). */
-  chooseParams(behavior: BehaviorSpec, seat: string, option: Option, agent?: string): Record<string, number> {
-    this.requireOwn(behavior);
-    if (!option?.ranges) return {};
-    const { session, varsOf } = this.scoringContext(seat, agent, 'chooseParams', [option]);
-    return chooseValues(behavior, session, option, () => varsOf(option));
-  }
-
   /**
    * How `behavior` scores the pending decision's options, term by term. It changes nothing in the match. `into`
    * is given the distribution predicted for each target the behavior asked about.
@@ -811,7 +776,7 @@ export class Match {
     this.requireOwn(behavior);
     const decision = this.pending;
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision to explain');
-    const { session, varsOf } = this.scoringContext(decision.seat, decision.agent, 'explainChoice', decision.options);
+    const { session, varsOf } = this.scoringContext(decision);
     const predictions: Predictions = new Map();
     const asked = new Map<string, PredictionAsked>();
     const parts = explainScores(behavior, session, decision.options, varsOf, predictions, (prediction) => {
@@ -834,13 +799,20 @@ export class Match {
     if (behavior.registry !== this.registry) throw new RuleError('wrong-registry', `behavior "${behavior.name}" was compiled against another ruleset`);
   }
 
-  /** The session a behavior's expressions run in for `seat`'s agent, and the variables each option gives them. */
-  private scoringContext(seat: string, agent: string | undefined, where: string, options: readonly Option[]): { session: Session; varsOf: (option: Option) => Record<string, unknown> } {
-    const { session, evidence, agentId } = this.behaviorContext(seat, agent, where, options);
+  /** Score in the deciding agent's view, with only the catalogue entries its request would show. */
+  private scoringContext({ seat, agent }: Decision): { session: Session; varsOf: (option: Option) => Record<string, unknown> } {
+    const resolved = this.resolveAgent(agent, 'explainChoice');
+    if (resolved.seat !== seat) {
+      throw new RuleError('not-allowed', `explainChoice: agent "${agent}" belongs to seat "${resolved.seat}", not "${seat}"`);
+    }
+    const known = withoutUntold(this.registry, this.state, this.toldTo([agent]));
+    const session = known === this.state ? this.sessionFor(agent)
+      : new Session(this.registry, known, this.scenario.world, this.registry.secrets ? agent : undefined);
+    const evidence = this.registry.evidenceFor(session, agent);
     return {
       session,
       varsOf: (option) => ({
-        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agentId), session), ...evidence,
+        ...this.hydrated(this.intentVars(this.registry.intents.get(option.intent)!, seat, option.params, agent), session), ...evidence,
       }),
     };
   }

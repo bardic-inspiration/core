@@ -398,7 +398,7 @@ describe('the cleric of `vanguard`', () => {
     expect(asked(match)).toBe('cleric');
     expect(intents(match)).toContain('heal');
     const { options: open } = match.request();
-    const scores = match.scores(vanguard, 'heroes', open);
+    const scores = match.explainChoice(vanguard).options.map(({ score }) => score);
     return open[scores.indexOf(Math.max(...scores))];
   };
 

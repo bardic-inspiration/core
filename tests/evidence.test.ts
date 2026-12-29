@@ -318,7 +318,7 @@ describe('testimony', () => {
     expect(new Match(registry, scenario, 'two').advance()!.options).toEqual(options);
     const live = new Match(registry, scenario, 'one');
     const decision = live.advance()!;
-    const scores = live.scores(behaviors.byName.get('eager')!, decision.seat, decision.options);
+    const scores = live.explainChoice(behaviors.byName.get('eager')!).options.map(({ score }) => score);
     expect(scores[decision.options.findIndex((o) => o.intent === 'trust')]).toBe(5);
     // A recall that was forgotten removes the offer.
     const forgot = compile((d) => {

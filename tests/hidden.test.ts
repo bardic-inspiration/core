@@ -175,7 +175,7 @@ describe('a write to a computed map key', () => {
   });
 });
 
-describe('view and scores validation', () => {
+describe('view and choice validation', () => {
   it('throws RuleError(missing) for an unknown seat in Match.view', () => {
     const match = start();
     expect(() => match.view('nonexistent')).toThrow(RuleError);
@@ -186,18 +186,25 @@ describe('view and scores validation', () => {
     }
   });
 
-  it('validates explicit agent and refuses omitted agent without a matching pending decision in scores', () => {
+  it('explains only a pending choice for a live agent of the deciding seat', () => {
     const match = start();
-    const decision = match.advance()!;
     const { byName } = compileBehaviors(match.registry, tinyBehaviors({
       steady: { intents: { bump: 1 } },
     }));
     const steady = byName.get('steady')!;
-    expect(match.scores(steady, 'a', decision.options)).toEqual([1]);
+    const explain = () => match.explainChoice(steady);
+    expect(explain).toThrow(RuleError);
+    expect(explain).toThrow(expect.objectContaining({ code: 'no-decision' }));
+    match.advance();
+    expect(explain()).toMatchObject({ seat: 'a', agent: 't1', options: [{ score: 1 }] });
 
-    // Pending decision is for seat 'a' (t1), not seat 'b'.
-    expect(() => match.scores(steady, 'b', decision.options)).toThrow(RuleError);
-    expect(() => match.scores(steady, 'a', decision.options, 'missing')).toThrow(RuleError);
-    expect(() => match.scores(steady, 'a', decision.options, 't2')).toThrow(RuleError);
+    // Keep the offer frozen, but make its agent missing or owned by the other seat.
+    const { t1, ...others } = match.state.entities;
+    match.state = { ...match.state, entities: others };
+    expect(explain).toThrow(RuleError);
+    expect(explain).toThrow(expect.objectContaining({ code: 'missing' }));
+    match.state = { ...match.state, entities: { ...others, t1: { ...t1, fields: { ...t1.fields, owner: 'b' } } } };
+    expect(explain).toThrow(RuleError);
+    expect(explain).toThrow(expect.objectContaining({ code: 'not-allowed' }));
   });
 });

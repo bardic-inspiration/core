@@ -6,7 +6,8 @@ import {
   compile as compileRuleset, compileBehaviors, loadScenario, Match, type BehaviorSpec, type Registry,
 } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
-import { scoreRequest } from '../src/runtime/request.ts';
+import { publicEntities, publicGlobals, scoreRequest } from '../src/runtime/request.ts';
+import { toldEntries } from '../src/runtime/told.ts';
 import { captureDecision, firstDifference } from './experience.ts';
 
 /**
@@ -144,16 +145,35 @@ describe('a match that holds what an unseen enemy carries', () => {
     expect(captureDecision(start(registry, ['knife'], ['knife'])).request).toEqual(bare.request);
   });
 
-  it('gives a seat without an agent named no more than one with it', () => {
-    const [bare, armed] = [['knife'], ['wolf']].map((theirs) => start(registry, ['knife'], theirs));
-    const options = [{ intent: 'wait', params: {} }];
-    for (const seat of ['a', 'b']) expect(armed.scores(nosy, seat, options)).toEqual(bare.scores(nosy, seat, options));
+  it('keeps untold entries out of scores with and without personal evidence', () => {
+    for (const theirs of [['knife'], ['wolf']]) {
+      const played = start(registry, ['knife'], theirs);
+      const options = [{ intent: 'wait', params: {} }];
+      const told = toldEntries(registry, played.state, [], options);
+      const anonymous = scoreRequest(nosy, {
+        options, reports: {}, recall: {}, game: publicGlobals(registry, played.state),
+        entities: publicEntities(registry, played.state, told), pick: () => 0,
+      });
+      expect(anonymous).toEqual([0]);
+      const checkWait = (seat: string, score: number) => {
+        const choice = played.explainChoice(nosy);
+        expect(choice.seat).toBe(seat);
+        const wait = choice.options.find((option) => option.intent === 'wait')!;
+        expect(wait.score).toBe(score);
+        expect(scoreRequest(nosy, played.request())[wait.index]).toBe(score);
+      };
+      checkWait('a', 1);
+      // b forgets its own blade and withdraws the report. Its next turn has only public evidence.
+      does(does(does(played, 'wait'), 'bow'), 'wait');
+      checkWait('b', anonymous[0]);
+    }
   });
 
   it('scores a request as the match does', () => {
     const played = start(registry, ['cane'], ['wolf']);
-    expect(scoreRequest(nosy, played.request())).toEqual(played.scores(nosy, 'a', played.advance()!.options));
-    expect(played.scores(nosy, 'a', played.advance()!.options)[0]).toBe(2);
+    const scores = played.explainChoice(nosy).options.map(({ score }) => score);
+    expect(scoreRequest(nosy, played.request())).toEqual(scores);
+    expect(scores[0]).toBe(2);
   });
 
   it('keeps everything for the rules, and for a referee', () => {
