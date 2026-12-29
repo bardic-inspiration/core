@@ -4,31 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## The ground by row
-
-Plan: #464, task #480.
-
-**What.** A match holds what it has written to the map by row, so a write copies one row and not every cell written so far. Writing a very large area no longer takes time that rises with the square of its size.
-
-**Shape.**
-
-```ts
-// State
-ground: Record<string, Record<string, Record<string, Value>>>;
-//             row            column          layer
-```
-
-- A row's name is `"y"` in a flat space and `"y,z"` in a vertical one. A column's is `"x"`.
-- A row with nothing written is absent, and so is a cell.
-- A write to a cell copies the map of rows and that row. The cost of one write is bounded by the rows written and the cells written in its row.
-
-**Not changing.** The `ground` log entry, so no log changes. `scenario.mapAt(state)`, the way an engine reads the ground. That a write that changes nothing is not an event, and that answers are kept for as long as the ground stands.
-
-**Makes false.**
-
-- [`docs/architecture.md`](../docs/architecture.md): "a ground write copies the index of every cell written so far. The last makes the time of a very large area, thousands of cells, rise with the square of its size." It also cites `tests/proportional.test.ts` for counting ground writes, which that file doesn't do.
-- [`docs/host.md`](../docs/host.md): "`cellAt(c)`: O(1) lookup in `state.ground`", if the wording implies one map.
-
 ## A report that says nothing new
 
 Plan: #464, task #481.

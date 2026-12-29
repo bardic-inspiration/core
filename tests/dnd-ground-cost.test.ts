@@ -2,7 +2,7 @@
 // a slow machine changes nothing. Then that a state handed out before stays as it was, however much changes after.
 
 import { describe, expect, it } from 'vitest';
-import { fold, Match, replay, type GameEvent, type Registry } from '../src/index.ts';
+import { fold, Match, replay, type GameEvent, type Registry, type State } from '../src/index.ts';
 import { readMaps, readYaml } from '../src/load.ts';
 import { Session } from '../src/runtime/session.ts';
 import { apply, emptyState } from '../src/runtime/state.ts';
@@ -66,6 +66,8 @@ function counted(match: Match, run: () => void): Work {
   return work;
 }
 
+const writtenCells = (state: State): number => Object.values(state.ground).reduce((sum, row) => sum + Object.keys(row).length, 0);
+
 /** The garbage that writes to the ground left, for each cell written by then: the middle of the last 100 of a log. A collection between two readings hides one. */
 function garbage(log: readonly GameEvent[]): number {
   let state = emptyState();
@@ -74,7 +76,7 @@ function garbage(log: readonly GameEvent[]): number {
     state = apply(state, event);
     return event.t === 'ground' ? process.memoryUsage().heapUsed - before : 0;
   }).filter((cost) => cost > 0).slice(-100).sort((a, b) => a - b);
-  return costs[Math.floor(costs.length / 2)] / Object.keys(state.ground).length;
+  return costs[Math.floor(costs.length / 2)] / writtenCells(state);
 }
 
 /** A write starts one session. A cell is made once for what rules ask of it, and again for its checks and for each rule of what blocks. */
@@ -83,6 +85,26 @@ function cheap(work: Work, least = 300): void {
   expect(work.sessions / work.writes).toBeLessThan(1.5);
   expect(work.cells / work.writes).toBeLessThan(8);
 }
+
+it('allocates no more for a write when the same other rows hold many more cells', () => {
+  const cost = (width: number) => {
+    let state = emptyState();
+    for (let y = 0; y < 20; y++) {
+      for (let x = 0; x < (y === 0 ? 4 : width); x++) {
+        state = apply(state, { t: 'ground', at: { x, y, z: 0 }, layer: 'light', value: 'bright' });
+      }
+    }
+    // Change the same cell of the same four-cell row each time. A collection can hide one reading.
+    const costs = Array.from({ length: 101 }, (_, i) => {
+      const before = process.memoryUsage().heapUsed;
+      state = apply(state, { t: 'ground', at: { x: 2, y: 0, z: 0 }, layer: 'light', value: i % 2 ? 'bright' : 'dim' });
+      return process.memoryUsage().heapUsed - before;
+    }).filter((cost) => cost > 0).sort((a, b) => a - b);
+    return costs[Math.floor(costs.length / 2)];
+  };
+  const sparse = cost(1);
+  expect(cost(32)).toBeLessThan(sparse * 1.5);
+});
 
 describe('a spell that changes many cells', () => {
   it.each([
@@ -133,7 +155,7 @@ describe('what was handed out before a spell changed the ground', () => {
     hold();
     // The fork taken first goes its own way, from ground nothing had changed.
     cast(before, 'fog-cloud', 1);
-    expect(Object.keys(before.state.ground).length).toBeLessThan(Object.keys(match.state.ground).length);
+    expect(writtenCells(before.state)).toBeLessThan(writtenCells(match.state));
     // The one taken over the fog, and one restored there, end as the match did.
     const restored = Match.restore(match.registry, match.scenario, snapshot);
     for (const other of [laid, restored]) {

@@ -116,29 +116,34 @@ describe('a write', () => {
 describe('the ground', () => {
   type Ground = Extract<Write, { t: 'ground' }>;
   /** Writes to `cells` cells in turn, then to each again: another layer, and the first anew. */
-  const writes = (cells: number): Ground[] => (['terrain', 'light', 'terrain'] as const).flatMap((layer, round) =>
-    Array.from({ length: cells }, (_, i): Ground => ({ t: 'ground', at: { x: i % 18, y: Math.floor(i / 18) % 10, z: Math.floor(i / 180) }, layer, value: `${layer}-${round}` })));
+  const writes = (cells: number, width = 18): Ground[] => (['terrain', 'light', 'terrain'] as const).flatMap((layer, round) =>
+    Array.from({ length: cells }, (_, i): Ground => ({ t: 'ground', at: { x: i % width, y: Math.floor(i / width) % 10, z: Math.floor(i / (width * 10)) }, layer, value: `${layer}-${round}` })));
 
   it('of a state never changes under its holder, however much of it is written to after', () => {
     // Both sides of the size from which a map is copied as a table.
-    for (const cells of [3, 200]) {
-      const model: Record<string, Record<string, unknown>> = {};
+    for (const [cells, width] of [[3, 18], [200, 18], [200, 1], [200, 200]]) {
+      const model: State['ground'] = {};
       const held: { state: ReturnType<typeof emptyState>; as: unknown; order: string[] }[] = [];
       let state = apply(emptyState(), { t: 'create', id: 'a', kind: 'token', fields: {} });
-      for (const event of writes(cells)) {
+      for (const event of writes(cells, width)) {
         const { x, y, z } = event.at;
-        (model[`${x},${y},${z}`] ??= {})[event.layer] = event.value;
+        const row = model[`${y},${z}`] ??= {};
+        (row[x] ??= {})[event.layer] = event.value;
         state = apply(state, event);
         held.push({ state, as: structuredClone(model), order: Object.keys(model) });
       }
       for (const { state: then, as, order } of held) {
         expect(then.ground).toEqual(as);
         expect(Object.keys(then.ground)).toEqual(order);
-        expect([then, then.ground, ...Object.values(then.ground)].every(Object.isFrozen)).toBe(true);
+        const rows = Object.values(then.ground);
+        expect([then, then.ground, ...rows, ...rows.flatMap(Object.values)].every(Object.isFrozen)).toBe(true);
       }
       // Only what is written to is new.
       const [before, after] = held.slice(-2).map((one) => one.state);
-      expect(Object.keys(after.ground).filter((cell) => after.ground[cell] !== before.ground[cell])).toHaveLength(1);
+      const changed = Object.keys(after.ground).filter((row) => after.ground[row] !== before.ground[row]);
+      expect(changed).toHaveLength(1);
+      const [row] = changed;
+      expect(Object.keys(after.ground[row]).filter((x) => after.ground[row][x] !== before.ground[row][x])).toHaveLength(1);
       expect(after.entities).toBe(before.entities);
     }
   });
@@ -162,7 +167,7 @@ describe('the ground', () => {
       return last[Math.floor(last.length / 2)];
     };
     garbage(840);
-    // A table of 840 entries takes about 130 KB. Laid out field by field, a copy of it leaves 800, or 7,000 as V8 may have it.
+    // Twice as many cells here means twice as many rows, each the same width.
     expect(garbage(840)).toBeLessThan(300_000);
     expect(garbage(840) / garbage(420)).toBeLessThan(3);
   });

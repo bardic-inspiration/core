@@ -43,7 +43,7 @@ function settled(state: State): State {
     Object.fromEntries(Object.entries(map ?? {}).map(([key, item]) => [key, copy(item)]));
   return {
     ...state,
-    ground: copied(state.ground, (cell) => ({ ...cell })),
+    ground: copied(state.ground, (row) => copied(row, (cell) => ({ ...cell }))),
     experience: copied(state.experience, (reports) => copied(reports, (held) => ({ ...held }))),
   };
 }

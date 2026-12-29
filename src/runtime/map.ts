@@ -11,7 +11,7 @@ import type { MapDoc, MapPlaces } from '../format.ts';
 import { cellKey as key, rowOrder, type CellValues, type Point, type SpaceMap } from '../lib/functions.ts';
 import { refuse, type Issue } from '../validate.ts';
 import { invalid, type World } from './session.ts';
-import { emptyState } from './state.ts';
+import { emptyState, rowKey, type State } from './state.ts';
 
 /** One cell's given layer values, and where in its document they were written. */
 export interface GivenCell {
@@ -129,10 +129,10 @@ export function buildMap(registry: Registry, width: number, height: number, cont
  */
 export interface Ground {
   readonly corners: 'open' | 'closed';
-  cellAt(overlay: Record<string, Record<string, unknown>> | undefined, cell: Point): CellValues;
-  blocksMove(overlay: Record<string, Record<string, unknown>> | undefined, cell: Point): boolean;
-  blocksSight(overlay: Record<string, Record<string, unknown>> | undefined, cell: Point): boolean;
-  mapAt(overlay: Record<string, Record<string, unknown>> | undefined): SpaceMap;
+  cellAt(overlay: State['ground'] | undefined, cell: Point): CellValues;
+  blocksMove(overlay: State['ground'] | undefined, cell: Point): boolean;
+  blocksSight(overlay: State['ground'] | undefined, cell: Point): boolean;
+  mapAt(overlay: State['ground'] | undefined): SpaceMap;
 }
 
 export function createGround(registry: Registry, map: SpaceMap): Ground {
@@ -142,6 +142,7 @@ export function createGround(registry: Registry, map: SpaceMap): Ground {
   const cellCache = new WeakMap<object, { values: CellValues; blocksMove: boolean; blocksSight: boolean }>();
   const mapCache = new WeakMap<object, SpaceMap>();
 
+  const writtenAt = (overlay: State['ground'] | undefined, cell: Point) => overlay?.[rowKey(cell)]?.[cell.x];
   const entry = (name: string, written: Record<string, unknown>) => {
     let cached = cellCache.get(written);
     if (!cached) {
@@ -160,17 +161,17 @@ export function createGround(registry: Registry, map: SpaceMap): Ground {
     corners: map.corners,
     cellAt(overlay, cell) {
       const name = key(cell);
-      const written = overlay?.[name];
+      const written = writtenAt(overlay, cell);
       return written ? entry(name, written).values : (baseCells.get(name) ?? map.defaults);
     },
     blocksMove(overlay, cell) {
       const name = key(cell);
-      const written = overlay?.[name];
+      const written = writtenAt(overlay, cell);
       return written ? entry(name, written).blocksMove : baseMove.has(name);
     },
     blocksSight(overlay, cell) {
       const name = key(cell);
-      const written = overlay?.[name];
+      const written = writtenAt(overlay, cell);
       return written ? entry(name, written).blocksSight : baseSight.has(name);
     },
     mapAt(overlay) {
@@ -180,15 +181,19 @@ export function createGround(registry: Registry, map: SpaceMap): Ground {
         const cells = new Map(map.cells.map((cell) => [key(cell), cell]));
         const moves = new Map(map.blocksMove.map((cell) => [key(cell), cell]));
         const sights = new Map(map.blocksSight.map((cell) => [key(cell), cell]));
-        for (const [name, written] of Object.entries(overlay)) {
-          const [x, y, z] = name.split(',').map(Number);
-          const point: Point = z === undefined ? { x, y } : { x, y, z };
-          const resolved = entry(name, written);
-          cells.set(name, { ...point, values: resolved.values });
-          if (resolved.blocksMove) moves.set(name, point);
-          else moves.delete(name);
-          if (resolved.blocksSight) sights.set(name, point);
-          else sights.delete(name);
+        for (const [row, columns] of Object.entries(overlay)) {
+          const [y, z] = row.split(',').map(Number);
+          for (const [column, written] of Object.entries(columns)) {
+            const x = Number(column);
+            const point: Point = z === undefined ? { x, y } : { x, y, z };
+            const name = key(point);
+            const resolved = entry(name, written);
+            cells.set(name, { ...point, values: resolved.values });
+            if (resolved.blocksMove) moves.set(name, point);
+            else moves.delete(name);
+            if (resolved.blocksSight) sights.set(name, point);
+            else sights.delete(name);
+          }
         }
         built = {
           ...map,

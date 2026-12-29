@@ -28,8 +28,8 @@ an integer in **game units**: `unit` per cell, as the ruleset declares
 Over those four geometry answers and the live ground, core answers the
 expression space functions:
 
-- `cellAt(c)`: O(1) lookup in `state.ground` → `map.cells` → `map.defaults`
-  (`RuleError` off-map);
+- `cellAt(c)`: O(1) lookup by row and column in `state.ground`, with the
+  remaining layers from `map.cells` or `map.defaults` (`RuleError` off-map);
 - `inBounds(c)`: on the map and `!blocksMove(c)`;
 - `distance(a, b)`: `host.distance(a, b)`;
 - `neighbors(c)`: `host.adjacent(c)` filtered by `!blocksMove(other)` and,
@@ -80,11 +80,15 @@ const scenario = loadScenario(registry, doc, { host: (map) => myGeometryHost(map
 ### When play changes the map
 
 A ruleset may let play write a cell's layers (`mutable` in
-[`format.md`](format.md#what-play-may-change)). The match's host is never
-rebuilt when play writes a cell. When a
-match writes a cell, core updates only that cell's overlay and recomputes
-`blocksMove` and `blocksSight` for that cell alone, passing the live
-sight-blocking predicate to `host.lineOfSight` as needed.
+[`format.md`](format.md#what-play-may-change)). The match keeps the values
+it writes in `state.ground[row][column][layer]`. The row key is `"y"` on a
+flat map and `"y,z"` on a vertical one. The column key is `"x"`. Rows and
+cells that play has never written are absent.
+
+A write that changes nothing leaves the state and log untouched. A change
+recomputes `blocksMove` and `blocksSight` for that cell alone. The host is
+built once and receives the live sight-blocking predicate when core calls
+`host.lineOfSight`.
 
 `scenario.mapAt(state)` is the map as it stands in any state: for the
 current one, or for `fold(log.slice(0, n))` when scrubbing. It is materialized
