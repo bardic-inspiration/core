@@ -11,6 +11,7 @@ import { emptyState, heldOf, recalled, type Experience, type Held, type Value } 
 import {
   GROUND_DEP, containsRef, experienceDep, fieldDep, globalDep, invalid, kindDep, normalize, relationDep, type Reads, type Session,
 } from '../runtime/session.ts';
+import { stepProblem } from '../runtime/range.ts';
 import { PREDICTIONS } from '../runtime/predict.ts';
 import type { Issue } from '../validate.ts';
 import { RESERVED_TYPE_NAMES, celAssignable, celType, parseType, showType, type ValueType } from '../types.ts';
@@ -270,6 +271,7 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
     const path = `space.layers.${name}`;
     const layerType = type(layerDoc.type, `${path}.type`);
     if (name === 'at') issue('invalid', path, '"at" is where a scenario says which cell it means; name the layer something else');
+    if (vertical && name === 'levels') issue('invalid', path, '"levels" says how high a legend symbol reaches in a vertical space');
     if (!['int', 'number', 'bool', 'string', 'enum'].includes(layerType.k)) {
       issue('type', `${path}.type`, `a cell layer holds an int, number, bool, string, or enum, not a ${showType(layerType)}`);
       continue;
@@ -1698,9 +1700,12 @@ export function resolve({ doc, layers, ownership }: Layered, issues: Issue[]): R
       const pPath = `intents.${name}.params.${param.name}.range`;
       const min = ex(param.range.min, discreteVars, `${pPath}.min`, ['int', 'double']);
       const max = ex(param.range.max, discreteVars, `${pPath}.max`, ['int', 'double']);
-      const step = param.range.step !== undefined
-        ? ex(param.range.step, discreteVars, `${pPath}.step`, ['int', 'double'])
-        : undefined;
+      const given = param.range.step;
+      if (typeof given === 'number') {
+        const problem = stepProblem(param.type.k, given);
+        if (problem) issue('invalid', `${pPath}.step`, problem);
+      }
+      const step = given === undefined ? undefined : ex(given, discreteVars, `${pPath}.step`, ['int', 'double']);
       compiledByName.set(param.name, { name: param.name, type: param.type, range: { min, max, ...(step ? { step } : {}) } });
       effectVars.set(param.name, param.type);
     }

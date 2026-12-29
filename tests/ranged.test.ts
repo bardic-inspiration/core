@@ -69,7 +69,24 @@ function makeScenario(registry: ReturnType<typeof compile>, game?: Record<string
   });
 }
 
+function withStep(type: string, step?: number | string) {
+  return rangedRuleset({
+    intents: {
+      bet: { actor: 'actor', params: { amount: { type, range: { min: 1, max: 5, step } } }, effects: [] },
+    },
+    flow: [{ prompt: { agent: 'all.actor.first()', offer: ['bet'] } }],
+  });
+}
+
 describe('ranged parameters: compile-time checks', () => {
+  it.each([
+    ['int', 0], ['int', -1], ['int', 0.5], ['number', 0], ['number', -0.5],
+  ] as const)('refuses a literal %s step of %s', (type, step) => {
+    expect(() => compile({ base: withStep(type, step) })).toThrow(expect.objectContaining({
+      issues: [expect.objectContaining({ code: 'invalid', path: 'ruleset.intents.bet.params.amount.range.step' })],
+    }));
+  });
+
   it('refuses declaring both range and in on the same param', () => {
     const doc = rangedRuleset({
       intents: {
@@ -148,7 +165,7 @@ it('keeps driver-facing range bounds immutable through submit', () => {
 });
 
 describe('ranged parameters: enumeration, submit, choose, explain, replay', () => {
-  it('offers ranged options with evaluated RangeSpec and omits invalid ranges', () => {
+  it('offers ranged options with evaluated RangeSpec and omits empty ranges', () => {
     const registry = compile({ base: rangedRuleset() });
     const match = new Match(registry, makeScenario(registry), 'seed-1');
     const decision = match.advance()!;
@@ -168,38 +185,26 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const passOpt = decision.options.find((o) => o.intent === 'pass')!;
     expect(passOpt.ranges).toBeUndefined();
 
-    // min > max omits the binding
-    const matchEmpty = new Match(registry, makeScenario(registry, { minVal: 12, maxVal: 10 }), 'seed-1');
+    // min > max omits the binding before its step is evaluated.
+    const matchEmpty = new Match(registry, makeScenario(registry, { minVal: 12, maxVal: 10, stepVal: 0 }), 'seed-1');
     const decEmpty = matchEmpty.advance()!;
     expect(decEmpty.options.find((o) => o.intent === 'bet')).toBeUndefined();
-
-    // step <= 0 omits the binding
-    const matchBadStep = new Match(registry, makeScenario(registry, { stepVal: 0 }), 'seed-1');
-    const decBadStep = matchBadStep.advance()!;
-    expect(decBadStep.options.find((o) => o.intent === 'bet')).toBeUndefined();
   });
 
-  it('defaults step to 1 for int and omits non-integer step for int', () => {
-    const doc = rangedRuleset({
-      intents: {
-        bet: {
-          actor: 'actor',
-          params: {
-            amount: { type: 'int', range: { min: 1, max: 5 } },
-          },
-          effects: [],
-        },
-        badStep: {
-          actor: 'actor',
-          params: {
-            amount: { type: 'int', range: { min: 1, max: 5, step: 0.5 } },
-          },
-          effects: [],
-        },
-      },
-      flow: [{ prompt: { agent: 'all.actor.first()', offer: ['bet', 'badStep'] } }],
-    });
-    const registry = compile({ base: doc });
+  it.each([
+    ['int', 'actor.stepVal - 2'], ['int', '1 - actor.stepVal'], ['int', '1.0 / 2.0'],
+    ['number', 'actor.stepVal - 2'], ['number', '1 - actor.stepVal'],
+    ['int', '0.0 / 0.0'], ['number', '1.0 / 0.0'],
+  ])('stops play for an invalid %s step computed from %s', (type, step) => {
+    const registry = compile({ base: withStep(type, step) });
+    const match = new Match(registry, makeScenario(registry), 1);
+    expect(() => match.advance()).toThrow(expect.objectContaining({
+      name: 'RuleError', code: 'invalid-value', message: expect.stringMatching(/intents\.bet\.params\.amount\.range\.step/),
+    }));
+  });
+
+  it('defaults step to 1 for int', () => {
+    const registry = compile({ base: withStep('int') });
     const match = new Match(registry, makeScenario(registry), 'seed-1');
     const dec = match.advance()!;
     expect(dec.options).toHaveLength(1);
@@ -382,7 +387,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     expect(second.candidates[0].gates[0].calls.map((c) => c.fn)).toContain('cellsInRange');
   });
 
-  it('UtilitySeat handles NaN scores without throwing TypeError', () => {
+  it.each(['withNaN', 'allNaN'])('stops before choosing a ranged option under best for %s', (name) => {
     const registry = compile({ base: rangedRuleset() });
     const scenario = makeScenario(registry);
     const behaviors = compileBehaviors(registry, {
@@ -399,13 +404,11 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
       },
     });
 
-    const m1 = new Match(registry, scenario, 's-nan-1');
-    m1.run({ a: new UtilitySeat(behaviors.byName.get('withNaN')!) });
-    expect(m1.state.ended).not.toBeNull();
-
-    const m2 = new Match(registry, scenario, 's-nan-2');
-    m2.run({ a: new UtilitySeat(behaviors.byName.get('allNaN')!) });
-    expect(m2.state.ended).not.toBeNull();
+    const match = new Match(registry, scenario, 1);
+    const seat = new UtilitySeat(behaviors.byName.get(name)!);
+    expect(() => match.run({ a: seat })).toThrow(expect.objectContaining({
+      name: 'RuleError', code: 'invalid-value', message: expect.stringMatching(new RegExp(`behaviors\\.${name}\\.intents\\.bet.*NaN`)),
+    }));
   });
 
   it('handles decimal float steps in submit, RandomSeat, and UtilitySeat without IEEE-754 drift', () => {

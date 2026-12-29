@@ -139,7 +139,6 @@ const topOf = (scores: readonly number[]) => selectionWeights({ mode: 'best' }, 
 
 function tallyTerms(tally: Tally, behavior: string, { options }: ChoiceExplanation): void {
   const scores = options.map((option) => option.score);
-  const finite = scores.every(Number.isFinite);
   const top = topOf(scores);
   const seen = new Set<string>();
   for (const { intent, combine, terms } of options) {
@@ -153,8 +152,6 @@ function tallyTerms(tally: Tally, behavior: string, { options }: ChoiceExplanati
       found.decisions += 1;
       const changed = options.map((option) => (option.intent === intent ? without(option, term) : option.score));
       if (topOf(changed) !== top) found.flips += 1;
-      // A score that is no finite number has no distance from the others.
-      if (!finite) continue;
       const own = options.filter((option) => option.intent === intent);
       const rivals = own.length < options.length;
       const spread = rivals ? found.across : noSpread();

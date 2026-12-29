@@ -426,9 +426,14 @@ enumerated over that list. It may read the params the prompt gives and those
 chosen before it, contacts included, and reading one written after it is refused. A scalar
 param of type `int` or `number` may instead declare `range: { min, max, step? }`
 (declaring both `in` and `range` is refused): `min`, `max`, and `step` read only
-discrete params and evidence; for `int`, `min`, `max`, and `step` (defaulting to
-`1`) must be whole numbers; for `number`, an omitted `step` allows any finite
-value in `[min, max]`. Gates may not read ranged params. A string param may
+discrete params and evidence. A `step` must be finite and above 0. For `int`,
+`min`, `max`, and `step` (defaulting to `1`) must be whole numbers. For `number`,
+an omitted `step` allows any finite value in `[min, max]`. An invalid `step`
+written as a number is refused at compile time (`invalid` at
+`intents.<intent>.params.<param>.range.step`). An expression that gives an
+invalid step stops play with `RuleError` (`invalid-value`).
+
+Gates may not read ranged params. A string param may
 say `contact: <report>`, and is then offered as the keys of that report the
 actor holds ([Attempts](#attempts)). The legal intents are every discrete
 binding for which all gates hold and all ranges are valid. An intent may say
@@ -588,6 +593,10 @@ condition holds; its condition sees the same discrete params as the scores it
 scales, and a negative factor turns a score around (`move: -1` makes "towards
 the prey" into "away from it").
 
+Every score must be finite, both before and after each goal scales it. A
+score of `NaN`, `Infinity` or `-Infinity` stops play with a `RuleError`
+(`invalid-value`) naming `behaviors.<name>.intents.<intent>` and the value.
+
 A set may also say how to read what the agent was told others did
 ([Precedents](#precedents)), and a behavior how many of those it reads and how
 much each counts.
@@ -714,9 +723,8 @@ scores: the lower it is, the more the higher scores are favoured. `exp` is
 core's ([Deterministic math](architecture.md#deterministic-math)). A weighted
 selection draws at every decision, even one with a single option kept.
 
-In either mode, an option whose score is not a number is left out, and when no
-score is a number every option counts as equal. The draw is from the seat's own
-stream, so the rules' dice are untouched.
+In either mode the draw is from the seat's own stream, so the rules' dice are
+untouched.
 
 ### Inheritance and merging
 
@@ -2582,9 +2590,10 @@ rows:
   that is not a whole number of 1 or more, and one in an entry that names no
   layer, naming the entry; and a map's `levels` that is fewer than its pictures.
   An entry that no picture draws is held to the same, but for how high it reaches.
-- Where the ruleset declares a [layer](#space) named `levels`, the key is that
-  layer, and a symbol fills one cell. In a flat space, `levels` in an entry is an
-  undeclared layer.
+- A vertical space reserves `levels` for the height of a symbol. Declaring a
+  [layer](#space) by that name is refused at compile time (`invalid` at
+  `space.layers.levels`). In a flat space, `levels` is an ordinary layer name
+  and must be declared before use.
 
 ### Tests of a whole project
 
