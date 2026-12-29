@@ -48,8 +48,8 @@ export interface SeatRequest {
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>;
   /** The deciding agent's id, when its kind is public; so it names an entry of `entities`. */
   readonly actor?: string;
-  /** Every public global as it stands, in the order declared. Absent when the ruleset declares none. */
-  readonly game?: Readonly<Record<string, Value>>;
+  /** Every public global as it stands, in the order declared. Empty when the ruleset declares none. */
+  readonly game: Readonly<Record<string, Value>>;
   readonly map?: PublicMap;
   readonly options: readonly Option[];
   /** A draw from the deciding seat's own stream: an integer in [0, count). */
@@ -119,10 +119,10 @@ export function publicEntities(registry: Registry, state: State, told: ReadonlyS
   return freeze(out, true);
 }
 
-/** Every public global, in the order declared, or undefined when the ruleset declares none. */
-export function publicGlobals(registry: Registry, state: State): Readonly<Record<string, Value>> | undefined {
+/** Every public global, in the order declared. */
+export function publicGlobals(registry: Registry, state: State): Readonly<Record<string, Value>> {
   const shown = [...registry.globals.values()].filter((spec) => spec.public);
-  return shown.length === 0 ? undefined : deep(Object.fromEntries(shown.map(({ name }) => [name, state.game[name]])));
+  return deep(Object.fromEntries(shown.map(({ name }) => [name, state.game[name]])));
 }
 
 /** The public map of each map, by the ruleset it is read with. A map never changes, and what an agent is given of it is frozen. */

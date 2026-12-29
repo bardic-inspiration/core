@@ -214,8 +214,8 @@ export function findOptions(decision: Decision, query: OptionQuery): number[] {
 /** One gate of one candidate: whether it held, and what it asked the host. */
 export interface GateResult {
   source: string;
-  /** `error` only after a gate that failed: a later gate may rely on an earlier one holding. */
-  result: 'pass' | 'fail' | 'hidden' | 'error';
+  /** A gate that relies on an earlier one holding may give `error` if that gate fails. */
+  result: 'pass' | 'fail' | 'error';
   error?: string;
   calls: HostCall[];
 }
@@ -237,8 +237,8 @@ export interface DomainTrace {
   given: Record<string, Value>;
   /** How many values the domain held, leaving out each that names a catalogue entry the agent has not been told of. */
   size: number;
-  /** True when evaluating the domain read something hidden from the deciding agent. */
-  hidden?: boolean;
+  /** The error message if evaluating the domain read something hidden from the deciding agent. */
+  error?: string;
   calls: HostCall[];
 }
 
@@ -734,12 +734,11 @@ export class Match {
     if (!decision) throw new RuleError('no-decision', 'there is no pending decision');
     const kind = this.registry.kinds.get(this.state.entities[decision.agent].kind)!;
     const map = this.scenario.mapAt(this.state);
-    const game = publicGlobals(this.registry, this.state);
     return freeze({
       ...evidenceOf(this.registry, this.state, decision.agent),
       entities: publicEntities(this.registry, this.state, this.toldTo([decision.agent])),
       ...(kind.public ? { actor: decision.agent } : {}),
-      ...(game ? { game } : {}),
+      game: publicGlobals(this.registry, this.state),
       ...(map ? { map: publicMapOf(this.registry, map) } : {}),
       options: decision.options,
       pick: (count: number) => {
@@ -1377,9 +1376,6 @@ export class Match {
               const { value, calls } = traced(() => session.evalIn(gate, context));
               return { source: gate.source, result: value === true ? 'pass' : 'fail', calls };
             } catch (error) {
-              if (error instanceof RuleError && error.code === 'hidden') {
-                return { source: gate.source, result: 'hidden', calls: [] };
-              }
               return { source: gate.source, result: 'error', error: (error as Error).message, calls: [] };
             }
           });
@@ -1413,7 +1409,7 @@ export class Match {
           domain = report ? traced(values) : { value: values(), calls: [] };
         } catch (error) {
           if (error instanceof RuleError && error.code === 'hidden') {
-            report?.domains.push({ param: param.name, given: bound(), size: 0, hidden: true, calls: [] });
+            report?.domains.push({ param: param.name, given: bound(), size: 0, error: error.message, calls: [] });
             return;
           }
           throw error;

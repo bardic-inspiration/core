@@ -1187,7 +1187,6 @@ conflict.
 | `budget` | What an entity may spend each turn: the field, a full budget as `<name>Max`, and a reaction that refills it when `signal` fires for the entity in its param `who`. It starts at 0. | D&D 5e, Pathfinder 2e |
 | `check` | A die test: a procedure (`bonus`, `mode`) that returns the `natural` roll and the `total`. It rolls twice and keeps the higher when `mode` is positive, the lower when it is negative. | Pathfinder 2e |
 | `duration` | A marker on an entity that ends with a signal: a kind with a `source`, the relation `<name>On` to its target, and a reaction that destroys it when `signal` fires for its source. | D&D 5e |
-| `slots` | A relation, with a check that its holder has at most `capacity` of them. | none |
 | `stacking` | A derived int: `base`, plus the `sum`, `max` or `min` (`rule`) of a list of modifiers. | D&D 5e, Pathfinder 2e, junkyard |
 | `witness` | A record of the actions an agent was told of. | D&D 5e, hold 'em |
 | `contacts` | What an agent is told of the others it knows of: told when new or changed, taken back when not. | D&D 5e, Pathfinder 2e |
@@ -1197,7 +1196,7 @@ conflict.
 | `seats` | One player for each seat. | checkers, chess, international draughts |
 | `onePerSquare` | Pieces that stand one to a square. | checkers, chess, international draughts, junkyard |
 | `advance`, `quietCount`, `blocked` | Which way a piece moves, the count of quiet moves, and a player who cannot move. | checkers, chess, international draughts |
-| `repetition` | How often each position has stood. | chess, international draughts |
+| `repetition` | How often each position has stood. | checkers, chess, international draughts |
 
 From `witness` down, each is described below.
 
@@ -1215,8 +1214,7 @@ kinds:
 ```
 
 A derived value a pattern emits needs nothing: an agent can read it when it can
-read everything the value is worked out from. A relation cannot be public, so
-what the `slots` pattern makes is out of an agent's reach.
+read everything the value is worked out from. A relation cannot be public.
 
 A layer adds effects to an intent a pattern emits the same way, naming its
 `actor` again. They run after the pattern's:
@@ -2402,7 +2400,7 @@ type SeatRequest = {
   readonly recall: Evidence
   readonly entities: Readonly<Record<string, readonly PublicEntity[]>>   // public kinds only
   readonly actor?: string                  // the deciding agent, when its kind is public
-  readonly game?: Readonly<Record<string, Value>>    // public globals only
+  readonly game: Readonly<Record<string, Value>>    // public globals only
   readonly map?: PublicMap                 // absent when the ruleset declares no space
   readonly options: readonly Option[]
   pick(count: number): number
@@ -2433,8 +2431,8 @@ type SeatRequest = {
   must be able to work out the same score.
 - **`game`** holds every [public global](#public-globals) as it stands, in the
   order declared, with an entity of a public kind given as its id. A private
-  global is not mentioned, and the key is absent when the ruleset declares no
-  public global.
+  global is not mentioned. When the ruleset declares no public global, `game`
+  is `{}`.
 - **Nothing else.** The request has no state, seat, log, diagnostic, private
   metadata or query, and no agent or subject id except the ids of public
   entities in `entities`, `actor`, `game` and `options`. Its lists and their nested

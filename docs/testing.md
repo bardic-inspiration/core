@@ -289,7 +289,7 @@ about an afternoon.
 #### Worked example: the shipped rulesets
 
 Counted by [`scripts/count-mechanics.ts`](../scripts/count-mechanics.ts) on
-2026-12-26, for the ruleset versions in the table. Run it with
+2026-12-29, for the ruleset versions in the table. Run it with
 `node --experimental-strip-types --no-warnings scripts/count-mechanics.ts`.
 
 How it counts:
@@ -311,16 +311,16 @@ How it counts:
 | battleship@0.3.0 | 15 | 0 | 0 | 15 |
 | checkers@0.5.0 | 9 | 12 | 0 | 21 |
 | chess@0.1.2 | 17 | 12 | 0 | 29 |
-| dnd-5e-2024@0.22.0 | 5103 | 24 | 0 | 5127 |
+| dnd-5e-2024@0.22.0 | 5122 | 24 | 0 | 5146 |
 | gin-rummy@0.1.2 | 35 | 5 | 0 | 40 |
 | holdem@0.7.0 | 8 | 40 | 0 | 48 |
 | international-draughts@0.1.2 | 10 | 12 | 0 | 22 |
-| junkyard@0.5.2 | 62 | 11 | 2 | 75 |
+| junkyard@0.5.2 | 64 | 11 | 0 | 75 |
 | pathfinder-2e-slice@0.2.0 | 115 | 14 | 0 | 129 |
 | seven-card-stud@0.2.0 | 17 | 45 | 0 | 62 |
 | spades@0.2.0 | 29 | 5 | 0 | 34 |
-| **All eleven** | **5420** | **180** | **2** | **5602** |
-| **All but 5e** | **317** | **156** | **2** | **475** |
+| **All eleven** | **5441** | **180** | **0** | **5621** |
+| **All but 5e** | **319** | **156** | **0** | **475** |
 
 What the table does and does not say:
 
@@ -330,10 +330,8 @@ What the table does and does not say:
 - 5e is 92% of the mechanics counted, and nearly all of it is declared: a class
   feature, a spell with a rule of its own or a monster's action is written once,
   for one game. Read the other ten apart from it.
-- The junkyard writes its slots by hand (`mounts` and the check on it). The
-  `slots` pattern makes a relation, and an agent cannot read one
-  ([`format.md`](format.md) "Patterns").
-- By hand counts only what an existing pattern could have made. The Pathfinder
+- By hand counts only what an existing pattern could have made. Junkyard's
+  `mounts` and the check on its size count as declared. The Pathfinder
   slice and 5e both write lasting effects and damage in a shape that no
   pattern makes, and those count as declared.
 - One core change is named: public kinds, which Checkers needed (every piece
@@ -419,7 +417,7 @@ would settle. A round is recorded as above, and none of them gates a release.
 
 | Experiment | What a round would settle |
 |---|---|
-| **Composing, next round.** Select a larger set of rulesets disjoint from those counted, count it the way the worked example does, and compare ([above](#worked-example-the-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres; whether the kit's patterns serve them or only the rulesets they were drawn from; whether the junkyard's by-hand count (the `slots` pattern makes a relation, which an agent cannot read) is one case or a rule. |
+| **Composing, next round.** Select a larger set of rulesets disjoint from those counted, count it the way the worked example does, and compare ([above](#worked-example-the-shipped-rulesets)). | Whether the fraction expressed without a new primitive holds on unfamiliar genres and whether the kit's patterns serve those games. |
 | **Composing, the core-change bucket.** Audit every core change since format 4 for the ruleset that needed it. The worked example names only public kinds. | Whether the bucket can be counted, and with it a fraction "without a new primitive", which the example does not claim. |
 | **Authoring.** Run each arm on cases with independent tests ([2](#2-an-ai-author-on-unseen-rules)); no arm has been run. | Whether an AI author needs fewer corrections with core than with a general-purpose tool, and how often a ruleset compiles and still plays wrongly. |
 | **Reading.** Run a reader through a trace ([3](#3-a-human-reader-checking-a-result)); no reader has been run. | Whether a person can say from the declarations alone who learns what and when, and which kinds of difference (offer, report, state, end, roll use) they miss. |

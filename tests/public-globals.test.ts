@@ -1,8 +1,8 @@
 // Public globals: a fact of the match that every agent knows, read by offers and scores as `game.<name>`.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
-  bindSeats, compile as compileRuleset, compileBehaviors, loadScenario, Match, replay, type Behaviors, type Registry, type Scenario,
+  bindSeats, compile as compileRuleset, compileBehaviors, loadScenario, Match, replay, type Behaviors, type Registry, type Scenario, type Value,
 } from '../src/index.ts';
 import { loadRuleset, readYaml } from '../src/load.ts';
 import { standardKit } from '../src/kit.ts';
@@ -242,7 +242,7 @@ describe('what a driver is given', () => {
     expect(() => { game.top.push('piece#9'); }).toThrow(TypeError);
   });
 
-  it('has no such key when the ruleset declares no public global', () => {
+  it('holds a frozen empty game when the ruleset declares no public global', () => {
     const registry = compile((d) => {
       for (const spec of Object.values<any>(d.globals)) if (typeof spec !== 'string') delete spec.public;
       Object.assign(d.intents.lead, { params: {}, gate: 'true', effects: [] });
@@ -251,7 +251,11 @@ describe('what a driver is given', () => {
     });
     const match = play(registry);
     match.advance();
-    expect(Object.keys(match.request())).toEqual(['reports', 'recall', 'entities', 'actor', 'options', 'pick']);
+    const request = match.request();
+    expectTypeOf(request.game).toEqualTypeOf<Readonly<Record<string, Value>>>();
+    expect(Object.keys(request)).toEqual(['reports', 'recall', 'entities', 'actor', 'game', 'options', 'pick']);
+    expect(request.game).toEqual({});
+    expect(Object.isFrozen(request.game)).toBe(true);
   });
 });
 

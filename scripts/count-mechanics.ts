@@ -19,13 +19,8 @@ import { loadProject, readProject } from '../src/node.ts';
 
 const root = new URL('../rulesets/', import.meta.url).pathname;
 
-// Entries written by hand that a kit pattern would otherwise make, and why the
-// pattern could not serve: it makes a relation, and an agent cannot read one.
-const BY_HAND: Record<string, { pattern: string; entries: string[] }[]> = {
-  junkyard: [
-    { pattern: 'slots', entries: ['derived machine.mounts', 'check machine "mounts holds at most self.sockets"'] },
-  ],
-};
+// Entries written by hand that a kit pattern would otherwise make.
+const BY_HAND: Record<string, { pattern: string; entries: string[] }[]> = {};
 
 const keys = (o: unknown): string[] => (o && typeof o === 'object' ? Object.keys(o) : []);
 

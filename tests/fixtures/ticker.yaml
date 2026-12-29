@@ -1,13 +1,11 @@
 # A tiny tick-driven fixture: bots salvage parts from a heap and split into
 # new bots, so state grows during play. It has no grid, no turns, and no
-# combat, and is the smallest ruleset with a tick scheduler and the slots and
-# stacking patterns. The full version of the idea is rulesets/junkyard.
+# combat, and is the smallest ruleset with a tick scheduler and the
+# stacking pattern. The full version of the idea is rulesets/junkyard.
 format: 5
 ruleset: { id: ticker, version: 0.1.0 }
 
 uses:
-  - pattern: slots
-    with: { relation: mounts, holder: bot, item: part, inverse: mountedOn, capacity: self.sockets }
   - pattern: stacking
     with: { kind: bot, name: power, base: 1, source: "self.mounts.map(p, p.power)", rule: sum }
   - pattern: stacking
@@ -15,6 +13,9 @@ uses:
 
 globals:
   tick: { type: int, default: 0 }
+
+relations:
+  mounts: { from: bot, to: part, inverse: mountedOn }
 
 kinds:
   # A bot says how many sockets it has and how many are full, so an offer can read them; the parts are its own.
@@ -26,6 +27,9 @@ kinds:
       seat: seat
       sockets: { type: int, default: 2, public: true }
       held: { type: int, default: 0, public: true }
+    checks:
+      - that: "self.mounts.size() <= self.sockets"
+        message: "mounts holds at most self.sockets"
   part:
     fields:
       power: int

@@ -3,10 +3,10 @@
 // cell layers, seat streams in the state, and replay and forking with a
 // referee's changes. Tested on the tiny ruleset, apart from any game.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
-  bindSeats, compileBehaviors, compileExpression, createGridHost, fold, fork, hashLog, Match, playMatch, RandomSeat, replay,
-  summarize, UtilitySeat, type GameEvent, type Seat, type SpaceMap,
+  bindSeats, compileBehaviors, compileExpression, createGridHost, fold, fork, hashLog, Match, playMatch, RandomSeat, replay, RuleError,
+  summarize, UtilitySeat, type DomainTrace, type GameEvent, type GateResult, type Seat, type SpaceMap,
 } from '../src/index.ts';
 import { loadRuleset, loadScenarioFile, readYaml } from '../src/load.ts';
 import { captureDecision, firstDifference } from './experience.ts';
@@ -274,6 +274,27 @@ describe('explained enumeration', () => {
 
     expect(bump.candidates).toEqual([{ params: {}, legal: true, option: 0, gates: [] }]);
     expect(decision.options[0]).toEqual({ intent: 'bump', params: bump.candidates[0].params });
+  });
+
+  it.each(['gate', 'domain'])('reports a hidden read in a %s as an error with its message (INV-6)', (where) => {
+    expectTypeOf<GateResult['result']>().toEqualTypeOf<'pass' | 'fail' | 'error'>();
+    expectTypeOf<DomainTrace>().not.toHaveProperty('hidden');
+
+    // A hidden read cannot compile in an offer. Make one otherwise legal step raise it at runtime.
+    const rules = compileWith(gridded((doc) => { doc.intents.step.gate = 'true'; }));
+    const step = rules.intents.get('step')!;
+    const expression = where === 'gate' ? step.gates[0] : step.params[0].in!;
+    expression.run = () => { throw new RuleError('hidden', 'private field'); };
+    const match = new Match(rules, loadScenario(rules, griddedScenario()), 1);
+    expect(match.advance()!.options).toEqual([{ intent: 'bump', params: {} }]);
+    const [explained] = match.explain().intents;
+    if (where === 'gate') {
+      expect(explained.candidates[0].legal).toBe(false);
+      expect(explained.candidates[0].gates).toEqual([{ source: 'true', result: 'error', error: 'private field', calls: [] }]);
+    } else {
+      expect(explained.domains).toEqual([{ param: 'to', given: {}, size: 0, error: 'private field', calls: [] }]);
+      expect(explained.candidates).toEqual([]);
+    }
   });
 
   it('has the decision\'s options as its legal candidates, in order', () => {
