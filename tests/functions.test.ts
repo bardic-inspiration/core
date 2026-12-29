@@ -240,9 +240,9 @@ describe('a behavior set', () => {
       behaviors: { b: { intents: { shoot: 'near(target) + flags()', wait: 'heard() * 10' } } },
     });
     const match = play(registry);
-    const decision = match.advance()!;
+    match.advance();
     const b = behaviors.byName.get('b')!;
-    expect(match.scores(b, decision.seat, decision.options, decision.agent)).toEqual([87, 10]);
+    expect(match.explainChoice(b).options.map(({ score }) => score)).toEqual([87, 10]);
     expect(scoreRequest(b, match.request())).toEqual([87, 10]);
   });
 

@@ -386,8 +386,9 @@ to inspect it:
 - `compileExpression(...).evaluate(state, scenario, { viewer })` reads through
   an agent's view, where reading something hidden throws `RuleError` (code
   `hidden`) unless guarded by `aware`.
-- `Match.scores(behavior, seat, options, agent?)` and `Match.chooseParams` work
-  a behavior out on the deciding agent's evidence, as the bundled driver does.
+- [`Match.explainChoice(behavior)`](api.md#explaining-a-choice) scores each
+  pending option and chooses its ranged values on the deciding agent's
+  evidence, as the bundled driver does.
 
 The event log is not filtered.
 
@@ -2276,8 +2277,8 @@ An agent has been **told of** an entry when its id is:
 What is not told of is left out of the [request](#driver-requests), of what a
 behavior set's expressions read (`all.<kind>`, a helper or a derived value that
 walks it), of `match.view`, `match.agentView` and `match.explain()`, and of the scores
-and values that `match.scores`, `match.chooseParams` and `match.explainChoice`
-give. The rules, a referee's view and the log have every entry.
+and values that `match.explainChoice` gives. The rules, a referee's view and
+the log have every entry.
 
 - **To tell everyone of an entry from the start,** name it in a public global.
   A kind whose entities everyone sees, as chess pieces and the machines of a
@@ -2460,8 +2461,8 @@ a player, including a manual UI.
 reports consumes the delivery events in order, and sends a recipient only its
 own report values.
 
-`Match.explain()`, unrestricted expression evaluation, `view`, `agentView`,
-`Match.scores`, `Match.chooseParams`, state, the log and snapshots stay
+`Match.explain()`, `Match.explainChoice(behavior)`, unrestricted expression
+evaluation, `view`, `agentView`, state, the log and snapshots stay
 engine-only, and the engine withholds them from an untrusted client. So is the
 message of an error a rule raises in play, which can name what is hidden: only
 the message of a refused submission is written for a player. A

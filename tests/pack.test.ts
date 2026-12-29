@@ -167,7 +167,7 @@ describe('advantage', () => {
 describe('behaviors', () => {
   const best = (match: Match, behavior: string) => {
     const decision = match.advance()!;
-    const scores = match.scores(behaviorsFor(registry).byName.get(behavior)!, decision.seat, decision.options);
+    const scores = match.explainChoice(behaviorsFor(registry).byName.get(behavior)!).options.map(({ score }) => score);
     return { option: decision.options[scores.indexOf(Math.max(...scores))], scores, decision };
   };
 

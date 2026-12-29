@@ -144,9 +144,9 @@ describe('the shipped behaviors', () => {
     act(chain, 'cast', { spell: 'chain-lightning', target: 'c' });
     const asked = { darts: 'magic-missile', bless: 'aid', chain: '' };
     for (const [state, match] of Object.entries({ well: start({}), hurt: start({ hp: 3 }), down: start({ hp: 0 }, 'unconscious'), darts, bless, chain })) {
-      const { options, agent, seat } = match.advance()!;
+      const { options } = match.advance()!;
       for (const [name, profile] of profiles) {
-        const scores = match.scores(profile, seat, options, agent);
+        const scores = match.explainChoice(profile).options.map(({ score }) => score);
         const best = Math.max(...scores);
         options.forEach((option, i) => {
           const { target, spell = asked[state as 'darts'] } = option.params as { target?: string; spell?: string };
@@ -170,8 +170,8 @@ describe('the shipped behaviors', () => {
     act(match, 'preserveLife');
     const given: unknown[] = [];
     while (match.advance()!.options.some((option) => option.intent === 'restoreLife')) {
-      const { options, seat, agent } = match.advance()!;
-      const scores = match.scores(behaviorsFor(registry).byName.get('medic')!, seat, options, agent);
+      const { options } = match.advance()!;
+      const scores = match.explainChoice(behaviorsFor(registry).byName.get('medic')!).options.map(({ score }) => score);
       const { intent, params } = options[scores.indexOf(Math.max(...scores))];
       given.push([intent, params]);
       act(match, intent, params);

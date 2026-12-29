@@ -168,9 +168,9 @@ describe('what a score reads of the globals', () => {
     const eager = set.byName.get('eager')!;
     const match = play(registry);
     const scored = (want: number[]) => {
-      const decision = match.advance()!;
+      match.advance();
       expect(scoreRequest(eager, match.request())).toEqual(want);
-      expect(match.scores(eager, decision.seat, decision.options, decision.agent)).toEqual(want);
+      expect(match.explainChoice(eager).options.map(({ score }) => score)).toEqual(want);
     };
     scored([0, 3, 6, 0]);
     match.choose({ intent: 'lead', params: { suit: 2 } });

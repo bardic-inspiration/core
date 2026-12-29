@@ -1,13 +1,14 @@
 // `match.explainChoice`: how a behavior scores the pending decision's options,
 // term by term (docs/decisions.md "Explaining").
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   compile, compileBehaviors, loadScenario, Match, RuleError, UtilitySeat,
   type BehaviorSpec, type OptionScore,
 } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { exp } from '../src/lib/math.ts';
+import { chooseRequestValues, scoreRequest } from '../src/runtime/request.ts';
 
 /** A scout strikes a mark it has been told of, or waits some seconds. `plan` is hidden from it. */
 const ruleset = () => ({
@@ -98,14 +99,22 @@ const workedOut = ({ combine, terms, goals }: OptionScore): number => {
 };
 
 describe('explaining a choice', () => {
-  it.each(['summed', 'product', 'reader'])('works each option of %s out to the score `scores` gives', (name) => {
+  it('exposes no separate scoring or parameter methods on Match', () => {
+    const match = playing();
+    expect(match).not.toHaveProperty('scores');
+    expect(match).not.toHaveProperty('chooseParams');
+    expectTypeOf<Match>().not.toHaveProperty('scores');
+    expectTypeOf<Match>().not.toHaveProperty('chooseParams');
+  });
+
+  it.each(['summed', 'product', 'reader'])('works each option of %s out to the score the request gives', (name) => {
     const match = playing();
     const decision = match.advance()!;
     const explained = match.explainChoice(behavior(name));
     expect(explained).toMatchObject({ seat: 'a', agent: 's1', selectionMode: behavior(name).select.mode });
     expect(explained.options.map(({ index, intent, params, ranges }) => ({ index, intent, params, ranges })))
       .toEqual(decision.options.map((option, index) => ({ index, ...option })));
-    const scores = match.scores(behavior(name), decision.seat, decision.options, decision.agent);
+    const scores = scoreRequest(behavior(name), match.request());
     expect(explained.options.map((option) => option.score)).toEqual(scores);
     for (const option of explained.options) expect(workedOut(option)).toBeCloseTo(option.score, 12);
   });
@@ -125,9 +134,8 @@ describe('explaining a choice', () => {
 
   it('gives the ranged values the behavior chooses', () => {
     const match = playing();
-    const decision = match.advance()!;
     const { options } = match.explainChoice(behavior('summed'));
-    expect(options[2].chosenValues).toEqual(match.chooseParams(behavior('summed'), 'a', decision.options[2], 's1'));
+    expect(options[2].chosenValues).toEqual(chooseRequestValues(behavior('summed'), match.request(), 2));
     expect(options[2].chosenValues).toEqual({ seconds: 6 });
     expect(options[0]).not.toHaveProperty('chosenValues');
   });

@@ -64,7 +64,7 @@ const scores = (behaviors: Behaviors, name: string): number[] => {
   const playing = match();
   const options = playing.request().options;
   expect(options.map((option) => [option.intent, option.params.mark])).toEqual([['attack', 'orc'], ['attack', 'rat'], ['wait', undefined]]);
-  return playing.scores(behaviors.byName.get(name) as BehaviorSpec, 'a', options);
+  return playing.explainChoice(behaviors.byName.get(name) as BehaviorSpec).options.map(({ score }) => score);
 };
 
 const refusal = (parts: Record<string, unknown> | Record<string, unknown>[]): CompileError => {
@@ -346,7 +346,7 @@ describe('considerations and helpers', () => {
     const request: SeatRequest = playing.request();
     const one = behaviors.byName.get('one')!;
     expect(scoreRequest(one, request)).toEqual([35, 2, 1.5]);
-    expect(playing.chooseParams(one, 'a', request.options[2])).toEqual({ seconds: 4 });
+    expect(playing.explainChoice(one).options[2].chosenValues).toEqual({ seconds: 4 });
     expect(chooseRequestValues(one, request, 2)).toEqual({ seconds: 4 });
   });
 

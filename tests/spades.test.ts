@@ -354,7 +354,7 @@ describe('the shipped behaviors', () => {
     // North's ace is taking the trick, and south holds the king and the two.
     expect(offered(match)).toEqual(['2h', 'Kh']);
     const { options } = match.request();
-    const scores = match.scores(behaviors.byName.get('counter')!, 'south', options);
+    const scores = match.explainChoice(behaviors.byName.get('counter')!).options.map(({ score }) => score);
     expect(options[scores.indexOf(Math.max(...scores))].params.card).toBe(card('2h'));
   });
 

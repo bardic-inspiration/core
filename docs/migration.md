@@ -171,7 +171,7 @@ Everything below is in [`api.md`](api.md).
   directly takes it as `new UtilitySeat(behavior, { host })`.
   `RandomSeat`, `UtilitySeat` and `bindSeats` keep their names.
   A driver that read `request.scores(behavior)` wraps `new UtilitySeat(behavior)`
-  and hands it the request, or an engine scores with `match.scores`.
+  and hands it the request.
   A driver that sorts or edits the options it is given copies them and
   submits the original index: the decision is frozen.
 - **Deciding.** `match.advance()`, `match.submit(index, values?)`,
@@ -181,9 +181,10 @@ Everything below is in [`api.md`](api.md).
   third argument, after `values`. An index is an integer number: the string
   `"0"` is refused with `no-option`.
   `match.request()` gives the pending driver's request.
-  `match.scores` remains, and `match.chooseParams` is new, for an engine's own
-  inspection. Where the ruleset says `visible`, both need the `agent` argument
-  for a seat with no pending decision.
+  To inspect the pending decision, an engine calls
+  [`match.explainChoice(behavior)`](api.md#explaining-a-choice) and reads each
+  option's `score` and, for ranged parameters, `chosenValues`. The match
+  supplies the seat, agent and options.
   `match.explain()` lists the host's own calls: `distance`, `adjacent`,
   `cellsInRange` and `lineOfSight`.
 - **Agents.** `match.adjudicate(seat, agentId, intent, params)` takes the acting

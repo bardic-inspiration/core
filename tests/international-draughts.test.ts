@@ -221,7 +221,7 @@ describe('the shipped players', () => {
     // From (4, 4), (5, 5) is beside the man on (6, 6) with (4, 4) left empty behind it, and (3, 5) is free.
     const match = start([W(4, 4), B(6, 6), B(9, 9)]);
     const options = match.advance()!.options;
-    const scores = match.scores(behaviors.byName.get(name)!, 'white', options);
+    const scores = match.explainChoice(behaviors.byName.get(name)!).options.map(({ score }) => score);
     expect(options.map((option) => option.params.to)).toEqual(expect.arrayContaining([at(5, 5), at(3, 5)]));
     expect(options[scores.indexOf(Math.max(...scores))].params.to).toEqual(at(3, 5));
   });

@@ -269,8 +269,9 @@ describe('the shipped behaviors', () => {
     const match = dealt({ ...KNOCK, north: '4c 5c 6c 7d 7h 7s 9c 2d 2s 3h' });
     draw(match);
     const decision = match.advance()!;
+    expect(decision.seat).toBe('north');
     const at = decision.options.findIndex((option) => option.intent === 'knock');
-    const scores = (name: string) => match.scores(behaviorsFor(registry).byName.get(name)!, 'north', decision.options, decision.agent);
+    const scores = (name: string) => match.explainChoice(behaviorsFor(registry).byName.get(name)!).options.map(({ score }) => score);
     const bestKnock = (name: string) => Math.max(...scores(name)) === scores(name)[at];
     expect(bestKnock('knocker')).toBe(true);
     expect(bestKnock('hunter')).toBe(false);
@@ -294,10 +295,11 @@ it('no shipped player lays off a card where that raises its deadwood, or breaks 
   const match = dealt({ ...KNOCK, north: '4c 5c 6c 9d 9h 9s Jc Jd As 2s', south: '7c 7d 7h Kd Qs Qh 8d 3h 3c 2d', up: 'Ts', draws: 'Js' });
   draw(match);
   choose(match, 'north', 'knock', { card: card('2s') });
-  const request = (match.advance(), match.request());
+  expect(match.advance()!.seat).toBe('south');
+  const request = match.request();
   expect(request.options.map((option) => option.params.card)).toEqual(expect.arrayContaining([card('7c'), card('3c')]));
   for (const name of ['knocker', 'hunter']) {
-    const scores = match.scores(behaviorsFor(registry).byName.get(name)!, 'south', request.options);
+    const scores = match.explainChoice(behaviorsFor(registry).byName.get(name)!).options.map(({ score }) => score);
     const of = (c: string) => scores[request.options.findIndex((option) => option.params.card === card(c))];
     const stand = scores[request.options.findIndex((option) => option.intent === 'stand')];
     expect(of('7c'), name).toBeLessThan(stand);

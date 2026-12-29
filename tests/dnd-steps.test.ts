@@ -182,7 +182,7 @@ describe('the shipped spellcasters', () => {
     const behavior = behaviorsFor(registry).byName.get(name)!;
     const scored = () => {
       const decision = match.advance()!;
-      return { options: decision.options, scores: match.scores(behavior, decision.seat, decision.options) };
+      return { options: decision.options, scores: match.explainChoice(behavior).options.map(({ score }) => score) };
     };
     const first = scored();
     const step = first.options.findIndex((option) => option.intent === 'castStep');

@@ -25,8 +25,8 @@ describe('behaviors as their own layer', () => {
     const { byName, sets } = compileBehaviors(registry, tinyBehaviors({ picky: { intents: { bump: '1 + 2' } } }));
     expect(sets).toEqual(['tiny']);
     const match = new Match(registry, scenario, 1);
-    const decision = match.advance()!;
-    expect(match.scores(byName.get('picky')!, decision.seat, decision.options)).toEqual([3]);
+    match.advance();
+    expect(match.explainChoice(byName.get('picky')!).options.map(({ score }) => score)).toEqual([3]);
   });
 
   const refusals: [string, (doc: any) => void, RegExp][] = [
@@ -54,9 +54,9 @@ describe('behaviors as their own layer', () => {
     const { byName, sets } = compileBehaviors(registry, [base, { ...overlay, behaviorSet: { id: 'variant' } }]);
     expect(sets).toEqual(['tiny', 'variant']);
     const match = new Match(registry, scenario, 1);
-    const decision = match.advance()!;
-    expect(match.scores(byName.get('eager')!, decision.seat, decision.options)).toEqual([50]);
-    expect(match.scores(byName.get('lazy')!, decision.seat, decision.options)).toEqual([-1]);
+    match.advance();
+    expect(match.explainChoice(byName.get('eager')!).options.map(({ score }) => score)).toEqual([50]);
+    expect(match.explainChoice(byName.get('lazy')!).options.map(({ score }) => score)).toEqual([-1]);
   });
 
   it('binds seats by the scenario, and by the run over the scenario', () => {
@@ -76,8 +76,8 @@ describe('behaviors as their own layer', () => {
     const other = compileWith(tiny());
     const eager = compileBehaviors(other, tinyBehaviors()).byName.get('eager')!;
     const match = new Match(registry, scenario, 1);
-    const decision = match.advance()!;
-    expect(() => match.scores(eager, decision.seat, decision.options)).toThrow(/compiled against another ruleset/);
+    match.advance();
+    expect(() => match.explainChoice(eager)).toThrow(/compiled against another ruleset/);
   });
 
   it('changes how a shipped scenario plays without touching its ruleset', () => {
