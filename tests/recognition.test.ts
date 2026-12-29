@@ -4,10 +4,11 @@
 // otherwise. Binding, resolving and the view live in src/runtime/recognition.ts.
 
 import { describe, expect, it } from 'vitest';
-import { fold, loadScenario, Match, type GameEvent, compile } from '../src/index.ts';
+import { apply, emptyState, fold, loadScenario, Match, type GameEvent, compile } from '../src/index.ts';
+import { canonicalJson } from '../src/hash.ts';
 import { standardKit } from '../src/kit.ts';
 import { captureBinding, contactsOf, resolveBinding } from '../src/runtime/recognition.ts';
-import { firstDifference, type CapturedDecision } from './experience.ts';
+import { captureDecision, firstDifference, type CapturedDecision } from './experience.ts';
 import { tiny, tinyScenario } from './helpers.ts';
 
 /** The tiny ruleset with a `contact` report about a rock, and two rocks to meet. */
@@ -29,6 +30,22 @@ const meet = (to: string, key: string, subject: string) => ({
 });
 const seen = (match: Match, agent: string): CapturedDecision => ({ request: { contacts: contactsOf(match.state, agent) } });
 
+/** The transient reports an engine forwards to this agent, in delivery order. */
+function deliveries(match: Match, agent: string) {
+  const sent = [];
+  let state = emptyState();
+  for (const event of match.log) {
+    const before = state;
+    state = apply(state, event);
+    if (event.t !== 'observe' || event.agent !== agent) continue;
+    const { report, key } = event;
+    const held = before.experience[agent]?.[report]?.[key]?.current;
+    const { fields } = state.experience[agent][report][key].current!;
+    if (!held || canonicalJson(held.fields) !== canonicalJson(fields)) sent.push({ report, key, fields });
+  }
+  return sent;
+}
+
 describe('what an observer is given', () => {
   it('names the key and the fields, and no entity', () => {
     const match = play([meet('a', 'masked', 'r1')]);
@@ -42,6 +59,51 @@ describe('what an observer is given', () => {
     // The control: the runs really differ, in the private binding the observer is never given.
     expect(same.state.experience.t1.contact.guest.current!.subject).not.toEqual(different.state.experience.t1.contact.guest.current!.subject);
     expect(firstDifference([seen(same, 't1')], [seen(different, 't1')])).toBeNull();
+  });
+
+  it('keeps a rebinding private in both the requests and the transient reports across prompts', () => {
+    const doc = tiny();
+    doc.globals.switching = { type: 'bool', default: false };
+    doc.reports = { contact: { subject: 'token', fields: { description: 'string' } } };
+    const prompt = { prompt: { agent: 'all.token[0]', offer: ['bump'] } };
+    doc.flow = [
+      meet('all.token[0]', 'masked', 'all.token[0]'), prompt,
+      meet('all.token[0]', 'masked', 'game.switching ? all.token[1] : all.token[0]'), prompt,
+    ];
+    const registry = compile({ base: doc });
+    const run = (switching: boolean) => {
+      const match = new Match(registry, loadScenario(registry, { ...tinyScenario(), game: { switching } }), 1);
+      match.advance();
+      const first = captureDecision(match);
+      match.submit(0);
+      match.advance();
+      return { match, requests: [first, captureDecision(match)] };
+    };
+    const same = run(false);
+    const changed = run(true);
+    const subjects = (match: Match) => match.log.flatMap((e) => e.t === 'observe' ? [e.subject!.id] : []);
+    expect(subjects(same.match)).toEqual(['t1']);
+    expect(subjects(changed.match)).toEqual(['t1', 't2']);
+    expect(firstDifference(same.requests, changed.requests)).toBeNull();
+    expect(deliveries(same.match, 't1')).toEqual([{ report: 'contact', key: 'masked', fields: { description: 'a person in a mask' } }]);
+    expect(deliveries(changed.match, 't1')).toEqual(deliveries(same.match, 't1'));
+  });
+
+  it('sends a deliberate repeat after withdrawal or with a fresh key, only to its recipient', () => {
+    const match = play([
+      meet('a', 'masked', 'r1'), meet('b', 'other', 'r2'), { withdraw: { to: 'a', report: 'contact' } },
+      meet('a', 'masked', 'r1'), meet('a', 'guest', 'r1'),
+    ]);
+    expect(deliveries(match, 't1').map(({ key }) => key)).toEqual(['masked', 'masked', 'guest']);
+    expect(deliveries(match, 't3').map(({ key }) => key)).toEqual(['other']);
+  });
+
+  it('sends changed fields but no duplicate when a delivery only corrects recall', () => {
+    const masked = meet('a', 'masked', 'r1');
+    const change = { to: 'a', report: 'contact', key: "'masked'", with: { description: "'a red mask'" } };
+    const match = play([masked, { replaceMemory: change }, masked, { observe: { ...change, subject: 'r1' } }]);
+    expect(match.log.filter((event) => event.t === 'observe')).toHaveLength(3);
+    expect(deliveries(match, 't1').map(({ fields }) => fields.description)).toEqual(['a person in a mask', 'a red mask']);
   });
 
   it('differs once a report reuses a key, because that asserts recognition', () => {

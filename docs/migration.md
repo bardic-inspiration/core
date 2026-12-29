@@ -181,10 +181,6 @@ Everything below is in [`api.md`](api.md).
   third argument, after `values`. An index is an integer number: the string
   `"0"` is refused with `no-option`.
   `match.request()` gives the pending driver's request.
-  To inspect the pending decision, an engine calls
-  [`match.explainChoice(behavior)`](api.md#explaining-a-choice) and reads each
-  option's `score` and, for ranged parameters, `chosenValues`. The match
-  supplies the seat, agent and options.
   `match.explain()` lists the host's own calls: `distance`, `adjacent`,
   `cellsInRange` and `lineOfSight`.
 - **Agents.** `match.adjudicate(seat, agentId, intent, params)` takes the acting

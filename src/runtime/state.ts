@@ -223,9 +223,9 @@ const holds = (map: Record<string, unknown>, key: string, value: unknown): boole
 export const sameFacts = (a: State, b: State): boolean =>
   a.entities === b.entities && a.links === b.links && a.game === b.game && a.ground === b.ground && a.experience === b.experience;
 
-/** Whether two values, plain data as state holds them, are the same. */
+/** Reports compare as plain JSON, where -0 and 0 are the same even inside a list. */
 function sameValue(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
+  if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length

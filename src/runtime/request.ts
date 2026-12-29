@@ -8,9 +8,9 @@
 // thrown away after.
 
 import { freeze } from 'immer';
-import { RuleError, type BehaviorSpec, type Registry, type ScoredTerms } from '../compile/program.ts';
+import type { BehaviorSpec, Registry, ScoredTerms } from '../compile/program.ts';
 import { createGridHost, noSpace } from '../host/grid.ts';
-import { applyCurve, combineTerms, contributionsOf } from '../lib/score.ts';
+import { applyCurve, combineTerms, contributionsOf, finiteScore } from '../lib/score.ts';
 import { rowOrder, type CellValues, type Point, type SpaceHost, type SpaceMap } from '../lib/functions.ts';
 import { createGround } from './map.ts';
 import { precedentsOf, type Precedent } from './precedents.ts';
@@ -198,10 +198,6 @@ function scoreTerms({ path, combine, terms }: ScoredTerms, session: Session, var
   return { value, terms: worked.map((term, at) => ({ ...term, contribution: contributions[at] })) };
 }
 
-function checkScore(value: number, path: string): void {
-  if (!Number.isFinite(value)) throw new RuleError('invalid-value', `${path}: the score must be finite, got ${value}`);
-}
-
 /** One option's score under `behavior`, with its parts. `vars` carries the predictor its expressions ask. */
 function scoreOption(behavior: BehaviorSpec, session: Session, intent: string, vars: () => Record<string, unknown>, predictor: Predictor): ScoreParts {
   const score = behavior.scores.get(intent);
@@ -215,16 +211,13 @@ function scoreOption(behavior: BehaviorSpec, session: Session, intent: string, v
     terms = [{ name: 'score', input: value, curved: value, weight: 1, contribution: value }];
   } else ({ value, terms } = scoreTerms(scored!, session, given));
   const path = score?.path ?? scored!.path;
-  checkScore(value, path);
+  finiteScore(value, path);
   const goals: GoalScore[] = [];
   for (const goal of behavior.goals) {
     const scale = goal.scale.get(intent);
     if (!scale) continue;
     const active = session.eval(scale.when, given) === true;
-    if (active) {
-      value *= scale.factor;
-      checkScore(value, path);
-    }
+    if (active) value = finiteScore(value * scale.factor, path);
     goals.push({ name: goal.name, active, factor: scale.factor });
   }
   return { score: value, combine: score ? 'scalar' : scored!.combine, terms, goals };

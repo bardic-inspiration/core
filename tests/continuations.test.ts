@@ -272,6 +272,30 @@ describe('a snapshot that is not this match', () => {
 });
 
 describe('a snapshot that is this match', () => {
+  it.each([
+    ['number', '-0.0', true],
+    ['number', '-0.0', false],
+    ['list<number>', '[1.0, -0.0]', true],
+    ['list<number>', '[1.0, -0.0]', false],
+  ] as const)('keeps a repeated %s report of %s out of both logs after JSON restore (recall %s)', (type, n, recall) => {
+    const doc = tiny();
+    doc.reports = { reading: { fields: { n: type }, ...(recall ? {} : { recall: false }) } };
+    const tell = { observe: { to: 'all.token[0]', report: 'reading', key: "'k'", with: { n } } };
+    doc.flow = [tell, { prompt: { agent: 'all.token[0]', offer: ['bump'] } }, tell];
+    const registry = compileWith(doc);
+    const scenario = loadScenario(registry, tinyScenario());
+    const match = new Match(registry, scenario, 1);
+    match.advance();
+    const restored = Match.restore(registry, scenario, JSON.parse(JSON.stringify(match.snapshot())));
+    for (const run of [match, restored]) {
+      take(run, 'bump');
+      run.advance();
+      expect(run.log.filter((event) => event.t === 'observe')).toHaveLength(1);
+      expect(world(replay(registry, scenario, run.log))).toBe(world(run));
+    }
+    expect(world(restored)).toBe(world(match));
+  });
+
   /** The mage points at the figure, and is asked again while the intent's effects still hold the binding. */
   const pointing = () => start((doc) => {
     doc.intents.point.effects.unshift({ prompt: { agent: 'actor', offer: ['shrug'], as: { extra: 'n' }, default: { n: '0' } } });

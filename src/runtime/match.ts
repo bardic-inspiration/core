@@ -1330,6 +1330,9 @@ export class Match {
       // The entity each chosen contact pointed at, as it stands now. It travels with the option, never in it.
       const caught: Record<string, Binding> = {};
       const ranged = intent.params.filter((param) => param.range);
+      const hiddenDomain = (param: string, error: RuleError) => {
+        report?.domains.push({ param, given: bound(), size: 0, error: error.message, calls: [] });
+      };
       const evalRanges = (): Record<string, RangeSpec> | null => {
         if (ranged.length === 0) return {};
         const out: Record<string, RangeSpec> = {};
@@ -1350,7 +1353,10 @@ export class Match {
               out[param.name] = type === 'int' ? { type, min, max, step: 1 } : { type, min, max };
             }
           } catch (error) {
-            if (error instanceof RuleError && error.code === 'hidden') return null;
+            if (error instanceof RuleError && error.code === 'hidden') {
+              hiddenDomain(param.name, error);
+              return null;
+            }
             throw error;
           }
         }
@@ -1412,7 +1418,7 @@ export class Match {
           domain = report ? traced(values) : { value: values(), calls: [] };
         } catch (error) {
           if (error instanceof RuleError && error.code === 'hidden') {
-            report?.domains.push({ param: param.name, given: bound(), size: 0, error: error.message, calls: [] });
+            hiddenDomain(param.name, error);
             return;
           }
           throw error;

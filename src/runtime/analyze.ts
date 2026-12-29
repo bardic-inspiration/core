@@ -5,7 +5,7 @@
 import type { BehaviorSpec, Registry } from '../compile/program.ts';
 import type { Behaviors } from '../compile/behaviors.ts';
 import { ln, pow } from '../lib/math.ts';
-import { combineTerms } from '../lib/score.ts';
+import { combineTerms, finiteScore } from '../lib/score.ts';
 import type { ChoiceExplanation, Decision, Match, OptionScore } from './match.ts';
 import type { Predictions } from './predict.ts';
 import { replayVisiting } from './replay.ts';
@@ -130,14 +130,17 @@ function addOption(spread: Spread, { combine, terms, goals }: OptionScore, term:
 }
 
 /** An option's score with the term left out, its weight with it. */
-function without({ combine, terms, goals }: OptionScore, term: string): number {
-  const value = combineTerms(combine === 'product' ? 'product' : 'sum', terms.filter((t) => t.name !== term), term);
-  return goals.reduce((score, goal) => (goal.active ? score * goal.factor : score), value);
+function without({ combine, terms, goals }: OptionScore, term: string, path: string): number {
+  const value = combineTerms(combine === 'product' ? 'product' : 'sum', terms.filter((t) => t.name !== term), path);
+  let score = finiteScore(value, path);
+  for (const goal of goals) if (goal.active) score = finiteScore(score * goal.factor, path);
+  return score;
 }
 
 const topOf = (scores: readonly number[]) => selectionWeights({ mode: 'best' }, scores).map(({ index }) => index).join();
 
-function tallyTerms(tally: Tally, behavior: string, { options }: ChoiceExplanation): void {
+function tallyTerms(tally: Tally, profile: BehaviorSpec, { options }: ChoiceExplanation): void {
+  const behavior = profile.name;
   const scores = options.map((option) => option.score);
   const top = topOf(scores);
   const seen = new Set<string>();
@@ -150,7 +153,8 @@ function tallyTerms(tally: Tally, behavior: string, { options }: ChoiceExplanati
       let found = tally.terms.get(key);
       if (!found) tally.terms.set(key, (found = { behavior, intent, term, decisions: 0, flips: 0, across: noSpread(), within: 0 }));
       found.decisions += 1;
-      const changed = options.map((option) => (option.intent === intent ? without(option, term) : option.score));
+      const path = profile.terms.get(intent)!.path;
+      const changed = options.map((option) => (option.intent === intent ? without(option, term, path) : option.score));
       if (topOf(changed) !== top) found.flips += 1;
       const own = options.filter((option) => option.intent === intent);
       const rivals = own.length < options.length;
@@ -223,7 +227,7 @@ export function analysisOf(registry: Registry, behaviors: Behaviors, options: An
       const explained = match.explainChoice(behavior, asked);
       tally.decisions += 1;
       tally.entropy += entropyOf(behavior, explained.options.map((option) => option.score));
-      tallyTerms(tally, behavior.name, explained);
+      tallyTerms(tally, behavior, explained);
       tallyPredictions(tally, behavior.name, match, decision, asked, log);
     });
   };
