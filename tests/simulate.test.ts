@@ -20,8 +20,8 @@ describe('simulate', () => {
   it('plays scenarios in order, then drivers in key order, then seeds in order', () => {
     const registry = compileWith(tiny());
     const behaviors = compileBehaviors(registry, tinyBehaviors({
-      eager: { scores: { bump: 10 } },
-      cautious: { scores: { bump: 1 } },
+      eager: { intents: { bump: 10 } },
+      cautious: { intents: { bump: 1 } },
     }));
     const s1 = loadScenario(registry, { ...tinyScenario(), scenario: { id: 'first' } });
     const s2 = loadScenario(registry, { ...tinyScenario(), scenario: { id: 'second' } });
@@ -68,7 +68,7 @@ describe('simulate', () => {
   it('supports all five driver forms and skips referee seats for broadcast drivers', () => {
     const registry = compileWith(tiny());
     const behaviors = compileBehaviors(registry, tinyBehaviors({
-      eager: { scores: { bump: 10 } },
+      eager: { intents: { bump: 10 } },
     }));
     const scenario = loadScenario(registry, {
       ...tinyScenario(),

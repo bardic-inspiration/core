@@ -50,7 +50,7 @@ behaviors:
       hand that has none, wins only the tricks its side owes, leads a card no
       higher one can beat, throws its lowest card on a trick its partner is
       taking, and ducks once the bids are made.
-    scores:
+    intents:
       blindNil: 0
       look: 10
       # A nil bidder gives away high cards, and the partner low ones.
@@ -75,7 +75,7 @@ behaviors:
       Bids what it can count and never nil once it has seen its cards, has one of the pair take a blind nil
       when three hundred behind, and takes every trick it can with its highest
       card, its partner's included. Recalls nothing.
-    scores:
+    intents:
       # One of the pair at most: the partner of a blind nil looks.
       blindNil: >-
         all.side.exists(s, s.score - actor.side.score >= 300) && !all.player.exists(p, p.side.id == actor.side.id && p.blind)

@@ -230,14 +230,14 @@ describe('where a function may be called', () => {
 
 describe('a behavior set', () => {
   const set = (registry: Registry, doc: Record<string, unknown>) => compileBehaviors(registry, {
-    format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'fn', version: '1.0.0' }, behaviors: { b: { scores: { wait: 1 } } }, ...doc,
+    format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'fn', version: '1.0.0' }, behaviors: { b: { intents: { wait: 1 } } }, ...doc,
   });
 
   it('calls every function evidence scope may, from its helpers and scores, and scores from the request alone', () => {
     const registry = compile();
     const behaviors = set(registry, {
       helpers: { near: { params: { key: 'string' }, type: 'int', value: '100 - feetBetween(reports.me[0].fields.at, told(key))' } },
-      behaviors: { b: { scores: { shoot: 'near(target) + flags()', wait: 'heard() * 10' } } },
+      behaviors: { b: { intents: { shoot: 'near(target) + flags()', wait: 'heard() * 10' } } },
     });
     const match = play(registry);
     const decision = match.advance()!;
@@ -248,7 +248,7 @@ describe('a behavior set', () => {
 
   it('calls no other (INV-2)', () => {
     const registry = compile();
-    expect(refusal(() => set(registry, { behaviors: { b: { scores: { wait: "leads('a') ? 1 : 2" } } } }))).toMatch(/behaviors\.b\.scores\.wait: the function "leads" cannot be called here: "seats" is outside/);
+    expect(refusal(() => set(registry, { behaviors: { b: { intents: { wait: "leads('a') ? 1 : 2" } } } }))).toMatch(/behaviors\.b\.intents\.wait: the function "leads" cannot be called here: "seats" is outside/);
     expect(refusal(() => set(registry, { helpers: { h: { type: 'bool', value: "leads('a')" } } }))).toMatch(/helpers\.h\.value: the function "leads" cannot be called here/);
   });
 

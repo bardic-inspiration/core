@@ -68,9 +68,9 @@ const scenarioDoc = (behavior?: string) => ({
 
 const behaviors = compileBehaviors(registry, set({
   // `attack` scores: `masked` 0.75 * 2 = 1.5, `rat` 0. `wait` 1.
-  decisive: { intents: { attack: { terms: [{ use: 'hurt', weight: 2 }, { use: 'none', weight: 1 }] } }, scores: { wait: '1.0' } },
-  guesser: { priors: { default: { wait: 3, flee: 1 } }, scores: { attack: "predict('s2', 'flee')", wait: "predict('masked', 'wait')" } },
-  drawn: { scores: { attack: "mark == 'rat' ? 0.0 : 0.0", wait: '0.0' }, select: { mode: 'weighted', temperature: 1 } },
+  decisive: { intents: { attack: { terms: [{ use: 'hurt', weight: 2 }, { use: 'none', weight: 1 }] }, wait: '1.0' } },
+  guesser: { priors: { default: { wait: 3, flee: 1 } }, intents: { attack: "predict('s2', 'flee')", wait: "predict('masked', 'wait')" } },
+  drawn: { intents: { attack: "mark == 'rat' ? 0.0 : 0.0", wait: '0.0' }, select: { mode: 'weighted', temperature: 1 } },
 }));
 
 const scenario: Scenario = loadScenario(registry, scenarioDoc());
@@ -112,7 +112,7 @@ describe('dominance and ignored terms', () => {
   it('counts a tie that removing a term makes or breaks as a flip', () => {
     // `masked` is 0.75 * 1 + 1 * 0.25 = 1, tying `wait`. Without `full`, it is 0.75.
     const tied = compileBehaviors(registry, set({
-      tie: { intents: { attack: { terms: [{ use: 'hurt', weight: 1 }, { use: 'full', weight: 0.25 }] } }, scores: { wait: '1.0' } },
+      tie: { intents: { attack: { terms: [{ use: 'hurt', weight: 1 }, { use: 'full', weight: 0.25 }] }, wait: '1.0' } },
     }));
     const { dominance } = analyzeMatch(registry, scenario, log, tied, { bind: { a: 'tie' } });
     expect(dominance.map((d) => d.flipRate)).toEqual([1, 1]);
@@ -127,7 +127,7 @@ describe('a term\'s share of its intent\'s variance', () => {
     combine?: string; wait?: string; on?: Registry; take?: OptionQuery; goals?: unknown[];
   } = {}) => {
     const compiled = compileBehaviors(on, set({
-      b: { intents: { attack: { combine, terms: terms.map(([use, weight]) => ({ use, weight })) } }, scores: { wait }, goals },
+      b: { intents: { attack: { combine, terms: terms.map(([use, weight]) => ({ use, weight })) }, wait }, goals },
     }));
     const board = loadScenario(on, scenarioDoc());
     const found = analyzeMatch(on, board, played(['flee', 'wait'], board, take, on), compiled, { bind: { a: 'b' } });

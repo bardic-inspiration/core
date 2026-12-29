@@ -65,7 +65,7 @@ const expected = (scores: number[], count: number, { top = scores.length, temper
 
 describe('select: best', () => {
   it('is the default, and draws from the seat only to break a tie', () => {
-    const tied = { scores: { mark: '[1, 2, 2, 1][at]' } };
+    const tied = { intents: { mark: '[1, 2, 2, 1][at]' } };
     const chosen = draws(tied, 24);
     expect(draws({ ...tied, select: { mode: 'best' } }, 24)).toEqual(chosen);
 
@@ -76,13 +76,13 @@ describe('select: best', () => {
 
   it('draws nothing when one option is best', () => {
     const match = new Match(registry, scenario, 1);
-    match.run({ a: new UtilitySeat(behaviorOf({ scores: uneven })) });
+    match.run({ a: new UtilitySeat(behaviorOf({ intents: uneven })) });
     expect(match.log.filter((e) => e.t === 'intent').some((e) => 'rng' in e)).toBe(false);
   });
 });
 
 describe('select: weighted', () => {
-  const weighted = { scores: uneven, select: { mode: 'weighted' } };
+  const weighted = { intents: uneven, select: { mode: 'weighted' } };
 
   it('pins its choices for fixed scores and seeds', () => {
     expect(draws(weighted, 16, 1)).toEqual([1, 0, 1, 3, 3, 1, 1, 0, 3, 0, 2, 0, 3, 1, 1, 1]);
@@ -91,34 +91,34 @@ describe('select: weighted', () => {
 
   it('weighs, keeps and draws as the three steps say', () => {
     expect(draws(weighted, 200)).toEqual(expected([1, 2, 0, 1], 200));
-    expect(draws({ scores: uneven, select: { mode: 'weighted', temperature: 3 } }, 200))
+    expect(draws({ intents: uneven, select: { mode: 'weighted', temperature: 3 } }, 200))
       .toEqual(expected([1, 2, 0, 1], 200, { temperature: 3 }));
   });
 
   it('keeps the first `top` options by score and then index', () => {
-    const chosen = draws({ scores: uneven, select: { mode: 'weighted', top: 2 } }, 400);
+    const chosen = draws({ intents: uneven, select: { mode: 'weighted', top: 2 } }, 400);
     expect(new Set(chosen)).toEqual(new Set([1, 0]));
     expect(chosen).toEqual(expected([1, 2, 0, 1], 400, { top: 2 }));
-    expect(new Set(draws({ scores: uneven, select: { mode: 'weighted', top: 1 } }, 20))).toEqual(new Set([1]));
-    expect(new Set(draws({ scores: uneven, select: { mode: 'weighted', top: 9 } }, 400))).toEqual(new Set([0, 1, 2, 3]));
+    expect(new Set(draws({ intents: uneven, select: { mode: 'weighted', top: 1 } }, 20))).toEqual(new Set([1]));
+    expect(new Set(draws({ intents: uneven, select: { mode: 'weighted', top: 9 } }, 400))).toEqual(new Set([0, 1, 2, 3]));
   });
 
   it.each([1, 0.5])('chooses each option as often as its weight, at temperature %s', (temperature) => {
     const weights = [1, 2, 0, 1].map((score) => Math.exp((score - 2) / temperature));
     const total = weights.reduce((sum, w) => sum + w, 0);
-    frequencies(draws({ scores: uneven, select: { mode: 'weighted', temperature } }, 20_000))
+    frequencies(draws({ intents: uneven, select: { mode: 'weighted', temperature } }, 20_000))
       .forEach((share, mark) => expect(Math.abs(share - weights[mark] / total)).toBeLessThan(0.015));
   });
 
   it('leaves out a score that is not a number, and draws among all when none is one', () => {
-    const some = draws({ scores: { mark: 'at == 1 ? 0.0 / 0.0 : 0.0' }, select: { mode: 'weighted' } }, 400);
+    const some = draws({ intents: { mark: 'at == 1 ? 0.0 / 0.0 : 0.0' }, select: { mode: 'weighted' } }, 400);
     expect(new Set(some)).toEqual(new Set([0, 2, 3]));
-    const none = draws({ scores: { mark: '0.0 / 0.0' }, select: { mode: 'weighted' } }, 400);
+    const none = draws({ intents: { mark: '0.0 / 0.0' }, select: { mode: 'weighted' } }, 400);
     expect(new Set(none)).toEqual(new Set([0, 1, 2, 3]));
   });
 
   it('takes an infinite best score over every finite one', () => {
-    const chosen = draws({ scores: { mark: 'at >= 2 ? 1.0 / 0.0 : 5.0' }, select: { mode: 'weighted' } }, 400);
+    const chosen = draws({ intents: { mark: 'at >= 2 ? 1.0 / 0.0 : 5.0' }, select: { mode: 'weighted' } }, 400);
     expect(new Set(chosen)).toEqual(new Set([2, 3]));
   });
 
@@ -146,11 +146,11 @@ describe('select: inheritance', () => {
 
   it('is inherited, and a child or a later set overrides it whole', () => {
     const base = set({
-      parent: { scores: uneven, select: { mode: 'weighted', top: 2, temperature: 3 } },
+      parent: { intents: uneven, select: { mode: 'weighted', top: 2, temperature: 3 } },
       heir: { extends: 'parent' },
       child: { extends: 'parent', select: { mode: 'weighted' } },
       plain: { extends: 'parent', select: { mode: 'best' } },
-      bare: { scores: uneven },
+      bare: { intents: uneven },
     });
     const behaviors = compileBehaviors(registry, base);
     expect(written(behaviors, 'heir')).toEqual({ mode: 'weighted', top: 2, temperature: 3 });
@@ -173,6 +173,6 @@ describe('select: refusals', () => {
     ['no mode', { top: 1 }],
     ['a top under best', { mode: 'best', top: 1 }],
   ])('refuses %s', (_, select) => {
-    expect(() => behaviorOf({ scores: uneven, select })).toThrow(CompileError);
+    expect(() => behaviorOf({ intents: uneven, select })).toThrow(CompileError);
   });
 });

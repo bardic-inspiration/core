@@ -146,7 +146,7 @@ describe('a function, a helper and a consideration', () => {
   it('may not have a ranged param of the intent scored', () => {
     const registry = compileWith(watcher({ amount: { type: 'int', range: { min: 1, max: 3 } } }));
     const scored = (behavior: object) => refusal(() => compileBehaviors(registry, tinyBehaviors({ eager: behavior })));
-    expect(scored({ scores: { bump: 'amount' } })).toContain('behaviors.eager.scores.bump');
+    expect(scored({ intents: { bump: 'amount' } })).toContain('behaviors.eager.intents.bump');
     expect(scored({ chooseParam: { bump: { amount: 'amount' } } })).toContain('behaviors.eager.chooseParam.bump.amount');
   });
 });

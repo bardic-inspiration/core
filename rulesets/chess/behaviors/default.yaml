@@ -184,7 +184,7 @@ behaviors:
       Takes what it can keep, moves what is attacked, and likes a queen. It mates when it can in one move, never
       stalemates a side it is ahead of, and hunts down a king left alone. Well behind, it offers a draw at every
       tenth move, and it takes one unless it is ahead.
-    scores:
+    intents:
       move: >-
         cel.bind(end, ends(piece, to, becomes),
           end > 0 ? 1000000.0
@@ -202,7 +202,7 @@ behaviors:
       Presses toward the enemy king and takes what it meets, with half a care for its own pieces. It mates when it
       can, never stalemates a side it is ahead of, and hunts down a king left alone. It declines a draw unless it is
       behind, claims one only then, and resigns when the game is far gone.
-    scores:
+    intents:
       move: >-
         cel.bind(end, ends(piece, to, becomes),
           end > 0 ? 1000000.0

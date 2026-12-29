@@ -261,7 +261,6 @@ export interface BehaviorDoc {
   extends?: string;
   select?: SelectDoc;
   intents?: Record<string, Expr | TermsDoc>;
-  scores?: Record<string, Expr>;
   chooseParam?: Record<string, Record<string, Expr>>;
   goals?: GoalDoc[];
   memory?: ProfileMemoryDoc;

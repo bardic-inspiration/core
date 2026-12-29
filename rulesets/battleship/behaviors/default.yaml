@@ -17,7 +17,7 @@ behaviors:
     doc: >-
       Shoots in line with two hits in a row on a ship still afloat, or else beside a hit on one, and otherwise on a
       checkerboard of squares.
-    scores:
+    intents:
       fire: >-
         cel.bind(ways, [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(d, struck(square.offset(d[0], d[1]))),
           ways.exists(d, struck(square.offset(2 * d[0], 2 * d[1]))) ? 20

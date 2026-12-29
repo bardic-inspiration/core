@@ -51,8 +51,8 @@ describe('readYaml, readProject, and loadProject', () => {
     const full = makeTempDir('core-proj-full-');
     writeFileSync(join(full, 'ruleset.yaml'), stringify(tiny()), 'utf8');
     mkdirSync(join(full, 'behaviors'));
-    writeFileSync(join(full, 'behaviors', 'z-extra.yaml'), stringify(tinyBehaviors({ z: { scores: { bump: 2 } } })), 'utf8');
-    writeFileSync(join(full, 'behaviors', 'default.yaml'), stringify(tinyBehaviors({ eager: { scores: { bump: 1 } } })), 'utf8');
+    writeFileSync(join(full, 'behaviors', 'z-extra.yaml'), stringify(tinyBehaviors({ z: { intents: { bump: 2 } } })), 'utf8');
+    writeFileSync(join(full, 'behaviors', 'default.yaml'), stringify(tinyBehaviors({ eager: { intents: { bump: 1 } } })), 'utf8');
     writeFileSync(join(full, 'behaviors', 'README.md'), '# ignored\n', 'utf8');
     mkdirSync(join(full, 'scenarios'));
     writeFileSync(join(full, 'scenarios', 'b.yaml'), stringify({ ...tinyScenario(), scenario: { id: 'b' } }), 'utf8');
@@ -101,13 +101,13 @@ describe('readYaml, readProject, and loadProject', () => {
       format: 5,
       behaviorSet: { id: 'alpha' },
       ruleset: { id: 'tiny', version: '1.0.0' },
-      behaviors: { eager: { scores: { bump: 99 } }, alphaOnly: { scores: { bump: 5 } } },
+      behaviors: { eager: { intents: { bump: 99 } }, alphaOnly: { intents: { bump: 5 } } },
     }), 'utf8');
     writeFileSync(join(dir, 'behaviors', 'default.yaml'), stringify({
       format: 5,
       behaviorSet: { id: 'default' },
       ruleset: { id: 'tiny', version: '1.0.0' },
-      behaviors: { eager: { scores: { bump: 1 } } },
+      behaviors: { eager: { intents: { bump: 1 } } },
     }), 'utf8');
     mkdirSync(join(dir, 'scenarios'));
     writeFileSync(join(dir, 'scenarios', 's1.yaml'), stringify({ ...tinyScenario(), scenario: { id: 'custom-id' } }), 'utf8');

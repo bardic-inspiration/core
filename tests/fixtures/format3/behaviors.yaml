@@ -2,4 +2,4 @@ format: 3
 behaviorSet: { id: default }
 ruleset: { id: other, version: 1.0.0 }
 behaviors:
-  idle: { scores: { pass: 1 } }
+  idle: { intents: { pass: 1 } }

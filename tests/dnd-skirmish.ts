@@ -16,7 +16,7 @@ const { company } = (readYaml(`rulesets/${NAME}/behaviors/default.yaml`) as { be
  */
 const watcher = (way: string) => ({
   memory: company.memory, priors: company.priors,
-  scores: {
+  intents: {
     endTurn: "1.0 + recall.contact.filter(c, c.fields.side != reports.known[0].fields.side).map(c, predict(c.key, 'cast')).sum() * 0.0",
     move: `cel.bind(at, reports.me[0].fields.pos, to.x == at.x && to.z == at.z && ${way} ? 5 : 0)`,
   },

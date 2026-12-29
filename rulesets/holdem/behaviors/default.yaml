@@ -164,7 +164,7 @@ behaviors:
 
   station:
     doc: "A calling station: calls more than the others and all but never folds, raising only with a monster."
-    scores:
+    intents:
       fold: 0
       check: 20
       call: 30

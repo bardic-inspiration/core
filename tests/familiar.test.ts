@@ -50,7 +50,7 @@ const watching = (leaky = false): any => ({
 
 const behaviorsDoc = {
   format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'familiar', version: '1.0.0' },
-  behaviors: { idle: { scores: { wait: 1 } }, tell: { scores: { warn: 5, wait: 1 } }, go: { scores: { leave: 5, wait: 1 } } },
+  behaviors: { idle: { intents: { wait: 1 } }, tell: { intents: { warn: 5, wait: 1 } }, go: { intents: { leave: 5, wait: 1 } } },
 };
 
 const setup = (leaky = false) => {
@@ -228,8 +228,8 @@ const skirmishBehaviors = {
   format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'skirmish', version: '1.0.0' },
   behaviors: {
     // The cautious scout puts cover first and leaves it for nothing. The aggressive one shoots whenever it can.
-    cautious: { scores: { takeCover: 4, shoot: 2, wait: 1, stepOut: 0 } },
-    aggressive: { scores: { shoot: 4, takeCover: 1, wait: 1, stepOut: 3 } },
+    cautious: { intents: { takeCover: 4, shoot: 2, wait: 1, stepOut: 0 } },
+    aggressive: { intents: { shoot: 4, takeCover: 1, wait: 1, stepOut: 3 } },
   },
 };
 

@@ -21,7 +21,7 @@ const start = (change: Change = () => {}, seed = 1): { match: Match; behavior: B
   change(doc, scenario);
   const registry = compileWith(doc);
   const behaviors = compileBehaviors(registry, tinyBehaviors({
-    sizer: { scores: { bump: 1, wager: 2 }, chooseParam: { wager: { amount: 4 } } },
+    sizer: { intents: { bump: 1, wager: 2 }, chooseParam: { wager: { amount: 4 } } },
   }));
   return { match: new Match(registry, loadScenario(registry, scenario), seed), behavior: behaviors.byName.get('sizer')! };
 };

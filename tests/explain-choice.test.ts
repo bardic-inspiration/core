@@ -51,8 +51,10 @@ const behaviors = compileBehaviors(registry, {
   considerations,
   behaviors: {
     summed: {
-      intents: { attack: { terms: [{ use: 'hurt', weight: 3 }, { use: 'half', weight: 'actor.nerve' }] } },
-      scores: { wait: '1.5' },
+      intents: {
+        attack: { terms: [{ use: 'hurt', weight: 3 }, { use: 'half', weight: 'actor.nerve' }] },
+        wait: '1.5',
+      },
       chooseParam: { wait: { seconds: 'actor.nerve * 3' } },
       goals: [
         { name: 'finish', when: "mark == 'orc'", scale: { attack: 2 } },
@@ -68,7 +70,7 @@ const behaviors = compileBehaviors(registry, {
     },
     reader: {
       priors: { default: { attack: 1, wait: 3 } },
-      scores: {
+      intents: {
         attack: "predict('orc', 'wait') + predict('orc', 'wait') + predict('orc', 'flee')",
         flee: "predictTop('orc') == 'wait' ? 1 : 0",
       },

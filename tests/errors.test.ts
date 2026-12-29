@@ -380,7 +380,7 @@ describe('CompileError issue codes', () => {
     expectCompileError(() => compileWith(badSignal), 'unknown');
 
     const registry = compileWith(tiny());
-    expectCompileError(() => compileBehaviors(registry, tinyBehaviors({ b: { scores: { fly: 1 } } })), 'unknown');
+    expectCompileError(() => compileBehaviors(registry, tinyBehaviors({ b: { intents: { fly: 1 } } })), 'unknown');
     expectCompileError(() => bindSeats(loadScenario(registry, tinyScenario()), compileBehaviors(registry, tinyBehaviors()), { a: 'ghost' }), 'unknown');
     expectCompileError(() => compileExpression(registry, '1', { vars: { x: 'widget' } }), 'unknown');
   });

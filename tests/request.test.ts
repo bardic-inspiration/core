@@ -325,7 +325,7 @@ describe('the drivers', () => {
     format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
     behaviors: {
       eager: {
-        scores: { look: '2', wait: 'reports.tip.size() > 0 ? 5 : 1', heft: 'piece.weight + all.piece.size() + (actor.owner == "a" ? 1 : 0)' },
+        intents: { look: '2', wait: 'reports.tip.size() > 0 ? 5 : 1', heft: 'piece.weight + all.piece.size() + (actor.owner == "a" ? 1 : 0)' },
         chooseParam: { heft: { by: '3 - piece.weight' } },
         goals: [{ name: 'g', when: 'cellAt(cell(1, 1)).rock', scale: { look: 10 } }],
       },
@@ -373,7 +373,7 @@ describe('the drivers', () => {
     const registry = compile((d) => { d.intents.look.effects[0].observe.key = `'${name}'`; });
     const eager = compileBehaviors(registry, {
       format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
-      behaviors: { eager: { scores: { look: '2', wait: 'reports.tip.size() * 10 + reports.tip.map(r, r.key.size()).sum()', heft: '1' } } },
+      behaviors: { eager: { intents: { look: '2', wait: 'reports.tip.size() * 10 + reports.tip.map(r, r.key.size()).sum()', heft: '1' } } },
     }).byName.get('eager')!;
     const match = play(0, registry);
     match.submit(intentIndex(match, 'look'));
@@ -408,7 +408,7 @@ describe('the drivers', () => {
     });
     const reading = (scores: Record<string, unknown>, by = '0') => compileBehaviors(registry, {
       format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
-      behaviors: { reader: { scores: { heft: '1', ...scores }, chooseParam: { heft: { by } } } },
+      behaviors: { reader: { intents: { heft: '1', ...scores }, chooseParam: { heft: { by } } } },
     }).byName.get('reader')!;
 
     it.each(types)('scores a public %s layer as the engine does, before and after a write to it', (type) => {
@@ -471,7 +471,7 @@ describe('a space with no grid', () => {
     doc.space = { grid: 'none', unit: 2 };
     const registry = compileRuleset({ base: doc });
     const scenario = loadScenario(registry, { ...tinyScenario(), space: { width: 12, height: 8, places: { pot: { at: [3, 3] } } } });
-    const set = compileBehaviors(registry, [tinyBehaviors({ eager: { scores: { bump: 'space.width * 100 + space.height * 10 + space.unit' } } })]);
+    const set = compileBehaviors(registry, [tinyBehaviors({ eager: { intents: { bump: 'space.width * 100 + space.height * 10 + space.unit' } } })]);
     return { registry, scenario, eager: set.byName.get('eager')! };
   };
 

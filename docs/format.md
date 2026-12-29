@@ -560,19 +560,21 @@ behaviorSet: { id: default }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 behaviors:
   skirmisher:
-    scores:
+    intents:
       attack: "weapon.maxRange > 5 ? 100 : 80"   # sees the intent's params
       endTurn: 1
     goals:
       - { name: stand and fight, when: "reports.me[0].fields.hp * 2 <= reports.known[0].fields.hpMax", scale: { move: 0 } }
 ```
 
-`compileBehaviors(registry, sets)` checks it against a compiled ruleset: a
-score is an expression in the scope of the intent it weighs (its discrete
-params, excluding ranged params, and `actor` when the actor's kind is public),
-written over the agent's evidence alone ([Evidence scope](#evidence-scope)),
-typed like any other. Because the ruleset never reads a behavior, a set can be
-changed, swapped, or varied without recompiling the rules.
+Under `intents`, each intent takes a scoring expression or a set of
+[terms](#considerations). The expression sees the intent's discrete params
+(ranged params are excluded) and `actor` when the actor's kind is public.
+It reads only the agent's [evidence](#evidence-scope).
+
+`compileBehaviors(registry, sets)` checks the set against a compiled ruleset
+and type-checks each expression. Because the ruleset never reads a behavior,
+a set can be changed, swapped, or varied without recompiling the rules.
 
 A utility seat takes the highest-scoring legal option and breaks ties with its
 own seeded stream, unless the behavior's [`select`](#selection) says otherwise.
@@ -589,10 +591,6 @@ the prey" into "away from it").
 A set may also say how to read what the agent was told others did
 ([Precedents](#precedents)), and a behavior how many of those it reads and how
 much each counts.
-
-`intents` says the same as `scores` (`intents: { endTurn: 1 }`), and also
-takes [terms](#considerations). One behavior scores an intent under one of the
-two, not both.
 
 A seat gets its behavior by name. The scenario names a default
 (`seats: { wild: { behavior: hunter } }`), and a run may bind any seat to
@@ -695,7 +693,7 @@ multiply the combined score.
 ```yaml
 behaviors:
   hunter:
-    scores: { attack: 3, wait: 1 }
+    intents: { attack: 3, wait: 1 }
     select: { mode: weighted, top: 3, temperature: 0.5 }
 ```
 
@@ -723,11 +721,10 @@ stream, so the rules' dice are untouched.
 ### Inheritance and merging
 
 `extends` names a behavior to inherit from. A child's `select` replaces the
-parent's whole. Its `intents`, `scores` and
-`chooseParam` replace the parent's by name, and its goals by their `name`. It
-overrides the parent's `memory` settings one by one, and its
-[`priors`](#prediction) by intent name (`precedentWeight` and `archetypeShare`
-by themselves).
+parent's whole. Its `intents` and `chooseParam` replace the parent's by name,
+and its goals by their `name`. It overrides the parent's `memory` settings one
+by one, and its [`priors`](#prediction) by intent name (`precedentWeight` and
+`archetypeShare` by themselves).
 Where both give an intent terms, a term replaces the parent's term with the
 same `use`, new ones follow, and `combine` stays the parent's unless the child
 says. A child drops a term by giving it weight 0. A cycle of `extends`, or a
@@ -850,7 +847,7 @@ behaviors:
       byArchetype: { brute: { attack: 5, flee: 0.5 } }
       precedentWeight: 2
       archetypeShare: 0.25
-    scores:
+    intents:
       brace: "predict('opponent', 'attack')"
       wait: "predictTop('opponent') == 'flee' ? 1 : 0"
 ```

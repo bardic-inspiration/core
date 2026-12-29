@@ -10,7 +10,7 @@ ruleset: { id: junkyard, version: 0.5.2 }
 behaviors:
   wired:
     doc: Follows the drives of the acting machine's brain. Hoard takes parts, build makes and fits out other machines, fight breaks them.
-    scores:
+    intents:
       idle: 1
 
       # Fight: hit whatever of another seat is awake and in reach.

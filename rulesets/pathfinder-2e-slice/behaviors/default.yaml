@@ -22,7 +22,7 @@ helpers:
 behaviors:
   # Closes, hits once or twice, then raises a shield. Casts and heals when it can.
   vanguard:
-    scores:
+    intents:
       strike: "(weapon.ranged ? 40 : 100) - 35 * reports.me[0].fields.attacks"
       trip: "reports.me[0].fields.attacks == 1 ? 70 : 20"
       demoralize: 60
@@ -45,7 +45,7 @@ behaviors:
 
   # Shoots from afar, Steps out of melee to shoot again, and shouts to frighten.
   skirmisher:
-    scores:
+    intents:
       strike: >-
         weapon.ranged ? 80 - 35 * reports.me[0].fields.attacks : 70 - 25 * reports.me[0].fields.attacks
       trip: 5

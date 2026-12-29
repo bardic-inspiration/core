@@ -8,7 +8,7 @@ ruleset: { id: seven-card-stud, version: 0.2.0 }
 behaviors:
   rock:
     doc: Tight. Plays a pair or better, bets it, and gives up when a board in the open already beats the whole hand.
-    scores:
+    intents:
       bringIn: 20
       fold: 10
       check: 20
@@ -21,7 +21,7 @@ behaviors:
 
   station:
     doc: A calling station. Never folds, and raises only with a monster.
-    scores:
+    intents:
       bringIn: 20
       fold: 0
       check: 20
@@ -30,7 +30,7 @@ behaviors:
 
   maniac:
     doc: Loose and aggressive. Completes the bring-in, and bets the most the street allows with a pair or better.
-    scores:
+    intents:
       bringIn: 10
       fold: "reports.strength[0].fields.value < 20 ? 25 : 0"
       check: 5

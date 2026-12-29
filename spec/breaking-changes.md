@@ -4,25 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## One key for scores
-
-Plan: #464, task #475.
-
-**What.** A behavior scores its intents under `intents` and nowhere else. `scores` took an expression for each intent; `intents` takes the same and [terms](../docs/format.md#considerations) as well, so an author had two keys for one thing and a rule that an intent may not be under both.
-
-**Shape.**
-
-- The behavior set schema has no `scores`. A behavior that gives it is refused as any unknown key is.
-- `BehaviorDoc` in `src/format.ts` has no `scores`.
-- The 104 shipped and fixture entries under `scores` move to `intents`, unchanged.
-- An issue with such an expression is at `behaviors.<name>.intents.<intent>`.
-
-**Not changing.** What a behavior compiles to, how an option is scored, and how a behavior inherits. No match plays differently.
-
-**Makes false.**
-
-- [`docs/format.md`](../docs/format.md#behaviors): "`intents` says the same as `scores` … One behavior scores an intent under one of the two, not both", "Its `intents`, `scores` and `chooseParam` replace the parent's by name", and each example that says `scores:`.
-
 ## Faults refused
 
 Plan: #464, task #476.
