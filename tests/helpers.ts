@@ -13,7 +13,7 @@ export const fixture = (name: string): any => parse(readFileSync(new URL(`./fixt
 
 /** A minimal valid ruleset to mutate in refusal tests: a token acts as `actor`, and its offers read evidence alone. */
 export const tiny = (): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'tiny', version: '1.0.0' },
   enums: { color: ['red', 'blue'] },
   globals: { turns: { type: 'int', default: 0 } },
@@ -38,11 +38,11 @@ export const tiny = (): any => ({
 
 /** A behavior set for the tiny ruleset. */
 export const tinyBehaviors = (behaviors: Record<string, unknown> = { eager: { scores: { bump: 1 } } }): any => ({
-  format: 4, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,
+  format: 5, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,
 });
 
 export const tinyScenario = (): any => ({
-  format: 4,
+  format: 5,
   scenario: { id: 'pair' },
   ruleset: { id: 'tiny', version: '1.0.0' },
   seats: { a: {}, b: {} },
@@ -247,13 +247,13 @@ export const tinyRuleset = (): any => ({
 
 /** An extension for the tiny ruleset. */
 export const tinyExtension = (): any => ({
-  format: 4, extension: { id: 'noted', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' },
+  format: 5, extension: { id: 'noted', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' },
   reports: { note: { fields: { text: 'string' } } },
 });
 
 /** A map for the tiny ruleset. */
 export const tinyMap = (): any => ({
-  format: 4, map: { id: 'yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
+  format: 5, map: { id: 'yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
   legend: { '.': {}, '#': { terrain: 'rock' } }, rows: ['...', '.#.', '...'],
 });
 

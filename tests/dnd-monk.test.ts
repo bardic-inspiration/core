@@ -465,7 +465,7 @@ describe('building a Monk', () => {
   const reg = registry;
   const content = loadContent(reg, ['characters', 'weapons', 'armor', 'armory'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
   const scenario = (extra: Record<string, unknown>) => loadScenario(reg, {
-    format: 4, scenario: { id: 'monks' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+    format: 5, scenario: { id: 'monks' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
     space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, ...extra,
   } as never, { content });
   const made = (picks: Pick[], level = 1, seed = 1, otherwise?: (count: number) => number) => {
@@ -493,7 +493,7 @@ describe('building a Monk', () => {
   it('starts with the tool it chose, or its preset’s', () => {
     const supplies = loadContent(reg, ['characters', 'weapons', 'armor', 'armory', 'gear', 'monk'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
     const scene = loadScenario(reg, {
-      format: 4, scenario: { id: 'kit' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'kit' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, build: true, end: [], limits: { maxDecisions: 2000 },
       entities: [{ id: 'armory', from: 'armory' }, { id: 'kit', from: 'monk-supplies' },
         { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } }],
@@ -524,7 +524,7 @@ describe('building a Monk', () => {
       if (seed === 1) {
         const taken = exportEntities(match, ['hero']);
         expect(() => loadScenario(reg, {
-          format: 4, scenario: { id: 'after' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+          format: 5, scenario: { id: 'after' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
           space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, entities: [{ id: 'armory', from: 'armory' }],
           slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
         } as never, { content, entrants: { hero: taken } })).not.toThrow();
@@ -583,7 +583,7 @@ describe('the Monk’s traits', () => {
 
   it('asks for a feat at levels 4, 8, 12, 16 and 19', () => {
     const match = build(new Match(registry, loadScenario(registry, {
-      format: 4, scenario: { id: 'feats' }, ruleset: { id: registry.id, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'feats' }, ruleset: { id: registry.id, version: registry.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, build: true,
       entities: [{ id: 'armory', from: 'armory' },
         { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 19 } }],

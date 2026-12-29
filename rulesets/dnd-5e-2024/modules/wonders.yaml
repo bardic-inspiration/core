@@ -1,6 +1,6 @@
 # Magic items whose effect takes a rule of its own (SRD 5.2 "Magic Items A-Z"). An item or a weapon names its rules in
 # `wonders`. Every rule looks first for what its bearer holds or is attuned to, so others pay nothing for it.
-format: 4
+format: 5
 module: { id: wonders, title: Wondrous items }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters, lasting, spell-move, gear, item-powers, item-spells, spells-3]

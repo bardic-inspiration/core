@@ -73,7 +73,7 @@ const EXTRA = Object.fromEntries([
   ...[6, 7, 8, 9].map((level) => [`arcane-${level}`, level] as const),
 ].map(([id, level]) => [id, { kind: 'spell', fields: spell(id, { level }).fields }]));
 const everything = {
-  format: 4, content: { id: 'warlock-tests', version: registry.version, title: 'Warlock tests' }, ruleset: { id: NAME, version: registry.version },
+  format: 5, content: { id: 'warlock-tests', version: registry.version, title: 'Warlock tests' }, ruleset: { id: NAME, version: registry.version },
   extensions: [],
   entries: {
     ...EXTRA,
@@ -88,7 +88,7 @@ const everything = {
 };
 const content = loadContent(registry, [...documents, everything]);
 const scenario = (id: string, entities: Record<string, unknown>[], more: Record<string, unknown> = {}) => loadScenario(registry, {
-  format: 4, scenario: { id }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, entities: [{ id: 'all', from: 'everything' }, ...entities], ...more,
 } as never, { content });
 const made = (level: number, picks: Pick[] = [], otherwise?: (count: number) => number, seed = 1): Match => build(new Match(registry, scenario('creation', [
@@ -766,7 +766,7 @@ describe('a built Warlock', () => {
     const fixture = readYaml('tests/fixtures/dnd-classes/adept-content.yaml') as object;
     const loaded = loadContent(both, [...documents, everything, { ...fixture, ruleset: { id: NAME, version: both.version } }]);
     const match = build(new Match(both, loadScenario(both, {
-      format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: both.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: both.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, build: true,
       entities: [{ id: 'all', from: 'everything' }, { id: 'spellbook', from: 'spellbook' },
         { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
@@ -791,7 +791,7 @@ describe('a built Warlock', () => {
   it('passes every check, and exports and imports', () => {
     const doc = exported(top);
     const loaded = loadScenario(registry, {
-      format: 4, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 100 }, entities: [{ id: 'all', from: 'everything' }],
       slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
     } as never, { content, entrants: { hero: doc } });

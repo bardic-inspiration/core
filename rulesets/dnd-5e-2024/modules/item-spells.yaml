@@ -1,7 +1,7 @@
 # Spells cast from items, and Spell Scrolls (SRD 5.2 "Spells Cast from Items", "Spell Scroll"). `magic` offers
 # what `itemSpell` says an item can cast among a creature's other spells, under `via`, the item's id. This module
 # says what it can cast, gives the casting the item's own numbers, and takes its charges or the scroll.
-format: 4
+format: 5
 module: { id: item-spells, title: Spells from items }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters, gear, trade]

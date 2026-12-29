@@ -28,7 +28,7 @@ import { captureDecision, firstDifference, type CapturedDecision } from './exper
  *   before the third.
  */
 const ruleset = (): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'sword', version: '1.0.0' },
   globals: { stance: { type: 'string', default: 'none' }, testified: { type: 'int', default: 0 } },
   kinds: {
@@ -85,7 +85,7 @@ const ruleset = (): any => ({
 });
 
 const behaviorsDoc = {
-  format: 4, behaviorSet: { id: 'default' }, ruleset: { id: 'sword', version: '1.0.0' },
+  format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'sword', version: '1.0.0' },
   behaviors: {
     // The drivers: each takes its favorite of what is offered, and none can take what is not.
     idler: { scores: { wait: 1 } },
@@ -103,7 +103,7 @@ interface Script { mode: string; sold: boolean; distracted: boolean; announce: b
 const base: Script = { mode: 'seen', sold: false, distracted: false, announce: false, forget: false, restore: false };
 
 const scenarioFor = (script: Partial<Script>) => loadScenario(registry, {
-  format: 4, scenario: { id: 'theft' }, ruleset: { id: 'sword', version: '1.0.0' },
+  format: 5, scenario: { id: 'theft' }, ruleset: { id: 'sword', version: '1.0.0' },
   seats: { g: {}, s: {}, c: {} },
   entities: [
     { id: 'guard', kind: 'person', fields: { owner: 'g' } },

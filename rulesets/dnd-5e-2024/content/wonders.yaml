@@ -1,5 +1,5 @@
 # Magic items and weapons of the SRD 5.2.1 whose effects need the `wonders` module, or only show what the parts can say.
-format: 4
+format: 5
 content: { id: wonders, version: 0.1.0, title: Wondrous items }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

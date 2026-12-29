@@ -20,11 +20,11 @@ type Body = Record<string, unknown>;
 
 /** The manifest of a modular `tiny`, which declares nothing itself unless `body` says so. */
 const manifest = (modules: string[], body: Body = {}): any => ({
-  format: 4, ruleset: { id: 'tiny', version: '1.0.0' }, modules, ...body,
+  format: 5, ruleset: { id: 'tiny', version: '1.0.0' }, modules, ...body,
 });
 
 const mod = (id: string, requires: string[], body: Body = {}): any => ({
-  format: 4, module: { id }, ruleset: { id: 'tiny', version: '1.0.0' }, requires, ...body,
+  format: 5, module: { id }, ruleset: { id: 'tiny', version: '1.0.0' }, requires, ...body,
 });
 
 const build = (base: unknown, modules: unknown[], extensions: unknown[] = []): Registry =>
@@ -130,7 +130,7 @@ describe('a ruleset split into modules', () => {
       mod('b', ['core'], { kinds: { token: { derived: { d: { type: 'int', value: '0' } } } } }),
     ];
     const extension = {
-      format: 4, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' },
+      format: 5, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' },
       kinds: { token: { derived: { d: { value: 'game.score' } }, checks: [{ that: 'game.score >= 0', message: 'owing' }] } },
       reactions: [{ on: 'bumped', do: [{ set: { 'game.score': 'game.score + 1' } }] }],
     };
@@ -187,7 +187,7 @@ describe('refused modules (INV-2)', () => {
 
   it('refuses a module document with an unknown key or another format (INV-2)', () => {
     expect(refusal(() => build(manifest(['core']), [{ ...core(), open: [] }]))).toMatch(/modules\.0\.open: unknown key "open"/);
-    expect(refusal(() => build(manifest(['core']), [{ ...core(), format: 3 }]))).toMatch(/expected format 4, received format 3/);
+    expect(refusal(() => build(manifest(['core']), [{ ...core(), format: 3 }]))).toMatch(/expected format 5, received format 3/);
   });
 
   it('refuses what a section of a module holds wrongly, at the module (INV-2)', () => {
@@ -198,7 +198,7 @@ describe('refused modules (INV-2)', () => {
   });
 
   it('refuses a pattern that expands to the wrong shape inside a module (INV-2)', () => {
-    const odd = { format: 4, kit: { id: 'odd', version: '1.0.0' }, patterns: { p: { params: { c: {} }, emits: { kinds: { token: { checks: '${c}' } } } } } };
+    const odd = { format: 5, kit: { id: 'odd', version: '1.0.0' }, patterns: { p: { params: { c: {} }, emits: { kinds: { token: { checks: '${c}' } } } } } };
     const modules = [{ ...core(), uses: [{ pattern: 'p', with: { c: 5 } }] }];
     expect(refusal(() => compile({ kit: odd, base: manifest(['core']), modules }))).toMatch(/modules\.core\.kinds\.token\.checks: must be array/);
   });

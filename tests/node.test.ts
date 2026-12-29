@@ -90,7 +90,7 @@ describe('readYaml, readProject, and loadProject', () => {
     writeFileSync(join(dir, 'ruleset.yaml'), stringify(ruleset), 'utf8');
     mkdirSync(join(dir, 'extensions'));
     writeFileSync(join(dir, 'extensions', 'extra.yaml'), stringify({
-      format: 4,
+      format: 5,
       extension: { id: 'extra', version: '0.1.0' },
       extends: { id: 'tiny', version: '1.0.0' },
       enums: { mood: ['calm', 'bold'] },
@@ -98,13 +98,13 @@ describe('readYaml, readProject, and loadProject', () => {
     mkdirSync(join(dir, 'behaviors'));
     // 'alpha' sorts alphabetically before 'default', so default-first ordering is observable.
     writeFileSync(join(dir, 'behaviors', 'alpha.yaml'), stringify({
-      format: 4,
+      format: 5,
       behaviorSet: { id: 'alpha' },
       ruleset: { id: 'tiny', version: '1.0.0' },
       behaviors: { eager: { scores: { bump: 99 } }, alphaOnly: { scores: { bump: 5 } } },
     }), 'utf8');
     writeFileSync(join(dir, 'behaviors', 'default.yaml'), stringify({
-      format: 4,
+      format: 5,
       behaviorSet: { id: 'default' },
       ruleset: { id: 'tiny', version: '1.0.0' },
       behaviors: { eager: { scores: { bump: 1 } } },

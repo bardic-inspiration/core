@@ -1,6 +1,6 @@
 # Conditions with values, and what ends them: frightened, prone, off-guard,
 # a raised shield, and dying and wounded with the recovery check.
-format: 4
+format: 5
 module: { id: conditions, title: Conditions }
 ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 requires: [core]

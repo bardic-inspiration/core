@@ -46,7 +46,7 @@ export const catalogues = (reg: Registry) => [
 ];
 
 const scenario = (reg: Registry, id: string, extra: Record<string, unknown>) => ({
-  format: 4, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, ...extra,
 });
 

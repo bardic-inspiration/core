@@ -13,7 +13,7 @@ import { standardKit } from '../src/kit.ts';
  * `offer` is what `s1` is offered, and `then` what happens before it is offered it again.
  */
 const ruleset = (offer = ['attack', 'wait'], then: unknown[] = []) => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'duel', version: '1.0.0' },
   seats: ['a', 'b'],
   uses: [{ pattern: 'witness', with: { kind: 'scout', report: 'acted', intent: 'deed' } }],
@@ -51,7 +51,7 @@ const considerations = {
 };
 
 const set = (behaviors: Record<string, unknown>) => ({
-  format: 4, behaviorSet: { id: 'default' }, ruleset: { id: 'duel', version: '1.0.0' },
+  format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'duel', version: '1.0.0' },
   precedents: { each: 'r', in: 'recall.acted', actor: 'r.fields.who', intent: 'r.fields.did' },
   actors: [{ each: 's', in: 'all.scout', key: 's.id' }, { each: 'c', in: 'reports.contact', key: 'c.key' }],
   considerations,
@@ -61,7 +61,7 @@ const set = (behaviors: Record<string, unknown>) => ({
 const registry: Registry = compile({ kit: standardKit, base: ruleset() });
 
 const scenarioDoc = (behavior?: string) => ({
-  format: 4, scenario: { id: 's' }, ruleset: { id: 'duel', version: '1.0.0' },
+  format: 5, scenario: { id: 's' }, ruleset: { id: 'duel', version: '1.0.0' },
   seats: { a: behavior ? { behavior } : {}, b: {} },
   entities: [{ id: 's1', kind: 'scout', fields: { owner: 'a' } }, { id: 's2', kind: 'scout', fields: { owner: 'b' } }],
 });

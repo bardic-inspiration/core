@@ -1,7 +1,7 @@
 # Chess, under the FIDE laws of play. Everything on the board is public, so
 # each offer reads it directly and nothing is reported. Legality is one derived
 # value of a piece, `stands`. The scenario declares how the game ends.
-format: 4
+format: 5
 ruleset: { id: chess, version: 0.1.2, title: Chess }
 
 seats: [white, black]

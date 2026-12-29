@@ -1,7 +1,7 @@
 # Spells that bring a creature, and spells that change one's shape. The forms a spell has are stat blocks it `calls`,
 # named in `variants` for its caster to choose among. A spell that gives a shape offers those it calls and those of the
 # creatures its caster has seen, of what it allows the creature (`shapesFor`).
-format: 4
+format: 5
 module: { id: summons, title: Summoning and changing shape }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting]

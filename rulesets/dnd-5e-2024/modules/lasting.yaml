@@ -1,7 +1,7 @@
 # What a lasting spell does to a creature, and what ends it early. A spell entry says both as fields, so most spells
 # that only change numbers are content alone. An effect of a spell links to it (`gives`), and everything here reads the
 # spell through that link: two castings of one spell count once, whoever cast them.
-format: 4
+format: 5
 module: { id: lasting, title: Lasting spells }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic]

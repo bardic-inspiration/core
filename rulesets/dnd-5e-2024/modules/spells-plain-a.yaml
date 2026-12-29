@@ -1,6 +1,6 @@
 # Rules of the spells from Acid Splash to Foresight that no shared part can say. Their numbers are in
 # content/spells-plain-a.yaml.
-format: 4
+format: 5
 module: { id: spells-plain-a, title: "Spells, Acid Splash to Foresight" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spellcraft, summons]

@@ -1,6 +1,6 @@
 # Everything a shop has of the SRD's weapons and armor, for a scenario that builds a character: what it starts with, buys,
 # and may choose the mastery of.
-format: 4
+format: 5
 content: { id: armory, version: 0.1.0, title: Armory }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

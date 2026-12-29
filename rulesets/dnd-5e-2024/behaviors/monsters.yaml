@@ -1,6 +1,6 @@
 # Scores for the actions of monsters' stat blocks, laid over the default set. A monster knows that it has them, and how
 # far they reach, but isn't told what they do, so each is taken to be worth more than a blow.
-format: 4
+format: 5
 behaviorSet: { id: monsters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

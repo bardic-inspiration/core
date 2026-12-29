@@ -129,9 +129,9 @@ describe('standalone document validators', () => {
   });
 
   it('matches runtime Ajv validation and schemaIssues for every document type', () => {
-    const tinyModule = { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, requires: [] };
+    const tinyModule = { format: 5, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, requires: [] };
     const tinyExport = {
-      format: 4, export: { ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['extra'] },
+      format: 5, export: { ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['extra'] },
       entities: [{ id: 'token#1', kind: 'token', fields: { value: 1 } }], links: [{ rel: 'near', from: 'token#1', to: 'x' }],
       build: { steps: [{ scenario: tinyScenario(), log: [{ t: 'seed' }] }] },
     };
@@ -144,13 +144,13 @@ describe('standalone document validators', () => {
       ruleset: tiny(),
       module: tinyModule,
       extension: {
-        format: 4,
+        format: 5,
         extension: { id: 'extra', version: '0.1.0' },
         extends: { id: 'tiny', version: '1.0.0' },
         enums: { mood: ['calm', 'bold'] },
       },
       kit: {
-        format: 4,
+        format: 5,
         kit: { id: 'sample-kit', version: '0.1.0' },
         patterns: {
           counter: {
@@ -161,7 +161,7 @@ describe('standalone document validators', () => {
       },
       behaviorSet: tinyBehaviors({ greedy: { scores: { bump: '1' } } }),
       map: {
-        format: 4,
+        format: 5,
         map: { id: 'arena', title: 'Arena' },
         ruleset: { id: 'tiny', version: '1.0.0' },
         legend: { '.': {} },
@@ -169,7 +169,7 @@ describe('standalone document validators', () => {
       },
       scenario: tinyScenario(),
       content: {
-        format: 4,
+        format: 5,
         content: { id: 'c', version: '1.0.0' },
         ruleset: { id: 'tiny', version: '1.0.0' },
         entries: { Grunt_1: { kind: 'token', fields: {}, links: [{ rel: 'near', to: 'x' }] } },
@@ -183,47 +183,47 @@ describe('standalone document validators', () => {
         { ...tiny(), unknownTopLevel: 1 },
         { ...tiny(), seats: ['a', 'a'] },
         { ...tiny(), flow: [{ teleport: 'token' }] },
-        { format: 4 },
+        { format: 5 },
         { ...tiny(), format: 3 },
       ],
       module: [
         { ...tinyModule, format: 2 },
         { ...tinyModule, open: [] },
         { ...tinyModule, requires: ['a', 'a'] },
-        { format: 4, module: { id: 'm' } },
+        { format: 5, module: { id: 'm' } },
       ],
       extension: [
         { format: 2, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },
-        { format: 4, extension: { id: 'BAD_ID', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },
-        { format: 4, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: {} },
+        { format: 5, extension: { id: 'BAD_ID', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' } },
+        { format: 5, extension: { id: 'extra', version: '0.1.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: {} },
       ],
       kit: [
         { format: 2, kit: { id: 'k', version: '0.1.0' }, patterns: {} },
-        { format: 4, kit: { id: 'k', version: '0.1.0' }, patterns: { bad: { params: {} } } },
-        { format: 4, kit: { id: 'k', version: '0.1.0' }, patterns: {}, extra: true },
+        { format: 5, kit: { id: 'k', version: '0.1.0' }, patterns: { bad: { params: {} } } },
+        { format: 5, kit: { id: 'k', version: '0.1.0' }, patterns: {}, extra: true },
       ],
       behaviorSet: [
         { ...tinyBehaviors(), format: 2 },
-        { format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['a', 'a'], behaviors: {} },
-        { format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors: { bad: { nope: 1 } } },
+        { format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: ['a', 'a'], behaviors: {} },
+        { format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors: { bad: { nope: 1 } } },
       ],
       map: [
         { format: 2, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2 },
-        { format: 4, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: [''] },
-        { format: 4, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: ['😀'], legend: { '😀': {} } },
-        { format: 4, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, extraKey: true },
+        { format: 5, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: [''] },
+        { format: 5, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, rows: ['😀'], legend: { '😀': {} } },
+        { format: 5, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, extraKey: true },
       ],
       scenario: [
         { ...tinyScenario(), format: 2 },
         { ...tinyScenario(), board: {} },
         { ...tinyScenario(), limits: { maxDecisions: 0 } },
-        { format: 4, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: {} },
+        { format: 5, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: {} },
       ],
       content: [
         { format: 2, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: {} },
-        { format: 4, content: { id: 'c' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: {} },
-        { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { 'a#1': { kind: 'token' } } },
-        { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token', checks: [] } } },
+        { format: 5, content: { id: 'c' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: {} },
+        { format: 5, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { 'a#1': { kind: 'token' } } },
+        { format: 5, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token', checks: [] } } },
       ],
       entityExport: [
         { ...tinyExport, format: 2 },
@@ -308,8 +308,8 @@ describe('standalone document validators', () => {
       writeFileSync(modFile, generated, 'utf8');
       const mod = await import(pathToFileURL(modFile).href) as Record<string, (data: unknown) => boolean>;
       expect(typeof mod.content).toBe('function');
-      expect(mod.content({ format: 4, id: 'goblin' })).toBe(true);
-      expect(mod.content({ format: 4, id: '', unknown: true })).toBe(false);
+      expect(mod.content({ format: 5, id: 'goblin' })).toBe(true);
+      expect(mod.content({ format: 5, id: '', unknown: true })).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

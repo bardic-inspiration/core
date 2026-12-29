@@ -1,6 +1,6 @@
 # Scores for the intents that single spells add, laid over the default set. A choice that only a person can judge scores below
 # ending the turn, and of the answers to a question that all serve alike, one is drawn.
-format: 4
+format: 5
 behaviorSet: { id: spells }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

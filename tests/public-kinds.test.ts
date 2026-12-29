@@ -15,7 +15,7 @@ import { formOffers, refusal, refusalInEveryForm, tiny } from './helpers.ts';
  */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'pk', version: '1.0.0' },
     space: {
       grid: 'square', adjacency: 4, unit: 5, size: { min: [1, 1], max: [5, 5] },
@@ -67,7 +67,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
 const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 
 const scenarioDoc = (more: any[] = []): any => ({
-  format: 4, scenario: { id: 'pair' }, ruleset: { id: 'pk', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
+  format: 5, scenario: { id: 'pair' }, ruleset: { id: 'pk', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
   space: { width: 3, height: 3, cells: [] },
   entities: [
     { kind: 'player', fields: { owner: 'a' } },
@@ -212,7 +212,7 @@ describe('what an offer reads of a public kind', () => {
       });
     });
     const read = (on: Registry, name: string): string => refusal(() => compileBehaviors(on, {
-      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores: { step: `piece.${name} ? 1 : 2` } } },
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores: { step: `piece.${name} ? 1 : 2` } } },
     }));
     const alone = new Map(names.map((name) => [name, read(registry(), name)]));
     for (const name of names) expect(alone.get(name)).toMatch(new RegExp(`the derived value piece\\.${name} cannot be read: .*the field piece\\.mined is private`));
@@ -292,7 +292,7 @@ describe('aware(e, field)', () => {
 describe('what a score reads of a public kind', () => {
   const behaviors = (registry: Registry, scores: Record<string, string>, goals?: unknown[]): Behaviors =>
     compileBehaviors(registry, {
-      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores, ...(goals ? { goals } : {}) } },
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores, ...(goals ? { goals } : {}) } },
     });
   const bad = (scores: Record<string, string>, goals?: any[]): string => refusalInEveryForm((form) => behaviors(
     compile(), Object.fromEntries(Object.entries(scores).map(([intent, source]) => [intent, form(source)])), goals?.map((goal) => ({ ...goal, when: form(goal.when) })),

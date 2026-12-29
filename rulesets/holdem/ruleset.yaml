@@ -11,7 +11,7 @@
 # live hands to every player until the pot is paid. A folded hand is never shown.
 # Each betting action is told to every other player. A hand's cards and bets are
 # withdrawn, and forgotten, when it is over; what each player did is kept.
-format: 4
+format: 5
 ruleset: { id: holdem, version: 0.7.0, title: Texas Hold 'Em (no-limit) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.

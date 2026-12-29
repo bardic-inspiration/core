@@ -337,7 +337,7 @@ const documents = Object.values(project.content) as Record<string, any>[];
 const idsOfKind = (kind: string) => documents.flatMap((doc) => Object.entries(doc.entries ?? {}).filter(([, one]) => (one as any).kind === kind).map(([id]) => id));
 const reg = classRegistry(['bard']);
 const content = loadContent(reg, [...documents, {
-  format: 4, content: { id: 'bard-tests', version: reg.version, title: 'Bard tests' }, ruleset: { id: NAME, version: reg.version }, extensions: [],
+  format: 5, content: { id: 'bard-tests', version: reg.version, title: 'Bard tests' }, ruleset: { id: NAME, version: reg.version }, extensions: [],
   entries: {
     everything: {
       kind: 'catalogue', fields: { name: 'Everything' },
@@ -349,7 +349,7 @@ const content = loadContent(reg, [...documents, {
   },
 }]);
 const scenario = (id: string, entities: Record<string, unknown>[], more: Record<string, unknown> = {}) => loadScenario(reg, {
-  format: 4, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, entities: [{ id: 'all', from: 'everything' }, ...entities], ...more,
 } as never, { content });
 const made = (startLevel: number, picks: Pick[] = [], otherwise?: (count: number) => number, seed = 1) => build(new Match(reg,
@@ -461,7 +461,7 @@ describe('a Bard built', () => {
       if (seed === 1) {
         const doc = exportEntities(match, ['hero']);
         expect(() => loadScenario(reg, {
-          format: 4, scenario: { id: 'playing' }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+          format: 5, scenario: { id: 'playing' }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
           space: { width: 4, height: 4, levels: 2 }, end: [], limits: {}, entities: [{ id: 'all', from: 'everything' }], slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
         } as never, { content, entrants: { hero: doc } })).not.toThrow();
       }
@@ -474,7 +474,7 @@ describe('a Bard built', () => {
     const stock = readYaml('tests/fixtures/dnd-classes/content.yaml') as object;
     const all = loadContent(both, [...[stock, fixture].map((doc) => ({ ...doc, ruleset: { id: NAME, version: both.version } })), readYaml(`rulesets/${NAME}/content/characters.yaml`), readYaml(`rulesets/${NAME}/content/bard.yaml`)]);
     const match = build(new Match(both, loadScenario(both, {
-      format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: both.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: both.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, build: true, end: [], limits: { maxDecisions: 2000 },
       entities: [{ id: 'stock', from: 'stock' }, { id: 'spellbook', from: 'spellbook' }, { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
     } as never, { content: all }), 1), [['buildOrigin'], ['takeClass', { cls: 'adept' }], ['assignScore', { to: 'cha' }], ['takeClass', { cls: 'bard' }]]);

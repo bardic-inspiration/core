@@ -10,7 +10,7 @@ import { choose, refusal, tiny } from './helpers.ts';
 /** One unit, one global each for what the rules hand back. */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'flight', version: '1.0.0' },
     globals: {
       base: { type: 'int', default: 3 },
@@ -51,7 +51,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   return doc;
 };
 const scenarioDoc = (): any => ({
-  format: 4, scenario: { id: 'one' }, ruleset: { id: 'flight', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
+  format: 5, scenario: { id: 'one' }, ruleset: { id: 'flight', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
   entities: [{ id: 'u1', kind: 'unit', fields: { owner: 'a' } }],
   end: [{ when: 'false', outcome: { result: "'never'" } }],
 });
@@ -271,7 +271,7 @@ describe('signal returns', () => {
   });
 
   it('runs an extension\'s reactions after the base\'s', () => {
-    const extension = { format: 4, extension: { id: 'double', version: '1.0.0' }, extends: { id: 'flight', version: '1.0.0' }, reactions: [{ on: 'hit', do: [{ let: { amount: 'amount * 2' } }] }] };
+    const extension = { format: 5, extension: { id: 'double', version: '1.0.0' }, extends: { id: 'flight', version: '1.0.0' }, reactions: [{ on: 'hit', do: [{ let: { amount: 'amount * 2' } }] }] };
     const base = ruleset(striking((doc) => { doc.open = ['reactions']; }));
     const registry = compileRuleset({ kit: standardKit, base, extensions: [extension] });
     const match = new Match(registry, loadScenarioWith(registry, scenarioDoc()), 'seed');

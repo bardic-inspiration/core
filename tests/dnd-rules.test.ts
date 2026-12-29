@@ -35,7 +35,7 @@ const BASE = { size: 'medium', cr: '1', statedAc: 10, hitDice: 4, speed: 30, abi
 /** A match on 12 by 5 squares of open ground, where the first creature listed takes its turn first if the dice say so. */
 function table(who: Who[], rolls: number[]): Match {
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'rules' }, ruleset: { id: registry.id, version: registry.version },
+    format: 5, scenario: { id: 'rules' }, ruleset: { id: registry.id, version: registry.version },
     seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
     space: { width: 12, height: 5, levels: 1 },
     entities: [

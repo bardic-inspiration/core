@@ -33,7 +33,7 @@ const weapons = Object.keys(WEAPONS);
 const items = ['calligraphers-supplies', 'book', 'holy-symbol-amulet', 'parchment', 'robe', 'thieves-tools', 'crowbar', 'pouch', 'pouch-2', 'travelers-clothes', 'healers-kit', 'quiver'];
 const spells = ['fire-bolt', 'ray-of-frost', 'magic-missile', 'sacred-flame', 'light', 'bless', 'shield', 'detect-magic', 'misty-step', 'hold-person', ...Object.keys(SPELLS)];
 const catalogue = {
-  format: 4, content: { id: 'origin-tests', version: reg.version, title: 'Origin tests' }, ruleset: { id: NAME, version: reg.version }, extensions: [],
+  format: 5, content: { id: 'origin-tests', version: reg.version, title: 'Origin tests' }, ruleset: { id: NAME, version: reg.version }, extensions: [],
   entries: {
     ...SPELLS,
     ...WEAPONS,
@@ -61,7 +61,7 @@ const library = (registry: Registry) => loadContent(registry, [
 /** A character built with the Adept, at `level`. */
 function made(picks: Pick[] = [], level = 1, seed = 1, rolls?: number[], registry = reg): Match {
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: registry.version },
+    format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: registry.version },
     seats: { player: {}, referee: { referee: true } }, space: { width: 4, height: 4, levels: 2 }, end: [],
     limits: { maxDecisions: 2000 }, build: true,
     entities: [
@@ -166,7 +166,7 @@ describe('a species', () => {
   it('lets a High Elf swap its cantrip for another of the Wizard’s after a Long Rest', () => {
     const built = made([...background('criminal'), ...species('elf', lineage('highElf'))]);
     const scenario = loadScenario(reg, {
-      format: 4, scenario: { id: 'rest' }, ruleset: { id: NAME, version: reg.version },
+      format: 5, scenario: { id: 'rest' }, ruleset: { id: NAME, version: reg.version },
       seats: { player: {}, referee: { referee: true } }, space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 100 },
       entities: [{ id: 'all', from: 'everything' }, { id: 'spellbook', from: 'spellbook' }],
       slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
@@ -290,7 +290,7 @@ describe('a preset', () => {
 
   it('may be added by another module, at creation or at a level', () => {
     const extra = classRegistry(undefined, [{
-      format: 4, module: { id: 'mine', title: 'Mine' }, requires: ['core', 'characters', 'origins', 'adept'],
+      format: 5, module: { id: 'mine', title: 'Mine' }, requires: ['core', 'characters', 'origins', 'adept'],
       intents: {
         quickMine: {
           actor: 'creature', returns: { preset: 'bool' },
@@ -311,11 +311,11 @@ describe('a preset', () => {
 /** The feats offered when a module asks for one of `category` as the Adept gains `level`. */
 function featsOffered(category: string, level: number): string[] {
   const asking = classRegistry(undefined, [{
-    format: 4, module: { id: 'ask', title: 'Ask' }, requires: ['core', 'characters', 'feats', 'adept'],
+    format: 5, module: { id: 'ask', title: 'Ask' }, requires: ['core', 'characters', 'feats', 'adept'],
     reactions: [{ on: 'class.gained', when: `level == ${level}`, do: [{ emit: 'feat.due', with: { creature: 'creature', category: `'${category}'` } }] }],
   }]);
   const scenario = loadScenario(asking, {
-    format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: asking.version },
+    format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: asking.version },
     seats: { player: {}, referee: { referee: true } }, space: { width: 4, height: 4, levels: 2 }, end: [],
     limits: { maxDecisions: 2000 }, build: true,
     entities: [{ id: 'all', from: 'everything' }, { id: 'spellbook', from: 'spellbook' },

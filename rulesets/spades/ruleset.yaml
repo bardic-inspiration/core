@@ -7,7 +7,7 @@
 # alone, in the `hand` report. Each finished trick is told to every player, in
 # the `trick` report, and what a player remembers of the cards gone is what
 # they recall of it.
-format: 4
+format: 5
 ruleset: { id: spades, version: 0.2.0, title: Spades (partnership) }
 
 # The table is a plane with no grid: nothing in the rules reads a position.

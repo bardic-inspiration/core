@@ -1,7 +1,7 @@
 # The Warlock and its Fiend Patron (SRD 5.2.1, pages 70 to 76). docs/rulesets/dnd-5e-2024/warlock.md says how each
 # feature is played. An invocation is an entry of `invocations`, one taken more than once naming what it was taken for
 # (`agonizingBlast:eldritch-blast`).
-format: 4
+format: 5
 module: { id: warlock, title: Warlock }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters, spell-move, senses, item-powers, summons, spells-2, feats, toolbox]

@@ -18,7 +18,7 @@ const base = () => structuredClone(readYaml(`${DIR}/ruleset.yaml`)) as Base;
 
 /** A module that declares one intent and puts it in the turn menu. */
 const offering = (id: string, version: string) => ({
-  format: 4, module: { id }, ruleset: { id: NAME, version }, requires: ['core', 'equipment', 'combat'],
+  format: 5, module: { id }, ruleset: { id: NAME, version }, requires: ['core', 'equipment', 'combat'],
   intents: { [`${id}Act`]: { actor: 'creature', effects: [] } }, menus: { turn: [`${id}Act`] },
 });
 
@@ -61,7 +61,7 @@ describe('the places filled side by side', () => {
     const logged = (listed: string[]) => {
       const ruleset = base();
       ruleset.modules.push(...listed);
-      const empty = { format: 4, module: { id: 'zulu' }, ruleset: { id: NAME, version: ruleset.ruleset.version }, requires: ['core'] };
+      const empty = { format: 5, module: { id: 'zulu' }, ruleset: { id: NAME, version: ruleset.ruleset.version }, requires: ['core'] };
       const registry = compile({ kit: loadKit(), base: ruleset, modules: listedModules(ruleset, { ...docs.modules, zulu: empty }) });
       return play(registry, loadScenarioFile(registry, NAME, 'gatehouse'), 1).log;
     };

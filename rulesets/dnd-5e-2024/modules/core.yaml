@@ -1,7 +1,7 @@
 # What every other module builds on: the creature and its hit points, D20 Tests
 # and the noncombat rules that use them, damage and resistance, conditions and
 # the lasting effects that carry them. A creature is a private kind: what it is told is what it knows.
-format: 4
+format: 5
 module: { id: core, title: Core rules }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: []

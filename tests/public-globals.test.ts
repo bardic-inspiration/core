@@ -13,7 +13,7 @@ import { formOffers, loadScenario as loadShipped, refusal, refusalInEveryForm } 
 /** Two players take turns: `lead` names a suit when none is led, `follow` plays on it, `peek` writes a private global. */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'pg', version: '1.0.0' },
     globals: {
       led: { type: 'int', default: -1, public: true },
@@ -53,7 +53,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
 };
 const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change) });
 const load = (registry: Registry, game: Record<string, unknown> = {}): Scenario => loadScenario(registry, {
-  format: 4, scenario: { id: 'pair' }, ruleset: { id: 'pg', version: '1.0.0' }, seats: { a: {}, b: {} },
+  format: 5, scenario: { id: 'pair' }, ruleset: { id: 'pg', version: '1.0.0' }, seats: { a: {}, b: {} },
   game: { plain: 7, ...game },
   entities: [{ kind: 'player', fields: { owner: 'a' } }, { kind: 'player', fields: { owner: 'b' } }, { kind: 'piece' }],
 });
@@ -61,7 +61,7 @@ const play = (registry = compile(), game?: Record<string, unknown>): Match => ne
 const intents = (match: Match): string[] => match.advance()!.options.map((option) => option.intent);
 
 const behaviors = (registry: Registry, doc: Record<string, unknown>): Behaviors => compileBehaviors(registry, {
-  format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'pg', version: '1.0.0' }, ...doc,
+  format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'pg', version: '1.0.0' }, ...doc,
 });
 
 describe('declaring a public global', () => {
@@ -259,7 +259,7 @@ describe("hold 'em's precedents, aged by a public global", () => {
   it('reads each action as old as the hands dealt since', () => {
     const registry = loadRuleset('holdem');
     const set = compileBehaviors(registry, {
-      format: 4, behaviorSet: { id: 'reader' }, ruleset: { id: 'holdem', version: registry.version },
+      format: 5, behaviorSet: { id: 'reader' }, ruleset: { id: 'holdem', version: registry.version },
       precedents: { each: 'r', in: 'recall.acted', actor: 'r.fields.who', intent: 'r.fields.did', age: 'game.hand - r.fields.at' },
       actors: [{ each: 'p', in: 'all.player', key: 'p.id', kind: "'player'" }],
       behaviors: { reader: { scores: { fold: 1 }, memory: { decay: { kind: 'linear', halfLife: 1 } } } },

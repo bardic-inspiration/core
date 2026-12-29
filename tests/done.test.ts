@@ -7,7 +7,7 @@ import { choose, compileWith, refusal } from './helpers.ts';
 /** One unit at a repeating prompt. `last` asks again from inside, and stops the turn where nothing is legal. */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'stop', version: '1.0.0' },
     globals: { got: { type: 'int', default: 0 }, after: { type: 'int', default: 0 } },
     kinds: { unit: { agent: { seat: 'owner' }, fields: { owner: 'seat' } } },
@@ -33,7 +33,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   return doc;
 };
 const scenarioDoc = {
-  format: 4, scenario: { id: 'one' }, ruleset: { id: 'stop', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
+  format: 5, scenario: { id: 'one' }, ruleset: { id: 'stop', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
   entities: [{ id: 'u1', kind: 'unit', fields: { owner: 'a' } }],
   end: [{ when: 'false', outcome: { result: "'never'" } }],
 };

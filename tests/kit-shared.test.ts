@@ -10,7 +10,7 @@ import { compileWith, refusal } from './helpers.ts';
 
 /** A tiny game of two seats: `extra` is merged over a player who can only stop. */
 const game = (uses: unknown[], extra: Record<string, any> = {}): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'table', version: '1.0.0' },
   seats: ['north', 'south'],
   uses,
@@ -19,12 +19,12 @@ const game = (uses: unknown[], extra: Record<string, any> = {}): any => ({
 
 /** A board of four by four, for the games that stand pieces on one. */
 const space = { grid: 'square', adjacency: 8 };
-const board4 = { format: 4, map: { id: 'board' }, ruleset: { id: 'table', version: '1.0.0' }, width: 4, height: 4 };
+const board4 = { format: 5, map: { id: 'board' }, ruleset: { id: 'table', version: '1.0.0' }, width: 4, height: 4 };
 
 const started = (ruleset: any, entities: Record<string, unknown>[] = [], end: unknown[] = []): Match => {
   const registry = compileWith(ruleset);
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'table' }, ruleset: { id: 'table', version: '1.0.0' },
+    format: 5, scenario: { id: 'table' }, ruleset: { id: 'table', version: '1.0.0' },
     seats: { north: {}, south: {} }, ...(ruleset.space ? { map: 'board' } : {}), entities, end,
   }, ruleset.space ? { maps: { board: board4 } } : {});
   const match = new Match(registry, scenario, 'seed');

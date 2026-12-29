@@ -1,7 +1,7 @@
 # North and south against east and west, to 500. North and south count cards;
 # east and west never bid nil on cards they have seen, and take all they can. After sixty hands the side ahead wins
 # on time.
-format: 4
+format: 5
 scenario: { id: partnership, title: Partnership game to 500 }
 ruleset: { id: spades, version: 0.2.0 }
 

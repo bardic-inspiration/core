@@ -9,7 +9,7 @@ import { standardKit } from '../src/kit.ts';
 import { compileWith, refusal } from './helpers.ts';
 
 const load = (registry: Registry, players: Record<string, unknown>[]) => loadScenario(registry, {
-  format: 4, scenario: { id: 'table' }, ruleset: { id: 'cards', version: '1.0.0' },
+  format: 5, scenario: { id: 'table' }, ruleset: { id: 'cards', version: '1.0.0' },
   seats: Object.fromEntries(players.map((_, at) => [`s${at}`, {}])),
   entities: players.map((fields, at) => ({ id: `p${at}`, kind: 'player', fields: { seat: `s${at}`, ...fields } })),
 });
@@ -20,7 +20,7 @@ const player = { agent: { seat: 'seat' }, public: true, fields: { seat: { type: 
 
 /** One player draws from the deck for as long as cards are left. */
 const drawing = (args: Record<string, unknown> = {}, names = { deck: 'deck', fill: 'shuffle', draw: 'draw' }): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'cards', version: '1.0.0' },
   uses: [{ pattern: 'deck', with: args }],
   globals: { drawn: { type: 'list<int>', default: [] } },
@@ -68,7 +68,7 @@ describe('the deck pattern', () => {
 
 /** One round of betting, opened by the chair after `last`, over blinds of nothing. */
 const betting = (args: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'cards', version: '1.0.0' },
   uses: [{ pattern: 'chairs', with: { kind: 'player' } }, { pattern: 'bettingRound', with: { kind: 'player', min: 'reports.bets[0].fields.bet + reports.bets[0].fields.minRaise', ...args } }],
   kinds: { player },
@@ -176,7 +176,7 @@ describe('the betting round pattern', () => {
 
 /** One player holding `cards`, ranked twice over: the whole list, and its first two cards under a suffix. */
 const ranking = (): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'cards', version: '1.0.0' },
   uses: [
     { pattern: 'pokerHand', with: { kind: 'player', cards: 'self.held' } },

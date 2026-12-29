@@ -1,5 +1,5 @@
 # Spells from Mending to Shillelagh that matter in a fight (SRD 5.2): each acts on a signal and calls the shared parts.
-format: 4
+format: 5
 module: { id: spells-4, title: "Spells, Mending to Shillelagh" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-rules, spellcraft, senses, revival]

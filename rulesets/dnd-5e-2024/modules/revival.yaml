@@ -1,6 +1,6 @@
 # Bringing back the dead (SRD 5.2 "Dead", and the spells that raise it). A spell of the form `revive` is cast at a body
 # the caster sees. What it asks of the dead and what it gives back are its own fields.
-format: 4
+format: 5
 module: { id: revival, title: Bringing back the dead }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, toolbox]

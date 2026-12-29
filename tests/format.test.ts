@@ -13,7 +13,7 @@ import { checkValidatorsFresh, SRC_DIR } from '../scripts/validators.ts';
 import { tiny, tinyBehaviors, tinyScenario } from './helpers.ts';
 
 
-/** A ruleset that uses every declaration format 4 adds. */
+/** A ruleset with cell layers and reports. */
 const ruleset = (): any => ({
   ...tiny(),
   open: ['reports.+', 'reports.shot.fields.+', 'enums.+'],
@@ -32,10 +32,10 @@ const ruleset = (): any => ({
   },
 });
 const extension = (body: object): any => ({
-  format: 4, extension: { id: 'extra', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, ...body,
+  format: 5, extension: { id: 'extra', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, ...body,
 });
 const map = (): any => ({
-  format: 4, map: { id: 'yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
+  format: 5, map: { id: 'yard' }, ruleset: { id: 'tiny', version: '1.0.0' },
   legend: { '.': {}, '^': { trap: true } }, rows: ['...', '.^.', '...'],
 });
 const scenario = (): any => ({ ...structuredClone(tinyScenario()), map: 'yard' });
@@ -56,7 +56,7 @@ function issuesOf(run: () => unknown): core.CompileIssue[] {
   throw new Error('expected a CompileError');
 }
 
-describe('a format 4 project', () => {
+describe('a format 5 project', () => {
   it('compiles a ruleset, extension, kit, behavior set, map, and scenario', () => {
     const registry = compileDoc(ruleset(), [extension({ reports: { alarm: { fields: { loud: 'bool' } }, shot: { fields: { range: 'int' } } } })]);
     expect([...registry.reports.keys()]).toEqual(['shot', 'contact', 'moves', 'alarm']);
@@ -80,7 +80,7 @@ describe('a format 4 project', () => {
   });
 
   it('expands a report declared by a kit pattern', () => {
-    const kit = { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: {
+    const kit = { format: 5, kit: { id: 'k', version: '1.0.0' }, patterns: {
       sighting: { params: { of: {} }, emits: { reports: { '${of}Seen': { subject: '${of}', fields: { near: 'bool' } } } } },
     } };
     const registry = compileDoc({ ...ruleset(), uses: [{ pattern: 'sighting', with: { of: 'token' } }] }, [], kit);
@@ -99,10 +99,10 @@ describe('format numbers', () => {
     ['scenario', 'scenario', (format) => loadScenario(registry, { ...scenario(), format })],
   ];
   it.each(cases)('refuses a %s of any other number, naming both versions', (_name, prefix, run) => {
-    for (const format of [3, 5, 4.5]) {
-      expect(issuesOf(() => run(format))).toEqual([{ code: 'format', path: `${prefix}.format`, message: `expected format 4, received format ${format}` }]);
+    for (const format of [3, 4, 6, 4.5]) {
+      expect(issuesOf(() => run(format))).toEqual([{ code: 'format', path: `${prefix}.format`, message: `expected format 5, received format ${format}` }]);
     }
-    expect(issuesOf(() => run('4'))).toEqual([{ code: 'schema', path: `${prefix}.format`, message: 'must be 4' }]);
+    expect(issuesOf(() => run('5'))).toEqual([{ code: 'schema', path: `${prefix}.format`, message: 'must be 5' }]);
     expect(refused(() => run(undefined))).toEqual([`schema ${prefix}.format`]);
   });
 
@@ -153,13 +153,13 @@ describe('faults in a ruleset', () => {
     doc.checkpoint = true;
     const messages = Object.fromEntries(issuesOf(() => compileDoc(doc)).map((issue) => [issue.path, issue.message]));
     expect(messages).toEqual({
-      'ruleset.flow.1.checkpoint': '"checkpoint" is a format 3 key that format 4 retires',
+      'ruleset.flow.1.checkpoint': '"checkpoint" is a format 3 key that format 5 retires',
       'ruleset.checkpoint': 'unknown key "checkpoint"',
     });
   });
 
   it('refuses a report that a pattern and the ruleset declare differently', () => {
-    const kit = { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: {
+    const kit = { format: 5, kit: { id: 'k', version: '1.0.0' }, patterns: {
       shots: { params: {}, emits: { reports: { shot: { fields: { hit: 'int' } } } } },
     } };
     expect(refused(() => compileDoc({ ...ruleset(), uses: [{ pattern: 'shots' }] }, [], kit))).toEqual(['duplicate ruleset.reports.shot.fields.hit']);
@@ -212,7 +212,7 @@ describe('faults in the documents a registry reads', () => {
     doc.limits = { maxDecisions: 5, maxCheckpoints: 3 };
     const issues = issuesOf(() => loadScenario(registry, doc));
     expect(issues.map((issue) => issue.path).sort()).toEqual(['scenario.end.0.immediate', 'scenario.limits.maxCheckpoints']);
-    for (const issue of issues) expect(issue.message).toMatch(/format 4 retires/);
+    for (const issue of issues) expect(issue.message).toMatch(/format 5 retires/);
   });
 
   it('refuses an end condition at a label nothing schedules', () => {
@@ -233,7 +233,7 @@ describe('faults in the documents a registry reads', () => {
 describe('types, schemas, and generated validators', () => {
   it('types what the schemas accept, and refuses the retired keys', () => {
     const base = {
-      format: 4, ruleset: { id: 'typed', version: '1.0.0' },
+      format: 5, ruleset: { id: 'typed', version: '1.0.0' },
       kinds: { token: { fields: { value: 'int' } } },
       reports: { seen: { subject: 'token', recall: false, fields: { value: 'int' } } },
       space: { grid: 'square', layers: { trap: { type: 'bool', default: false, public: true } } },
@@ -255,9 +255,9 @@ describe('types, schemas, and generated validators', () => {
 
   it('accepts and refuses the same documents as runtime Ajv', () => {
     const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false });
-    const content = { format: 4, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token' } } };
+    const content = { format: 5, content: { id: 'c', version: '1.0.0' }, ruleset: { id: 'tiny', version: '1.0.0' }, entries: { a: { kind: 'token' } } };
     const exported = {
-      format: 4, export: { ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [] }, entities: [{ id: 'a', kind: 'token', fields: {} }], links: [], build: { steps: [] },
+      format: 5, export: { ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [] }, entities: [{ id: 'a', kind: 'token', fields: {} }], links: [], build: { steps: [] },
     };
     const docs: Record<DocumentType, any[]> = {
       ruleset: [
@@ -272,8 +272,8 @@ describe('types, schemas, and generated validators', () => {
         ...['true', true, ['a', 1], [[]], {}].map((gate) => ({ ...tiny(), intents: { go: { gate, params: { p: { type: 'int' }, q: 'int' }, effects: [] } } })),
       ],
       module: [
-        { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, flow: [{ done: true }] },
-        { format: 4, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, open: [] },
+        { format: 5, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, flow: [{ done: true }] },
+        { format: 5, module: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, open: [] },
       ],
       extension: [extension({}), extension({ enums: 1 }), { ...extension({}), format: 3 }],
       kit: [standardKit, { ...standardKit, patterns: { a: {} } }],
@@ -297,9 +297,9 @@ describe('types, schemas, and generated validators', () => {
 });
 
 describe('the public names', () => {
-  it('says format 4, and has no second path to compile', () => {
-    expect(FORMAT_VERSION).toBe(4);
-    expect(Object.keys(core).filter((name) => /format4|staged|4$/i.test(name))).toEqual([]);
-    expect(Object.values(schemas).every((schema) => (schema.properties as any).format.const === 4)).toBe(true);
+  it('says format 5, and has no second path to compile', () => {
+    expect(FORMAT_VERSION).toBe(5);
+    expect(Object.keys(core).filter((name) => /format[45]|staged|[45]$/i.test(name))).toEqual([]);
+    expect(Object.values(schemas).every((schema) => (schema.properties as any).format.const === 5)).toBe(true);
   });
 });

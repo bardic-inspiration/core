@@ -1,6 +1,6 @@
 # The spells from Acid Arrow to Create Food and Water, and what they bring. Alarm, Animate Dead and Arcane Eye are in
 # spells.yaml.
-format: 4
+format: 5
 content: { id: spells-1, version: 0.1.0, title: "Spells, Acid Arrow to Create Food and Water" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

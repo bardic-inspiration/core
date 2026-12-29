@@ -5,7 +5,7 @@
 # A capture is not: the longest one is mandatory, so the rules search every
 # route before the player is asked, and tell the player the moves that take the
 # most (`capture`). The search is breadth first over locals and logs nothing.
-format: 4
+format: 5
 ruleset: { id: international-draughts, version: 0.1.2, title: International draughts }
 
 seats: [white, black]

@@ -1,6 +1,6 @@
 # The Ranger, levels 1 to 20, with the Hunter, its one subclass, which every Ranger of level 3 or more is. Its own spell,
 # Hunter's Mark, is in content/ranger.yaml.
-format: 4
+format: 5
 module: { id: ranger, title: Ranger }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters, feats]

@@ -2,7 +2,7 @@
 # Ten creatures share seven seats: each adventurer has its own, the beasts
 # share one, the goblins share another, and a referee watches. The six
 # playing seats use five behaviors between them.
-format: 4
+format: 5
 scenario: { id: pack-ambush, title: Pack ambush }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

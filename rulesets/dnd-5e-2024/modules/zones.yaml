@@ -1,7 +1,7 @@
 # Areas that stay: clouds, walls of effect, and auras that move with their caster. The `area` part puts them down
 # (`spell.placed`); this affects who comes into them, writes what they do to the ground, moves them and takes them up.
 # An aura that follows its caster is never written to the map, so that the ground stands.
-format: 4
+format: 5
 module: { id: zones, title: Lasting areas }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting]

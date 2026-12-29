@@ -310,7 +310,7 @@ describe('a Fighter being built', () => {
     { id: 'armory', from: 'armory' }, ...['dungeoneers-pack', 'quiver'].map((id) => ({ id, from: id })),
   ];
   const doc = (extra: Record<string, unknown>) => ({
-    format: 4, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+    format: 5, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
     space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, entities: ENTITIES, ...extra,
   });
   const creation = (fields: Record<string, unknown>) => loadScenario(reg, doc({

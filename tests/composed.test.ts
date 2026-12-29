@@ -15,7 +15,7 @@ const composed = (type: string, combine: string, sources: Body, more: Body = {})
 };
 
 const module = (id: string, requires: string[], body: Body): any => ({
-  format: 4, module: { id }, ruleset: { id: 'tiny', version: '1.0.0' }, requires, ...body,
+  format: 5, module: { id }, ruleset: { id: 'tiny', version: '1.0.0' }, requires, ...body,
 });
 const adds = (sources: Body, rest: Body = {}): Body => ({ kinds: { token: { derived: { total: { ...rest, sources } } } } });
 
@@ -23,13 +23,13 @@ const adds = (sources: Body, rest: Body = {}): Body => ({ kinds: { token: { deri
 const modular = (type: string, combine: string, sources: Body, others: any[] = [], base: Body = {}) => {
   const { format: _format, ruleset: _ruleset, ...body } = composed(type, combine, sources);
   return {
-    base: { format: 4, ruleset: { id: 'tiny', version: '1.0.0' }, modules: ['core', ...others.map((other) => other.module.id)], ...base },
+    base: { format: 5, ruleset: { id: 'tiny', version: '1.0.0' }, modules: ['core', ...others.map((other) => other.module.id)], ...base },
     modules: [module('core', [], body), ...others],
   };
 };
 
 const extension = (id: string, body: Body): any => ({
-  format: 4, extension: { id, version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, ...body,
+  format: 5, extension: { id, version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, ...body,
 });
 
 const build = (input: { base: unknown; modules?: unknown[] }, extensions: unknown[] = []): Registry =>

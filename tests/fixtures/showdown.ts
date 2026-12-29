@@ -6,7 +6,7 @@ import { standardKit } from '../../src/kit.ts';
 /** `b` folds or stays in; the folded hand is never shown. `forget` hides the shown cards from recall too. */
 export const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'showdown', version: '1.0.0' },
     globals: { pot: { type: 'int', default: 4 }, won: { type: 'int', default: 0 }, clock: { type: 'int', default: 0 }, checked: { type: 'int', default: 0 } },
     kinds: {
@@ -41,7 +41,7 @@ export const ruleset = (change: (doc: any) => void = () => {}): any => {
 export const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 /** `folded` is b's hand when it folds, which no one is shown. */
 export const start = (registry: Registry, folded: number | null, end: any[] = []): Match => new Match(registry, loadScenario(registry, {
-  format: 4, scenario: { id: 'one' }, ruleset: { id: 'showdown', version: '1.0.0' }, seats: { a: {}, b: {} },
+  format: 5, scenario: { id: 'one' }, ruleset: { id: 'showdown', version: '1.0.0' }, seats: { a: {}, b: {} },
   entities: [
     { id: 'pa', kind: 'player', fields: { owner: 'a' } },
     { id: 'pb', kind: 'player', fields: { owner: 'b' } },

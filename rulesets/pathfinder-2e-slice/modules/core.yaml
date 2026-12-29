@@ -1,6 +1,6 @@
 # What every other module builds on: the creature, its Hit Points, actions and
 # reaction, the d20 and the four degrees of success, and the measure of range.
-format: 4
+format: 5
 module: { id: core, title: Core rules }
 ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 requires: []

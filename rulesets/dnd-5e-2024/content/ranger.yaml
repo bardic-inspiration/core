@@ -1,6 +1,6 @@
 # Hunter's Mark, which the Ranger's Favored Enemy casts and no other class list has, the Druidic Focus its starting
 # equipment names, and the catalogue that brings them into a match. Rules from SRD 5.2.1.
-format: 4
+format: 5
 content: { id: ranger, version: 0.1.0, title: Ranger }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

@@ -50,7 +50,7 @@ export function fromFen(fen: string, { blockedOnly = false }: PositionOptions = 
   });
   const end = standard.doc.end!;
   return loadScenario(registry, {
-    format: 4,
+    format: 5,
     scenario: { id: 'fen' },
     ruleset: { id: 'chess', version: registry.version },
     seats: { white: {}, black: {} },

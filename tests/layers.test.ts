@@ -15,7 +15,7 @@ const base = () => readYaml('rulesets/dnd-5e-2024/ruleset.yaml');
 const modules = () => listedModules(base(), readProject('rulesets/dnd-5e-2024').modules);
 const build = (extensions: unknown[]) => compile({ kit: loadKit(), base: base(), modules: modules(), extensions });
 const extension = (body: Record<string, unknown>, wants = '0.22.0') => ({
-  format: 4, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024', version: wants }, ...body,
+  format: 5, extension: { id: 'test', version: '0.1.0' }, extends: { id: 'dnd-5e-2024', version: wants }, ...body,
 });
 
 describe('extensions', () => {
@@ -116,7 +116,7 @@ describe('a tick-driven sandbox (fixture)', () => {
   const registry = compileWith(fixture('ticker'));
   const builder = () => new UtilitySeat(compileBehaviors(registry, fixture('ticker.behaviors')).byName.get('builder')!);
   const scenario = loadScenario(registry, {
-    format: 4,
+    format: 5,
     scenario: { id: 'yard' },
     ruleset: { id: 'ticker', version: '0.1.0' },
     seats: { yard: { behavior: 'builder' } },
@@ -154,9 +154,9 @@ describe('a tick-driven sandbox (fixture)', () => {
 });
 
 describe('a key named __proto__', () => {
-  const doc = (text: string): any => parse(`format: 4\nextension: { id: x, version: 1.0.0 }\nextends: { id: tiny, version: 1.0.0 }\n${text}`);
+  const doc = (text: string): any => parse(`format: 5\nextension: { id: x, version: 1.0.0 }\nextends: { id: tiny, version: 1.0.0 }\n${text}`);
   /** A kit whose one pattern names a kind, and a field of it, by its param. */
-  const naming = { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: { put: { params: { name: {} }, emits: { kinds: { '${name}': { fields: { polluted: 'int' } } } } } } };
+  const naming = { format: 5, kit: { id: 'k', version: '1.0.0' }, patterns: { put: { params: { name: {} }, emits: { kinds: { '${name}': { fields: { polluted: 'int' } } } } } } };
   /** Whether running this left every object as it was. */
   const clean = (run: () => string): string => {
     const before = Reflect.ownKeys(Object.prototype);

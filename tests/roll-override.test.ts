@@ -13,7 +13,7 @@ import {
 function rollerRuleset() {
   return compile({
     base: {
-      format: 4,
+      format: 5,
       ruleset: { id: 'roller', version: '1.0.0' },
       globals: {
         last: { type: 'int', default: 0 },
@@ -55,7 +55,7 @@ function rollerRuleset() {
 
 function rollerScenario(registry: ReturnType<typeof rollerRuleset>) {
   return loadScenario(registry, {
-    format: 4,
+    format: 5,
     scenario: { id: 'test' },
     ruleset: { id: 'roller', version: '1.0.0' },
     seats: { player: {} },
@@ -214,7 +214,7 @@ describe('roll overrides', () => {
   it('replays overridden rolls when writes precede a roll or multiple rolls occur in one advance', () => {
     const multiRegistry = compile({
       base: {
-        format: 4,
+        format: 5,
         ruleset: { id: 'multi-roll', version: '1.0.0' },
         globals: {
           x: { type: 'int', default: 0 },
@@ -239,7 +239,7 @@ describe('roll overrides', () => {
       },
     });
     const multiScenario = loadScenario(multiRegistry, {
-      format: 4,
+      format: 5,
       scenario: { id: 's' },
       ruleset: { id: 'multi-roll', version: '1.0.0' },
       seats: { player: {} },
@@ -299,7 +299,7 @@ describe('roll overrides', () => {
   it('does not mark 0dN as overridden or consume queue items when override validation fails', () => {
     const zeroReg = compile({
       base: {
-        format: 4,
+        format: 5,
         ruleset: { id: 'zero-roll', version: '1.0.0' },
         globals: { last: { type: 'int', default: -1 }, done: { type: 'bool', default: false } },
         kinds: { player: { agent: { seat: 'seat' }, fields: { seat: 'seat' } } },
@@ -311,7 +311,7 @@ describe('roll overrides', () => {
       },
     });
     const zeroScen = loadScenario(zeroReg, {
-      format: 4,
+      format: 5,
       scenario: { id: 's' },
       ruleset: { id: 'zero-roll', version: '1.0.0' },
       seats: { player: {} },

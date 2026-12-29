@@ -12,7 +12,7 @@ export const report = (to: string, name: string) => ({ observe: { to, report: na
 /** A strike hurts a unit; the healer may rescue before the strike's own defeat check. */
 export const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'rescue', version: '1.0.0' },
     globals: { hp: { type: 'int', default: 3 }, rescued: { type: 'bool', default: false }, defeats: { type: 'int', default: 0 }, fallback: { type: 'int', default: 0 } },
     kinds: { unit: { agent: { seat: 'owner' }, fields: { owner: 'seat' } } },
@@ -41,7 +41,7 @@ export const ruleset = (change: (doc: any) => void = () => {}): any => {
 };
 export const scenarioDoc = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4, scenario: { id: 'one' }, ruleset: { id: 'rescue', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
+    format: 5, scenario: { id: 'one' }, ruleset: { id: 'rescue', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
     entities: [
       { id: 'foe', kind: 'unit', fields: { owner: 'b' } },
       { id: 'healer', kind: 'unit', fields: { owner: 'a' } },

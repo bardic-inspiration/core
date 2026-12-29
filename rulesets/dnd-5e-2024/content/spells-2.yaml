@@ -1,6 +1,6 @@
 # SRD 5.2 spells from Create or Destroy Water to Gaseous Form that have a rule of their own. A spell's rule is in
 # modules/spells-2.yaml, found by the spell's id. Stat-block numbers are the SRD's.
-format: 4
+format: 5
 content: { id: spells-2, version: 0.1.0, title: "Spells, Create or Destroy Water to Gaseous Form" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

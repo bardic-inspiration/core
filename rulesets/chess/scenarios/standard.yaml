@@ -1,6 +1,6 @@
 # The standard starting position. The end conditions live here: checkmate wins,
 # and stalemate, repetition, the move count, bare material and agreement draw.
-format: 4
+format: 5
 scenario: { id: standard, title: Standard game }
 ruleset: { id: chess, version: 0.1.2 }
 

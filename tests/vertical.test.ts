@@ -15,7 +15,7 @@ const compileTower = (change: (doc: any) => void = () => {}) => {
 const tower = compileTower();
 const mapDoc = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4, map: { id: 'keep' }, ruleset: { id: 'tower', version: '0.1.0' },
+    format: 5, map: { id: 'keep' }, ruleset: { id: 'tower', version: '0.1.0' },
     legend: { '.': {}, '#': { solid: true } },
     rows: [['###', '#.#', '###'], ['...', '...', '...'], ['.#.', '...', '...']],
     places: { roof: { at: [0, 0, 2], size: [3, 3, 1] }, gate: { at: [1, 1, 1] } },
@@ -25,7 +25,7 @@ const mapDoc = (change: (doc: any) => void = () => {}): any => {
 };
 const scenarioDoc = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4, scenario: { id: 'climb' }, ruleset: { id: 'tower', version: '0.1.0' }, seats: { a: {}, b: {} }, map: 'keep',
+    format: 5, scenario: { id: 'climb' }, ruleset: { id: 'tower', version: '0.1.0' }, seats: { a: {}, b: {} }, map: 'keep',
     entities: [
       { id: 'ka', kind: 'climber', fields: { owner: 'a', pos: [1, 1, 1] } },
       { id: 'kb', kind: 'climber', fields: { owner: 'b', pos: 'roof' } },
@@ -76,7 +76,7 @@ describe('a vertical map', () => {
   // ── Heights in a legend: `levels` says how many levels a symbol fills ──
   /** The map that draws every level of `mapDoc`'s towers, for comparison with one that says heights. */
   const drawn = (rows: string[][], more: Record<string, unknown> = {}): any => ({
-    format: 4, map: { id: 'heights' }, ruleset: { id: 'tower', version: '0.1.0' },
+    format: 5, map: { id: 'heights' }, ruleset: { id: 'tower', version: '0.1.0' },
     legend: { '.': {}, '#': { solid: true }, '=': { solid: true }, 'o': { solid: false }, 'w': { worn: 2 } }, rows, ...more,
   });
   const heights = (rows: string[][], levels: Record<string, unknown>, more: Record<string, unknown> = {}): any => {
@@ -211,7 +211,7 @@ describe('the ruleset', () => {
   it('is refused in another format, which the refusal names', () => {
     const doc = fixture('tower');
     doc.format = 3;
-    expect(issues(() => compile({ kit: standardKit, base: doc, extensions: [] }))).toMatch(/expected format 4, received format 3/);
+    expect(issues(() => compile({ kit: standardKit, base: doc, extensions: [] }))).toMatch(/expected format 5, received format 3/);
   });
   it('fixes the level count with levels', () => {
     const fixed = compileTower((d) => { d.space.levels = 3; });

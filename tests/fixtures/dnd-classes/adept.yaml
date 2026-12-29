@@ -1,6 +1,6 @@
 # A test class, and the example a class module is written after: a full caster that fights, with everything a class can
 # be made of. It adds to composed values, reacts to `class.gained`, and declares the intents its choices are made with.
-format: 4
+format: 5
 module: { id: adept, title: Adept }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear, trade, item-spells, characters]

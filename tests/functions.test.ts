@@ -32,7 +32,7 @@ const FUNCTIONS = (): any => ({
 
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'fn', version: '1.0.0' },
     enums: { mood: ['calm', 'wild'] },
     tables: { limit: 2 },
@@ -76,7 +76,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
 const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change) });
 const scenarioDoc = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4, scenario: { id: 'field' }, ruleset: { id: 'fn', version: '1.0.0' }, seats: { a: {}, b: {} },
+    format: 5, scenario: { id: 'field' }, ruleset: { id: 'fn', version: '1.0.0' }, seats: { a: {}, b: {} },
     space: { width: 9, height: 9 },
     entities: [
       { id: 'ann', kind: 'archer', fields: { owner: 'a', pos: [0, 0] } }, { id: 'bob', kind: 'archer', fields: { owner: 'b', pos: [2, 2] } },
@@ -162,7 +162,7 @@ describe('where a function may be called', () => {
 
   it('runs in a space rule, over the tables', () => {
     const registry = compile((d) => { d.space.blocksMove = 'steep(cell.height)'; });
-    const map = loadMap(registry, { format: 4, map: { id: 'm' }, ruleset: { id: 'fn', version: '1.0.0' }, legend: { '.': {}, '2': { height: 2 }, '3': { height: 3 } }, rows: ['.23'] });
+    const map = loadMap(registry, { format: 5, map: { id: 'm' }, ruleset: { id: 'fn', version: '1.0.0' }, legend: { '.': {}, '2': { height: 2 }, '3': { height: 3 } }, rows: ['.23'] });
     expect(map.blocksMove).toEqual([{ x: 2, y: 0 }]);
   });
 
@@ -230,7 +230,7 @@ describe('where a function may be called', () => {
 
 describe('a behavior set', () => {
   const set = (registry: Registry, doc: Record<string, unknown>) => compileBehaviors(registry, {
-    format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'fn', version: '1.0.0' }, behaviors: { b: { scores: { wait: 1 } } }, ...doc,
+    format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'fn', version: '1.0.0' }, behaviors: { b: { scores: { wait: 1 } } }, ...doc,
   });
 
   it('calls every function evidence scope may, from its helpers and scores, and scores from the request alone', () => {

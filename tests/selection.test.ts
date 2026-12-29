@@ -10,7 +10,7 @@ import { exp } from '../src/lib/math.ts';
 
 /** One seat names one of four marks, and is asked again each time. */
 const ruleset = () => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'pick', version: '1.0.0' },
   seats: ['a'],
   kinds: { scout: { public: true, agent: { seat: 'owner' }, fields: { owner: 'seat' } } },
@@ -23,14 +23,14 @@ const ruleset = () => ({
 const registry: Registry = compile({ base: ruleset() });
 
 const set = (behaviors: Record<string, unknown>, id = 'default') => ({
-  format: 4, behaviorSet: { id }, ruleset: { id: 'pick', version: '1.0.0' }, behaviors,
+  format: 5, behaviorSet: { id }, ruleset: { id: 'pick', version: '1.0.0' }, behaviors,
 });
 
 /** Scores 1, 2, 0 and 1 for marks 0 to 3. */
 const uneven = { mark: '[1, 2, 0, 1][at]' };
 
 const scenario: Scenario = loadScenario(registry, {
-  format: 4, scenario: { id: 's' }, ruleset: { id: 'pick', version: '1.0.0' }, seats: { a: {} },
+  format: 5, scenario: { id: 's' }, ruleset: { id: 'pick', version: '1.0.0' }, seats: { a: {} },
   entities: [{ id: 's1', kind: 'scout', fields: { owner: 'a' } }],
 });
 

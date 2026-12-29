@@ -2,7 +2,7 @@
 # does. The features stop by themselves, since each asks a level, a feat or a species that is not there in the form
 # (`featureless` in modules/core.yaml). What this adds is that nobody goes on being told of them, or offered one by what it was
 # told. A module that tells a creature of a feature of its own lists the report here.
-format: 4
+format: 5
 module: { id: forms, title: What a form takes away }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, characters, feats, origins, spells-2, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard]

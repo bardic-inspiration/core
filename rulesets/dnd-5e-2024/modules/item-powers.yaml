@@ -1,6 +1,6 @@
 # Powers of magic items beyond casting (SRD 5.2 "Magic Items"): against spells, mixing potions, stored and turned
 # spells, a broken staff and a talisman.
-format: 4
+format: 5
 module: { id: item-powers, title: Magic item powers }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear, trade, item-spells]

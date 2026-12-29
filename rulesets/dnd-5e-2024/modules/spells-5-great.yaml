@@ -1,6 +1,6 @@
 # The high spells from Shocking Grasp to Zone of Truth with rules that go on over turns: Storm of Vengeance, Symbol,
 # Time Stop, True Polymorph, Tsunami and Wind Walk.
-format: 4
+format: 5
 module: { id: spells-5-great, title: "Storm of Vengeance, Symbol, Time Stop, True Polymorph, Tsunami and Wind Walk" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, summons, senses, spell-move, spells-5]

@@ -1,7 +1,7 @@
 # A readied spell (SRD 5.2 "Ready"). It is cast at once, spending its slot, then held with Concentration until the
 # trigger of `combat`'s Ready action comes, and released by Reaction. It is lost if Concentration breaks, or the trigger
 # has not come by its caster's next turn.
-format: 4
+format: 5
 module: { id: readied, title: Readied spells }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting]

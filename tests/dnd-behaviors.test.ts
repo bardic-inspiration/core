@@ -272,7 +272,7 @@ describe('in a fight', () => {
 describe('a dragon', () => {
   it('breathes on as many as it can, comes down to bite, and strikes between its turns', () => {
     const scenario = loadScenario(registry, {
-      format: 4, scenario: { id: 'lair' }, ruleset: { id: NAME, version: registry.version }, space: { width: 24, height: 14, levels: 8 },
+      format: 5, scenario: { id: 'lair' }, ruleset: { id: NAME, version: registry.version }, space: { width: 24, height: 14, levels: 8 },
       seats: { dragon: { behavior: 'dragon' }, heroes: { behavior: 'defender' } },
       entities: [
         { id: 'dragon', from: 'adult-black-dragon', fields: { seat: 'dragon', side: 'dragon', pos: [18, 7, 0] } },

@@ -11,7 +11,7 @@ import { formOffers, refusal, refusalInEveryForm } from './helpers.ts';
 /** Two scouts on a 3 by 3 map. A rock is public and a trap is not. A scout is told where it stands and what it was told. */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'ev', version: '1.0.0' },
     enums: { mood: ['calm', 'wary'] },
     tables: { limit: 2 },
@@ -60,7 +60,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
 };
 const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit: standardKit, base: ruleset(change), extensions: [] });
 const scenarioDoc = (): any => ({
-  format: 4, scenario: { id: 'pair' }, ruleset: { id: 'ev', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
+  format: 5, scenario: { id: 'pair' }, ruleset: { id: 'ev', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
   space: { width: 3, height: 3, cells: [] },
   entities: [
     { id: 's1', kind: 'scout', fields: { owner: 'a', pos: [0, 0] } },
@@ -138,7 +138,7 @@ describe('what an offer cannot read', () => {
 
   it('refuses another observer, the random stream, and memory, in scores and goals', () => {
     const behaviors = (scores: Record<string, string>, goals?: any[]) => (form: (source: string) => string) => ({
-      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' }, behaviors: { eager: {
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' }, behaviors: { eager: {
         scores: Object.fromEntries(Object.entries(scores).map(([intent, source]) => [intent, form(source)])),
         ...(goals ? { goals: goals.map((goal) => ({ ...goal, when: form(goal.when) })) } : {}),
       } },
@@ -309,7 +309,7 @@ describe('testimony', () => {
       d.flow[0].do[0].do.unshift({ observe: { to: 'c', report: 'tip', key: "'sword'", with: { text: "'a sword'", mood: "'calm'" } } });
     });
     const behaviors: Behaviors = compileBehaviors(registry, {
-      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' },
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' },
       behaviors: { eager: { scores: { trust: "recall.tip.exists(r, r.key == 'sword') ? 5 : 1" } } },
     });
     const scenario = load(registry);

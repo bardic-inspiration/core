@@ -1,6 +1,6 @@
 # Spells from Mending to Shillelagh with rules of their own (SRD 5.2). The rules are in the modules `spells-4`,
 # `spells-4-places` and `spells-4-beings`.
-format: 4
+format: 5
 content: { id: spells-4, version: 0.1.0, title: "Spells, Mending to Shillelagh" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

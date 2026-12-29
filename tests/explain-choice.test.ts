@@ -11,7 +11,7 @@ import { exp } from '../src/lib/math.ts';
 
 /** A scout strikes a mark it has been told of, or waits some seconds. `plan` is hidden from it. */
 const ruleset = () => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'hunt', version: '1.0.0' },
   seats: ['a'],
   uses: [{ pattern: 'witness', with: { kind: 'scout', report: 'acted', intent: 'deed' } }],
@@ -45,7 +45,7 @@ const considerations = {
 };
 
 const behaviors = compileBehaviors(registry, {
-  format: 4, behaviorSet: { id: 'default' }, ruleset: { id: 'hunt', version: '1.0.0' },
+  format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'hunt', version: '1.0.0' },
   precedents: { each: 'r', in: 'recall.acted', actor: 'r.fields.who', intent: 'r.fields.did' },
   actors: [{ each: 'c', in: 'recall.seen', key: 'c.key', archetype: 'c.fields.looks', kind: "'creature'" }],
   considerations,
@@ -80,7 +80,7 @@ const behavior = (name: string): BehaviorSpec => behaviors.byName.get(name)!;
 
 const playing = (plan = 'sleep'): Match => {
   const match = new Match(registry, loadScenario(registry, {
-    format: 4, scenario: { id: 's' }, ruleset: { id: 'hunt', version: '1.0.0' }, seats: { a: {} },
+    format: 5, scenario: { id: 's' }, ruleset: { id: 'hunt', version: '1.0.0' }, seats: { a: {} },
     entities: [{ id: 's1', kind: 'scout', fields: { owner: 'a' } }, { id: 'orc', kind: 'beast', fields: { plan } }],
   }), 7);
   match.advance();
@@ -158,7 +158,7 @@ describe('explaining a choice', () => {
   it('refuses with no decision pending, and a behavior of another registry', () => {
     const match = playing();
     const other = compile({ kit: standardKit, base: ruleset() });
-    const foreign = compileBehaviors(other, { format: 4, behaviorSet: { id: 'd' }, ruleset: { id: 'hunt', version: '1.0.0' }, behaviors: { x: {} } });
+    const foreign = compileBehaviors(other, { format: 5, behaviorSet: { id: 'd' }, ruleset: { id: 'hunt', version: '1.0.0' }, behaviors: { x: {} } });
     expect(() => match.explainChoice(foreign.byName.get('x')!)).toThrow(RuleError);
     match.submit(3);
     match.advance();

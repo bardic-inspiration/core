@@ -15,7 +15,7 @@
 #   30 to 700   What hurts or helps: 30, and three quarters of a point for each tenth of a Hit Point it should come to.
 #   700 to 999  Raising whoever is down.
 #   1000 up     What comes before the action: the step that brings it in reach, standing up, a Rage.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

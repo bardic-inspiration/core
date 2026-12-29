@@ -19,7 +19,7 @@ const DEEDS = ['fire', 'hide', 'wait', ...MANY];
 
 /** A scout is told what `told` says, and can tell apart the agents of `seen`: their keys and what they look like. */
 const ruleset = (told: readonly Told[], seen: Record<string, string>) => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'watch', version: '1.0.0' },
   seats: ['a'],
   uses: [{ pattern: 'witness', with: { kind: 'scout', report: 'acted', intent: 'deed' } }],
@@ -44,7 +44,7 @@ const compiled = (told: readonly Told[] = [], seen: Record<string, string> = SEE
 
 const playing = (registry: Registry, plan = 'sleep'): Match => {
   const match = new Match(registry, loadScenario(registry, {
-    format: 4, scenario: { id: 's' }, ruleset: { id: 'watch', version: '1.0.0' }, seats: { a: {} },
+    format: 5, scenario: { id: 's' }, ruleset: { id: 'watch', version: '1.0.0' }, seats: { a: {} },
     entities: [{ id: 's1', kind: 'scout', fields: { owner: 'a' } }, { id: 'orc', kind: 'beast', fields: { plan } }],
   }), 1);
   match.advance();
@@ -55,7 +55,7 @@ const precedents = { each: 'r', in: 'recall.acted', actor: 'r.fields.who', inten
 const actors = [{ each: 'c', in: 'recall.seen', key: 'c.key', archetype: 'c.fields.looks', kind: "'creature'" }];
 
 const set = (behaviors: Record<string, unknown>, parts: Record<string, unknown> = {}, id = 'default') => ({
-  format: 4, behaviorSet: { id }, ruleset: { id: 'watch', version: '1.0.0' }, precedents, actors, behaviors, ...parts,
+  format: 5, behaviorSet: { id }, ruleset: { id: 'watch', version: '1.0.0' }, precedents, actors, behaviors, ...parts,
 });
 
 /** Scores each offered intent with the probability that `target` chooses it. */

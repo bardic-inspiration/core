@@ -8,7 +8,7 @@ const registry = loadRuleset('checkers');
 const standard = loadScenarioFile(registry, 'checkers', 'standard');
 const SEEDS = Array.from({ length: 20 }, (_, at) => at + 1);
 
-describe('checkers in format 4', () => {
+describe('checkers in format 5', () => {
   it('tells the player whose piece must keep jumping, and no one else, until the chain ends', () => {
     let reported = 0;
     for (const seed of SEEDS) {

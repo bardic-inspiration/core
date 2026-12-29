@@ -7,7 +7,7 @@ import { compile, CompileError, hashScenario, loadContent, loadScenario, Match, 
 import { loadProject } from '../src/node.ts';
 
 const ruleset = () => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'lib', version: '1.0.0' },
   seats: ['wild'],
   kinds: {
@@ -36,7 +36,7 @@ const ruleset = () => ({
 const registry = compile({ base: ruleset() });
 
 const contentDoc = (entries: Record<string, unknown>) => ({
-  format: 4, content: { id: 'monsters', version: '0.1.0' }, ruleset: { id: 'lib', version: '1.0.0' }, extensions: [], entries,
+  format: 5, content: { id: 'monsters', version: '0.1.0' }, ruleset: { id: 'lib', version: '1.0.0' }, extensions: [], entries,
 });
 
 const entries = {
@@ -60,7 +60,7 @@ const worg = (id: string, x: number, extra: Record<string, unknown> = {}) =>
   ({ id, from: 'worg', fields: { seat: 'wild', pos: [x, 1], ...extra } });
 
 const scenarioDoc = (extra: Record<string, unknown> = {}) => ({
-  format: 4, scenario: { id: 's' }, ruleset: { id: 'lib', version: '1.0.0' }, seats: { wild: { referee: true } },
+  format: 5, scenario: { id: 's' }, ruleset: { id: 'lib', version: '1.0.0' }, seats: { wild: { referee: true } },
   space: { width: 8, height: 8, places: { start: { at: [3, 3] } } },
   ...extra,
 });

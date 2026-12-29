@@ -22,7 +22,7 @@ const watcher = (way: string) => ({
   },
 });
 const watchers = {
-  format: 4, behaviorSet: { id: 'skirmish' }, ruleset,
+  format: 5, behaviorSet: { id: 'skirmish' }, ruleset,
   behaviors: {
     // The shipped behaviors all choose the best, so this one has the draw. 20 is 2 Hit Points of what an attack should do.
     wavering: { extends: 'hunter', select: { mode: 'weighted', top: 3, temperature: 20 } },
@@ -53,7 +53,7 @@ export function skirmish(profile: string, squares: number): Scenario {
     creature('g1', 'guards', 'guards', 1 + squares, 3, body), creature('g2', 'guards', 'guards', 1 + squares, 5, body),
   ];
   return loadScenario(registry, {
-    format: 4, scenario: { id: 'skirmish' }, ruleset,
+    format: 5, scenario: { id: 'skirmish' }, ruleset,
     seats: { raiders: { behavior: profile }, guards: { behavior: 'defender' } }, space: { width: squares + 5, height: 7, levels: 2 },
     entities: [SWORD, BOW, ...who],
     links: who.flatMap(({ id }) => ['sword', 'bow'].map((to) => ({ rel: 'wields', from: id, to }))),
@@ -75,7 +75,7 @@ export const squaresOf = (seed: number): number => 12 + (seed % 4);
 export function den(): Scenario {
   const beast = (id: string, block: string, seat: string, x: number, y: number) => ({ id, from: block, fields: { seat, side: seat, pos: [x, y, 0] } });
   return loadScenario(registry, {
-    format: 4, scenario: { id: 'den' }, ruleset, seats: { worgs: { behavior: 'packHunter' }, spiders: { behavior: 'wavering' } },
+    format: 5, scenario: { id: 'den' }, ruleset, seats: { worgs: { behavior: 'packHunter' }, spiders: { behavior: 'wavering' } },
     space: { width: 12, height: 7, levels: 2 },
     entities: [
       beast('w1', 'worg', 'worgs', 2, 2), beast('w2', 'ghoul', 'worgs', 2, 4),
@@ -92,7 +92,7 @@ export function ambush(): Scenario {
   const open = '...............';
   const rows = [open, open, open, open, open, open, open, '.########......', open, open, open];
   return loadScenario(registry, {
-    format: 4, scenario: { id: 'ambush' }, ruleset, map: 'corner',
+    format: 5, scenario: { id: 'ambush' }, ruleset, map: 'corner',
     seats: { sentry: { behavior: 'sentry' }, lurker: { behavior: 'lurker' }, archer: { behavior: 'sniper' }, mage: { behavior: 'artillery' } },
     entities: [
       BOW, { id: 'fire-bolt', kind: 'spell', fields: readContent(registry, NAME).entries.get('fire-bolt')!.fields },
@@ -103,5 +103,5 @@ export function ambush(): Scenario {
     links: [{ rel: 'wields', from: 'archer', to: 'bow' }, { rel: 'knows', from: 'mage', to: 'fire-bolt' }, { rel: 'holds', from: 'mage', to: 'pouch' }],
     end: [{ at: 'round', when: 'game.round > 6', outcome: { result: "'draw'" } }],
     limits: { maxDecisions: 2000 },
-  }, { maps: { corner: { format: 4, map: { id: 'corner' }, ruleset, levels: 3, legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [rows, rows, rows] } } } as never);
+  }, { maps: { corner: { format: 5, map: { id: 'corner' }, ruleset, levels: 3, legend: { '.': {}, '#': { terrain: 'rock' } }, rows: [rows, rows, rows] } } } as never);
 }

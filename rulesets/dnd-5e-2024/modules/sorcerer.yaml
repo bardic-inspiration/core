@@ -2,7 +2,7 @@
 #
 # Sorcery Points are the uses of a class feature. A Metamagic option that changes what is offered, or is decided before the
 # spell's effect, is picked first and paid as the spell is cast. Empowered and Seeking Spell are asked at the roll.
-format: 4
+format: 5
 module: { id: sorcerer, title: Sorcerer }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters]

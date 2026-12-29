@@ -18,7 +18,7 @@ const at = (x: number, y: number) => ({ x, y });
 /** A scenario with just these pieces, named `w0`, `b1`, ... in the order given. */
 const position = (pieces: Piece[], game: Record<string, unknown> = {}) =>
   loadScenario(registry, {
-    format: 4,
+    format: 5,
     scenario: { id: 'position' },
     ruleset: { id: 'international-draughts', version: '0.1.2' },
     seats: { white: {}, black: {} },

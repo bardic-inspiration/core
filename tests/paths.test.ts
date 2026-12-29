@@ -15,7 +15,7 @@ const DIAGONAL = 'from.x != to.x && from.y != to.y';
 /** A ruleset with one walker per seat. `change` edits the document. */
 const doc = (vertical: boolean, change: (d: any) => void = () => {}): any => {
   const d: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'routes', version: '1.0.0' },
     enums: { phase: ['even', 'odd'] },
     globals: { toll: { type: 'int', default: 0 } },
@@ -73,7 +73,7 @@ interface Field { width: number; height: number; levels?: number; cells?: Cells[
 const open = (registry: Registry, field: Field, host?: (inner: SpaceHost) => SpaceHost): { scenario: Scenario; state: State } => {
   const { walkers = [], cells = [], ...size } = field;
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'field' }, ruleset: { id: 'routes', version: '1.0.0' }, seats: { a: {}, b: {} },
+    format: 5, scenario: { id: 'field' }, ruleset: { id: 'routes', version: '1.0.0' }, seats: { a: {}, b: {} },
     space: { ...size, cells },
     entities: walkers.map((pos, i) => ({ id: `w${i}`, kind: 'walker', fields: { owner: 'a', pos } })),
   }, host ? { host: (map) => host(createGridHost(map)) } : {});
@@ -608,7 +608,7 @@ describe("a path's params", () => {
   const toll = { params, cost: 'a * 10 + b' };
   const extended = (open: string[], said: Record<string, unknown>): Registry => compile({
     kit: standardKit, base: doc(false, (d) => { d.open = open; d.space.paths.toll = toll; }),
-    extensions: [{ format: 4, extension: { id: 'x', version: '1.0.0' }, extends: { id: 'routes', version: '1.0.0' }, space: { paths: { toll: said } } }],
+    extensions: [{ format: 5, extension: { id: 'x', version: '1.0.0' }, extends: { id: 'routes', version: '1.0.0' }, space: { paths: { toll: said } } }],
   });
   const cost = (registry: Registry) => {
     const on = open(registry, { width: 3, height: 1 });
@@ -628,7 +628,7 @@ describe("a path's params", () => {
 });
 
 describe('params that a pattern also gives', () => {
-  const kit = { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: { p: { params: {}, emits: {
+  const kit = { format: 5, kit: { id: 'k', version: '1.0.0' }, patterns: { p: { params: {}, emits: {
     functions: { f: { params: { a: 'int', b: 'int' }, type: 'int', value: 'a - b' } },
     space: { paths: { toll: { params: { a: 'int', b: 'int' }, cost: 'a * 10 + b' } } },
   } } } };

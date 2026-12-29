@@ -252,7 +252,7 @@ describe('multiclassing', () => {
   it('adds no attack for a Pact feature that gives Extra Attack to one who has it', () => {
     // A Binder's blade, as Thirsting Blade: a second source of two attacks.
     const blade = classRegistry(undefined, [{
-      format: 4, module: { id: 'blade', title: 'Blade' }, requires: ['core', 'combat', 'binder'],
+      format: 5, module: { id: 'blade', title: 'Blade' }, requires: ['core', 'combat', 'binder'],
       kinds: { creature: { derived: { ownAttacksPerAction: { sources: { blade: 'self.binderLevel >= 5 ? 2 : 0' } } } } },
     }]);
     expect([two(five('binder'), blade), two([...five('adept'), ...five('binder')], blade)]).toEqual([2, 2]);

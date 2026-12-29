@@ -1,6 +1,6 @@
 # A test class for what a warrior keeps, as a Barbarian does: Weapon Mastery with Melee weapons, one choice changed a Long
 # Rest, an Unarmored Defense that a Wild Shape form can use, and a rage that keeps it on its feet.
-format: 4
+format: 5
 module: { id: veteran, title: Veteran }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, characters]

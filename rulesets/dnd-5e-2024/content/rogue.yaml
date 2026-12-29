@@ -1,6 +1,6 @@
 # What a Rogue starts with that no other content has, and a catalogue of its package's gear: a scenario that builds one
 # places it beside a catalogue of weapons and armor, and loads content/gear.yaml.
-format: 4
+format: 5
 content: { id: rogue, version: 0.1.0, title: Rogue }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

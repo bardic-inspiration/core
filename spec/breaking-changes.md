@@ -4,29 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## Format 5
-
-Plan: #464, task #474.
-
-**What.** The format number is 5. The sections below change what a document may say and what a log and a snapshot hold, so core refuses the older ones by name instead of misreading them.
-
-Why 5, and once: [`docs/workflow.md`](../docs/workflow.md#versioned-surfaces) raises the number in the PR that breaks the format. Every section here builds on one integration branch, so the first raises it for all. The call was the spec author's; the alternative, staying at 4, is what the last build chose.
-
-**Shape.**
-
-- `FORMAT_VERSION` in `src/format.ts` is `5`.
-- Every shipped document says `format: 5`: the 164 under `rulesets/`, `kit/patterns.yaml`, and the 13 format 4 fixtures under `tests/fixtures/`.
-- A format 4 document is refused with `format` ("expected format 5, received format 4"), and a format 4 log and snapshot with `diverged`, as [older inputs](../docs/format.md#older-inputs) are today.
-- The recorded matches are regenerated, because the seed entry holds the format.
-
-**Not changing.** How an older input is refused. The format 3 fixtures. Each ruleset's `version`. Why: a ruleset's version covers its own declarations, and a new stamp changes none. Core's own version, which a release sets.
-
-**Makes false.**
-
-- [`docs/format.md`](../docs/format.md): every "format 4", and "a minor core version adds keys to format 4 without changing its number".
-- [`docs/api.md`](../docs/api.md#snapshots): "`format` is not `4`".
-- [`SPEC.md`](../SPEC.md): "Every example is written in format 4."
-
 ## One key for scores
 
 Plan: #464, task #475.

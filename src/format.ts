@@ -6,7 +6,7 @@
 import type { GameEvent, Value } from './runtime/state.ts';
 
 /** The format version this build of core reads. Rulesets are versioned separately. */
-export const FORMAT_VERSION = 4;
+export const FORMAT_VERSION = 5;
 
 /** A CEL expression. YAML may give a bare number or boolean; the compiler stringifies it. */
 export type Expr = string | number | boolean;

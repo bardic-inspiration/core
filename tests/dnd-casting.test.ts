@@ -180,7 +180,7 @@ describe('a spell had from a source', () => {
  * prepared, and once a day with no slot.
  */
 const gift = {
-  format: 4, module: { id: 'gift', title: 'Gift' }, requires: ['core', 'combat', 'magic', 'characters'],
+  format: 5, module: { id: 'gift', title: 'Gift' }, requires: ['core', 'combat', 'magic', 'characters'],
   enums: { spellSource: ['gift'] },
   reactions: [{
     on: 'class.gained', when: 'creature.characterLevel == 3',
@@ -225,7 +225,7 @@ const of = (match: Match, path: string): any => read(match.registry, match.scena
 /** A character in a match with an enemy four squares off, going first. `rolls` follow Initiative. */
 function afield(doc: ExportDoc, rolls: number[] = [], entities: Record<string, unknown>[] = [], hand: Record<string, unknown> = {}): Match {
   const scenario = {
-    format: 4, scenario: { id: 'afield' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, foe: {}, referee: { referee: true } },
+    format: 5, scenario: { id: 'afield' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, foe: {}, referee: { referee: true } },
     space: { width: 12, height: 5, levels: 2 }, end: [], limits: { maxDecisions: 200 },
     entities: [...catalogues(reg), { id: 'b', kind: 'creature', fields: { ...BASE, name: 'b', seat: 'foe', side: 'foes', pos: [5, 2, 0] } }, ...entities],
     slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [1, 2, 0], doffed: [], ...hand } } },
@@ -343,7 +343,7 @@ describe('a class whose rests change less', () => {
 
   it('makes room for another when a spell it counted becomes always prepared', () => {
     const always = {
-      format: 4, module: { id: 'oathbound', title: 'Oathbound' }, requires: ['core', 'combat', 'magic', 'characters', 'binder'],
+      format: 5, module: { id: 'oathbound', title: 'Oathbound' }, requires: ['core', 'combat', 'magic', 'characters', 'binder'],
       reactions: [{ on: 'class.gained', when: "cls == 'binder' && level == 2", do: [{ call: 'learnSpell', with: { creature: 'creature', source: "'binder'", id: "'oath'", how: "'always'" } }] }],
     };
     const strict = classRegistry([...CLASSES, 'scribe'], [always]);
@@ -355,7 +355,7 @@ describe('a class whose rests change less', () => {
 describe('a feature whose rests change what it always has prepared', () => {
   // As a Druid's circle of the land: it has Watch, or after a Long Rest Guard, uncounted and as the Adept's.
   const grove = {
-    format: 4, module: { id: 'grove', title: 'Grove' }, requires: ['core', 'combat', 'magic', 'characters', 'adept'],
+    format: 5, module: { id: 'grove', title: 'Grove' }, requires: ['core', 'combat', 'magic', 'characters', 'adept'],
     enums: { spellSource: ['grove'] },
     kinds: { creature: { derived: { prepareMax: { sources: { grove: "s == 'grove' ? 1 : 0" } } } } },
     reactions: [

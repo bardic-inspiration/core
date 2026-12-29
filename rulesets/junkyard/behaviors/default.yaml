@@ -3,7 +3,7 @@
 # the machine that is acting. The drives hold the numbers and this file holds
 # what each one means. Swap a machine's brain and it plays differently; bolt
 # on a second and it wants what both want.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: junkyard, version: 0.5.2 }
 

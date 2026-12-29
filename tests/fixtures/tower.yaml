@@ -1,6 +1,6 @@
 # A vertical fixture: climbers step through a tower of several levels, and
 # wear down each floor they stand on. The only format with height.
-format: 4
+format: 5
 ruleset: { id: tower, version: 0.1.0 }
 
 seats: [a, b]

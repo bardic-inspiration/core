@@ -1,6 +1,6 @@
 # A table for four, 12 by 8. It has no grid and no cells: only places. The
 # chairs are numbered as `player.chair` is, clockwise from the top.
-format: 4
+format: 5
 map: { id: table, title: Table for four }
 ruleset: { id: holdem, version: 0.7.0 }
 width: 12

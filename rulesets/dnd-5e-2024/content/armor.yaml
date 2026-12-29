@@ -1,6 +1,6 @@
 # The SRD's armor, in the order of its Armor table, then a magic suit. A `price` is in Copper Pieces, and what has none can't
 # be bought.
-format: 4
+format: 5
 content: { id: armor, version: 0.2.0, title: Armor }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

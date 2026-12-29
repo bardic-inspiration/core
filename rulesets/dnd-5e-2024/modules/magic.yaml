@@ -2,7 +2,7 @@
 # public kinds, the catalogue every creature can read. Where the modules below
 # have something a spell changes (a hit, a wound, a new turn, what a creature
 # is told), this one reacts to their signals.
-format: 4
+format: 5
 module: { id: magic, title: Magic }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat]

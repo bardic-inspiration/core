@@ -1,7 +1,7 @@
 # How the stud AI seats play. A score reads what a seat at the table is told:
 # its own hand's strength and number, told to it alone, the bet it faces, and
 # what every player shows, which is in the open.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: seven-card-stud, version: 0.2.0 }
 

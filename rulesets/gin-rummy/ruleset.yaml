@@ -8,7 +8,7 @@
 # of the stock, the card a player may not throw and the melds on the table are
 # public. A hand is reported to its owner alone, with the deadwood it holds.
 # The pile beneath its top card and the stock are told to no one.
-format: 4
+format: 5
 ruleset: { id: gin-rummy, version: 0.1.2, title: Gin rummy }
 
 # Nothing in the rules reads a position. A map has a place for the stock and the

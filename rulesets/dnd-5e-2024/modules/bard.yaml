@@ -1,5 +1,5 @@
 # The Bard and its College of Lore (SRD 5.2.1, pages 31 to 35).
-format: 4
+format: 5
 module: { id: bard, title: Bard }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters]

@@ -1,6 +1,6 @@
 # Spells from Shocking Grasp to Zone of Truth that move creatures and things: Telekinesis, Teleport, Teleportation
 # Circle, Transport via Plants, Tree Stride, Word of Recall, and the hut and servant that stay behind.
-format: 4
+format: 5
 module: { id: spells-5-travel, title: "Telekinesis, teleports, the hut and the servant" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-move, summons, item-powers, spells-5]

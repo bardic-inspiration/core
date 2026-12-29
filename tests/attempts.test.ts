@@ -15,7 +15,7 @@ import { captureDecision, firstDifference, type CapturedDecision } from './exper
  */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'try', version: '1.0.0' },
     globals: { why: { type: 'string', default: '' }, which: { type: 'string', default: '' } },
     kinds: {
@@ -83,7 +83,7 @@ type Figure = Record<string, unknown>;
 /** The scenario, with the secrets of `alpha`'s figure (f1) and `blue`'s (f2) as given. */
 const scenarioFor = (registry: Registry, f1: Figure = {}, f2: Figure = {}): Scenario =>
   loadScenario(registry, {
-    format: 4, scenario: { id: 'duel' }, ruleset: { id: 'try', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
+    format: 5, scenario: { id: 'duel' }, ruleset: { id: 'try', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
     entities: [
       { id: 'm1', kind: 'mage', fields: { owner: 'a' } },
       { id: 'f1', kind: 'figure', fields: f1 },
@@ -124,7 +124,7 @@ describe('declaring a contact', () => {
     expect(refused((d) => { d.intents.channel.params.who = { type: 'list<int>', in: '[[1], [2]]' }; })).toBe('');
   });
 
-  it('is refused on a format 4 intent that names no actor', () => {
+  it('is refused on a format 5 intent that names no actor', () => {
     expect(refused((d) => { delete d.intents.charm.actor; })).toMatch(/missing key "actor"/);
   });
 

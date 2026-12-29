@@ -43,7 +43,7 @@ describe('a character being built', () => {
     offersItems: ['druidic-focus-staff', 'herbalism-kit'],
   };
   const some = {
-    format: 4, content: { id: 'lore', version: registry.version, title: 'Some' }, ruleset: { id: NAME, version: registry.version }, extensions: [],
+    format: 5, content: { id: 'lore', version: registry.version, title: 'Some' }, ruleset: { id: NAME, version: registry.version }, extensions: [],
     entries: {
       some: {
         kind: 'catalogue', fields: { name: 'Some' },
@@ -55,7 +55,7 @@ describe('a character being built', () => {
   /** Every decision of building a character, with `beside` also in the match, which nothing offers. */
   const asked = (picks: Pick[], beside: string[], level: number) => {
     const scenario = loadScenario(registry, {
-      format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, build: true,
       entities: [{ id: 'some', from: 'some' }, { id: 'beasts', from: 'druid-beasts' }, ...beside.map((id) => ({ from: id })),
         { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: level } }],

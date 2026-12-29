@@ -16,7 +16,7 @@ import { captureDecision, firstDifference } from './experience.ts';
  */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'blades', version: '1.0.0' },
     enums: { mood: ['calm', 'saber'] },
     globals: { prize: { type: 'string', default: '', public: true }, hoard: { type: 'string', default: '' } },
@@ -87,7 +87,7 @@ const match = (registry: Registry, mine: string[], theirs: string[], more: any =
   for (const id of held) for (const twin of BLADES[id].twin ?? []) held.add(twin);
   const blades = Object.keys(BLADES).filter((id) => held.has(id)).sort((x, y) => (BLADES[x].twin ? 1 : 0) - (BLADES[y].twin ? 1 : 0));
   return new Match(registry, loadScenario(registry, {
-    format: 4, scenario: { id: 'duel' }, ruleset: { id: 'blades', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
+    format: 5, scenario: { id: 'duel' }, ruleset: { id: 'blades', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
     entities: [
       ...blades.map((id) => ({ id, kind: 'blade', fields: BLADES[id] })),
       { id: 'a', kind: 'fighter', fields: { owner: 'a', ...(mood && { mood }) } },
@@ -110,7 +110,7 @@ const blades = (played: Match): string[] => { played.advance(); return played.re
 const does = (played: Match, intent: string): Match => { played.advance(); played.choose({ intent }); played.advance(); return played; };
 
 const behavior = (registry: Registry, set: any): BehaviorSpec =>
-  compileBehaviors(registry, { format: 4, behaviorSet: { id: 'test' }, ruleset: { id: 'blades', version: '1.0.0' }, ...set }).byName.get('one')!;
+  compileBehaviors(registry, { format: 5, behaviorSet: { id: 'test' }, ruleset: { id: 'blades', version: '1.0.0' }, ...set }).byName.get('one')!;
 /** Reads the catalogue every way that evidence scope has: the list, a helper over it, and a derived value that walks it. */
 const NOSY = {
   helpers: { sharpest: { params: {}, type: 'int', value: 'all.blade.map(b, b.edge).sum()' } },

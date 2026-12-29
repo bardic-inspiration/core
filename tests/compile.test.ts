@@ -31,7 +31,7 @@ describe('compile', () => {
   // Each case breaks the minimal ruleset one way and names the reason it must be refused for.
   const refusals: [string, (doc: any) => void, RegExp][] = [
     ['an unknown top-level key', (d) => { d.rules = {}; }, /unknown key "rules"/],
-    ['an unsupported format version', (d) => { d.format = 1; }, /expected format 4, received format 1/],
+    ['an unsupported format version', (d) => { d.format = 1; }, /expected format 5, received format 1/],
     ['an unknown effect', (d) => { d.intents.bump.effects.push({ teleport: 'token' }); }, /intents\.bump\.effects/],
     ['an unknown field type', (d) => { d.kinds.token.fields.value = 'integer'; }, /unknown type "integer"/],
     ['a reserved kind name', (d) => { d.kinds.string = {}; }, /reserved type name/],
@@ -401,7 +401,7 @@ describe('scenario', () => {
 
   it('holds a ruleset with fixed seats to exactly those seats', () => {
     const checkers = loadRuleset('checkers');
-    const doc = { format: 4, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.5.0' }, seats: { red: {}, green: {} } };
+    const doc = { format: 5, scenario: { id: 'x' }, ruleset: { id: 'checkers', version: '0.5.0' }, seats: { red: {}, green: {} } };
     expect(refusal(() => loadScenario(checkers, doc))).toMatch(/fixes the seats as red, black/);
   });
 });

@@ -2,7 +2,7 @@
 # authored during play, and the scenario declares the end. Everything on the
 # board is public, so an offer reads the board directly; the one thing an agent
 # is told is the piece that must keep jumping.
-format: 4
+format: 5
 ruleset: { id: checkers, version: 0.5.0, title: Checkers (English draughts) }
 
 seats: [red, black]

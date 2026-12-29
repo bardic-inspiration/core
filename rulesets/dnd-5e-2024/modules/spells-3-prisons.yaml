@@ -1,6 +1,6 @@
 # Spells that shut a creature away or lift it, from Gate to Meld into Stone (SRD 5.2): Gate, Imprisonment, Levitate,
 # Magic Jar, Maze and Meld into Stone.
-format: 4
+format: 5
 module: { id: spells-3-prisons, title: "Prisons and portals, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, senses, item-powers, spell-rules, spellcraft, spells-3, spells-3-wards, spells-3-objects]

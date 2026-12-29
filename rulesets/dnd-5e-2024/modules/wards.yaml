@@ -4,7 +4,7 @@
 # Perception check against the caster's save DC. One set on an object breaks when the object is taken 10 feet away.
 # Rough ground that a hidden area leaves is camouflaged: it is on the map's private `snag` layer, and a creature knows of
 # it that saw it cast, has entered it or was stopped at its edge, or has searched it out.
-format: 4
+format: 5
 module: { id: wards, title: Glyphs and alarms }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones]

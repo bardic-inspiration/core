@@ -21,7 +21,7 @@ function withModule(module: Record<string, unknown>): Registry {
     base,
     modules: listedModules(base, {
       ...docs.modules,
-      test: { format: 4, module: { id: 'test', title: 'Test' }, ruleset: { id: NAME, version: registry.version }, requires: ['core'], ...module },
+      test: { format: 5, module: { id: 'test', title: 'Test' }, ruleset: { id: NAME, version: registry.version }, requires: ['core'], ...module },
     }),
   });
 }
@@ -37,7 +37,7 @@ interface Who {
 /** A match where `a` takes its turn first: Initiative takes the first dice, one per creature, and `rolls` the rest. */
 function table(who: Who[], rolls: number[], reg: Registry = registry): Match {
   const scenario = loadScenario(reg, {
-    format: 4, scenario: { id: 'checks' }, ruleset: { id: reg.id, version: reg.version },
+    format: 5, scenario: { id: 'checks' }, ruleset: { id: reg.id, version: reg.version },
     seats: { ...Object.fromEntries(who.map((one) => [one.id, {}])), referee: { referee: true } },
     space: { width: 12, height: 5, levels: 1 },
     entities: who.map((one, i) => ({

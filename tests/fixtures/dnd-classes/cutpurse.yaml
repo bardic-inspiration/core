@@ -1,6 +1,6 @@
 # A test class for what an expert keeps, as a Rogue does: Weapon Mastery of any weapon it is proficient with, all of it
 # changed on a Long Rest, a language from either table, and at level 13 a knack with magic items.
-format: 4
+format: 5
 module: { id: cutpurse, title: Cutpurse }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear, trade, item-spells, characters]

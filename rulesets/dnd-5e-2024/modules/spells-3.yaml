@@ -1,7 +1,7 @@
 # The rules that belong to one spell, or to a few alike, from Gate to Meld into Stone (SRD 5.2): what a spell helps,
 # hinders or heals. The rest of the range is in `spells-3-wards`, `spells-3-prisons` and `spells-3-objects`. A rule here
 # reacts to a signal and reads a field of the spell, so a match that casts none of them pays nothing.
-format: 4
+format: 5
 module: { id: spells-3, title: "Spells, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, summons, toolbox, spell-move, spell-rules, spellcraft]

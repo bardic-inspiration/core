@@ -1,5 +1,5 @@
 # The Paladin has no entries of its own: its rules are in modules/paladin.yaml, and a Paladin of level 5 in heroes.yaml.
-format: 4
+format: 5
 content: { id: paladin, version: 0.1.0, title: Paladin }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries: {}

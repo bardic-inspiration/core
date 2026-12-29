@@ -1,7 +1,7 @@
 # What an item gives its bearer while it is in use. Its `grants` name spells, and every lasting field of those reaches
 # the bearer, as it would from a casting: speeds, senses, resistances, what it shrugs off. `lasting` reads the fields of
 # its own; this module reads the speeds `spell-move` declares, and what a flying item adds.
-format: 4
+format: 5
 module: { id: granted, title: What items grant }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, gear, toolbox, spell-move]

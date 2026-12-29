@@ -1,6 +1,6 @@
 # The rules that belong to one spell each, for the spells from Acid Arrow to Create Food and Water: here, those that
 # attack or afflict. `spells-1-areas`, `spells-1-conjure` and `spells-1-craft` hold the rest.
-format: 4
+format: 5
 module: { id: spells-1, title: "Spells, Acid Arrow to Create Food and Water" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-move, spell-rules, spellcraft, toolbox]

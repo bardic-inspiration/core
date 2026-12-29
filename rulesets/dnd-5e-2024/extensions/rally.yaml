@@ -3,7 +3,7 @@
 # the base derives or resolves anything. The creature is told how many it has left at the start of each of its turns
 # and after it uses one, as it is told everything else about itself. The scores that make the AI seats use it are a
 # behavior set of their own (behaviors/rally.yaml).
-format: 4
+format: 5
 extension: { id: rally, version: 0.1.1, title: A rallying shout for everyone }
 extends: { id: dnd-5e-2024, version: 0.22.0 }
 

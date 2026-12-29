@@ -4,7 +4,7 @@
 # sight. What can't be seen of the ground is private, and settled in the
 # effects. A module above this one that has more to tell declares a report of its
 # own, and tells it in a reaction to `creature.told`.
-format: 4
+format: 5
 module: { id: combat, title: Combat }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment]

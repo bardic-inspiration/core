@@ -1,7 +1,7 @@
 # Making a character and taking it from level 1 to 20, in a scenario that builds: the choices of creation, each
 # level-up, and what a class module plugs into. A class is a module of its own that adds to the composed values here and
 # reacts to `class.gained`. None of them is named here.
-format: 4
+format: 5
 module: { id: characters, title: Characters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic]

@@ -12,7 +12,7 @@ import { choose } from './helpers.ts';
 
 /** Heroes train, learn every skill of the match, forge gear, and wear it down. What a match moves or wears down is `carry`. */
 const ruleset = (version = '1.0.0'): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'guild', version },
   open: ['enums'],
   kinds: {
@@ -61,7 +61,7 @@ const ruleset = (version = '1.0.0'): any => ({
 
 const registry = compile({ base: ruleset() });
 const contentOf = (on = registry, power = 1) => loadContent(on, [{
-  format: 4, content: { id: 'skills', version: '1.0.0' }, ruleset: { id: 'guild', version: '1.0.0' },
+  format: 5, content: { id: 'skills', version: '1.0.0' }, ruleset: { id: 'guild', version: '1.0.0' },
   entries: {
     parry: { kind: 'skill', fields: { power }, links: [{ rel: 'needs', to: 'stance' }] },
     stance: { kind: 'skill', fields: { power } },
@@ -71,7 +71,7 @@ const contentOf = (on = registry, power = 1) => loadContent(on, [{
 const content = contentOf();
 
 const scenarioDoc = (extra: Record<string, unknown> = {}) => ({
-  format: 4, scenario: { id: 's' }, ruleset: { id: 'guild', version: '1.0.0' }, seats: { me: {} }, space: { width: 5, height: 5 }, ...extra,
+  format: 5, scenario: { id: 's' }, ruleset: { id: 'guild', version: '1.0.0' }, seats: { me: {} }, space: { width: 5, height: 5 }, ...extra,
 });
 /** A build that makes one hero, with `parry` there to learn. */
 const creation = (id = 'mira', extra: Record<string, unknown> = {}) => scenarioDoc({
@@ -116,7 +116,7 @@ const mira = plain(exportEntities(built, ['mira', 'gear#1']));
 
 describe('an export', () => {
   it('holds each entity whole, its links to what goes with it and to shared entries, and the step that built it', () => {
-    expect(mira.format).toBe(4);
+    expect(mira.format).toBe(5);
     expect(mira.export).toEqual({ ruleset: { id: 'guild', version: '1.0.0' }, extensions: [] });
     expect(mira.entities).toEqual([
       { id: 'mira', kind: 'hero', fields: { seat: 'me', level: 2, hp: 20, pos: { x: 0, y: 0 } }, built: { step: 0, id: 'mira' } },
@@ -346,7 +346,7 @@ describe('an import', () => {
   });
 
   it('loads an export under the extensions that made it', () => {
-    const extension = { format: 4, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'guild', version: '1.0.0' }, enums: { mood: ['calm'] } };
+    const extension = { format: 5, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'guild', version: '1.0.0' }, enums: { mood: ['calm'] } };
     const more = compile({ base: ruleset(), extensions: [extension] });
     const options = { content: contentOf(more) };
     const match = new Match(more, load(creation(), undefined, options, more), 1);
@@ -608,7 +608,7 @@ describe('the steps of a build', () => {
   });
 
   it('replays a step on a map from the maps the scenario is given', () => {
-    const map = (id: string, rows: string[]) => ({ format: 4, map: { id }, ruleset: { id: 'guild', version: '1.0.0' }, legend: { '.': {} }, rows });
+    const map = (id: string, rows: string[]) => ({ format: 5, map: { id }, ruleset: { id: 'guild', version: '1.0.0' }, legend: { '.': {} }, rows });
     const { space: _space, ...mapped } = creation();
     const maps = { hall: map('hall', ['...', '...']) };
     const doc = plain(exportEntities(play({ ...mapped, map: 'hall' }, [['train']], undefined, { maps }), ['mira']));
@@ -736,7 +736,7 @@ describe('a link that exists is not made again', () => {
 
   it('by a content entry that gives one twice, shared or a template (INV-2)', () => {
     const twice = loadContent(registry, [{
-      format: 4, content: { id: 'twice', version: '1.0.0' }, ruleset: { id: 'guild', version: '1.0.0' },
+      format: 5, content: { id: 'twice', version: '1.0.0' }, ruleset: { id: 'guild', version: '1.0.0' },
       entries: {
         stance: { kind: 'skill', fields: { power: 1 } },
         parry: { kind: 'skill', fields: { power: 1 }, links: [{ rel: 'needs', to: 'stance' }, { rel: 'needs', to: 'stance' }] },

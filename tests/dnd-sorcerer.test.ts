@@ -428,7 +428,7 @@ describe('making a Sorcerer', () => {
   const DRACONIC = ['alter-self', 'chromatic-orb', 'command', 'dragons-breath', 'fear', 'fly', 'arcane-eye', 'charm-monster'];
   // A catalogue of the spells and the gear a Sorcerer is made with.
   const shelf = {
-    format: 4, content: { id: 'shelf', version: '0.1.0', title: 'Shelf' }, ruleset: { id: 'dnd-5e-2024', version: reg.version },
+    format: 5, content: { id: 'shelf', version: '0.1.0', title: 'Shelf' }, ruleset: { id: 'dnd-5e-2024', version: reg.version },
     entries: { shelf: { kind: 'catalogue', fields: { name: 'Shelf' }, links: offered.map(([id]) => ({ rel: 'offersSpells', to: id })) } },
   };
   const library = loadContent(reg, [...GEAR, shelf]);

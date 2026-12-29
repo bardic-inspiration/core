@@ -6,7 +6,7 @@ import {
 
 function rangedRuleset(overrides: Partial<RulesetDoc> = {}): RulesetDoc {
   return {
-    format: 4,
+    format: 5,
     ruleset: { id: 'ranged-test', version: '0.1.0' },
     seats: ['a'],
     globals: {
@@ -61,7 +61,7 @@ function rangedRuleset(overrides: Partial<RulesetDoc> = {}): RulesetDoc {
 
 function makeScenario(registry: ReturnType<typeof compile>, game?: Record<string, unknown>) {
   return loadScenario(registry, {
-    format: 4,
+    format: 5,
     scenario: { id: 's' },
     ruleset: { id: registry.id, version: registry.version },
     seats: { a: {} },
@@ -303,7 +303,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const scenario = makeScenario(registry, { minVal: 0, maxVal: 10, stepVal: 4 });
     // Aligned values for bet.amount: 0, 4, 8
     const behaviors = compileBehaviors(registry, {
-      format: 4,
+      format: 5,
       behaviorSet: { id: 'test' },
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
@@ -337,7 +337,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
   it('traces host calls of derived values evaluated in range bounds when later read by a gate', () => {
     const reg = compile({
       base: {
-        format: 4,
+        format: 5,
         ruleset: { id: 'range-trace', version: '0.1.0' },
         seats: ['a'],
         space: { grid: 'square', adjacency: 4, unit: 1 },
@@ -368,7 +368,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
       },
     });
     const scen = loadScenario(reg, {
-      format: 4,
+      format: 5,
       scenario: { id: 's' },
       ruleset: { id: 'range-trace', version: '0.1.0' },
       seats: { a: {} },
@@ -386,7 +386,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
     const registry = compile({ base: rangedRuleset() });
     const scenario = makeScenario(registry);
     const behaviors = compileBehaviors(registry, {
-      format: 4,
+      format: 5,
       behaviorSet: { id: 'nan-test' },
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
@@ -469,7 +469,7 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
 
     // UtilitySeat snaps to max (1.7, 0.7), exact step (0.3), and ties toward min (0.4 -> 0.3)
     const behaviors = compileBehaviors(registry, {
-      format: 4,
+      format: 5,
       behaviorSet: { id: 'dec' },
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {

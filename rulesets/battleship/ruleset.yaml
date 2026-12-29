@@ -19,7 +19,7 @@
 #   - The match ends when every ship of one fleet has been hit in every cell. The end
 #     is checked once the shot has settled, so it follows the report of the last hit.
 #     A shooter can count the ships it has sunk, and is never told how many are left.
-format: 4
+format: 5
 ruleset: { id: battleship, version: 0.3.0, title: Battleship }
 
 seats: [red, blue]

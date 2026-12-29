@@ -3,7 +3,7 @@
 # here, the bet it faces, the chips every player has in the open, and what the
 # others have done. The last of these predicts what each will do next, with
 # recent hands counting for more.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: holdem, version: 0.7.0 }
 

@@ -18,7 +18,7 @@ export function withModule(module: Record<string, unknown>): Registry {
     base,
     modules: listedModules(base, {
       ...readProject(`rulesets/${NAME}`).modules,
-      test: { format: 4, module: { id: 'test', title: 'Test' }, ruleset: { id: NAME, version: registry.version }, requires: ['core'], ...module },
+      test: { format: 5, module: { id: 'test', title: 'Test' }, ruleset: { id: NAME, version: registry.version }, requires: ['core'], ...module },
     }),
   });
 }
@@ -80,7 +80,7 @@ export function offering(entities: Record<string, unknown>[]): { entities: Recor
 /** A match where the first of `who` takes its turn first, unless it has no turn to take. `rolls` follow Initiative. */
 export function table(who: Who[], { rolls = [], initiative: given, reg = registry, entities = [], links = [], blocks = [], space = { width: 16, height: 5, levels: 4 } }: Table = {}): Match {
   const scenario = loadScenario(reg, {
-    format: 4, scenario: { id: 'test' }, ruleset: { id: reg.id, version: reg.version },
+    format: 5, scenario: { id: 'test' }, ruleset: { id: reg.id, version: reg.version },
     seats: { ...Object.fromEntries(who.map((one) => [(one.fields?.seat as string) ?? one.id, {}])), referee: { referee: true } },
     ...('rows' in space ? { map: 'drawn' } : { space }),
     entities: [
@@ -103,7 +103,7 @@ export function table(who: Who[], { rolls = [], initiative: given, reg = registr
     ],
     end: [{ when: 'false', outcome: { result: "'win'" } }],
     limits: { maxDecisions: 200 },
-  } as never, 'rows' in space ? { maps: { drawn: { format: 4, map: { id: 'drawn' }, ruleset: { id: reg.id, version: reg.version }, ...space } } } : {});
+  } as never, 'rows' in space ? { maps: { drawn: { format: 5, map: { id: 'drawn' }, ruleset: { id: reg.id, version: reg.version }, ...space } } } : {});
   const initiative = given ?? who.flatMap((one, i) => Array(one.has && TWO.includes(one.has) ? 2 : 1).fill(i === 0 ? 20 : 1));
   const match = new Match(reg, scenario, 1, { rolls: [...initiative, ...rolls] });
   match.advance();
