@@ -159,7 +159,7 @@ describe('standalone document validators', () => {
           },
         },
       },
-      behaviorSet: tinyBehaviors({ greedy: { scores: { bump: '1' } } }),
+      behaviorSet: tinyBehaviors({ greedy: { intents: { bump: '1' } } }),
       map: {
         format: 5,
         map: { id: 'arena', title: 'Arena' },

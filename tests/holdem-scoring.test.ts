@@ -60,7 +60,7 @@ function reading(hole: number[], board: number[]): number {
 describe('the reading of a hand', () => {
   it('is worked out by the behavior from what the player was told', () => {
     const probe = { format: 5, behaviorSet: { id: 'probe' }, ruleset: (defaults() as any).ruleset,
-      behaviors: { probe: { scores: { fold: 'strength()', check: 'strength()' } } } };
+      behaviors: { probe: { intents: { fold: 'strength()', check: 'strength()' } } } };
     const probes = compileBehaviors(registry, [defaults(), probe]);
     let read = 0;
     const streets = new Set<number>();

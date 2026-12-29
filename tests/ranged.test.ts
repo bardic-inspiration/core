@@ -308,15 +308,15 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
         tie: {
-          scores: { bet: 10 },
+          intents: { bet: 10 },
           chooseParam: { bet: { amount: 2 } }, // tie between 0 and 4 -> 0
         },
         high: {
-          scores: { bet: 10 },
+          intents: { bet: 10 },
           chooseParam: { bet: { amount: 10 } }, // 10 clamped, nearest aligned <= 10 is 8
         },
         defaultMin: {
-          scores: { bet: 10 }, // no chooseParam -> min (0)
+          intents: { bet: 10 }, // no chooseParam -> min (0)
         },
       },
     });
@@ -391,10 +391,10 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
         withNaN: {
-          scores: { bet: '0.0 / 0.0', pass: '1' },
+          intents: { bet: '0.0 / 0.0', pass: '1' },
         },
         allNaN: {
-          scores: { bet: '0.0 / 0.0', pass: '0.0 / 0.0', scale: '0.0 / 0.0' },
+          intents: { bet: '0.0 / 0.0', pass: '0.0 / 0.0', scale: '0.0 / 0.0' },
         },
       },
     });
@@ -473,9 +473,9 @@ describe('ranged parameters: enumeration, submit, choose, explain, replay', () =
       behaviorSet: { id: 'dec' },
       ruleset: { id: 'ranged-test', version: '0.1.0' },
       behaviors: {
-        maxTenth: { scores: { tenth: 10 }, chooseParam: { tenth: { x: 1.7 } } },
-        maxFifth: { scores: { fifth: 10 }, chooseParam: { fifth: { x: 0.7 } } },
-        tieFifth: { scores: { fifth: 10 }, chooseParam: { fifth: { x: 0.4 } } },
+        maxTenth: { intents: { tenth: 10 }, chooseParam: { tenth: { x: 1.7 } } },
+        maxFifth: { intents: { fifth: 10 }, chooseParam: { fifth: { x: 0.7 } } },
+        tieFifth: { intents: { fifth: 10 }, chooseParam: { fifth: { x: 0.4 } } },
       },
     });
     for (const [name, expected] of [['maxTenth', 1.7], ['maxFifth', 0.7], ['tieFifth', 0.3]] as const) {

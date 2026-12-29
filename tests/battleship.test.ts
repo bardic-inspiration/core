@@ -360,7 +360,7 @@ describe('what an offer or a score may read', () => {
     const docs = readProject(DIR);
     const registry = compile({ kit: standardKit, base: parse(readFileSync(join(DIR, 'ruleset.yaml'), 'utf8')), extensions: [] });
     const greedy = structuredClone(docs.behaviors.default) as any;
-    greedy.behaviors.hunter.scores.fire = 'all.ship.exists(s, s.cells.exists(c, c == square)) ? 10 : 1';
+    greedy.behaviors.hunter.intents.fire = 'all.ship.exists(s, s.cells.exists(c, c == square)) ? 10 : 1';
     expect(refusal(() => compileBehaviors(registry, [greedy]))).toMatch(/ship/);
   });
 });

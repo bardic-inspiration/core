@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Ajv } from 'ajv';
 import { describe, expect, it } from 'vitest';
 import * as core from '../src/index.ts';
-import { compile, compileBehaviors, CompileError, FORMAT_VERSION, loadMap, loadScenario, type EffectDoc, type RulesetDoc, type ScenarioDoc } from '../src/index.ts';
+import { compile, compileBehaviors, CompileError, FORMAT_VERSION, loadMap, loadScenario, type BehaviorDoc, type EffectDoc, type RulesetDoc, type ScenarioDoc } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { readProject } from '../src/node.ts';
 import { schemas, type DocumentType } from '../src/schemas.ts';
@@ -225,8 +225,8 @@ describe('faults in the documents a registry reads', () => {
   it('refuses unknown keys and names in a map and a behavior set', () => {
     expect(refused(() => loadMap(registry, { ...map(), board: 1 }))).toEqual(['schema map.board']);
     expect(refused(() => loadMap(registry, { ...map(), legend: { '.': {}, '^': { lava: true } } }))).toEqual(['unknown map.legend.^.lava']);
-    expect(refused(() => compileBehaviors(registry, structuredClone(tinyBehaviors({ eager: { scores: { jump: 1 }, moods: {} } }))))).toEqual(['schema behaviors.0.behaviors.eager.moods']);
-    expect(refused(() => compileBehaviors(registry, structuredClone(tinyBehaviors({ eager: { scores: { jump: 1 } } }))))).toEqual(['unknown behaviors.eager.scores.jump']);
+    expect(refused(() => compileBehaviors(registry, structuredClone(tinyBehaviors({ eager: { intents: { jump: 1 }, moods: {} } }))))).toEqual(['schema behaviors.0.behaviors.eager.moods']);
+    expect(refused(() => compileBehaviors(registry, structuredClone(tinyBehaviors({ eager: { intents: { jump: 1 } } }))))).toEqual(['unknown behaviors.eager.intents.jump']);
   });
 });
 
@@ -246,7 +246,9 @@ describe('types, schemas, and generated validators', () => {
     const end: ScenarioDoc['end'] = [{ when: 'true', immediate: true, outcome: {} }];
     // @ts-expect-error a retired key
     const limits: ScenarioDoc['limits'] = { maxCheckpoints: 1 };
-    expect([effect, end, limits]).toHaveLength(3);
+    // @ts-expect-error a behavior declares its expressions under intents
+    const behavior: BehaviorDoc = { scores: { bump: 1 } };
+    expect([effect, end, limits, behavior]).toHaveLength(4);
   });
 
   it('commits validators that match the schemas', () => {
@@ -277,7 +279,7 @@ describe('types, schemas, and generated validators', () => {
       ],
       extension: [extension({}), extension({ enums: 1 }), { ...extension({}), format: 3 }],
       kit: [standardKit, { ...standardKit, patterns: { a: {} } }],
-      behaviorSet: [tinyBehaviors(), tinyBehaviors({ bad: { nope: 1 } })],
+      behaviorSet: [tinyBehaviors(), tinyBehaviors({ bad: { nope: 1 } }), tinyBehaviors({ bad: { scores: { bump: 1 } } })],
       map: [map(), { ...map(), format: 3 }, { ...map(), rows: [''] }],
       scenario: [tinyScenario(), { ...tinyScenario(), seats: {} }, { ...tinyScenario(), limits: { maxDecisions: 0 } }],
       content: [content, { ...content, entries: { a: {} } }, { ...content, format: 3 }],

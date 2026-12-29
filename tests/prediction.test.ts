@@ -61,7 +61,7 @@ const set = (behaviors: Record<string, unknown>, parts: Record<string, unknown> 
 /** Scores each offered intent with the probability that `target` chooses it. */
 const asking = (target: string, priors?: unknown) => ({
   ...(priors ? { priors } : {}),
-  scores: Object.fromEntries(['fire', 'hide', 'wait'].map((name) => [name, `predict('${target}', '${name}')`])),
+  intents: Object.fromEntries(['fire', 'hide', 'wait'].map((name) => [name, `predict('${target}', '${name}')`])),
 });
 
 const scoresOf = (registry: Registry, behavior: BehaviorSpec, match = playing(registry)): number[] => {
@@ -120,7 +120,7 @@ describe('predicting', () => {
   it('names the likeliest intent, and ties go to declaration order', () => {
     const registry = compiled();
     const top = (priors?: unknown) => {
-      const one = { ...(priors ? { priors } : {}), scores: Object.fromEntries(['fire', 'hide', 'wait'].map((name) => [name, `predictTop('orc') == '${name}' ? 1 : 0`])) };
+      const one = { ...(priors ? { priors } : {}), intents: Object.fromEntries(['fire', 'hide', 'wait'].map((name) => [name, `predictTop('orc') == '${name}' ? 1 : 0`])) };
       return scoresOf(registry, compileBehaviors(registry, set({ one })).byName.get('one')!);
     };
     expect(top(even)).toEqual([0, 0, 1]);
@@ -134,7 +134,7 @@ describe('predicting', () => {
     const registry = compiled();
     const last = MANY.at(-1)!;
     const priors = { default: { ...Object.fromEntries(MANY.map((name) => [name, 1])), [last]: 2 } };
-    const one = { priors, scores: { fire: `predict('orc', '${last}')`, hide: `predict('orc', '${MANY.at(-3)}')`, wait: `predict('orc', 'act0')` } };
+    const one = { priors, intents: { fire: `predict('orc', '${last}')`, hide: `predict('orc', '${MANY.at(-3)}')`, wait: `predict('orc', 'act0')` } };
     // The last declared has the most, so of the others the last two are left out.
     const total = MAX_PREDICTED_INTENTS + 1;
     expect(scoresOf(registry, compileBehaviors(registry, set({ one })).byName.get('one')!)).toEqual([2 / total, 0, 1 / total]);
@@ -207,7 +207,7 @@ describe('refusing a prediction', () => {
 
   it(`is a RuleError for more than ${MAX_PREDICTION_TARGETS} targets in one decision`, () => {
     const seen = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, '']));
-    const one = { priors: even, scores: { fire: "recall.seen.map(c, predict(c.key, 'fire')).sum()" } };
+    const one = { priors: even, intents: { fire: "recall.seen.map(c, predict(c.key, 'fire')).sum()" } };
     const score = (n: number) => {
       const registry = compiled([], seen(n));
       return scoreRequest(compileBehaviors(registry, set({ one })).byName.get('one')!, playing(registry).request());
@@ -240,9 +240,9 @@ describe('refusing a prediction', () => {
   it('refuses what has nothing to read', () => {
     const none = { precedents: undefined, actors: undefined };
     expect(priors(even, none)).toEqual(['behaviors.one.priors']);
-    const one = { one: { scores: { fire: "predict('orc', 'fire')" } } };
-    expect(refusedAt(one, none)).toEqual(['behaviors.one.scores.fire']);
-    expect(refusedAt(one, { actors: undefined })).toEqual(['behaviors.one.scores.fire']);
+    const one = { one: { intents: { fire: "predict('orc', 'fire')" } } };
+    expect(refusedAt(one, none)).toEqual(['behaviors.one.intents.fire']);
+    expect(refusedAt(one, { actors: undefined })).toEqual(['behaviors.one.intents.fire']);
     const bare = [{ each: 'c', in: 'recall.seen', key: 'c.key' }];
     expect(priors({ byArchetype: {} }, { actors: bare })).toEqual(['behaviors.one.priors.byArchetype']);
     expect(priors({ archetypeShare: 0.5 }, { actors: bare })).toEqual(['behaviors.one.priors.archetypeShare']);

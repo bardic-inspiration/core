@@ -20,13 +20,13 @@ behaviors:
     doc: >-
       Races its men up the board to crown, but not next to a man that could take them, and prefers the capture that
       ends furthest up.
-    scores:
+    intents:
       capture: "100 + abs(path[path.size() - 1].y - (space.height - 1 - piece.farRow))"
       step: "(piece.king ? 1 : to.y == piece.farRow ? 50 : 2 + abs(to.y - (space.height - 1 - piece.farRow))) - (hangs(piece, to) ? 20 : 0)"
   keeper:
     doc: >-
       Keeps its back row, and will not step next to a man that could take it.
-    scores:
+    intents:
       capture: "100 + (taken.exists(c, all.piece.exists(q, q.pos == c && q.king)) ? 10 : 0)"
       step: >-
         (hangs(piece, to) ? 1 : 20)

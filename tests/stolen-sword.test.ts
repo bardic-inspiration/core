@@ -88,11 +88,11 @@ const behaviorsDoc = {
   format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'sword', version: '1.0.0' },
   behaviors: {
     // The drivers: each takes its favorite of what is offered, and none can take what is not.
-    idler: { scores: { wait: 1 } },
-    witness: { scores: { testify: 5, wait: 1 } },
-    confronting: { scores: { challenge: 5, wait: 1 } },
-    shadowing: { scores: { follow: 5, wait: 1 } },
-    corrector: { scores: { correct: 5, wait: 1 } },
+    idler: { intents: { wait: 1 } },
+    witness: { intents: { testify: 5, wait: 1 } },
+    confronting: { intents: { challenge: 5, wait: 1 } },
+    shadowing: { intents: { follow: 5, wait: 1 } },
+    corrector: { intents: { correct: 5, wait: 1 } },
   },
 };
 

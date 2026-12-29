@@ -190,7 +190,7 @@ describe('view and scores validation', () => {
     const match = start();
     const decision = match.advance()!;
     const { byName } = compileBehaviors(match.registry, tinyBehaviors({
-      steady: { scores: { bump: 1 } },
+      steady: { intents: { bump: 1 } },
     }));
     const steady = byName.get('steady')!;
     expect(match.scores(steady, 'a', decision.options)).toEqual([1]);

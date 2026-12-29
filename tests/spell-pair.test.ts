@@ -57,7 +57,7 @@ const ruleset = (): any => ({
 
 const behaviors = {
   format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'charm', version: '1.0.0' },
-  behaviors: { caster: { scores: { charm: 5, wait: 1 } } },
+  behaviors: { caster: { intents: { charm: 5, wait: 1 } } },
 };
 
 const registry: Registry = compile({ kit: standardKit, base: ruleset(), extensions: [] });

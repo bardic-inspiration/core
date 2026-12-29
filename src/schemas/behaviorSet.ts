@@ -82,7 +82,6 @@ const behavior = closed({
   extends: $name,
   select,
   intents: named(scored),
-  scores: $exprMap,
   chooseParam: named($exprMap),
   memory,
   priors,

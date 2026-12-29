@@ -34,8 +34,8 @@ type Report = (code: CompileErrorCode, path: string, message: string) => void;
 
 /** How an intent is scored: by one expression, or by terms, each a consideration's weight by its name. */
 type Scored =
-  | { at: 'scores' | 'intents'; source: Expr }
-  | { at: 'intents'; combine?: 'sum' | 'product'; terms: Map<string, Expr> };
+  | { source: Expr }
+  | { combine?: 'sum' | 'product'; terms: Map<string, Expr> };
 
 /** A behavior as written, before it is compiled: what sets merge and `extends` inherits. */
 interface Profile {
@@ -72,7 +72,7 @@ function overlay(base: Profile, over: Profile): Profile {
   for (const [intent, scored] of over.intents) {
     const under = intents.get(intent);
     intents.set(intent, under && 'terms' in under && 'terms' in scored
-      ? { at: 'intents', combine: scored.combine ?? under.combine, terms: new Map([...under.terms, ...scored.terms]) }
+      ? { combine: scored.combine ?? under.combine, terms: new Map([...under.terms, ...scored.terms]) }
       : scored);
   }
   const chooseParam = { ...base.chooseParam };
@@ -90,11 +90,9 @@ function overlay(base: Profile, over: Profile): Profile {
 function profileOf(behavior: BehaviorDoc, path: string, report: Report): Profile {
   const profile: Profile = { ...emptyProfile(), extends: behavior.extends, select: behavior.select, chooseParam: behavior.chooseParam ?? {}, memory: behavior.memory, priors: behavior.priors };
   profile.goals = behavior.goals ?? [];
-  for (const [intent, source] of Object.entries(behavior.scores ?? {})) profile.intents.set(intent, { at: 'scores', source });
   for (const [intent, entry] of Object.entries(behavior.intents ?? {})) {
-    if (profile.intents.has(intent)) report('duplicate', `${path}.intents.${intent}`, `"${intent}" is already scored under \`scores\``);
     if (typeof entry !== 'object') {
-      profile.intents.set(intent, { at: 'intents', source: entry });
+      profile.intents.set(intent, { source: entry });
       continue;
     }
     const terms = new Map<string, Expr>();
@@ -102,7 +100,7 @@ function profileOf(behavior: BehaviorDoc, path: string, report: Report): Profile
       if (terms.has(term.use)) report('duplicate', `${path}.intents.${intent}.terms.${index}.use`, `"${term.use}" is already used by a term of this intent`);
       terms.set(term.use, term.weight);
     });
-    profile.intents.set(intent, { at: 'intents', combine: entry.combine, terms });
+    profile.intents.set(intent, { combine: entry.combine, terms });
   }
   return profile;
 }
@@ -485,7 +483,7 @@ export function compileBehaviors(registry: Registry, sets: unknown | unknown[]):
       ]);
     };
     for (const [intent, scored] of behavior.intents) {
-      const path = `behaviors.${name}.${scored.at}.${intent}`;
+      const path = `behaviors.${name}.intents.${intent}`;
       const vars = scopeOf(intent, path);
       if (!vars) continue;
       if (!('terms' in scored)) {

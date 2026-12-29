@@ -164,7 +164,7 @@ describe('what a score reads of the globals', () => {
 
   it('works out the same scores from the request alone as the engine does', () => {
     const registry = compile();
-    const set = behaviors(registry, { behaviors: { eager: { scores: { lead: 'suit * game.limit', follow: 'game.led + 10', peek: 'game.top.map(p, p.weight).sum()' } } } });
+    const set = behaviors(registry, { behaviors: { eager: { intents: { lead: 'suit * game.limit', follow: 'game.led + 10', peek: 'game.top.map(p, p.weight).sum()' } } } });
     const eager = set.byName.get('eager')!;
     const match = play(registry);
     const scored = (want: number[]) => {
@@ -262,7 +262,7 @@ describe("hold 'em's precedents, aged by a public global", () => {
       format: 5, behaviorSet: { id: 'reader' }, ruleset: { id: 'holdem', version: registry.version },
       precedents: { each: 'r', in: 'recall.acted', actor: 'r.fields.who', intent: 'r.fields.did', age: 'game.hand - r.fields.at' },
       actors: [{ each: 'p', in: 'all.player', key: 'p.id', kind: "'player'" }],
-      behaviors: { reader: { scores: { fold: 1 }, memory: { decay: { kind: 'linear', halfLife: 1 } } } },
+      behaviors: { reader: { intents: { fold: 1 }, memory: { decay: { kind: 'linear', halfLife: 1 } } } },
     });
     const match = new Match(registry, loadShipped(registry, readYaml('rulesets/holdem/scenarios/four-handed.yaml')), 1);
     while (match.advance() && Number(match.state.game.hand) < 3) match.submit(0);

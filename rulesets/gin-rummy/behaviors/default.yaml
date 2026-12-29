@@ -12,7 +12,7 @@ helpers:
 behaviors:
   knocker:
     doc: Takes the pile's card when that lowers its deadwood, throws the card that leaves least deadwood, and knocks as soon as it may.
-    scores:
+    intents:
       take: "takeHelps(reports.hand[0].fields.cards, game.top) ? 50 : 0"
       pass: 10
       draw: 20
@@ -28,7 +28,7 @@ behaviors:
       stand: 1
   hunter:
     doc: Plays for gin. Knocks only with no deadwood left, unless six cards or fewer are left in the stock.
-    scores:
+    intents:
       take: "takeHelps(reports.hand[0].fields.cards, game.top) ? 50 : 0"
       pass: 10
       draw: 20

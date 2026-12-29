@@ -115,7 +115,7 @@ const behavior = (registry: Registry, set: any): BehaviorSpec =>
 const NOSY = {
   helpers: { sharpest: { params: {}, type: 'int', value: 'all.blade.map(b, b.edge).sum()' } },
   behaviors: {
-    one: { scores: { wait: 'all.blade.size()', swing: 'blade.rivals', bow: 'sharpest()', show: "all.blade.exists(b, b.id == 'wolf') ? 1 : 0" } },
+    one: { intents: { wait: 'all.blade.size()', swing: 'blade.rivals', bow: 'sharpest()', show: "all.blade.exists(b, b.id == 'wolf') ? 1 : 0" } },
   },
 };
 

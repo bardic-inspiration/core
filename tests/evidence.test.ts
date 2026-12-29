@@ -139,7 +139,7 @@ describe('what an offer cannot read', () => {
   it('refuses another observer, the random stream, and memory, in scores and goals', () => {
     const behaviors = (scores: Record<string, string>, goals?: any[]) => (form: (source: string) => string) => ({
       format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' }, behaviors: { eager: {
-        scores: Object.fromEntries(Object.entries(scores).map(([intent, source]) => [intent, form(source)])),
+        intents: Object.fromEntries(Object.entries(scores).map(([intent, source]) => [intent, form(source)])),
         ...(goals ? { goals: goals.map((goal) => ({ ...goal, when: form(goal.when) })) } : {}),
       } },
     });
@@ -310,7 +310,7 @@ describe('testimony', () => {
     });
     const behaviors: Behaviors = compileBehaviors(registry, {
       format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'ev', version: '1.0.0' },
-      behaviors: { eager: { scores: { trust: "recall.tip.exists(r, r.key == 'sword') ? 5 : 1" } } },
+      behaviors: { eager: { intents: { trust: "recall.tip.exists(r, r.key == 'sword') ? 5 : 1" } } },
     });
     const scenario = load(registry);
     const options = new Match(registry, scenario, 'one').advance()!.options;

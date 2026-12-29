@@ -212,7 +212,7 @@ describe('what an offer reads of a public kind', () => {
       });
     });
     const read = (on: Registry, name: string): string => refusal(() => compileBehaviors(on, {
-      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores: { step: `piece.${name} ? 1 : 2` } } },
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { intents: { step: `piece.${name} ? 1 : 2` } } },
     }));
     const alone = new Map(names.map((name) => [name, read(registry(), name)]));
     for (const name of names) expect(alone.get(name)).toMatch(new RegExp(`the derived value piece\\.${name} cannot be read: .*the field piece\\.mined is private`));
@@ -292,7 +292,7 @@ describe('aware(e, field)', () => {
 describe('what a score reads of a public kind', () => {
   const behaviors = (registry: Registry, scores: Record<string, string>, goals?: unknown[]): Behaviors =>
     compileBehaviors(registry, {
-      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { scores, ...(goals ? { goals } : {}) } },
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'pk', version: '1.0.0' }, behaviors: { eager: { intents: scores, ...(goals ? { goals } : {}) } },
     });
   const bad = (scores: Record<string, string>, goals?: any[]): string => refusalInEveryForm((form) => behaviors(
     compile(), Object.fromEntries(Object.entries(scores).map(([intent, source]) => [intent, form(source)])), goals?.map((goal) => ({ ...goal, when: form(goal.when) })),

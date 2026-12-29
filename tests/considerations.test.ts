@@ -231,17 +231,21 @@ describe('combining terms', () => {
     expect(scores(behaviors, 'one')[2]).toBe(-3);
   });
 
-  it('keeps `scores` and a scalar `intents` entry as expressions, neither curved nor clamped', () => {
+  it('keeps scalar `intents` entries as expressions, neither curved nor clamped', () => {
     const behaviors = compileBehaviors(registry, set({
-      behaviors: { old: { scores: { wait: 5 } }, scalar: { intents: { wait: '2 + 3', attack: -4 } } },
+      behaviors: { literal: { intents: { wait: 5 } }, scalar: { intents: { wait: '2 + 3', attack: -4 } } },
     }));
-    expect(scores(behaviors, 'old')).toEqual([0, 0, 5]);
+    expect(scores(behaviors, 'literal')).toEqual([0, 0, 5]);
     expect(scores(behaviors, 'scalar')).toEqual([-4, -4, 5]);
   });
 
-  it('refuses an intent scored both by `scores` and by `intents`', () => {
-    expect(refusal({ behaviors: { one: { scores: { wait: 1 }, intents: { wait: 2 } } } }).issues[0].code).toBe('duplicate');
-  });
+  it.each([{ scores: { wait: 1 } }, { scores: { wait: 1 }, intents: { wait: 2 } }])(
+    'refuses `scores` at the key itself in %j', (one) => {
+      expect(refusal({ behaviors: { one } }).issues).toEqual([
+        { code: 'schema', path: 'behaviors.0.behaviors.one.scores', message: 'unknown key "scores"' },
+      ]);
+    },
+  );
 
   it('refuses a term that names no consideration, a repeated `use`, and terms that are empty or absent', () => {
     const one = (entry: unknown) => ({ considerations: { half: flat(0.5) }, behaviors: { one: { intents: { wait: entry } } } });
@@ -310,8 +314,10 @@ describe('considerations and helpers', () => {
       ...parts,
       behaviors: {
         one: {
-          scores: { attack: 'twiceHurt(mark) + double(bold())' },
-          intents: { wait: { terms: [{ use: 'nerve', weight: "hurt('orc') * 4.0" }] } },
+          intents: {
+            attack: 'twiceHurt(mark) + double(bold())',
+            wait: { terms: [{ use: 'nerve', weight: "hurt('orc') * 4.0" }] },
+          },
           goals: [{ name: 'finish', when: "hurt(mark) > 0.5", scale: { attack: 10 } }],
           chooseParam: { wait: { seconds: 'bold() * 2' } },
         },
@@ -432,7 +438,7 @@ describe('profiles that extend one another', () => {
     const behaviors = compiled({
       hunter,
       strict: { extends: 'hunter', intents: { wait: { combine: 'product' } } },
-      blunt: { extends: 'hunter', scores: { wait: 9 } },
+      blunt: { extends: 'hunter', intents: { wait: 9 } },
     });
     expect(scores(behaviors, 'strict')[2]).toBeCloseTo(2 * Math.sqrt(0.125), 12);
     expect(scores(behaviors, 'blunt')[2]).toBe(18);

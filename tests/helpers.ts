@@ -37,7 +37,7 @@ export const tiny = (): any => ({
 });
 
 /** A behavior set for the tiny ruleset. */
-export const tinyBehaviors = (behaviors: Record<string, unknown> = { eager: { scores: { bump: 1 } } }): any => ({
+export const tinyBehaviors = (behaviors: Record<string, unknown> = { eager: { intents: { bump: 1 } } }): any => ({
   format: 5, behaviorSet: { id: 'tiny' }, ruleset: { id: 'tiny', version: '1.0.0' }, behaviors,
 });
 

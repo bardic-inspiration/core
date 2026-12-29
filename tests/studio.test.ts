@@ -18,11 +18,11 @@ const random = () => ({ a: new RandomSeat(), b: new RandomSeat() });
 
 describe('behaviors as their own layer', () => {
   it('is no longer part of a ruleset', () => {
-    expect(refusal(() => compileWith({ ...tiny(), behaviors: { eager: { scores: { bump: 1 } } } }))).toMatch(/unknown key "behaviors"/);
+    expect(refusal(() => compileWith({ ...tiny(), behaviors: { eager: { intents: { bump: 1 } } } }))).toMatch(/unknown key "behaviors"/);
   });
 
   it('compiles a set against a registry, in the scope of the intents it scores', () => {
-    const { byName, sets } = compileBehaviors(registry, tinyBehaviors({ picky: { scores: { bump: '1 + 2' } } }));
+    const { byName, sets } = compileBehaviors(registry, tinyBehaviors({ picky: { intents: { bump: '1 + 2' } } }));
     expect(sets).toEqual(['tiny']);
     const match = new Match(registry, scenario, 1);
     const decision = match.advance()!;
@@ -30,9 +30,9 @@ describe('behaviors as their own layer', () => {
   });
 
   const refusals: [string, (doc: any) => void, RegExp][] = [
-    ['a score for an unknown intent', (d) => { d.behaviors.eager.scores.pass = 1; }, /behaviors\.eager\.scores\.pass: unknown intent "pass"/],
-    ['a score that is not a number', (d) => { d.behaviors.eager.scores.bump = "'high'"; }, /is string, but int or double is needed/],
-    ['a score reading what the intent does not bind', (d) => { d.behaviors.eager.scores.bump = 'weapon.reach'; }, /behaviors\.eager\.scores\.bump/],
+    ['a score for an unknown intent', (d) => { d.behaviors.eager.intents.pass = 1; }, /behaviors\.eager\.intents\.pass: unknown intent "pass"/],
+    ['a score that is not a number', (d) => { d.behaviors.eager.intents.bump = "'high'"; }, /is string, but int or double is needed/],
+    ['a score reading what the intent does not bind', (d) => { d.behaviors.eager.intents.bump = 'weapon.reach'; }, /behaviors\.eager\.intents\.bump/],
     ['a goal that is not a condition', (d) => { d.behaviors.eager.goals = [{ name: 'g', when: '1', scale: { bump: 2 } }]; }, /is int, but bool is needed/],
     ['a set written for another ruleset', (d) => { d.ruleset.id = 'checkers'; }, /written for checkers@1\.0\.0, but the ruleset is tiny@1\.0\.0/],
     ['a set that needs an extension that is not loaded', (d) => { d.extensions = ['homebrew']; }, /needs the extension "homebrew"/],
@@ -46,10 +46,10 @@ describe('behaviors as their own layer', () => {
   });
 
   it('lays a later set over an earlier one', () => {
-    const base = tinyBehaviors({ eager: { scores: { bump: 1 }, goals: [{ name: 'late', when: 'game.turns > 2', scale: { bump: 2 } }] } });
+    const base = tinyBehaviors({ eager: { intents: { bump: 1 }, goals: [{ name: 'late', when: 'game.turns > 2', scale: { bump: 2 } }] } });
     const overlay = tinyBehaviors({
-      eager: { scores: { bump: 5 }, goals: [{ name: 'late', when: 'true', scale: { bump: 10 } }] },
-      lazy: { scores: { bump: -1 } },
+      eager: { intents: { bump: 5 }, goals: [{ name: 'late', when: 'true', scale: { bump: 10 } }] },
+      lazy: { intents: { bump: -1 } },
     });
     const { byName, sets } = compileBehaviors(registry, [base, { ...overlay, behaviorSet: { id: 'variant' } }]);
     expect(sets).toEqual(['tiny', 'variant']);
@@ -85,7 +85,7 @@ describe('behaviors as their own layer', () => {
     const fight = loadScenarioFile(dnd, 'dnd-5e-2024', 'worg-vs-scout');
     const rooted = {
       format: 5, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
-      behaviors: { hunter: { scores: { move: -1000, dash: -1000 } } },
+      behaviors: { hunter: { intents: { move: -1000, dash: -1000 } } },
     };
     const varied = compileBehaviors(dnd, [readYaml('rulesets/dnd-5e-2024/behaviors/default.yaml'), rooted]);
     const moves = (log: GameEvent[]) => log.filter((event) => event.t === 'intent' && event.seat === 'wild' && event.intent === 'move').length;

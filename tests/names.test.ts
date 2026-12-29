@@ -50,7 +50,7 @@ describe('a name every object already has', () => {
       scenario((doc, name) => { doc.seats[name] = {}; }),
       scenario((doc, name) => { doc.entities[0].id = name; }),
       scenario((doc, name) => { doc.end[0].outcome = { [name]: '1' }; }),
-      (name) => compileBehaviors(registry, tinyBehaviors({ [name]: { scores: { bump: 1 } } })),
+      (name) => compileBehaviors(registry, tinyBehaviors({ [name]: { intents: { bump: 1 } } })),
       (name) => loadMap(compileWith(tinyRuleset()), { ...tinyMap(), places: { [name]: { at: [0, 0] } } }),
       (name) => compile({ kit: { format: 5, kit: { id: 'k', version: '1.0.0' }, patterns: { [name]: { params: {}, emits: {} } } }, base: tiny() }),
     ];
