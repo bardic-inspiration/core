@@ -117,8 +117,10 @@ A host call is `{ fn, args, result }` in plain values, such as
 A gate that reads a derived value is shown the calls behind that value. Every
 gate is evaluated, even past the first that fails. A gate that cannot be
 evaluated has `result: 'error'` and the message in `error`. A hidden read in a
-domain gives it size zero and the message in `error`. The legal candidates
-are exactly the decision's options, in order.
+domain gives it size zero and the message in `error`. This includes a read
+in a range's `min`, `max` or `step`. The range then appears in `domains` for
+that binding and the candidate is illegal. The legal candidates are exactly
+the decision's options, in order.
 A binding that names a [catalogue](format.md#catalogues) entry the agent has not
 been told of is left out, and isn't counted in the domain's size. Explaining changes nothing in the match.
 
@@ -160,7 +162,10 @@ Each seat is analyzed under the behavior `options.bind` names for it, else the
 one its scenario names, and a seat with neither is left out. A log does not say
 what drove its seats, so give the same `bind` the match was played with. An
 unknown seat or behavior throws a `CompileError`, and a log the rules no longer
-reproduce throws as [`replay`](#replay-and-forks) does.
+reproduce throws as [`replay`](#replay-and-forks) does. A score worked out
+with a term left out must be finite, both before scaling and after each
+active goal. Otherwise analysis throws `RuleError('invalid-value')` naming the
+intent and the value.
 
 | Field | Holds |
 |---|---|

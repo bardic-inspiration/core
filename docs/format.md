@@ -1877,8 +1877,9 @@ The log gets one `observe` entry, under the cause of the intent or signal it
 ran under, only if this changes `state.experience`. That happens when the agent
 holds no report there (including after a `withdraw`), a field or the subject
 differs, or the delivery changes what the agent recalls or clears a
-[recall edit](#recall). For a type with `recall: false`, only the report
-held matters. To record two identical deliveries as separate events, give
+[recall edit](#recall). Fields compare as canonical JSON, so `0` and `-0`
+are equal even inside a list. For a type with `recall: false`, only the
+report held matters. To record two identical deliveries as separate events, give
 them distinct keys or withdraw the first before the second.
 
 `withdraw: { to, report, key? }` removes the report held at that key. Without
@@ -2460,9 +2461,18 @@ choice; `SeatChoice` is an index and, for a ranged option, its values. `Match.ad
 a player, including a manual UI.
 
 `Match.experience(agentId)` gives the engine a live agent's current
-`{ reports, recall }` without a prompt. An engine that presents transient
-reports consumes the delivery events in order, and sends a recipient only its
-own report values.
+`{ reports, recall }` without a prompt. To present transient reports, an
+engine [applies the log entries in order](api.md#state-and-randomness),
+keeping the state across prompts. For each `observe`, compare the fields
+held at that agent's `(report, key)` before and after the entry as canonical
+JSON. Send only the recipient the report name, key and fields, and only
+when the report is new or its fields changed. Applying a `withdraw` makes
+the next delivery there new again.
+
+Even the number of `observe` entries can disclose a private [rebinding](#recognition).
+A change of subject alone sends nothing. A change to recall alone affects
+only the recall shown to the agent. To signal a deliberate repeat, give
+it a distinct key or withdraw the first report before sending it again.
 
 `Match.explain()`, `Match.explainChoice(behavior)`, unrestricted expression
 evaluation, `view`, `agentView`, state, the log and snapshots stay

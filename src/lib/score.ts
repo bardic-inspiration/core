@@ -36,6 +36,12 @@ export function applyCurve(curve: CurveDoc, x: number, where: string): number {
   return Math.min(1, Math.max(0, y));
 }
 
+/** Check a score before scaling and after each active goal, in analysis as in play. */
+export function finiteScore(value: number, path: string): number {
+  if (!Number.isFinite(value)) throw new RuleError('invalid-value', `${path}: the score must be finite, got ${value}`);
+  return value;
+}
+
 /** `sum` adds `weight * curved`. `product` is the weighted geometric mean, so more terms cost a score nothing. */
 export function combineTerms(combine: 'sum' | 'product', terms: readonly Weighted[], where: string): number {
   for (const { weight } of terms) {

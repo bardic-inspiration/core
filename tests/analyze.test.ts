@@ -109,6 +109,25 @@ describe('dominance and ignored terms', () => {
     expect(found.dominance.map((d) => d.term)).toEqual(['hurt', 'none']);
   });
 
+  it.each([
+    { where: 'adding terms', weights: [-1e308, 1e308, 1e308], factors: [], overflow: 'Infinity' },
+    { where: 'scaling the score', weights: [2, -2], factors: [1e308, 0], overflow: '-Infinity' },
+  ])('refuses overflow while $where after leaving a term out', ({ weights, factors, overflow }) => {
+    const terms = weights.map((weight, i) => ({ use: 'one' + i, weight }));
+    const goals = factors.map((attack, i) => ({ name: 'goal' + i, when: 'true', scale: { attack } }));
+    const scored = compileBehaviors(registry, {
+      ...set({ risk: { intents: { attack: { terms }, wait: '1.0' }, goals } }),
+      considerations: Object.fromEntries(terms.map(({ use }) => [use, considerations.full])),
+    });
+    const bind = { a: 'risk' };
+    // The full score is finite. Removing the first term overflows, before a later zero factor can turn infinity into NaN.
+    const error = expect.objectContaining({
+      code: 'invalid-value', message: expect.stringContaining(`behaviors.risk.intents.attack: the score must be finite, got ${overflow}`),
+    });
+    expect(() => analyzeMatch(registry, scenario, log, scored, { bind })).toThrow(error);
+    expect(() => analyzeMatches(registry, [{ scenario, log }], scored, { bind })).toThrow(error);
+  });
+
   it('counts a tie that removing a term makes or breaks as a flip', () => {
     // `masked` is 0.75 * 1 + 1 * 0.25 = 1, tying `wait`. Without `full`, it is 0.75.
     const tied = compileBehaviors(registry, set({
