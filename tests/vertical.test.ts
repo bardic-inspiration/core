@@ -364,12 +364,11 @@ describe('a match', () => {
     const decision = match.advance()!;
     match.submit(0);
     match.advance();
-    const worn = Object.entries(match.state.ground ?? {});
-    expect(worn).toHaveLength(1);
-    expect(worn[0][0]).toMatch(/^\d+,\d+,\d+$/);
+    const { x, y, z } = match.log.find((event) => event.t === 'ground')!.at;
+    expect(match.state.ground).toEqual({ [`${y},${z}`]: { [x]: { worn: 1 } } });
     expect(decision.seat).toBe('a');
     const map = scenario.mapAt(match.state)!;
-    expect(map.cells.filter((cell) => cell.values.worn === 1)).toHaveLength(1);
+    expect(map.cells.filter((cell) => cell.values.worn === 1)).toEqual([{ x, y, z, values: { solid: false, worn: 1 } }]);
     expect(map.blocksMove).toEqual(scenario.map!.blocksMove);
   });
 

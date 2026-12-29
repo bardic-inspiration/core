@@ -45,12 +45,14 @@ describe('an expression asked of a state edited in place', () => {
   });
 
   it('follows the ground, in a cell play has written and in one it has not', () => {
-    const wall = (at: string, wall: boolean) => (s: any) => { s.ground[at] = { ...s.ground[at], wall }; };
-    const within = (at: string, wall: boolean) => (s: any) => { s.ground[at].wall = wall; };
     for (const source of ['closed(cell(1, 1))', 'cellAt(cell(1, 1)).wall', '!inBounds(cell(1, 1))']) {
-      expect(asked(source, wall('1,1', true), within('1,1', false), (s) => { delete s.ground['1,1']; }), source).toEqual([false, true, false, false]);
+      expect(asked(source,
+        (s) => { s.ground[1] = { 1: { wall: true } }; },
+        (s) => { s.ground[1][1].wall = false; },
+        (s) => { delete s.ground[1]; },
+      ), source).toEqual([false, true, false, false]);
     }
-    expect(asked('cellAt(cell(0, 4)).wall', within('0,4', false))).toEqual([true, false]);
+    expect(asked('cellAt(cell(0, 4)).wall', (s) => { s.ground[4][0].wall = false; })).toEqual([true, false]);
   });
 
   it('follows what an agent recalls', () => {

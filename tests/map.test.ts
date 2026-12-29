@@ -386,8 +386,32 @@ describe('mutable layers', () => {
     const event = match.log.find((entry) => entry.t === 'ground')!;
     expect(event).toMatchObject({ t: 'ground', at: { x: 1, y: 1 }, layer: 'terrain', value: 'wall' });
     expect(match.log[event.cause!]).toMatchObject({ t: 'intent', intent: 'wall' });
-    expect(match.state.ground).toEqual({ '1,1': { terrain: 'wall' } });
+    expect(match.state.ground).toEqual({ 1: { 1: { terrain: 'wall' } } });
     expect(fold(match.log)).toEqual(match.state);
+  });
+
+  it('stores only written rows and columns, and restores them from a snapshot', () => {
+    const on = scenario();
+    const match = new Match(registry, on, 1);
+    match.advance();
+    const wall = (x: number, y: number) => match.author('ref', [{ ground: { at: [x, y], layer: 'terrain', value: 'wall' } }]);
+    wall(2, 1);
+    wall(0, 1);
+    wall(1, 2);
+    const { state } = match;
+    const length = match.log.length;
+    wall(2, 1);
+    expect(match.state).toBe(state);
+    expect(match.log).toHaveLength(length);
+    match.advance();
+    const snapshot = match.snapshot();
+    expect(snapshot.state.ground).toEqual({
+      1: { 0: { terrain: 'wall' }, 2: { terrain: 'wall' } },
+      2: { 1: { terrain: 'wall' } },
+    });
+    const restored = Match.restore(registry, on, snapshot);
+    expect(restored.state.ground).toEqual(snapshot.state.ground);
+    expect(on.mapAt(restored.state)).toEqual(on.mapAt(match.state));
   });
 
   it('leaves the map as it was, and gives the ground of any state', () => {
@@ -449,7 +473,7 @@ describe('mutable layers', () => {
     expect(on.mapAt(again.state)).toEqual(on.mapAt(match.state));
     const second = match.log.filter((entry) => entry.t === 'intent')[1];
     const branch = fork(registry, on, match.log, second.seq);
-    expect(branch.state.ground).toEqual({ '1,1': { terrain: 'wall' } });
+    expect(branch.state.ground).toEqual({ 1: { 1: { terrain: 'wall' } } });
   });
 
   it('lets a referee write a mutable layer, under the same rules', () => {

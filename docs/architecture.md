@@ -284,14 +284,15 @@ Documents are passed to the API parsed, as plain data; core reads no file.
   report updates only the agents the rules tell. A list of an agent's evidence
   is built again only after a write to that evidence that changes it. A list of
   cells is indexed when an expression asks a second time whether it holds one.
-  Held by work-counting tests in [`tests/proportional.test.ts`](../tests/proportional.test.ts)
-  and, for a spell that writes hundreds of cells, in
-  [`tests/dnd-ground-cost.test.ts`](../tests/dnd-ground-cost.test.ts), which
-  counts the garbage too.
-  Three costs do grow: a write to an entity copies all its fields, a prompt
-  works out every intent it offers, and a ground write copies the index of
-  every cell written so far. The last makes the time of a very large area,
-  thousands of cells, rise with the square of its size.
+  [`tests/proportional.test.ts`](../tests/proportional.test.ts) counts work
+  on entities, evidence and lists of cells.
+  A [ground write](host.md#when-play-changes-the-map) copies the index of
+  written rows, the written columns in its row and the layers of one cell.
+  Filling other rows costs that write nothing extra.
+  [`tests/dnd-ground-cost.test.ts`](../tests/dnd-ground-cost.test.ts)
+  measures allocations per write and counts the work of spells that change
+  hundreds of cells. A write to an entity copies all its fields, and a prompt
+  works out every intent it offers.
 - **Cost of a question asked again.** What a ruleset's
   [function](format.md#functions) gave is kept and given again for the same
   arguments. A function that reads only its arguments, the tables, and the map

@@ -10,7 +10,7 @@ const holds = (who: string, ...to: string[]) => to.map((id) => ({ rel: 'holds', 
 const conditions = (match: Match, id = 'a') => value(match, id, 'conditions') as string[];
 const lost = (match: Match, id = 'a') => (value(match, id, 'hpMax') as number) - (fields(match, id).hp as number);
 const effects = (match: Match, id = 'a') => value(match, id, 'effects.map(e, e.id)') as string[];
-const terrain = (match: Match, x: number, y: number, z = 0) => (match.state as any).ground?.[`${x},${y},${z}`]?.terrain;
+const terrain = (match: Match, x: number, y: number, z = 0) => match.state.ground[`${y},${z}`]?.[x]?.terrain;
 /** The referee rules, and every save the rule asks for is rolled. */
 const gm = (match: Match, id: string, intent: string, params: Record<string, unknown> = {}) => {
   rule(match, id, intent, params);
@@ -676,7 +676,7 @@ describe('a trap', () => {
   it('has smooth walls that need a Climb Speed, climbing gear or magic', () => {
     const match = pit('hidden-pit', [4]);
     step(match, 'a', 2, 0, 2);
-    expect((match.state as any).ground['1,0,0'].grip).toBe('none');
+    expect(match.state.ground['0,0'][1].grip).toBe('none');
   });
 
   it('stays shut while Arcane Lock holds its lid', () => {
@@ -722,7 +722,7 @@ describe('a rolling stone', () => {
 
   it('makes its space Difficult Terrain to creatures that move through it', () => {
     const match = stone([10]);
-    expect((match.state as any).ground['4,1,0'].hindering).toBe(true);
+    expect(match.state.ground['1,0'][4].hindering).toBe(true);
     // Five feet on to the lid, then ten into the stone's space.
     step(match, 'a', 3, 2);
     step(match, 'a', 4, 2);
@@ -847,7 +847,7 @@ describe('water and weather', () => {
     const haze = { legend: { '.': {}, f: { obscure: 'heavy' } }, rows: [['.....', '..f..', '.....']], levels: 4 };
     const match = pair([], { space: haze, entities: [zone('wind', {}, 'wind'), zone('fog', { cells: [[2, 1, 0]] }, 'fog')] }, { at: [0, 0] }, { at: [4, 0] });
     act(match, 'a', 'endTurn');
-    expect([match.state.entities.fog.fields.dispersed, (match.state as any).ground['2,1,0'].obscure]).toEqual([true, 'none']);
+    expect([match.state.entities.fog.fields.dispersed, match.state.ground['1,0'][2].obscure]).toEqual([true, 'none']);
   });
 
   it('gives Disadvantage on ranged weapon attacks in strong wind', () => {

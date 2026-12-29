@@ -5,7 +5,7 @@
 import { freeze, produce } from 'immer';
 import { RuleError } from '../compile/program.ts';
 import { FORMAT_VERSION } from '../format.ts';
-import { cellKey } from '../lib/functions.ts';
+import type { Point } from '../lib/functions.ts';
 
 /** A stored value: plain JSON. Entity references are ids, cells are `{ x, y }`. */
 export type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
@@ -93,11 +93,10 @@ export interface State {
   /** Each seat's own random stream, by seat, once that seat has drawn from it. */
   streams: Record<string, number>;
   /**
-   * What play has changed on the map: for each place written, by `"x,y"` (`"x,y,z"` in a vertical space),
-   * the layer values it now holds. The map itself is never changed; the
-   * ground at any moment is the map with this laid over it.
+   * What play has written over the map, by row (`"y"` or `"y,z"`), then column (`"x"`), then layer.
+   * Unwritten rows and cells are absent.
    */
-  ground: Record<string, Record<string, Value>>;
+  ground: Record<string, Record<string, Record<string, Value>>>;
   /** Set once, when a scenario end condition holds or the flow runs out. */
   ended: Record<string, Value> | null;
   /** Each live agent's evidence, by agent id, then report name, then key. */
@@ -191,10 +190,10 @@ export function idsOf({ entities }: State, kind: string): readonly string[] {
 const LARGE = 160;
 
 /** A copy of `map` to change. Its entries are shared, and keep their order. */
-function copyOf<T>(map: Record<string, T>): Record<string, T> {
+function copyOf<T>(map: Record<string, T>, tableFrom = LARGE): Record<string, T> {
   const names = Object.keys(map);
   // Written by assignment, `__proto__` would be no key like any other.
-  if (names.length < LARGE || Object.hasOwn(map, '__proto__')) return { ...map };
+  if (names.length < tableFrom || Object.hasOwn(map, '__proto__')) return { ...map };
   // V8 makes an object a table when a property that is not its last is deleted.
   const copy: Record<string, unknown> = { a: 0, b: 0 };
   delete copy.a;
@@ -232,6 +231,9 @@ function sameValue(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length
     && keys.every((key) => Object.hasOwn(b, key) && sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
+
+/** A row of written cells belongs to one level in a vertical space. */
+export const rowKey = (cell: Point): string => cell.z === undefined ? String(cell.y) : `${cell.y},${cell.z}`;
 
 /** Applies one event. */
 export function apply(state: State, event: Write | Marker): State {
@@ -284,12 +286,17 @@ export function apply(state: State, event: Write | Marker): State {
       return freeze({ ...state, game: withKey(state.game, event.field, freeze(value, true)) }, true);
     }
     case 'ground': {
-      const name = cellKey(event.at);
-      const written = own(state.ground, name);
+      const name = rowKey(event.at);
+      const column = String(event.at.x);
+      const row = own(state.ground, name);
+      const written = own(row, column);
       const value = freeze(event.value, true);
       if (written && holds(written, event.layer, value)) return state;
       const cell = written ? withKey(written, event.layer, value) : Object.freeze({ [event.layer]: value });
-      return Object.freeze({ ...state, ground: withKey(state.ground ?? {}, name, cell) });
+      // Even a few dozen vertical row names can make a field-by-field copy grow quadratically.
+      const ground = copyOf(state.ground ?? {}, 0);
+      ground[name] = withKey(row ?? {}, column, cell);
+      return Object.freeze({ ...state, ground: Object.freeze(ground) });
     }
     case 'observe': {
       const held = heldOf(state, event.agent, event.report);
