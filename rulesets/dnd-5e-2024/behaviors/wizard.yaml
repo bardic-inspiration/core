@@ -1,5 +1,5 @@
 # Scores for the Wizard's intents, laid over the default set.
-format: 4
+format: 5
 behaviorSet: { id: wizard }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

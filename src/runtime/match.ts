@@ -40,7 +40,7 @@ function checkSnapshot(registry: Registry, scenario: Scenario, snapshot: Snapsho
   }
   const log = input.log;
   const first = Array.isArray(log) ? log[0] : undefined;
-  if (first?.t !== 'seed') throw diverged('the snapshot is not a format 4 snapshot: its log does not start with its seed');
+  if (first?.t !== 'seed') throw diverged(`the snapshot is not a format ${FORMAT_VERSION} snapshot: its log does not start with its seed`);
   checkMetadata(registry, scenario, first, 'the snapshot');
   if (input.seed !== first.seed) throw diverged(`the snapshot's seed (${JSON.stringify(input.seed)}) is not its log's (${JSON.stringify(first.seed)})`);
   if (canonicalJson(fold(log!)) !== canonicalJson(input.state)) throw diverged('the snapshot\'s state is not what its log folds to');

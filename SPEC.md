@@ -2,7 +2,7 @@
 
 What core will do and doesn't yet. Each section describes one piece of design in the present tense, as if built, and names the plan that builds it. The PR that builds a section moves it into [`docs/`](docs/README.md) and deletes it here. [Spec-driven development](docs/spec-driven-development.md#what-the-spec-contains) says what each part of a section holds.
 
-Every example is written in format 4. The shared terms and [invariants](docs/architecture.md#invariants) are in the [architecture](docs/architecture.md).
+Every example is written in format 5. The shared terms and [invariants](docs/architecture.md#invariants) are in the [architecture](docs/architecture.md).
 
 | Read | For |
 |---|---|
@@ -12,7 +12,7 @@ Every example is written in format 4. The shared terms and [invariants](docs/arc
 
 ## Point spaces
 
-Plan: none yet. It builds on format 4 and the geometry-only host, and adds to
+Plan: none yet. It builds on format 5 and the geometry-only host, and adds to
 them, so it fits a minor version.
 
 **What.** A space need not have coordinates. With `grid: points` a map is a counted set
@@ -51,7 +51,7 @@ space:
 ```
 
 ```yaml
-format: 4
+format: 5
 map: { id: shelf }
 ruleset: { id: hand, version: 0.1.0 }
 count: 3060

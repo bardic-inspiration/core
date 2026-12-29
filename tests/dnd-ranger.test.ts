@@ -423,7 +423,7 @@ describe('a Ranger being built', () => {
   const spells = [1, 2, 3, 4, 5].flatMap((level) => [1, 2, 3, 4].map((n) => `ranger-${level}-${n}`));
   /** Spells for a Ranger to prepare and Druid cantrips to learn, whatever the ruleset's own content holds. */
   const stock = {
-    format: 4, content: { id: 'ranger-test', version: reg.version }, ...version, extensions: [],
+    format: 5, content: { id: 'ranger-test', version: reg.version }, ...version, extensions: [],
     entries: {
       ...Object.fromEntries(spells.map((id) => [id, { kind: 'spell', fields: { classes: ['ranger'], name: id, level: Number(id.split('-')[1]), form: 'heal', reach: 'touch', die: 4, dice: 1 } }])),
       ...Object.fromEntries(druid.map((id) => [id, { kind: 'spell', fields: { classes: ['druid'], name: id, level: 0, form: 'attack', range: 60, die: 8, dice: 1 } }])),
@@ -435,7 +435,7 @@ describe('a Ranger being built', () => {
   ]);
   const ENTITIES = ['armory', 'ranger-supplies', 'test-spells', 'quiver'].map((id) => ({ id, from: id }));
   const doc = (extra: Record<string, unknown>) => ({
-    format: 4, ...version, seats: { player: {}, referee: { referee: true } },
+    format: 5, ...version, seats: { player: {}, referee: { referee: true } },
     space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 3000 }, entities: ENTITIES, ...extra,
   });
   const creation = (fields: Record<string, unknown>) => loadScenario(reg, doc({

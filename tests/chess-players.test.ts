@@ -13,7 +13,7 @@ const TYPES: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 
 /** These pieces, as `'Ke1'`, upper case white, with a player for each side. */
 const position = (pieces: string, game: Record<string, unknown> = {}, white = 'material', black = 'attacker') =>
   loadScenario(registry, {
-    format: 4, scenario: { id: 'position' }, ruleset: { id: 'chess', version: registry.version },
+    format: 5, scenario: { id: 'position' }, ruleset: { id: 'chess', version: registry.version },
     seats: { white: { behavior: white }, black: { behavior: black } }, game,
     entities: pieces.split(' ').map((word) => ({
       id: word, kind: 'piece',

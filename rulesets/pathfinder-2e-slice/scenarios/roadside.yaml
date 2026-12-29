@@ -6,7 +6,7 @@
 #   fighter: Str +4, Dex +1, Con +2, Wis +0, Cha +0, human, breastplate, longsword, steel shield
 #   cleric:  Str +0, Dex +1, Con +2, Wis +4, Cha +1, human cloistered cleric, no armor, mace;
 #            Electric Arc by the Adapted Cantrip feat
-format: 4
+format: 5
 scenario: { id: roadside, title: Roadside ambush }
 ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 

@@ -37,7 +37,7 @@ describe('behaviors as their own layer', () => {
     ['a set written for another ruleset', (d) => { d.ruleset.id = 'checkers'; }, /written for checkers@1\.0\.0, but the ruleset is tiny@1\.0\.0/],
     ['a set that needs an extension that is not loaded', (d) => { d.extensions = ['homebrew']; }, /needs the extension "homebrew"/],
     ['an unknown key', (d) => { d.behaviors.eager.weights = {}; }, /unknown key "weights"/],
-    ['an unsupported format version', (d) => { d.format = 1; }, /expected format 4, received format 1/],
+    ['an unsupported format version', (d) => { d.format = 1; }, /expected format 5, received format 1/],
   ];
   it.each(refusals)('refuses %s', (_name, breakIt, reason) => {
     const doc = tinyBehaviors();
@@ -84,7 +84,7 @@ describe('behaviors as their own layer', () => {
     const dnd = loadRuleset('dnd-5e-2024');
     const fight = loadScenarioFile(dnd, 'dnd-5e-2024', 'worg-vs-scout');
     const rooted = {
-      format: 4, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
+      format: 5, behaviorSet: { id: 'rooted' }, ruleset: { id: 'dnd-5e-2024', version: '0.22.0' },
       behaviors: { hunter: { scores: { move: -1000, dash: -1000 } } },
     };
     const varied = compileBehaviors(dnd, [readYaml('rulesets/dnd-5e-2024/behaviors/default.yaml'), rooted]);
@@ -475,7 +475,7 @@ describe('replay and forking with a referee', () => {
 
   describe('mid-prompt referee interventions mutating enclosing control flow (#83)', () => {
     const loopRegistry = compileWith({
-      format: 4,
+      format: 5,
       ruleset: { id: 'loop-ref', version: '1.0.0' },
       globals: { turns: { type: 'int', default: 0 } },
       kinds: {
@@ -508,7 +508,7 @@ describe('replay and forking with a referee', () => {
       ],
     });
     const loopScenario = loadScenario(loopRegistry, {
-      format: 4,
+      format: 5,
       scenario: { id: 'one-turn' },
       ruleset: { id: 'loop-ref', version: '1.0.0' },
       seats: { a: {}, ref: { referee: true } },

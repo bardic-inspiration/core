@@ -305,13 +305,13 @@ describe('CompileError issue codes', () => {
 
     const extIssues = expectCompileError(() => compile({
       base: tiny(),
-      extensions: [{ format: 4, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: true }],
+      extensions: [{ format: 5, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'tiny', version: '1.0.0' }, mystery: true }],
     }), 'schema');
     expect(extIssues.some((i) => i.code === 'schema' && i.message.includes('mystery'))).toBe(true);
 
     const kitIssues = expectCompileError(() => compile({
       base: tiny(),
-      kit: { format: 4, kit: { id: 'k', version: '1.0.0' }, patterns: {}, bogus: true },
+      kit: { format: 5, kit: { id: 'k', version: '1.0.0' }, patterns: {}, bogus: true },
     }), 'schema');
     expect(kitIssues.some((i) => i.code === 'schema' && i.message.includes('bogus'))).toBe(true);
 
@@ -320,7 +320,7 @@ describe('CompileError issue codes', () => {
     expect(behIssues.some((i) => i.code === 'schema' && i.message.includes('stray'))).toBe(true);
 
     const mapIssues = expectCompileError(() => loadMap(registry, {
-      format: 4, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2, surprise: true,
+      format: 5, map: { id: 'm' }, ruleset: { id: 'tiny', version: '1.0.0' }, width: 2, height: 2, surprise: true,
     }), 'schema');
     expect(mapIssues.some((i) => i.code === 'schema' && i.message.includes('surprise'))).toBe(true);
 
@@ -358,7 +358,7 @@ describe('CompileError issue codes', () => {
     expectCompileError(() => compileBehaviors(registry, { ...tinyBehaviors(), extensions: ['missing-ext'] }), 'version');
     expectCompileError(() => compile({
       base: tiny(),
-      extensions: [{ format: 4, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'other', version: '1.0.0' } }],
+      extensions: [{ format: 5, extension: { id: 'e', version: '1.0.0' }, extends: { id: 'other', version: '1.0.0' } }],
     }), 'version');
   });
 
@@ -422,7 +422,7 @@ describe('CompileError issue codes', () => {
 
   it('uses closed when an extension changes a path the base keeps closed', () => {
     const ext = {
-      format: 4,
+      format: 5,
       extension: { id: 'sneaky', version: '1.0.0' },
       extends: { id: 'tiny', version: '1.0.0' },
       globals: { bonus: { type: 'int', default: 1 } },

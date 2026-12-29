@@ -1,6 +1,6 @@
 # A ravine 15 feet deep cuts the ground in two, crossed by a bridge 10 feet wide. Crags 10 feet high stand on the far
 # side. 15 by 9 squares of 5 feet.
-format: 4
+format: 5
 map: { id: ravine-bridge, title: The ravine bridge }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 levels: 8

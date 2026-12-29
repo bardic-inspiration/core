@@ -32,7 +32,7 @@ interface One {
 /** A match of content creatures, in which the first takes its turn first. `rolls` follow Initiative. */
 function battle(who: One[], { rolls = [] as number[], space = { width: 20, height: 9, levels: 5 } as Record<string, unknown>, entities = [] as unknown[], links = [] as unknown[], initiative = undefined as number[] | undefined, decisions = 300 } = {}): Match {
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'test' }, ruleset: { id: registry.id, version: registry.version },
+    format: 5, scenario: { id: 'test' }, ruleset: { id: registry.id, version: registry.version },
     seats: { ...Object.fromEntries([...who, ...(entities as { fields?: { seat?: string } }[]).filter((e) => e.fields?.seat).map((e) => ({ id: e.fields!.seat! }))].map((one) => [one.id, {}])), referee: { referee: true } },
     ...('rows' in space ? { map: 'drawn' } : { space }),
     entities: [
@@ -45,7 +45,7 @@ function battle(who: One[], { rolls = [] as number[], space = { width: 20, heigh
     links,
     end: [{ when: 'false', outcome: { result: "'win'" } }],
     limits: { maxDecisions: decisions },
-  } as never, 'rows' in space ? { maps: { drawn: { format: 4, map: { id: 'drawn' }, ruleset: { id: registry.id, version: registry.version }, ...space } as never } } : {});
+  } as never, 'rows' in space ? { maps: { drawn: { format: 5, map: { id: 'drawn' }, ruleset: { id: registry.id, version: registry.version }, ...space } as never } } : {});
   const match = new Match(registry, scenario, 1, { rolls: [...(initiative ?? who.map((_, i) => (i === 0 ? 20 : 1))), ...rolls] });
   match.advance();
   return match;

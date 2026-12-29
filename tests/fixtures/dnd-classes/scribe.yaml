@@ -1,5 +1,5 @@
 # A test class: a full caster with a spellbook, a d6 Hit Die, and a cantrip it may change after a Long Rest.
-format: 4
+format: 5
 module: { id: scribe, title: Scribe }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters]

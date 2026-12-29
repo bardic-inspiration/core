@@ -1,6 +1,6 @@
 # A Barbarian, a Cleric, a Rogue and a Wizard of level 5 break into a crypt where three Vampire Spawn lie, among a Mummy, a Ghast
 # and a Zombie, with two Skeletons on watch on a gallery above, bows drawn: maps/sunken-crypt.yaml.
-format: 4
+format: 5
 scenario: { id: sunken-crypt, title: The sunken crypt }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

@@ -36,7 +36,7 @@ export const validators: Record<DocumentType, Validator> = {
   entityExport: entityExport as Validator,
 };
 
-/** Whether an unknown key is one that format 3 had and format 4 retires. */
+/** Whether an unknown key is one retired from format 3. */
 const retired = (error: ValidationError): boolean => {
   switch (error.params.additionalProperty) {
     case 'checkpoint': return /\/(flow|effects|do|then|else|ifNone)\/\d+$/.test(error.instancePath);

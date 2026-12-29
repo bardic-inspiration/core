@@ -23,7 +23,7 @@ import { captureDecision, firstDifference, type CapturedDecision } from './exper
  * route in it, which only a control offers. `leave` gives the familiar to seat `b`.
  */
 const watching = (leaky = false): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'familiar', version: '1.0.0' },
   kinds: {
     seer: { agent: { seat: 'owner' }, fields: { owner: 'seat' } },
@@ -49,7 +49,7 @@ const watching = (leaky = false): any => ({
 });
 
 const behaviorsDoc = {
-  format: 4, behaviorSet: { id: 'default' }, ruleset: { id: 'familiar', version: '1.0.0' },
+  format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'familiar', version: '1.0.0' },
   behaviors: { idle: { scores: { wait: 1 } }, tell: { scores: { warn: 5, wait: 1 } }, go: { scores: { leave: 5, wait: 1 } } },
 };
 
@@ -61,7 +61,7 @@ const setup = (leaky = false) => {
 type Plan = Record<string, string>;
 /** A trap on `route`, or none. */
 const scenarioFor = (registry: Registry, route?: string) => loadScenario(registry, {
-  format: 4, scenario: { id: 'patrol' }, ruleset: { id: 'familiar', version: '1.0.0' },
+  format: 5, scenario: { id: 'patrol' }, ruleset: { id: 'familiar', version: '1.0.0' },
   seats: { a: {}, b: {} },
   entities: [
     { id: 'wizard', kind: 'seer', fields: { owner: 'a' } },
@@ -200,7 +200,7 @@ describe('a change of control', () => {
  * down, the scout is, or the fourth round is over.
  */
 const skirmish = (): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'skirmish', version: '1.0.0' },
   globals: { round: { type: 'int', default: 0 } },
   kinds: {
@@ -225,7 +225,7 @@ const skirmish = (): any => ({
 });
 
 const skirmishBehaviors = {
-  format: 4, behaviorSet: { id: 'default' }, ruleset: { id: 'skirmish', version: '1.0.0' },
+  format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'skirmish', version: '1.0.0' },
   behaviors: {
     // The cautious scout puts cover first and leaves it for nothing. The aggressive one shoots whenever it can.
     cautious: { scores: { takeCover: 4, shoot: 2, wait: 1, stepOut: 0 } },
@@ -237,7 +237,7 @@ describe('driver substitution', () => {
   const registry: Registry = compile({ kit: standardKit, base: skirmish(), extensions: [] });
   const set = compileBehaviors(registry, [skirmishBehaviors as never]);
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'ridge' }, ruleset: { id: 'skirmish', version: '1.0.0' },
+    format: 5, scenario: { id: 'ridge' }, ruleset: { id: 'skirmish', version: '1.0.0' },
     seats: { me: {} },
     entities: [{ id: 'scout', kind: 'scout', fields: { owner: 'me' } }, { id: 'enemy', kind: 'enemy', fields: {} }],
     end: [

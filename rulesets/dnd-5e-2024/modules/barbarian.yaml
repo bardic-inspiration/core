@@ -2,7 +2,7 @@
 #
 # Rage and Reckless Attack are effects on the Barbarian, so what ends an effect ends them, and extending a Rage carries its
 # effect on a turn. Everything else is a source of a composed value or a reaction to a shared signal.
-format: 4
+format: 5
 module: { id: barbarian, title: Barbarian }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, characters]

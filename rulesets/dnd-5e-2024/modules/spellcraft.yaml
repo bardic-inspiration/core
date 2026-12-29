@@ -1,6 +1,6 @@
 # Rules that several spells share about what a lasting spell does after it is cast: saves repeated, damage that comes
 # later, a Magic action to use it again or change its choice, what ends it, and what makes it permanent.
-format: 4
+format: 5
 module: { id: spellcraft, title: Spells that go on }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones]

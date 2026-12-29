@@ -1,6 +1,6 @@
 # Two hunters. Each fleet is a cruiser (three squares) and two patrol boats (two), hidden
 # from the other player. The scenario is where the secret is placed.
-format: 4
+format: 5
 scenario: { id: harbor, title: Harbor }
 ruleset: { id: battleship, version: 0.3.0 }
 

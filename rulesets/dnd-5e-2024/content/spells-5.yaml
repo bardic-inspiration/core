@@ -1,5 +1,5 @@
 # Spells from Shocking Grasp to Zone of Truth that have rules of their own (SRD 5.2.1).
-format: 4
+format: 5
 content: { id: spells-5, version: 0.1.0, title: "Spells, Shocking Grasp to Zone of Truth" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

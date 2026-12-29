@@ -15,7 +15,7 @@ import {
 function kitchenSinkRuleset() {
   return compile({
     base: {
-      format: 4,
+      format: 5,
       ruleset: { id: 'coverage-test', version: '1.0.0' },
       globals: {
         step: { type: 'int', default: 0 },
@@ -123,7 +123,7 @@ function makeScenario(
   globals?: Record<string, unknown>,
 ) {
   return loadScenario(registry, {
-    format: 4,
+    format: 5,
     scenario: { id: 'test' },
     ruleset: { id: 'coverage-test', version: '1.0.0' },
     seats: { player: {}, ref: { referee: true } },
@@ -310,7 +310,7 @@ describe('createCoverage', () => {
   it('does not double-count active while or each frames across Match.restore', () => {
     const registry = compile({
       base: {
-        format: 4,
+        format: 5,
         ruleset: { id: 'cov-restore', version: '1.0.0' },
         globals: { n: { type: 'int', default: 0 } },
         kinds: { actor: { agent: { seat: 's' }, fields: { s: 'seat' } } },
@@ -330,7 +330,7 @@ describe('createCoverage', () => {
       },
     });
     const scenario = loadScenario(registry, {
-      format: 4,
+      format: 5,
       scenario: { id: 's' },
       ruleset: { id: 'cov-restore', version: '1.0.0' },
       seats: { a: {} },

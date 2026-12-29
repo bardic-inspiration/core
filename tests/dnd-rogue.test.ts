@@ -453,7 +453,7 @@ describe('what a Rogue starts with', () => {
   const reg = classRegistry(['rogue']);
   const library = loadContent(reg, ['characters', 'weapons', 'armor', 'armory', 'gear', 'rogue'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
   const scene = loadScenario(reg, {
-    format: 4, scenario: { id: 'kit' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+    format: 5, scenario: { id: 'kit' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
     space: { width: 4, height: 4, levels: 2 }, build: true, end: [], limits: { maxDecisions: 2000 },
     entities: [{ id: 'armory', from: 'armory' }, { id: 'kit', from: 'rogue-kit' },
       { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } }],

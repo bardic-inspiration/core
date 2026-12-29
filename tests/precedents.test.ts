@@ -20,7 +20,7 @@ type Told = [index: number, who: string, did: string, at: number];
  * the one clock here.
  */
 const ruleset = (told: readonly Told[], now: number, slots?: number) => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'watch', version: '1.0.0' },
   seats: ['a'],
   uses: [{ pattern: 'witness', with: { kind: 'scout', report: 'acted', intent: 'deed', ...(slots ? { slots } : {}) } }],
@@ -50,11 +50,11 @@ const compiled = (told: readonly Told[] = [], now = 10, slots?: number): Registr
 const reading = { each: 'r', in: 'recall.acted', actor: 'r.fields.who', intent: 'r.fields.did', age: 'reports.clock[0].fields.now - r.fields.at' };
 
 const set = (parts: Record<string, unknown> = {}, id = 'default') => ({
-  format: 4, behaviorSet: { id }, ruleset: { id: 'watch', version: '1.0.0' }, precedents: reading, behaviors: { one: {} }, ...parts,
+  format: 5, behaviorSet: { id }, ruleset: { id: 'watch', version: '1.0.0' }, precedents: reading, behaviors: { one: {} }, ...parts,
 });
 
 const scenario = (registry: Registry) => loadScenario(registry, {
-  format: 4, scenario: { id: 's' }, ruleset: { id: 'watch', version: '1.0.0' }, seats: { a: {} },
+  format: 5, scenario: { id: 's' }, ruleset: { id: 'watch', version: '1.0.0' }, seats: { a: {} },
   entities: [{ id: 's1', kind: 'scout', fields: { owner: 'a' } }, { id: 's2', kind: 'scout', fields: { owner: 'a' } }],
 });
 

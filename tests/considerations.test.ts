@@ -11,7 +11,7 @@ import { chooseRequestValues, scoreRequest } from '../src/runtime/request.ts';
 
 /** A scout picks a mark among the contacts it has been told of. `trap` and `ledger` are private. */
 const ruleset = () => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'hunt', version: '1.0.0' },
   seats: ['a'],
   globals: { trap: { type: 'int', default: 1, visible: false } },
@@ -46,12 +46,12 @@ const ruleset = () => ({
 const registry: Registry = compile({ base: ruleset() });
 
 const set = (parts: Record<string, unknown>) => ({
-  format: 4, behaviorSet: { id: 'default' }, ruleset: { id: 'hunt', version: '1.0.0' }, behaviors: {}, ...parts,
+  format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'hunt', version: '1.0.0' }, behaviors: {}, ...parts,
 });
 
 const match = (): Match => {
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 's' }, ruleset: { id: 'hunt', version: '1.0.0' }, seats: { a: {} },
+    format: 5, scenario: { id: 's' }, ruleset: { id: 'hunt', version: '1.0.0' }, seats: { a: {} },
     entities: [{ id: 's1', kind: 'scout', fields: { owner: 'a' } }],
   });
   const playing = new Match(registry, scenario, 1);

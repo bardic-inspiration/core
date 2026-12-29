@@ -2,7 +2,7 @@
 # resists fire, and wants to close to 60 feet, where it can hold and counter.
 # Each has a turn's worth of choices that the other can answer: a spell can
 # be countered, a hit warded off, and concentration broken.
-format: 4
+format: 5
 scenario: { id: mage-duel, title: Mage duel }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

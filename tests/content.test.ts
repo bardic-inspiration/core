@@ -8,7 +8,7 @@ import { loadProject, readProject } from '../src/node.ts';
 import { loadEveryContent } from '../scripts/check.ts';
 
 const base = (extra: Record<string, unknown> = {}) => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'lib', version: '1.0.0' },
   seats: ['wild'],
   kinds: {
@@ -42,7 +42,7 @@ const base = (extra: Record<string, unknown> = {}) => ({
 const registryOf = (extra: Record<string, unknown> = {}) => compile({ base: base(extra) });
 
 const doc = (entries: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
-  format: 4, content: { id: 'monsters', version: '0.1.0' }, ruleset: { id: 'lib', version: '1.0.0' }, extensions: [], entries, ...extra,
+  format: 5, content: { id: 'monsters', version: '0.1.0' }, ruleset: { id: 'lib', version: '1.0.0' }, extensions: [], entries, ...extra,
 });
 
 const bite = { kind: 'attack', fields: { name: 'Bite' } };
@@ -109,7 +109,7 @@ describe('a shared kind', () => {
   it('is not written or destroyed by a referee', () => {
     const registry = registryOf();
     const scenario = loadScenario(registry, {
-      format: 4, scenario: { id: 's' }, ruleset: { id: 'lib', version: '1.0.0' }, seats: { wild: { referee: true } },
+      format: 5, scenario: { id: 's' }, ruleset: { id: 'lib', version: '1.0.0' }, seats: { wild: { referee: true } },
       entities: [{ id: 'b', kind: 'attack', fields: { name: 'Bite' } }],
     });
     const match = new Match(registry, scenario, 1);
@@ -121,7 +121,7 @@ describe('a shared kind', () => {
   it('is not linked from, unlinked from, or created by a referee, who may link to it (INV-2)', () => {
     const registry = registryOf();
     const scenario = loadScenario(registry, {
-      format: 4, scenario: { id: 's' }, ruleset: { id: 'lib', version: '1.0.0' }, seats: { wild: { referee: true } },
+      format: 5, scenario: { id: 's' }, ruleset: { id: 'lib', version: '1.0.0' }, seats: { wild: { referee: true } },
       entities: [
         { id: 'b', kind: 'attack', fields: { name: 'Bite' } }, { id: 's', kind: 'statBlock', fields: { name: 'Worg', ac: 13 } },
         { id: 'c', kind: 'creature', fields: { seat: 'wild', name: 'Worg', pos: [0, 0] } },
@@ -221,7 +221,7 @@ describe('content on disk', () => {
   mkdirSync(join(dir, 'content'));
   mkdirSync(join(dir, 'extensions'));
   write('ruleset.yaml', base());
-  write('extensions/more.yaml', { format: 4, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'lib', version: '1.0.0' } });
+  write('extensions/more.yaml', { format: 5, extension: { id: 'more', version: '1.0.0' }, extends: { id: 'lib', version: '1.0.0' } });
   write('content/core.yaml', doc({ worgBite: bite }));
   write('content/more.yaml', doc({ claw: bite }, { extensions: ['more'] }));
 

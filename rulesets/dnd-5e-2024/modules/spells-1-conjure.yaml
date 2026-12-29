@@ -1,6 +1,6 @@
 # The spells from Acid Arrow to Create Food and Water that conjure or animate something: spirits that strike from where
 # they are, a great hand, and objects that get up and fight.
-format: 4
+format: 5
 module: { id: spells-1-conjure, title: "Spells to Create Food and Water, conjured things" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-rules, spellcraft, summons, gear, spells-1, spells-1-areas]

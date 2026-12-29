@@ -124,7 +124,7 @@ do not.
 
 ## Vertical space
 
-A ruleset in format 4 may declare a [vertical
+A ruleset in format 5 may declare a [vertical
 space](format.md#vertical-space). Everything above holds for it with a third
 coordinate, and nothing changes for a flat space.
 

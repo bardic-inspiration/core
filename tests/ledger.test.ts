@@ -23,7 +23,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const unit = { id: 'core.a', chapter: 'Playing the Game', mode: 'combat', module: 'core', status: 'referee' };
 const faultsOf = (...units: Record<string, unknown>[]) =>
-  checkLedger({ format: 4, ruleset: { id: 'dnd-5e-2024' }, planned: ['bard'], units } as unknown as Ledger, { modules: ['core'], root });
+  checkLedger({ format: 5, ruleset: { id: 'dnd-5e-2024' }, planned: ['bard'], units } as unknown as Ledger, { modules: ['core'], root });
 const modelled = (tests: unknown) => ({ ...unit, status: 'modelled', tests });
 
 describe('the ledger check', () => {

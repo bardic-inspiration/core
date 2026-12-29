@@ -29,7 +29,7 @@ describe('Work in proportion to change', () => {
     const initMap = Object.fromEntries(keys.map((k, i) => [k, i]));
 
     const ruleset: RulesetDoc = {
-      format: 4,
+      format: 5,
       ruleset: { id: 'prop-globals', version: '1.0.0' },
       globals: {
         scores: { type: 'map<string, int>', default: initMap },
@@ -56,7 +56,7 @@ describe('Work in proportion to change', () => {
     };
 
     const scenario: ScenarioDoc = {
-      format: 4,
+      format: 5,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-globals', version: '1.0.0' },
       seats: { p1: {} },
@@ -90,7 +90,7 @@ describe('Work in proportion to change', () => {
 
   it('derived values: carries unaffected cached entries across writes and recomputes only affected ones', () => {
     const ruleset: RulesetDoc = {
-      format: 4,
+      format: 5,
       ruleset: { id: 'prop-derived', version: '1.0.0' },
       globals: {
         total: { type: 'int', default: 0 },
@@ -125,7 +125,7 @@ describe('Work in proportion to change', () => {
     };
 
     const scenario: ScenarioDoc = {
-      format: 4,
+      format: 5,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-derived', version: '1.0.0' },
       seats: { p1: {} },
@@ -161,7 +161,7 @@ describe('Work in proportion to change', () => {
 
   it('end conditions: re-evaluates only end conditions whose read dependencies changed', () => {
     const ruleset: RulesetDoc = {
-      format: 4,
+      format: 5,
       ruleset: { id: 'prop-end', version: '1.0.0' },
       globals: {
         flagA: { type: 'bool', default: false },
@@ -191,7 +191,7 @@ describe('Work in proportion to change', () => {
     };
 
     const scenario: ScenarioDoc = {
-      format: 4,
+      format: 5,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-end', version: '1.0.0' },
       seats: { p1: {} },
@@ -228,7 +228,7 @@ describe('Work in proportion to change', () => {
 
   it('kind checks: at settlement, evaluates only checks of created or affected entities', () => {
     const ruleset: RulesetDoc = {
-      format: 4,
+      format: 5,
       ruleset: { id: 'prop-checks', version: '1.0.0' },
       kinds: {
         unit: {
@@ -257,7 +257,7 @@ describe('Work in proportion to change', () => {
     };
 
     const scenario: ScenarioDoc = {
-      format: 4,
+      format: 5,
       scenario: { id: 's1' },
       ruleset: { id: 'prop-checks', version: '1.0.0' },
       seats: { p1: {} },
@@ -290,7 +290,7 @@ describe('Work in proportion to change', () => {
 
   it('evidence: a list is built once for an agent and its evidence, and a write to that evidence is seen by the next read', () => {
     const base = {
-      format: 4,
+      format: 5,
       ruleset: { id: 'prop-evidence', version: '1.0.0' },
       globals: { ticks: { type: 'int', default: 0 } },
       kinds: { unit: { agent: { seat: 'seat' }, fields: { seat: { type: 'seat' } } } },
@@ -302,7 +302,7 @@ describe('Work in proportion to change', () => {
     } as unknown as RulesetDoc;
     const registry = compile({ base });
     const loaded = loadScenario(registry, {
-      format: 4, scenario: { id: 's1' }, ruleset: { id: 'prop-evidence', version: '1.0.0' }, seats: { p1: {} },
+      format: 5, scenario: { id: 's1' }, ruleset: { id: 'prop-evidence', version: '1.0.0' }, seats: { p1: {} },
       entities: ['u1', 'u2'].map((id) => ({ id, kind: 'unit', fields: { seat: 'p1' } })),
     } as ScenarioDoc);
     const match = new Match(registry, loaded, 1);
@@ -336,7 +336,7 @@ describe('Work in proportion to change', () => {
   it('a list of cells: asked of cell after cell whether it holds each, it is gone through once, and read from the state once', () => {
     const registry = compile({
       base: {
-        format: 4,
+        format: 5,
         ruleset: { id: 'prop-cells', version: '1.0.0' },
         space: { grid: 'square' },
         kinds: { area: { agent: { seat: 'seat' }, fields: { seat: { type: 'seat' }, cells: { type: 'list<cell>', default: [] }, n: { type: 'int', default: 0 } } } },
@@ -346,7 +346,7 @@ describe('Work in proportion to change', () => {
     } as never);
     const cells = Array.from({ length: 400 }, (_, i) => [i % 20, Math.floor(i / 20)]);
     const scenario = loadScenario(registry, {
-      format: 4, scenario: { id: 's' }, ruleset: { id: 'prop-cells', version: '1.0.0' }, seats: { p1: {} }, space: { width: 20, height: 20 },
+      format: 5, scenario: { id: 's' }, ruleset: { id: 'prop-cells', version: '1.0.0' }, seats: { p1: {} }, space: { width: 20, height: 20 },
       entities: [{ id: 'a', kind: 'area', fields: { seat: 'p1', cells } }],
     } as never);
     const match = new Match(registry, scenario, 1);

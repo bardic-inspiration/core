@@ -1,5 +1,5 @@
 # The blank a new character is made from: a scenario that builds places it, and the build gives it everything else.
-format: 4
+format: 5
 content: { id: characters, version: 0.22.0, title: Characters }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 extensions: []

@@ -664,7 +664,7 @@ describe('what an unseen enemy carries', () => {
   /** A Guard, with the first turn, against `foe`, both as the content has them. */
   const guard = (foe: string): Match => {
     const match = new Match(registry, loadScenario(registry, {
-      format: 4, scenario: { id: 'met' }, ruleset: { id: registry.id, version: registry.version }, seats: { b: {}, a: {} },
+      format: 5, scenario: { id: 'met' }, ruleset: { id: registry.id, version: registry.version }, seats: { b: {}, a: {} },
       space: { width: 20, height: 5, levels: 4 },
       entities: [
         { id: 'b', from: 'guard', fields: { seat: 'b', side: 'blue', pos: [1, 2, 0] } },

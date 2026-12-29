@@ -1,6 +1,6 @@
 # A test class for what drives a creature off, as a Cleric's Turn Undead does: Undead that fail a save are Frightened and
 # Incapacitated, and run, until they take damage or its owner is Incapacitated or dies.
-format: 4
+format: 5
 module: { id: censer, title: Censer }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear, spell-move, characters]

@@ -1,6 +1,6 @@
 # A pass between boulders, with patches of scrub. 26 by 14 squares of 5 feet.
 # The first row is y = 0, and the first symbol of a row is x = 0.
-format: 4
+format: 5
 map: { id: rocky-pass, title: Rocky pass }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 levels: 4

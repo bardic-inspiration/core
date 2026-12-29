@@ -16,7 +16,7 @@ const act = (match: Match, seat: string, intent: string, params: Record<string, 
 /** A wolf and a goblin four squares apart, the wolf first. */
 function beasts(rolls: number[] = []): Match {
   const scenario = loadScenario(registry, {
-    format: 4, scenario: { id: 'unreached' }, ruleset: { id: registry.id, version: registry.version },
+    format: 5, scenario: { id: 'unreached' }, ruleset: { id: registry.id, version: registry.version },
     seats: { a: {}, b: {}, referee: { referee: true } }, space: { width: 12, height: 5, levels: 2 },
     entities: [
       { id: 'a', from: 'wolf', fields: { seat: 'a', side: 'a', pos: [1, 2, 0] } },

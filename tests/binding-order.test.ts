@@ -66,7 +66,7 @@ describe('a parameter', () => {
       doc.flow.unshift({ observe: { to: 'all.token[0]', report: 'sight', key: "'you'", subject: 'all.token[1]', with: { color: 'all.token[1].color' } } });
     }));
     const match = new Match(registry, loadScenario(registry, {
-      format: 4, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: { a: {} },
+      format: 5, scenario: { id: 's' }, ruleset: { id: 'tiny', version: '1.0.0' }, seats: { a: {} },
       entities: [1, 2].map((n) => ({ id: `t${n}`, kind: 'token', fields: { owner: 'a', color: 'red' } })),
       end: [{ when: 'false', outcome: { result: "'never'" } }],
     }), 'seed');

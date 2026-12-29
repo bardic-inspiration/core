@@ -1,7 +1,7 @@
 # Spells that handle objects, remains, doors and what can be found, from Gate to Meld into Stone (SRD 5.2): Gentle
 # Repose, Glibness, Identify, Instant Summons, Knock, Light on an object, Locate Creature and Object, Mage Hand and
 # Magnificent Mansion.
-format: 4
+format: 5
 module: { id: spells-3-objects, title: "Objects and finding, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, gear, spell-rules, spellcraft, revival, spells-3, spells-3-wards, trade]

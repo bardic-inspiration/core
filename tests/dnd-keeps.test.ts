@@ -15,7 +15,7 @@ const NAME = 'dnd-5e-2024';
 const reg = classRegistry(['veteran', 'cutpurse', 'censer']);
 const library = loadContent(reg, ['characters', 'weapons', 'armor', 'armory'].map((name) => readYaml(`rulesets/${NAME}/content/${name}.yaml`)));
 const scene = (id: string, extra: Record<string, unknown>) => ({
-  format: 4, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, ...extra,
 });
 const blank = { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0] } };
@@ -217,7 +217,7 @@ describe('a form a class takes', () => {
   const bear = { ...wolf, id: 'bear', fields: { ...wolf.fields, name: 'Bear', size: 'large', skills: [], expertise: [], canWear: ['armor', 'cloak'] } };
   const gear = [{ from: 'leather' }, item('cloak', { slot: 'cloak', acBonus: 1 }), item('boots', { slot: 'footwear', acBonus: 2 })];
   const shapes = classRegistry(['veteran'], [{
-    format: 4, module: { id: 'shaper', title: 'Shaper' }, requires: ['core', 'equipment'],
+    format: 5, module: { id: 'shaper', title: 'Shaper' }, requires: ['core', 'equipment'],
     intents: {
       turnInto: {
         actor: 'creature', params: { form: { type: 'string', in: "['']" } },

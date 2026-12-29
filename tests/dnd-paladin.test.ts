@@ -531,7 +531,7 @@ const reg = classRegistry(['paladin']);
 const documents = Object.values(readProject('rulesets/dnd-5e-2024').content) as Record<string, any>[];
 const ids = (kind: string) => documents.flatMap((doc) => Object.entries(doc.entries ?? {}).filter(([, one]) => (one as any).kind === kind).map(([id]) => id));
 const catalogue = {
-  format: 4, content: { id: 'paladin-tests', version: reg.version, title: 'Paladin tests' }, ruleset: { id: reg.id, version: reg.version }, extensions: [],
+  format: 5, content: { id: 'paladin-tests', version: reg.version, title: 'Paladin tests' }, ruleset: { id: reg.id, version: reg.version }, extensions: [],
   entries: {
     everything: {
       kind: 'catalogue', fields: { name: 'Everything' },
@@ -545,7 +545,7 @@ const catalogue = {
 const library = loadContent(reg, [...documents, catalogue]);
 const stock = [{ id: 'all', from: 'everything' }];
 const scene = (id: string, more: Record<string, unknown>) => ({
-  format: 4, scenario: { id }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, ...more,
 });
 /** Builds a Paladin of a level: the class whenever asked, the `first` picks as they are offered, and whatever else at random. */

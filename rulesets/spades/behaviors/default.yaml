@@ -1,7 +1,7 @@
 # Two ways to play Spades. A score reads what a seat is told: its own cards,
 # the tricks it recalls, and the public bids, tricks, scores and cards on the
 # table.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: spades, version: 0.2.0 }
 

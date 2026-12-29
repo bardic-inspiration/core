@@ -3,7 +3,7 @@
 # cell thick. A solid one is `leaves: rock`, one of force `barrier`, an opaque one `shroud: heavy`, and one of thorns
 # `leaves: difficult`. A wall with Hit Points is an object for every 10 feet of it. Force is Invisible: a creature is
 # told of the cells of it that it raised, sees or has met, by `force`, and what it does not know is settled as it acts.
-format: 4
+format: 5
 module: { id: walls, title: Walls and barriers }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones]

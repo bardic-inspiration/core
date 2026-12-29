@@ -1,6 +1,6 @@
 # The standard opening: twenty men a side, white to move. The end conditions
 # live here: a player who cannot move loses, and the rest are draws.
-format: 4
+format: 5
 scenario: { id: standard, title: Standard game }
 ruleset: { id: international-draughts, version: 0.1.2 }
 

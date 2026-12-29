@@ -6,7 +6,7 @@ import { compileExpression, loadScenario, Match, type State } from '../src/index
 import { compileWith } from './helpers.ts';
 
 const registry = compileWith({
-  format: 4, ruleset: { id: 'edits', version: '1.0.0' },
+  format: 5, ruleset: { id: 'edits', version: '1.0.0' },
   space: {
     grid: 'square', adjacency: 8, corners: 'open', unit: 5,
     layers: { wall: { type: 'bool', default: false, mutable: true } },
@@ -24,7 +24,7 @@ const registry = compileWith({
   ],
 });
 const scenario = loadScenario(registry, {
-  format: 4, scenario: { id: 'one' }, ruleset: { id: 'edits', version: '1.0.0' }, seats: { a: {} }, space: { width: 3, height: 5, cells: [{ at: [0, 1], wall: true }, { at: [2, 1], wall: true }] },
+  format: 5, scenario: { id: 'one' }, ruleset: { id: 'edits', version: '1.0.0' }, seats: { a: {} }, space: { width: 3, height: 5, cells: [{ at: [0, 1], wall: true }, { at: [2, 1], wall: true }] },
   entities: [{ id: 'one', kind: 'pawn', fields: { owner: 'a', pos: [0, 0] } }, { id: 'two', kind: 'pawn', fields: { owner: 'a', pos: [2, 4] } }],
   end: [{ when: 'false', outcome: {} }],
 });

@@ -1,4 +1,4 @@
-// The format 4 driver request: one evidence-only request for a manual, a random and a utility driver, and the
+// The format 5 driver request: one evidence-only request for a manual, a random and a utility driver, and the
 // engine's own view kept apart from it.
 
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ import { captureDecision, firstDifference, type CapturedDecision } from './exper
  */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'rq', version: '1.0.0' },
     globals: { secret: { type: 'int', default: 0 } },
     space: {
@@ -78,7 +78,7 @@ const compile = (change?: (doc: any) => void): Registry => compileRuleset({ kit:
 
 /** `secret` varies what only the engine knows. */
 const scenarioDoc = (secret = 0): any => ({
-  format: 4, scenario: { id: 'rq' }, ruleset: { id: 'rq', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
+  format: 5, scenario: { id: 'rq' }, ruleset: { id: 'rq', version: '1.0.0' }, seats: { a: {}, b: {}, ref: { referee: true } },
   space: {
     width: 4, height: 3,
     cells: [{ at: [1, 1], rock: true }, { at: [2, 2], trap: secret > 0 }, { at: [3, 0], rock: true, trap: true }, { at: [0, 2], trap: true }],
@@ -322,7 +322,7 @@ describe('pick', () => {
 
 describe('the drivers', () => {
   const behaviors = (registry: Registry) => compileBehaviors(registry, {
-    format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
+    format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
     behaviors: {
       eager: {
         scores: { look: '2', wait: 'reports.tip.size() > 0 ? 5 : 1', heft: 'piece.weight + all.piece.size() + (actor.owner == "a" ? 1 : 0)' },
@@ -372,7 +372,7 @@ describe('the drivers', () => {
   it.each(['__proto__', 'constructor', 'toString'])('scores a report keyed %s as the engine does, and no object gains it', (name) => {
     const registry = compile((d) => { d.intents.look.effects[0].observe.key = `'${name}'`; });
     const eager = compileBehaviors(registry, {
-      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
       behaviors: { eager: { scores: { look: '2', wait: 'reports.tip.size() * 10 + reports.tip.map(r, r.key.size()).sum()', heft: '1' } } },
     }).byName.get('eager')!;
     const match = play(0, registry);
@@ -407,7 +407,7 @@ describe('the drivers', () => {
       }
     });
     const reading = (scores: Record<string, unknown>, by = '0') => compileBehaviors(registry, {
-      format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
+      format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'rq', version: '1.0.0' },
       behaviors: { reader: { scores: { heft: '1', ...scores }, chooseParam: { heft: { by } } } },
     }).byName.get('reader')!;
 

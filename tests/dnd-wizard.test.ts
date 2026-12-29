@@ -407,7 +407,7 @@ const weaponIds = documents.flatMap((doc) => Object.entries(doc.entries ?? {}).f
 /** Evocations of levels 1 to 3 that the ruleset's content has too few of. */
 const EVOCATIONS = Object.fromEntries([1, 1, 2, 2, 3, 3, 3].map((level, i) => [`evocation-${i}`, { kind: 'spell', fields: spell(`evocation-${i}`, { level }).fields }]));
 const catalogue = {
-  format: 4, content: { id: 'wizard-tests', version: registry.version, title: 'Wizard tests' }, ruleset: { id: NAME, version: registry.version },
+  format: 5, content: { id: 'wizard-tests', version: registry.version, title: 'Wizard tests' }, ruleset: { id: NAME, version: registry.version },
   extensions: [],
   entries: {
     ...EVOCATIONS,
@@ -422,7 +422,7 @@ const catalogue = {
 };
 const content = loadContent(registry, [...documents, catalogue]);
 const scenario = (id: string, entities: Record<string, unknown>[], more: Record<string, unknown> = {}) => loadScenario(registry, {
-  format: 4, scenario: { id }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, entities: [{ id: 'all', from: 'everything' }, ...entities], ...more,
 } as never, { content });
 const made = (level: number, picks: Pick[] = [], otherwise?: (count: number) => number, seed = 1): Match => build(new Match(registry, scenario('creation', [
@@ -476,7 +476,7 @@ describe('a built Wizard', () => {
     const fixture = readYaml('tests/fixtures/dnd-classes/adept-content.yaml') as object;
     const both = loadContent(reg, [...documents, catalogue, { ...fixture, ruleset: { id: NAME, version: reg.version } }]);
     const match = build(new Match(reg, loadScenario(reg, {
-      format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, build: true,
       entities: [{ id: 'all', from: 'everything' }, { id: 'spellbook', from: 'spellbook' },
         { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
@@ -510,7 +510,7 @@ describe('a built Wizard', () => {
   it('passes every check, and exports and imports', () => {
     const doc = exported(top);
     const loaded = loadScenario(registry, {
-      format: 4, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 100 }, entities: [{ id: 'all', from: 'everything' }],
       slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },
     } as never, { content, entrants: { hero: doc } });

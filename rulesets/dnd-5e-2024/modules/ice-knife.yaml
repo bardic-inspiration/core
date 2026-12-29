@@ -1,7 +1,7 @@
 # Ice Knife, a spell with a rule of its own. Its attack is the `attack` part, filled in by its content entry. This
 # adds what no part does alone: hit or miss, the shard bursts. The burst's numbers are a second entry, which nobody
 # knows, so that the `area` part reads them as it reads any spell's.
-format: 4
+format: 5
 module: { id: ice-knife, title: Ice Knife }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic]

@@ -21,7 +21,7 @@ const TYPES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: '
  */
 const position = (pieces: string, game: Record<string, unknown> = {}) =>
   loadScenario(registry, {
-    format: 4,
+    format: 5,
     scenario: { id: 'position' },
     ruleset: { id: 'chess', version: registry.version },
     seats: { white: {}, black: {} },

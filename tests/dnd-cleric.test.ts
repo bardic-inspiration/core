@@ -467,7 +467,7 @@ describe('creating a Cleric', () => {
   const reg = classRegistry(['cleric']);
   const content = loadContent(reg, ['characters', 'weapons', 'armor', 'gear', 'armory'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
   const scene = (id: string, more: Record<string, unknown>) => ({
-    format: 4, scenario: { id }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+    format: 5, scenario: { id }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
     space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 3000 }, ...more,
   });
   const LIFE = ['aid', 'cure-wounds', 'lesser-restoration', 'mass-healing-word', 'revivify', 'aura-of-life', 'death-ward', 'greater-restoration', 'mass-cure-wounds'];

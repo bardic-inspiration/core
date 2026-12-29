@@ -42,7 +42,7 @@ const pile = (id: string, pos: [number, number], parts: Entity[]): Setup => ({
 
 /** A small empty yard with what a test names. Nothing falls from the sky. */
 const bench = (setups: Setup[], game: Record<string, unknown> = {}, behavior?: string) => loadScenario(registry, {
-  format: 4, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.5.0' },
+  format: 5, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.5.0' },
   seats: { rust: behavior ? { behavior } : {}, chrome: behavior ? { behavior } : {}, yardmaster: { referee: true } },
   space: { width: 6, height: 6 }, game: { dropEvery: 0, ...game },
   entities: setups.flatMap((setup) => setup.entities),
@@ -327,7 +327,7 @@ describe('the yardmaster', () => {
 
   it('sees a junk primitive do a job once a layer puts it in the library', () => {
     const extension = {
-      format: 4, extension: { id: 'drills', version: '0.1.0' }, extends: { id: 'junkyard', version: '0.5.0' },
+      format: 5, extension: { id: 'drills', version: '0.1.0' }, extends: { id: 'junkyard', version: '0.5.0' },
       enums: { job: ['drill'] },
       tables: { jobs: { 'matter/source': 'drill' } },
       intents: {
@@ -344,7 +344,7 @@ describe('the yardmaster', () => {
     };
     const extended = compileWith(readYaml('rulesets/junkyard/ruleset.yaml'), [extension]);
     const doc = {
-      format: 4, scenario: { id: 'dig' }, ruleset: { id: 'junkyard', version: '0.5.0' },
+      format: 5, scenario: { id: 'dig' }, ruleset: { id: 'junkyard', version: '0.5.0' },
       seats: { rust: {}, yardmaster: { referee: true } }, space: { width: 4, height: 4 }, game: { dropEvery: 0 },
       ...((setup) => ({ entities: setup.entities, links: setup.links }))(machine('a', 'rust', [1, 1], [
         part('eye', 'eye'), part('brain', 'brain'), part('legs', 'legs', { rate: 2 }), part('bit', 'junk'),

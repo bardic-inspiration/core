@@ -10,7 +10,7 @@ import { captureDecision, firstDifference, type CapturedDecision } from './exper
 
 import { compile, start } from './fixtures/showdown.ts';
 const behaviors = (registry: Registry) => compileBehaviors(registry, {
-  format: 4, behaviorSet: { id: 'b' }, ruleset: { id: 'showdown', version: '1.0.0' },
+  format: 5, behaviorSet: { id: 'b' }, ruleset: { id: 'showdown', version: '1.0.0' },
   behaviors: { eager: { scores: { bet: 'reports.shown.size() + recall.shown.map(r, r.fields.card).sum()', wait: '1' } } },
 }).byName.get('eager')!;
 const errorOf = (run: () => unknown): string => {

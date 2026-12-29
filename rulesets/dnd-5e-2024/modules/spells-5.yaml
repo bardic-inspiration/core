@@ -1,7 +1,7 @@
 # The rules of one spell, or of a few alike, for the spells from Shocking Grasp to Zone of Truth: the small ones. Each
 # hangs on a signal and on a field of its own, so a match that casts none of them pays only for the guard. The larger
 # ones have modules of their own.
-format: 4
+format: 5
 module: { id: spells-5, title: "Spells, Shocking Grasp to Zone of Truth" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, walls, spell-move, spell-rules, spellcraft, wards, revival, item-powers]

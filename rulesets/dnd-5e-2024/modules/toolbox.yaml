@@ -1,7 +1,7 @@
 # The Gameplay Toolbox's hazards: traps, poisons, magical contagions, curses, weather and terrain, and mental stress.
 # Nothing on a turn offers any of it: the GM rules an intent on a creature (`adjudicate`), and the rest works by itself.
 # Every reaction is guarded, so a match with none of these pays nothing for them.
-format: 4
+format: 5
 module: { id: toolbox, title: Hazards }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, gear]

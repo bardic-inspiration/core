@@ -460,7 +460,7 @@ describe('aggregate', () => {
     const registry = compileWith(tiny());
     const scenario = loadScenario(registry, tinyScenario());
     const record = summarize(registry, scenario, [
-      { seq: 0, t: 'seed', seed: '1', rng: 0, core: CORE_VERSION, format: 4, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: '00000000' },
+      { seq: 0, t: 'seed', seed: '1', rng: 0, core: CORE_VERSION, format: 5, ruleset: { id: 'tiny', version: '1.0.0' }, extensions: [], mapHash: null, scenarioHash: '00000000' },
       { seq: 1, t: 'intent', seat: 'a', agent: 'p1', intent: 'a_b', params: {}, of: 3 },
       { seq: 2, t: 'signal', name: 'a_b', args: {} },
       { seq: 3, t: 'intent', seat: 'a', agent: 'p1', intent: 'aB', params: {}, of: 3 },

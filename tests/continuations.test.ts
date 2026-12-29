@@ -1,4 +1,4 @@
-// Continuations: a format 4 match saved at a decision, restored or forked, plays on as the original would, and a
+// Continuations: a format 5 match saved at a decision, restored or forked, plays on as the original would, and a
 // snapshot that is not the match it claims to be is refused before anything runs.
 
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { compileWith, tiny, tinyScenario } from './helpers.ts';
  */
 const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'cont', version: '1.0.0' },
     globals: { dealt: { type: 'int', default: 0 }, which: { type: 'string', default: '' } },
     kinds: {
@@ -61,7 +61,7 @@ const ruleset = (change: (doc: any) => void = () => {}): any => {
   return doc;
 };
 const scenarioDoc = (): any => ({
-  format: 4, scenario: { id: 'duel' }, ruleset: { id: 'cont', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
+  format: 5, scenario: { id: 'duel' }, ruleset: { id: 'cont', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
   entities: [{ id: 'm1', kind: 'mage', fields: { owner: 'a' } }, { id: 'f1', kind: 'figure', fields: { name: 'Ada' } }],
   end: [{ when: 'false', outcome: {} }],
 });
@@ -95,10 +95,10 @@ const inReaction = (rolls?: number[]) => {
 };
 
 describe('a snapshot', () => {
-  it('is format 4 plain data, holding no driver object and no strategy cache', () => {
+  it('is format 5 plain data, holding no driver object and no strategy cache', () => {
     const { match } = inReaction();
     const snapshot = match.snapshot();
-    expect(snapshot.format).toBe(4);
+    expect(snapshot.format).toBe(5);
     expect(Object.keys(snapshot).sort()).toEqual(['decisions', 'format', 'log', 'offered', 'seed', 'stack', 'state'].sort());
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
   });
@@ -215,13 +215,14 @@ describe('a snapshot that is not this match', () => {
 
   it('is refused when its format is missing, legacy or another', () => {
     const run = taken();
-    for (const format of [undefined, 3, 5]) {
+    for (const format of [undefined, 3, 4, 6]) {
       const error = refusedRestore(run, (snapshot) => { (snapshot as any).format = format; });
       expect(error.code).toBe('diverged');
-      expect(error.message).toMatch(/snapshot is not a format 4 snapshot.*expected format 4/);
+      expect(error.message).toMatch(/snapshot is not a format 5 snapshot.*expected format 5/);
     }
     const bare = refusedRestore(run, (snapshot) => { delete (snapshot as any).log; });
     expect(bare.code).toBe('diverged');
+    expect(bare.message).toMatch(/format 5 snapshot: its log does not start with its seed/);
   });
 
   it('is refused when its seed metadata is not this ruleset, scenario or map', () => {

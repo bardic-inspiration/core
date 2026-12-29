@@ -1,5 +1,5 @@
 # A yard cut up by walls of crushed cars.
-format: 4
+format: 5
 map: { id: scrapyard, title: The scrapyard }
 ruleset: { id: junkyard, version: 0.5.2 }
 legend:

@@ -1,5 +1,5 @@
 # The Monk, levels 1 to 20, with the Warrior of the Open Hand. docs/rulesets/dnd-5e-2024/monk.md says what is here.
-format: 4
+format: 5
 module: { id: monk, title: Monk }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, characters]

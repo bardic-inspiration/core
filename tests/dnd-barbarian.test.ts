@@ -582,7 +582,7 @@ describe('creating a Barbarian', () => {
   const reg = classRegistry(['barbarian']);
   const content = loadContent(reg, ['characters', 'weapons', 'armor', 'armory'].map((name) => readYaml(`rulesets/dnd-5e-2024/content/${name}.yaml`)));
   const scene = (id: string, more: Record<string, unknown>) => ({
-    format: 4, scenario: { id }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+    format: 5, scenario: { id }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
     space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, ...more,
   });
   /** Builds a Barbarian of a level: the class whenever asked, and whatever else at random. */

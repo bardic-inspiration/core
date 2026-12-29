@@ -9,7 +9,7 @@ export const credit = { set: { 'actor.pot': 'actor.pot + 5' } };
 /** A till holds a stack and a pot that always add up to its total. */
 export const ruleset = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4,
+    format: 5,
     ruleset: { id: 'till', version: '1.0.0' },
     globals: { after: { type: 'int', default: 0 } },
     kinds: {
@@ -38,7 +38,7 @@ export const ruleset = (change: (doc: any) => void = () => {}): any => {
 };
 export const scenarioDoc = (change: (doc: any) => void = () => {}): any => {
   const doc: any = {
-    format: 4, scenario: { id: 'one' }, ruleset: { id: 'till', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
+    format: 5, scenario: { id: 'one' }, ruleset: { id: 'till', version: '1.0.0' }, seats: { a: {}, ref: { referee: true } },
     entities: [{ id: 'till1', kind: 'till', fields: { owner: 'a' } }],
     end: [{ when: 'all.till.exists(t, t.pot == 5)', outcome: { result: "'paid'" } }],
   };

@@ -1,7 +1,7 @@
 # An encounter on the grid: initiative and turns, movement, Strikes and the
 # multiple attack penalty, Trip, Demoralize, shields, Reactive Strike and
 # damage, and what each creature is told.
-format: 4
+format: 5
 module: { id: combat, title: Combat }
 ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
 requires: [core, conditions]

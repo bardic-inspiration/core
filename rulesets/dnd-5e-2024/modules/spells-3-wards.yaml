@@ -1,6 +1,6 @@
 # Spells that guard a place, from Gate to Meld into Stone (SRD 5.2): Glyph of Warding, Guardian of Faith, Gust of
 # Wind, Hallow and Magic Circle. Each is a lasting area that `zones` lays, with a rule of its own.
-format: 4
+format: 5
 module: { id: spells-3-wards, title: "Warding spells, Gate to Meld into Stone" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, summons, gear, spell-move, wards, spells-3]

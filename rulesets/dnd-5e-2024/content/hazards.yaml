@@ -1,6 +1,6 @@
 # The Gameplay Toolbox's poisons, contagions and traps (SRD 5.2.1, pages 194 to 201), at levels 1 to 4. A scenario
 # places a trap and gives it its cells; its dice and DC at higher levels are fields it may give in their place.
-format: 4
+format: 5
 content: { id: hazards, version: 0.1.0, title: Hazards }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

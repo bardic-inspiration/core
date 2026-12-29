@@ -1,6 +1,6 @@
 # Spells from Acid Splash to Foresight that the spell parts built no rule of their own for (SRD 5.2.1).
 # `modules/spells-plain-a.yaml` has the rules of those the shared parts can't say.
-format: 4
+format: 5
 content: { id: spells-plain-a, version: 0.1.0, title: "Spells, Acid Splash to Foresight" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 entries:

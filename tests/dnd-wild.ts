@@ -88,7 +88,7 @@ export function wildMatch(seed: number): Match {
   const at = (index: number) => [...CELLS[index], up];
   const seats = ['h', 'm', 'k', ...foes.map((_, i) => `f${i}`)];
   const doc = {
-    format: 4, scenario: { id: `wild-${seed}` }, ruleset: { id: reg.id, version: reg.version },
+    format: 5, scenario: { id: `wild-${seed}` }, ruleset: { id: reg.id, version: reg.version },
     seats: { ...Object.fromEntries(seats.map((id) => [id, {}])), referee: { referee: true } },
     ...(yard ? { map: 'gatehouse' } : { space: FIELD }),
     slots: { h: { kind: 'creature', fields: { seat: 'h', side: 'red', pos: at(0), noMaterial: true } } },

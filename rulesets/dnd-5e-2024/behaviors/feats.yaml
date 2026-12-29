@@ -1,6 +1,6 @@
 # Scores for the intents of feats and species, laid over the default set. The dice of a D20 Test or of damage are rolled
 # again when they came out poorly.
-format: 4
+format: 5
 behaviorSet: { id: feats }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

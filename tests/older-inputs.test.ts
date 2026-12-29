@@ -1,4 +1,4 @@
-// What the format 4 runtime does with input written for an earlier format, and with input it can read: one test for
+// What the format 5 runtime does with input written for an earlier format, and with input it can read: one test for
 // each row of the table in docs/format.md "Older inputs", at the public entry
 // points. The older documents, log and snapshot are kept under tests/fixtures/format3/, written by the last build that read format 3.
 
@@ -13,9 +13,9 @@ import { otherFormat } from './helpers.ts';
 
 const recorded = <T>(name: string): T => JSON.parse(readFileSync(new URL(`./fixtures/format3/${name}.json`, import.meta.url), 'utf8')) as T;
 
-/** The ruleset of tests/fixtures/format3, as format 4 writes it, so that only the format of what is read differs. */
+/** The ruleset of tests/fixtures/format3, as format 5 writes it, so that only the format of what is read differs. */
 const ruleset = (): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'other', version: '1.0.0' },
   open: ['globals.+'],
   space: { grid: 'square', width: 2, height: 2 },
@@ -26,7 +26,7 @@ const ruleset = (): any => ({
 });
 const registry = compile({ kit: standardKit, base: ruleset() });
 const scenario = () => loadScenario(registry, {
-  format: 4, scenario: { id: 'one' }, ruleset: { id: 'other', version: '1.0.0' }, seats: { a: {} },
+  format: 5, scenario: { id: 'one' }, ruleset: { id: 'other', version: '1.0.0' }, seats: { a: {} },
   entities: [{ id: 't1', kind: 'token', fields: { owner: 'a' } }],
   end: [{ when: 'game.turns >= 3', outcome: { result: "'done'" } }],
 });
@@ -44,7 +44,7 @@ const diverged = (run: () => unknown, message: RegExp): void => {
 };
 
 describe('an older ruleset, extension, behavior, kit, scenario or map', () => {
-  const received = /expected format 4, received format 3/;
+  const received = /expected format 5, received format 3/;
   const base = (): any => ruleset();
 
   it('is refused at document validation with the received format, for each kind of document', () => {
@@ -76,13 +76,13 @@ describe('an older log in replay, fork, a nonempty fold or a summary', () => {
   });
 
   it('raises diverged at the seed in replay, before a later entry is processed', () => {
-    diverged(() => replay(registry, scenario(), log), /differs at entry 0.*format \(log has 3, running 4\)/);
-    diverged(() => replay(registry, scenario(), spoiled()), /differs at entry 0.*format \(log has 3, running 4\)/);
+    diverged(() => replay(registry, scenario(), log), /differs at entry 0.*format \(log has 3, running 5\)/);
+    diverged(() => replay(registry, scenario(), spoiled()), /differs at entry 0.*format \(log has 3, running 5\)/);
   });
 
   it('raises diverged at the seed in fork', () => {
     const decision = log.find((entry) => entry.t === 'intent')!;
-    diverged(() => fork(registry, scenario(), log, decision.seq), /differs at entry 0.*format \(log has 3, running 4\)/);
+    diverged(() => fork(registry, scenario(), log, decision.seq), /differs at entry 0.*format \(log has 3, running 5\)/);
   });
 
   it('raises diverged at the seed in a nonempty fold, and folds the empty log to the start', () => {
@@ -110,18 +110,18 @@ describe('an older or unversioned snapshot', () => {
   });
 
   it('is refused by restore before a frame is executed or a draw applied', () => {
-    diverged(() => Match.restore(registry, scenario(), old), /not a format 4 snapshot: it has no format, expected format 4/);
-    diverged(() => Match.restore(registry, scenario(), { ...current(), format: 3 as never }), /not a format 4 snapshot: it has format 3/);
+    diverged(() => Match.restore(registry, scenario(), old), /not a format 5 snapshot: it has no format, expected format 5/);
+    diverged(() => Match.restore(registry, scenario(), { ...current(), format: 3 as never }), /not a format 5 snapshot: it has format 3/);
     // A draw that is waiting is not applied: the refusal comes first.
-    diverged(() => Match.restore(registry, scenario(), { ...old, drawn: 123 }), /not a format 4 snapshot/);
+    diverged(() => Match.restore(registry, scenario(), { ...old, drawn: 123 }), /not a format 5 snapshot/);
   });
 
   it('is refused as `from` in replay and in fork, by a log of its own format or another', () => {
     const match = new Match(registry, scenario(), 1);
     match.run({ a: new RandomSeat() });
-    diverged(() => replay(registry, scenario(), match.log, { from: old }), /not a format 4 snapshot/);
+    diverged(() => replay(registry, scenario(), match.log, { from: old }), /not a format 5 snapshot/);
     const decision = match.log.find((entry) => entry.t === 'intent')!;
-    diverged(() => fork(registry, scenario(), match.log, decision.seq, { from: old }), /not a format 4 snapshot/);
+    diverged(() => fork(registry, scenario(), match.log, decision.seq, { from: old }), /not a format 5 snapshot/);
     const unversioned = current() as Partial<Snapshot>;
     delete unversioned.format;
     diverged(() => Match.restore(registry, scenario(), unversioned as Snapshot), /it has no format/);
@@ -134,7 +134,7 @@ describe('a current compatible input', () => {
     match.advance();
     const saved = JSON.parse(JSON.stringify(match.snapshot())) as Snapshot;
     const { log } = match.run({ a: new RandomSeat() });
-    expect(log[0]).toMatchObject({ t: 'seed', format: 4 });
+    expect(log[0]).toMatchObject({ t: 'seed', format: 5 });
     expect(fold(log)).toEqual(match.state);
     expect(summarize(registry, scenario(), log, { a: 'random' }).outcome).toEqual({ result: 'done' });
     expect(replay(registry, scenario(), log).log).toEqual(log);

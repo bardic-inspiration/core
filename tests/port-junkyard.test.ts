@@ -22,7 +22,7 @@ const robot = (id: string, seat: string, pos: [number, number], drives = { hoard
   part(`${id}-grip`, 'gripper', id), part(`${id}-panel`, 'generator', id),
 ];
 const bench = (entities: Entity[], game: Record<string, unknown> = {}) => loadScenario(registry, {
-  format: 4, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.5.0' },
+  format: 5, scenario: { id: 'bench' }, ruleset: { id: 'junkyard', version: '0.5.0' },
   seats: { rust: {}, chrome: {}, yardmaster: { referee: true } },
   space: { width: 6, height: 6 }, game: { dropEvery: 0, ...game }, entities,
   end: [{ at: 'tick', when: 'game.tick > 20', outcome: { result: "'census'" } }],
@@ -69,7 +69,7 @@ describe('the junkyard', () => {
 
   it('ends each tick by moving the clock on, checking the machines and asking the scenario to stop, with no machine acting', () => {
     const match = new Match(registry, loadScenario(registry, {
-      format: 4, scenario: { id: 'empty' }, ruleset: { id: 'junkyard', version: '0.5.0' },
+      format: 5, scenario: { id: 'empty' }, ruleset: { id: 'junkyard', version: '0.5.0' },
       seats: { rust: {} }, space: { width: 4, height: 4 }, game: { dropEvery: 0 },
       end: [{ at: 'tick', when: 'game.tick > 3', outcome: { result: "'census'", tick: 'game.tick' } }],
     }), 1);

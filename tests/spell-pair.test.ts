@@ -14,7 +14,7 @@ import { captureDecision, firstDifference, type CapturedDecision } from './exper
  * kept in `game.why`, which no agent reads, and the wizard is told only whether it worked.
  */
 const ruleset = (): any => ({
-  format: 4,
+  format: 5,
   ruleset: { id: 'charm', version: '1.0.0' },
   globals: { why: { type: 'list<string>', default: [] } },
   kinds: {
@@ -56,13 +56,13 @@ const ruleset = (): any => ({
 });
 
 const behaviors = {
-  format: 4, behaviorSet: { id: 'default' }, ruleset: { id: 'charm', version: '1.0.0' },
+  format: 5, behaviorSet: { id: 'default' }, ruleset: { id: 'charm', version: '1.0.0' },
   behaviors: { caster: { scores: { charm: 5, wait: 1 } } },
 };
 
 const registry: Registry = compile({ kit: standardKit, base: ruleset(), extensions: [] });
 const scenarioFor = (stranger: Record<string, unknown>) => loadScenario(registry, {
-  format: 4, scenario: { id: 'duel' }, ruleset: { id: 'charm', version: '1.0.0' },
+  format: 5, scenario: { id: 'duel' }, ruleset: { id: 'charm', version: '1.0.0' },
   seats: { wizard: { behavior: 'caster' } },
   entities: [{ id: 'w1', kind: 'wizard', fields: { owner: 'wizard' } }, { id: 's1', kind: 'stranger', fields: stranger }],
   // The match ends when the last slot is spent.

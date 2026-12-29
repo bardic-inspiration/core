@@ -1,5 +1,5 @@
 # A hunter against a player who shoots at random, on another placement.
-format: 4
+format: 5
 scenario: { id: coast, title: Coast }
 ruleset: { id: battleship, version: 0.3.0 }
 

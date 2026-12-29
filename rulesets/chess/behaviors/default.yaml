@@ -1,6 +1,6 @@
 # How the chess AI seats play. Each looks at the board as its own move would leave it, and no further. Pieces are
 # weighed in tenths of a pawn.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: chess, version: 0.1.2 }
 

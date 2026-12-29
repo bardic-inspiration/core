@@ -233,7 +233,7 @@ own `rolls`.
 #### Snapshots
 
 A `Snapshot` is plain data (it
-survives a JSON round trip) and holds `format: 4`, the seed, the full log and
+survives a JSON round trip) and holds `format: 5`, the seed, the full log and
 the state that log folds to, the execution frames with the open root and the
 bindings of any contact an intent's effects are working on, the decision
 count, an uncommitted seat draw (`drawn`), the dice still queued (`rolls`),
@@ -247,8 +247,8 @@ shown to a seat.
 `Match.restore` checks before it runs anything, and raises
 `RuleError('diverged')` when:
 
-- `format` is not `4`: a snapshot of another format, or one with no format,
-  is refused naming the snapshot and the expected format.
+- The snapshot omits `format` or gives a value other than `5`. The error
+  names the snapshot and the expected format.
 - Its seed entry is not this match: `format`, `ruleset` id and version,
   `extensions`, `mapHash`, `scenarioHash` and `core` are compared as `replay`
   compares a log, and its `seed` must be its log's.
@@ -595,7 +595,7 @@ The whole of [`src/index.ts`](../src/index.ts). Its version is `version` in
 | `createGridHost`, `compareHosts` | function | [Hosts](#hosts). |
 | `CompileError`, `RuleError` | class | A refusal with every reason (`issues`), and a rule that failed in play (`code`). |
 | `CompileErrorCode`, `CompileIssue`, `RuleErrorCode` | type | [Error codes](#error-codes). |
-| `FORMAT_VERSION` | constant | The `format:` this build reads: 4. |
+| `FORMAT_VERSION` | constant | This build reads `format: 5`. |
 | `Registry`, `AddressInfo`, `BehaviorSpec`, `SelectSpec`, `CellLayerSpec` | type | A compiled ruleset; `registry.addresses` describes each fact it allows, `registry.cellLayers` each layer, `registry.tables` its tables after extensions as plain `Value`s, and a `BehaviorSpec` is one compiled behavior, its `select` a `SelectSpec`. |
 | `ContentLibrary`, `ContentEntry` | type | Loaded content: `registry`, and `entries` by id in the order written; an entry is its document's id (`content`), `kind`, `fields` and `links`. |
 | `Behaviors` | type | Compiled behavior sets: `registry`, `sets`, and `byName`. |

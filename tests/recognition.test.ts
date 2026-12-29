@@ -10,17 +10,15 @@ import { captureBinding, contactsOf, resolveBinding } from '../src/runtime/recog
 import { firstDifference, type CapturedDecision } from './experience.ts';
 import { tiny, tinyScenario } from './helpers.ts';
 
-const at4 = (doc: any): any => ({ ...structuredClone(doc), format: 4 });
-
 /** The tiny ruleset with a `contact` report about a rock, and two rocks to meet. */
 const play = (flow: any[]): Match => {
   const doc = tiny();
   doc.kinds.rock = { fields: { name: { type: 'string', default: 'rock' } } };
   doc.reports = { contact: { subject: 'rock', fields: { description: 'string' } } };
   doc.flow = [{ let: { a: "all.token.filter(t, t.id == 't1')[0]", b: "all.token.filter(t, t.id == 't3')[0]", r1: "all.rock.filter(r, r.id == 'r1')[0]", r2: "all.rock.filter(r, r.id == 'r2')[0]" } }, ...flow];
-  const scenario = at4(tinyScenario());
+  const scenario = tinyScenario();
   scenario.entities.push({ id: 't3', kind: 'token', fields: { owner: 'a', color: 'red' } }, { id: 'r1', kind: 'rock' }, { id: 'r2', kind: 'rock' });
-  const registry = compile({ kit: at4(standardKit), base: doc, extensions: [] });
+  const registry = compile({ kit: standardKit, base: doc, extensions: [] });
   const match = new Match(registry, loadScenario(registry, scenario), 'seed');
   expect(match.advance()).toBeNull();
   return match;

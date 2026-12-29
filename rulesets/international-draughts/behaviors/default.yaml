@@ -1,5 +1,5 @@
 # How the draughts AI seats play: from the public board and the option alone, since a capture's path and taken squares are its parameters.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: international-draughts, version: 0.1.2 }
 

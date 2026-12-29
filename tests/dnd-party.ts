@@ -31,7 +31,7 @@ export function libraryFor(classes: Cls[], level: number) {
     && (classes.some((cls) => fields.classes?.includes(cls)) || ((fields.level ?? 0) <= 1 && fields.classes?.includes('cleric'))))
     .map(([to]) => ({ rel: 'offersSpells', to }));
   return loadContent(reg, [...documents, {
-    format: 4, content: { id: 'shelf', version: '0.1.0', title: 'Shelf' }, ruleset: { id: reg.id, version: reg.version },
+    format: 5, content: { id: 'shelf', version: '0.1.0', title: 'Shelf' }, ruleset: { id: reg.id, version: reg.version },
     entries: { shelf: { kind: 'catalogue', fields: { name: 'Shelf' }, links } },
   }]);
 }
@@ -40,7 +40,7 @@ export type Library = ReturnType<typeof libraryFor>;
 export const catalogues = ['armory', 'shelf', 'monk-supplies', 'bard-supplies', 'ranger-supplies', 'rogue-kit', 'warlock-supplies', 'wizard-supplies', 'druid-beasts']
   .map((id) => ({ id, from: id }));
 export const scenario = (extra: Record<string, unknown>) => ({
-  format: 4, scenario: { id: 'together' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id: 'together' }, ruleset: { id: reg.id, version: reg.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 2000 }, ...extra,
 });
 

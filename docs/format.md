@@ -1,17 +1,17 @@
 # The format
 
 How a ruleset, a module, an extension, a kit, a behavior set, a map, a content
-document, and a scenario are written. This is format version 4 (`format: 4`); core refuses any other
-`format` value, naming the one it received ([Older inputs](#older-inputs)),
-and each ruleset carries its own `version`.
+document, and a scenario are written. Every document says `format: 5`. Core
+refuses any other `format` value, naming the one it received
+([Older inputs](#older-inputs)). Each ruleset carries its own `version`.
 
 Every document is YAML, checked against a JSON Schema
 ([`src/schemas.ts`](../src/schemas.ts), one file per document type under
 [`src/schemas/`](../src/schemas/)) and then resolved. Unknown keys (with
 the offending key named), unknown names, and ill-typed expressions are all
-refused; a minor core version adds keys to format 4 without changing its number,
-so an older core refuses any key it does not know. The shipped rulesets are the
-worked examples:
+refused. A minor release of core can add keys to format 5 without changing
+its number. An older core refuses any key it does not know. The shipped
+rulesets are the worked examples below.
 
 | Ruleset | Shows |
 |---|---|
@@ -555,7 +555,7 @@ syntactic static checks on a ruleset:
 A behavior set is its own document, kept apart from the rules it plays:
 
 ```yaml
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 behaviors:
@@ -611,7 +611,7 @@ expression called by name. A **consideration** maps one input to `[0, 1]`. A
 **term** weighs a consideration for one intent.
 
 ```yaml
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: hunt, version: 1.0.0 }
 helpers:
@@ -1110,7 +1110,7 @@ map, and a map can be drawn, changed, or swapped without touching who stands
 on it.
 
 ```yaml
-format: 4
+format: 5
 map: { id: scrub-pass, title: Scrub pass }
 ruleset: { id: pathfinder-2e-slice, version: 0.1.0 }
 legend:
@@ -1458,7 +1458,7 @@ that says what it requires:
 
 ```yaml
 # ruleset.yaml
-format: 4
+format: 5
 ruleset: { id: dnd-5e-2024, version: 0.1.0, title: D&D 5e (SRD 5.2) }
 modules: [core, equipment, combat, magic, characters, fighter, monsters]
 open: []
@@ -1466,7 +1466,7 @@ open: []
 
 ```yaml
 # modules/fighter.yaml
-format: 4
+format: 5
 module: { id: fighter, title: Fighter }
 ruleset: { id: dnd-5e-2024, version: 0.1.0 }
 requires: [core, combat, characters]
@@ -1528,7 +1528,7 @@ A content document holds named entries, each an instance of a declared
 [kind](#kinds), written apart from the scenarios that [place](#placing-content) them.
 
 ```yaml
-format: 4
+format: 5
 content: { id: monsters, version: 0.1.0, title: Monsters }
 ruleset: { id: dnd-5e-2024, version: 0.1.0 }
 extensions: []                     # those whose declarations the entries use
@@ -1574,7 +1574,7 @@ name.
 ## Scenarios
 
 ```yaml
-format: 4
+format: 5
 scenario: { id: worg-vs-scout }
 ruleset: { id: dnd-5e-2024, version: 0.15.0 }
 seats:
@@ -1678,7 +1678,7 @@ gives and a [slot](#slots) takes. It is plain data:
 
 ```ts
 {
-  format: 4,
+  format: 5,
   export: { ruleset: { id, version }, extensions },   // extensions by id
   entities: [{ id, kind, fields, built }],            // whole, in the order of `ids`
   links: [{ rel, from, to }],
@@ -1814,7 +1814,7 @@ something. Neither implies the other. A `visible` expression can guide what an
 author chooses to report, and stays available to engine inspection; it grants a
 driver no access to state.
 
-Every document says `format: 4`: ruleset, module, extension, kit, behavior set,
+Every document says `format: 5`: ruleset, module, extension, kit, behavior set,
 map, content document, scenario, and export.
 
 ### Report declarations
@@ -2490,7 +2490,7 @@ space:
 ```
 
 ```yaml
-format: 4
+format: 5
 map: { id: tower }
 ruleset: { id: siege, version: 0.1.0 }
 legend: { ".": {}, "#": { solid: true } }
@@ -2549,7 +2549,7 @@ Why: a wall, a ledge, or a pit is the same from its foot to its top, so one
 picture says it for every level.
 
 ```yaml
-format: 4
+format: 5
 map: { id: keep }
 ruleset: { id: siege, version: 0.1.0 }
 levels: 6
@@ -2612,10 +2612,10 @@ through the names the package exports (`loadProject`, `Match`, `bindSeats`,
 
 ### Retired keys
 
-A format 3 document that says `format: 4` and keeps the `checkpoint` effect,
-`end[].immediate`, or `limits.maxCheckpoints` is refused with the key named as
-one that format 4 retires. Settlement and the two effects below take their
-place. The migration guide ([`migration.md`](migration.md)) lists every change.
+Core refuses a document marked `format: 5` that keeps the `checkpoint` effect,
+`end[].immediate`, or `limits.maxCheckpoints`. It names the retired format 3
+key. Settlement and the two effects below take their place. The
+[migration guide](migration.md) covers the format 3 keys.
 
 ### Settlement
 
@@ -2951,7 +2951,7 @@ and input of this format is read normally:
 
 | Input | Result |
 |---|---|
-| A ruleset, module, extension, behavior set, kit, scenario, map, content document or export that says another `format` | `CompileError` at document validation, naming the format received (`expected format 4, received format 3`). Nothing in it is resolved first. |
+| A ruleset, module, extension, behavior set, kit, scenario, map, content document or export that says another `format` | `CompileError` at document validation, naming the format received (`expected format 5, received format 4`). Nothing in it is resolved first. |
 | A log of another format, in `replay`, `fork`, a nonempty `fold` or `summarize` | `RuleError('diverged')` at entry 0, the seed, before any later entry is processed. |
 | A snapshot of another format, or one that says none, to `Match.restore` or as `from` | `RuleError('diverged')` before a frame is executed or a draw applied. |
 | Current input | Loads, folds, replays, and resumes. |

@@ -1,6 +1,6 @@
 # A Paladin, a Monk, a Bard and a Warlock of level 5 storm a gatehouse where a Medusa holds court, with a Bearded Devil and a
 # werewolf at her side: maps/gatehouse.yaml.
-format: 4
+format: 5
 scenario: { id: devils-court, title: The devil's court }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

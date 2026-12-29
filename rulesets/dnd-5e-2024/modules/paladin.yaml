@@ -4,7 +4,7 @@
 # so it follows the Paladin and is gone while the Paladin is Incapacitated. `game.paladinAuras` says whether any Paladin
 # has one, so that a match without one pays for a single test of a flag. Sacred Weapon, Holy Nimbus, Smite of
 # Protection, Divine Sense and Abjure Foes are effects, so what ends an effect ends them.
-format: 4
+format: 5
 module: { id: paladin, title: Paladin }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, spellcraft, spell-rules, feats, characters]

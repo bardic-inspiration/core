@@ -429,7 +429,7 @@ const project = readProject(`rulesets/${NAME}`);
 const documents = Object.values(project.content) as Record<string, any>[];
 const ofKind = (kind: string) => documents.flatMap((doc) => Object.entries(doc.entries ?? {}).filter(([, one]) => (one as any).kind === kind).map(([id]) => id));
 const everything = {
-  format: 4, content: { id: 'druid-tests', version: registry.version, title: 'Druid tests' }, ruleset: { id: NAME, version: registry.version },
+  format: 5, content: { id: 'druid-tests', version: registry.version, title: 'Druid tests' }, ruleset: { id: NAME, version: registry.version },
   extensions: [],
   entries: {
     everything: {
@@ -443,7 +443,7 @@ const everything = {
 };
 const library = loadContent(registry, [...documents, everything]);
 const creating = (level: number) => loadScenario(registry, {
-  format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+  format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
   space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, build: true,
   entities: [{ id: 'all', from: 'everything' }, { id: 'beasts', from: 'druid-beasts' },
     { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: level } }],
@@ -500,7 +500,7 @@ describe('building a Druid', () => {
     const fixture = readYaml('tests/fixtures/dnd-classes/adept-content.yaml') as object;
     const both = loadContent(reg, [...documents, everything, { ...fixture, ruleset: { id: NAME, version: reg.version } }]);
     const scenario = loadScenario(reg, {
-      format: 4, scenario: { id: 'creation' }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
+      format: 5, scenario: { id: 'creation' }, ruleset: { id: NAME, version: reg.version }, seats: { player: {}, referee: { referee: true } },
       space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 4000 }, build: true,
       entities: [{ id: 'all', from: 'everything' }, { id: 'spellbook', from: 'spellbook' }, { id: 'beasts', from: 'druid-beasts' },
         { id: 'hero', from: 'new-character', fields: { seat: 'player', side: 'heroes', pos: [0, 0, 0], startLevel: 2 } }],
@@ -527,7 +527,7 @@ describe('building a Druid', () => {
       expect([at(match, 'characterLevel'), hero(match).ownDruidLevel > 0]).toEqual([20, true]);
       if (seed === 1) {
         const playing = {
-          format: 4, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
+          format: 5, scenario: { id: 'playing' }, ruleset: { id: NAME, version: registry.version }, seats: { player: {}, referee: { referee: true } },
           space: { width: 4, height: 4, levels: 2 }, end: [], limits: { maxDecisions: 10 },
           entities: [{ id: 'all', from: 'everything' }, { id: 'beasts', from: 'druid-beasts' }],
           slots: { hero: { kind: 'creature', fields: { seat: 'player', pos: [0, 0, 0] } } },

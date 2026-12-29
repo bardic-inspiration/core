@@ -2,7 +2,7 @@
 # behind it from a creature that has not seen through it. Such a creature is told of something `solid` there, as it is of
 # a real object, and one that has seen through it of a `figment`. A sensor is a place its caster also sees from. A creature on
 # another plane affects and is affected by nothing on this one, as `combat` and `core` hold.
-format: 4
+format: 5
 module: { id: senses, title: "Illusions, sensors, planes and telepathy" }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, equipment, combat, magic, lasting, zones, spell-move]

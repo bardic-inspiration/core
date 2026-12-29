@@ -1,5 +1,5 @@
 # How the Battleship AI seats play. The hunter reads the shooter's own `shot` and `sunk` reports and nothing else.
-format: 4
+format: 5
 behaviorSet: { id: default }
 ruleset: { id: battleship, version: 0.3.0 }
 

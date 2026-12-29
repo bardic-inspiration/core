@@ -21,7 +21,7 @@ const robot = (id: string, seat: string, pos: [number, number], drives: Drives) 
 ];
 /** Rust's brain wants the same in both runs; chrome's is the secret that varies. */
 const yard = (chrome: Drives) => loadScenario(registry, {
-  format: 4, scenario: { id: 'pair' }, ruleset: { id: 'junkyard', version: '0.5.0' },
+  format: 5, scenario: { id: 'pair' }, ruleset: { id: 'junkyard', version: '0.5.0' },
   seats: { rust: {}, chrome: {}, yardmaster: { referee: true } },
   space: { width: 6, height: 6 }, game: { dropEvery: 0 },
   entities: [...robot('a', 'rust', [1, 1], { hoard: 1, build: 2, fight: 3 }), ...robot('c', 'chrome', [4, 4], chrome)],

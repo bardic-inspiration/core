@@ -1,6 +1,6 @@
 # Scores for the use of gear and magic items in a fight, laid over the default set. A creature uses what it can judge, which is a potion
 # for one who is Bloodied, and what is thrown, and leaves the rest to people.
-format: 4
+format: 5
 behaviorSet: { id: gear }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 

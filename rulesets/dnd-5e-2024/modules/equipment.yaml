@@ -1,6 +1,6 @@
 # What a creature wears, wields and carries: its Armor Class, the weapons and armor of the catalogue with their
 # properties and masteries, the reach weapons give, what it can carry, and what it is attuned to.
-format: 4
+format: 5
 module: { id: equipment, title: Equipment }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core]

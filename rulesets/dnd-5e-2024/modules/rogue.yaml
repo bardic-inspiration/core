@@ -1,6 +1,6 @@
 # The Rogue, levels 1 to 20, with its Thief subclass (docs/rulesets/dnd-5e-2024/rogue.md). A creature has a feature by
 # its level here, so one with no level in the class is looked at no further.
-format: 4
+format: 5
 module: { id: rogue, title: Rogue }
 ruleset: { id: dnd-5e-2024, version: 0.22.0 }
 requires: [core, combat, characters, equipment, item-spells]
