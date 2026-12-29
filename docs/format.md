@@ -1651,9 +1651,7 @@ The starting writes come in this order, so the same documents give the same log:
 4. what fills the [slots](#exports);
 5. the scenario's `links`.
 
-A link that exists is not made again, whether content gives it twice or a scenario repeats one. The one
-exception is a scenario with no `build`, no `slots` and no entity placed `from` content, whose own `links`
-are made as written, a repeat included.
+A link that exists is not made again, whether content gives it twice or a scenario repeats one.
 
 A `ref` or a scenario link may name a copy or a shared entry by its id.
 
