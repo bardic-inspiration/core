@@ -2,7 +2,7 @@
 # Beast, so it keeps its shape until its slots are gone, or it has to run.
 format: 5
 behaviorSet: { id: druid }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 helpers:
   cantrip:

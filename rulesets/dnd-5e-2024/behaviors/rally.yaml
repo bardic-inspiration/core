@@ -1,7 +1,7 @@
 # Scores for the rally extension's intent, laid over the default set.
 format: 5
 behaviorSet: { id: rally }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 extensions: [rally]
 
 behaviors:

@@ -2,7 +2,7 @@
 # its level here, so one with no level in the class is looked at no further.
 format: 5
 module: { id: rogue, title: Rogue }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, combat, characters, equipment, item-spells]
 
 enums:

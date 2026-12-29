@@ -2,7 +2,7 @@
 # content/spells-plain-a.yaml.
 format: 5
 module: { id: spells-plain-a, title: "Spells, Acid Splash to Foresight" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, spellcraft, summons]
 
 kinds:

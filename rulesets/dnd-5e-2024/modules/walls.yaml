@@ -5,7 +5,7 @@
 # told of the cells of it that it raised, sees or has met, by `force`, and what it does not know is settled as it acts.
 format: 5
 module: { id: walls, title: Walls and barriers }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones]
 
 enums:

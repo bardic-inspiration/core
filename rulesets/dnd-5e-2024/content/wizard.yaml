@@ -1,7 +1,7 @@
 # The Wizard's starting equipment that no other content has, and the catalogue that brings it into a match.
 format: 5
 content: { id: wizard, version: 0.1.0, title: Wizard }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   wizard-spellbook: { kind: item, fields: { name: Spellbook, weight: 3, spellbook: true, focusFor: [wizard] } }
   # The Quarterstaff of the kit, as the Arcane Focus it is. The weapon carries its weight.

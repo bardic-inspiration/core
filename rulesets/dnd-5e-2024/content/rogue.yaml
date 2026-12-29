@@ -2,7 +2,7 @@
 # places it beside a catalogue of weapons and armor, and loads content/gear.yaml.
 format: 5
 content: { id: rogue, version: 0.1.0, title: Rogue }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   # Backpack, ball bearings, bell, candles, crowbar, lantern, oil, rations, rope, tinderbox and waterskin, as one bundle.
   burglars-pack:

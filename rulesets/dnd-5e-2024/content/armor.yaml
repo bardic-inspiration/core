@@ -2,7 +2,7 @@
 # be bought.
 format: 5
 content: { id: armor, version: 0.2.0, title: Armor }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   padded-armor:
     kind: armor

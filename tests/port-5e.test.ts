@@ -71,14 +71,14 @@ function table(): Table {
   const registry = compile({ kit: standardKit, base: docs.ruleset, modules: Object.values(docs.modules), extensions: [] });
   const behaviors = compileBehaviors(registry, [docs.behaviors.default as never]);
   const wall = {
-    format: 5, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.22.0' }, legend: { '.': {}, '#': { terrain: 'rock' } },
+    format: 5, map: { id: 'wall' }, ruleset: { id: NAME, version: '0.22.1' }, legend: { '.': {}, '#': { terrain: 'rock' } },
     rows: [Array.from({ length: 5 }, () => '.....#......')],
   };
   loadMap(registry, wall as never);
   return {
     registry, behaviors,
     scenario: (who, options = {}) => loadScenario(registry, {
-      format: 5, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.22.0' },
+      format: 5, scenario: { id: 'test' }, ruleset: { id: NAME, version: '0.22.1' },
       seats: { ...Object.fromEntries(who.map((one) => [one.seat, options.behaviors?.[one.seat] ? { behavior: options.behaviors[one.seat] } : {}])), referee: { referee: true } },
       ...(options.walled ? { map: 'wall' } : { space: { width: 12, height: 5, levels: 1 } }),
       entities: [
@@ -124,6 +124,18 @@ function continuesFromARestore(match: Match, then: (match: Match) => void): Matc
 
 const reportsOf = (match: Match, name: string) => match.request().reports[name] as { key: string; fields: Record<string, unknown> }[];
 const optionsOf = (match: Match) => match.request().options.map((option) => `${option.intent}${JSON.stringify(option.params)}`);
+
+it('tells a creature when only its weapon training changes', () => {
+  const match = new Match(t.registry, t.scenario([
+    { id: 'a', seat: 'a', side: 'red', at: [1, 2], wields: ['sword'] }, { id: 'b', seat: 'b', side: 'blue', at: [8, 2] },
+  ]), 1, { rolls: [20, 1] });
+  match.advance();
+  expect(reportsOf(match, 'known')[0].fields.trained).toEqual(['sword']);
+  match.author('referee', [{ set: { id: 'a', field: 'weaponTraining', value: [] } }]);
+  choose(match, 'a', 'move', { to: { x: 2, y: 2, z: 0 } });
+  match.advance();
+  expect(reportsOf(match, 'known')[0].fields.trained).toEqual([]);
+});
 
 describe('a contact', () => {
   const contactsTold = (match: Match, to: string, key: string) =>

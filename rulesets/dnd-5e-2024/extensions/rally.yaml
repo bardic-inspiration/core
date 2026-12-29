@@ -5,7 +5,7 @@
 # behavior set of their own (behaviors/rally.yaml).
 format: 5
 extension: { id: rally, version: 0.1.1, title: A rallying shout for everyone }
-extends: { id: dnd-5e-2024, version: 0.22.0 }
+extends: { id: dnd-5e-2024, version: 0.22.1 }
 
 kinds:
   creature:

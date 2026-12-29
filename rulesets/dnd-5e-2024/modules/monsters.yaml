@@ -2,7 +2,7 @@
 # what a hit does beside its damage. A creature with none of this is told what it always was.
 format: 5
 module: { id: monsters, title: Monsters }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, gear, toolbox, spell-move]
 
 enums:
@@ -1945,7 +1945,7 @@ procedures:
             then:
               - withdraw: { to: who, report: acts, key: deed.id }
               - forget: { to: who, report: acts, key: deed.id }
-          - if: "may && !recallOf(who).acts.exists(d, d.key == deed.id && d.fields.free == (who.freeDeed != '') && d.fields.open == open)"
+          - if: may
             then:
               - observe:
                   to: who

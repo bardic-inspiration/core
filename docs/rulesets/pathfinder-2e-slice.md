@@ -1,7 +1,7 @@
 # Pathfinder 2e slice
 
 What the ruleset at [`rulesets/pathfinder-2e-slice/`](../../rulesets/pathfinder-2e-slice/) models and tells
-its agents (`pathfinder-2e-slice@0.2.0`). Its behavior set and scenario carry the
+its agents (`pathfinder-2e-slice@0.2.1`). Its behavior set and scenario carry the
 ruleset's version. The format is [`format.md`](../format.md).
 
 It is a small encounter slice of Pathfinder Second Edition (Remaster), there to

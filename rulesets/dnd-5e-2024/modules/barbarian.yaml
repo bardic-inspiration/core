@@ -4,7 +4,7 @@
 # effect on a turn. Everything else is a source of a composed value or a reaction to a shared signal.
 format: 5
 module: { id: barbarian, title: Barbarian }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:

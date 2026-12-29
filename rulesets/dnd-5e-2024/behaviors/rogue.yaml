@@ -1,7 +1,7 @@
 # Scores for the Rogue's intents, laid over the default set. A Sneak Attack takes Advantage, or a friend beside the target.
 format: 5
 behaviorSet: { id: rogue }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 behaviors:
   company:

@@ -2,7 +2,7 @@
 # keep out or protect, walls that give cover, and spells that wait for something to happen.
 format: 5
 module: { id: spells-1-areas, title: "Spells to Create Food and Water, auras and wards" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, walls, senses, spell-move, spellcraft, summons, spells-1]
 
 globals:

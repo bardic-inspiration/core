@@ -1,7 +1,7 @@
 # What the spells from G to Z of content/spells-plain-b.yaml say that no shared part does.
 format: 5
 module: { id: spells-plain-b, title: "Spells, Geas to Vitriolic Sphere" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, spellcraft, spell-rules, revival, senses]
 
 kinds:

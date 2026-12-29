@@ -2,7 +2,7 @@
 # and the catalogue that brings them into a match.
 format: 5
 content: { id: warlock, version: 0.1.0, title: Warlock }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   warlock-orb: { kind: item, fields: { name: Orb (Arcane Focus), focusFor: [sorcerer, warlock, wizard], weight: 3, price: 2000 } }
   warlock-lore: { kind: item, fields: { name: Book (occult lore), weight: 5, price: 2500 } }

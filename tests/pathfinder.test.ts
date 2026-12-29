@@ -367,6 +367,19 @@ describe('what a creature is told (INV-6)', () => {
     expect(firstDifference(turn({}), turn({ pos: [6, 6] }))).not.toBeNull();
   });
 
+  it.each([['goblin1', 'contact', 'goblin1', 'goblins'], ['fighter', 'known', 'known', 'heroes']])(
+    'tells the fighter when only the side of %s changes', (id, report, key, side) => {
+      const doc = melee();
+      doc.seats.referee = { referee: true };
+      const { match } = begin(doc, [20, 1]);
+      match.author('referee', [{ set: { id, field: 'side', value: 'third' } }]);
+      choose(match, 'heroes', 'raiseShield');
+      match.advance();
+      const told = match.log.filter((e) => e.t === 'observe' && e.agent === 'fighter' && e.report === report && e.key === key);
+      expect(told).toMatchObject([{ fields: { side } }, { fields: { side: 'third' } }]);
+    },
+  );
+
   it('does not say whether a foe has spent its reaction', () => {
     const contacts = (reaction: boolean) => {
       const { match } = begin(melee(), [1, 20, 2]);

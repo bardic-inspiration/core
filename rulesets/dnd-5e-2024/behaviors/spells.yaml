@@ -2,7 +2,7 @@
 # ending the turn, and of the answers to a question that all serve alike, one is drawn.
 format: 5
 behaviorSet: { id: spells }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 behaviors:
   company:

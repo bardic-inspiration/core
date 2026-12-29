@@ -2,7 +2,7 @@
 # of a fallen arch, and a dim light. 14 by 10 squares of 5 feet.
 format: 5
 map: { id: sunken-crypt, title: Sunken crypt }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 levels: 6
 legend:
   '.': { terrain: rock, levels: 1, light: dim }   # the floor

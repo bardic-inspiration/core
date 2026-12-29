@@ -2,7 +2,7 @@
 # again when they came out poorly.
 format: 5
 behaviorSet: { id: feats }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 behaviors:
   company:

@@ -3,7 +3,7 @@
 # damage, and what each creature is told.
 format: 5
 module: { id: combat, title: Combat }
-ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.1 }
 requires: [core, conditions]
 
 uses:
@@ -27,11 +27,6 @@ uses:
         frightened: "c.cond['frightened']"
         dying: "c.cond['dying']"
         shieldRaised: "c.cond['shieldRaised'] > 0"
-      same: >-
-        r.fields.pos == c.pos && r.fields.able == c.able && r.fields.hurt == (c.hp < c.hpFull)
-          && r.fields.badly == (c.hp * 2 <= c.hpFull)
-          && r.fields.prone == (c.cond['prone'] > 0) && r.fields.frightened == c.cond['frightened']
-          && r.fields.dying == c.cond['dying'] && r.fields.shieldRaised == (c.cond['shieldRaised'] > 0)
 
 enums:
   trait: [agile, backstabber]
@@ -154,22 +149,19 @@ procedures:
   introduce:
     params: { who: creature }
     do:
-      - let: { weapons: "who.wields.map(w, w.id)" }
-      - if: "!recallOf(who).known.exists(k, k.fields.weapons == weapons && k.fields.speed == who.speed)"
-        then:
-          - observe:
-              to: who
-              report: known
-              key: "'known'"
-              with:
-                self: who.id
-                side: who.side
-                speed: who.speed
-                reach: who.reach
-                freeHand: who.freeHand
-                shield: "who.shieldBonus > 0"
-                reactiveStrike: who.reactiveStrike
-                weapons: weapons
+      - observe:
+          to: who
+          report: known
+          key: "'known'"
+          with:
+            self: who.id
+            side: who.side
+            speed: who.speed
+            reach: who.reach
+            freeHand: who.freeHand
+            shield: "who.shieldBonus > 0"
+            reactiveStrike: who.reactiveStrike
+            weapons: "who.wields.map(w, w.id)"
 
   refresh:
     params: { who: creature }

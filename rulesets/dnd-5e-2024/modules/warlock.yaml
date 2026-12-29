@@ -3,7 +3,7 @@
 # (`agonizingBlast:eldritch-blast`).
 format: 5
 module: { id: warlock, title: Warlock }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters, spell-move, senses, item-powers, summons, spells-2, feats, toolbox]
 
 enums:
@@ -599,9 +599,7 @@ reactions:
 
   - on: creature.told
     doc: A Warlock is told its invocations.
-    when: >-
-      who.warlockLevel > 0 && !recallOf(who).pact.exists(r, r.fields.has == who.invocations
-        && r.fields.conjured == (who.pactConjured ? who.pactWeapon : '') && r.fields.deals == string(who.pactDamage))
+    when: "who.warlockLevel > 0"
     do:
       - observe: { to: who, report: pact, key: "'pact'", with: { has: who.invocations, deals: string(who.pactDamage), conjured: "who.pactConjured ? who.pactWeapon : ''", offered: "all.weapon.filter(w, w.weaponOfferedBy.size() > 0).map(w, w.id)" } }
 

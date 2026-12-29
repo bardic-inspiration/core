@@ -2,7 +2,7 @@
 # and may choose the mastery of.
 format: 5
 content: { id: armory, version: 0.1.0, title: Armory }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   armory:
     kind: catalogue

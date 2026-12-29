@@ -2,7 +2,7 @@
 # creature: alarms, sensors, locks, flames, water and weather, and bodies that are made, left or grown.
 format: 5
 module: { id: spells-1-craft, title: "Spells to Create Food and Water, away from a fight" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, senses, wards, revival, spellcraft, toolbox, item-powers, spells-1, spells-1-areas, spells-1-conjure]
 
 enums:

@@ -2,7 +2,7 @@
 # `spells-4-places` and `spells-4-beings`.
 format: 5
 content: { id: spells-4, version: 0.1.0, title: "Spells, Mending to Shillelagh" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   # Cantrips.
   resistance:

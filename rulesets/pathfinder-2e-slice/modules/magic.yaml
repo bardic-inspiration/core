@@ -1,7 +1,7 @@
 # Three spells and the slots they take: Electric Arc, Fear and Heal.
 format: 5
 module: { id: magic, title: Spells }
-ruleset: { id: pathfinder-2e-slice, version: 0.2.0 }
+ruleset: { id: pathfinder-2e-slice, version: 0.2.1 }
 requires: [core, conditions, combat]
 
 enums:

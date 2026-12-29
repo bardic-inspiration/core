@@ -1036,8 +1036,10 @@ export class Match {
     }
   }
 
-  /** Appends one entry to the log and applies it. Returns its `seq`. */
-  private record(event: Write | Marker, by?: string, cause?: number, pending?: boolean): number {
+  /** Applies an entry and returns its `seq` when logged. A marker always has one. */
+  private record(event: Marker, by?: string, cause?: number, pending?: boolean): number;
+  private record(event: Write, by?: string, cause?: number, pending?: boolean): number | undefined;
+  private record(event: Write | Marker, by?: string, cause?: number, pending?: boolean): number | undefined {
     const entry = {
       ...event,
       seq: this.log.length,
@@ -1050,6 +1052,7 @@ export class Match {
     }
     const prevState = this.state;
     this.state = apply(this.state, entry);
+    if (event.t === 'observe' && this.state.experience === prevState.experience) return;
     this.log.push(entry);
     // A signal, a roll or a choice writes nothing a rule can read, so what is known of the state still stands.
     if (!sameFacts(prevState, this.state)) {

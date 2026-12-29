@@ -2,7 +2,7 @@
 // effect list, and each agent's evidence rebuilt from the log alone.
 
 import { describe, expect, it } from 'vitest';
-import { apply, fold, loadScenario as loadScenarioWith, Match, RuleError, type GameEvent, type Registry, compile } from '../src/index.ts';
+import { apply, fold, loadScenario as loadScenarioWith, Match, replay, RuleError, type GameEvent, type Registry, compile } from '../src/index.ts';
 import { standardKit } from '../src/kit.ts';
 import { choose, refusal, tiny, tinyScenario } from './helpers.ts';
 
@@ -65,19 +65,50 @@ describe('observe', () => {
     expect(match.state.entities.t3.fields.owner).toBe(match.state.entities.t1.fields.owner);
   });
 
-  it('replaces the current report at its key, and logs a repeated value again', () => {
+  it('logs a changed field and a new key, skipping an unchanged report', () => {
     const match = finish([{ let: { a: "all.token.filter(t, t.id == 't1')[0]" } }, shot('a'), shot('a'), shot('a', "'a'", 'false'), shot('a', "'b'")]);
-    expect(tags(match, 'observe')).toHaveLength(4);
+    expect(tags(match, 'observe')).toMatchObject([
+      { key: 'a', fields: { square: 'a', hit: true } },
+      { key: 'a', fields: { square: 'a', hit: false } },
+      { key: 'b', fields: { square: 'a', hit: true } },
+    ]);
     expect(match.state.experience.t1.shot.a.current?.fields).toEqual({ square: 'a', hit: false });
     expect(Object.keys(match.state.experience.t1.shot)).toEqual(['a', 'b']);
   });
 
-  it('logs the intent it runs under as its cause', () => {
-    const { match } = build([{ prompt: { agent: "all.token.filter(t, t.id == 't1')[0]", offer: ['look'] } }]);
+  it('writes after a withdrawal or a recall edit, leaving the log in sequence for replay', () => {
+    const { registry, match } = build([
+      { let: { a: 'all.token[0]' } }, shot('a'), shot('a'), withdraw('a'), shot('a'),
+      { replaceMemory: { to: 'a', report: 'shot', key: "'a'", with: { square: "'a'", hit: 'true' } } },
+      shot('a'), shot('a'),
+    ]);
+    expect(match.advance()).toBeNull();
+    expect(tags(match, 'observe', 'withdraw', 'memory').map((e) => e.t)).toEqual(['observe', 'withdraw', 'observe', 'memory', 'observe']);
+    expect(match.state.experience.t1.shot.a.edit).toBeUndefined();
+    match.log.forEach((event, i) => expect(event.seq).toBe(i));
+    expect(fold(match.log)).toEqual(match.state);
+    expect(replay(registry, match.scenario, match.log).log).toEqual(match.log);
+  });
+
+  it('writes for another subject even when all fields are the same', () => {
+    const contact = (subject: string) => ({ observe: { to: 'a', report: 'contact', key: "'masked'", subject, with: { description: "'a mask'" } } });
+    const match = finish([
+      { let: { a: 'all.token[0]' } }, contact('all.token[1]'), contact('all.token[1]'), contact('all.token[2]'),
+    ], (doc) => { doc.reports.contact.subject = 'token'; });
+    expect(tags(match, 'observe')).toMatchObject([{ subject: { id: 't2' } }, { subject: { id: 't3' } }]);
+  });
+
+  it('logs the intent as the cause on both sides of a skipped repeat', () => {
+    const { match } = build([{ prompt: { agent: 'all.token[0]', offer: ['look'] } }], (doc) => {
+      doc.intents.look.effects.push(shot('actor'), shot('actor', "'a'", 'false'));
+    });
     choose(match, 'a', 'look', {});
     expect(match.advance()).toBeNull();
     const [intent] = tags(match, 'intent');
-    expect(tags(match, 'observe')).toMatchObject([{ agent: 't1', cause: intent.seq }]);
+    expect(tags(match, 'observe')).toMatchObject([
+      { seq: intent.seq + 1, agent: 't1', cause: intent.seq, fields: { hit: true } },
+      { seq: intent.seq + 2, agent: 't1', cause: intent.seq, fields: { hit: false } },
+    ]);
   });
 
   it('delivers to each agent in authored order', () => {
@@ -86,8 +117,13 @@ describe('observe', () => {
   });
 
   it('marks an entry of a type with no recall, and keeps nothing to recall', () => {
-    const match = finish([{ let: { a: "all.token.filter(t, t.id == 't1')[0]" } }, { observe: { to: 'a', report: 'moves', key: "'turn'", with: { n: '2' } } }]);
-    expect(tags(match, 'observe')).toMatchObject([{ report: 'moves', recall: false, fields: { n: 2 } }]);
+    const moves = (n: string) => ({ observe: { to: 'a', report: 'moves', key: "'turn'", with: { n } } });
+    const match = finish([{ let: { a: 'all.token[0]' } }, moves('1'), moves('1'), moves('2'), withdraw('a', 'moves'), moves('2')]);
+    expect(tags(match, 'observe')).toMatchObject([
+      { report: 'moves', recall: false, fields: { n: 1 } },
+      { report: 'moves', recall: false, fields: { n: 2 } },
+      { report: 'moves', recall: false, fields: { n: 2 } },
+    ]);
     expect(match.state.experience.t1.moves.turn).toEqual({ current: { fields: { n: 2 } } });
   });
 
@@ -120,6 +156,12 @@ describe('what observe refuses', () => {
       { let: { a: first, r: 'all.rock[0]' } }, { destroy: 'r' },
       { observe: { to: 'a', report: 'contact', key: "'k'", subject: 'r', with: { description: "'x'" } } },
     ]));
+  it('checks a repeated report even when the subject died after the first delivery', () => {
+    const contact = { observe: { to: 'a', report: 'contact', key: "'k'", subject: 'r', with: { description: "'x'" } } };
+    const { match } = build([{ let: { a: first, r: 'all.rock[0]' } }, contact, { destroy: 'r' }, contact]);
+    expect(code(() => match.advance())).toBe('invalid-value');
+    expect(tags(match, 'observe')).toHaveLength(1);
+  });
   it('a delivery that fails after another field was evaluated, with no partial entry', () =>
     refuses([{ let: { a: first } }, { observe: { to: 'a', report: 'seen', key: "'k'", with: { color: "'red' + 'x'" } } }]));
 });

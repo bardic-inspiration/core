@@ -1,7 +1,7 @@
 # The walls from Wall of Fire to Wind Wall that do more than a wall does.
 format: 5
 module: { id: spells-5-walls, title: "Walls of Fire, Force, Ice, Stone, Thorns and Wind" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, lasting, zones, walls, spells-5]
 
 kinds:

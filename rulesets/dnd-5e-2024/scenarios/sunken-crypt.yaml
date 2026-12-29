@@ -2,7 +2,7 @@
 # and a Zombie, with two Skeletons on watch on a gallery above, bows drawn: maps/sunken-crypt.yaml.
 format: 5
 scenario: { id: sunken-crypt, title: The sunken crypt }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 
 seats:
   brakka: { behavior: reckless }

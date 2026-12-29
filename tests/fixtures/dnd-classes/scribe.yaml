@@ -1,7 +1,7 @@
 # A test class: a full caster with a spellbook, a d6 Hit Die, and a cantrip it may change after a Long Rest.
 format: 5
 module: { id: scribe, title: Scribe }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:

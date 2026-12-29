@@ -4,7 +4,7 @@
 # is told), this one reacts to their signals.
 format: 5
 module: { id: magic, title: Magic }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat]
 
 enums:
@@ -1292,9 +1292,7 @@ reactions:
               - if: "ways.size() == 1 && ways[0] != best"
                 then:
                   - let: { aside: "aside + [spell.id]", asideFrom: "asideFrom + ways" }
-      - if: "!recallOf(who).spellbook.exists(k, k.fields.spells == spells && k.fields.twice == twice && k.fields.from == from && k.fields.aside == aside && k.fields.asideFrom == asideFrom)"
-        then:
-          - observe: { to: who, report: spellbook, key: "'spellbook'", with: { spells: spells, twice: twice, from: from, aside: aside, asideFrom: asideFrom } }
+      - observe: { to: who, report: spellbook, key: "'spellbook'", with: { spells: spells, twice: twice, from: from, aside: aside, asideFrom: asideFrom } }
       - if: "who.castingAs.exists(k, who.ritesFrom[k])"
         then:
           - let: { keys: "spells.filter(i, false)" }

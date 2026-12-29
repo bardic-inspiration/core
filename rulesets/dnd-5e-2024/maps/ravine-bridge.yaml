@@ -2,7 +2,7 @@
 # side. 15 by 9 squares of 5 feet.
 format: 5
 map: { id: ravine-bridge, title: The ravine bridge }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 levels: 8
 legend:
   ' ': {}                                  # the ravine

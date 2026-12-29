@@ -4,7 +4,7 @@
 # spell's effect, is picked first and paid as the spell is cast. Empowered and Seeking Spell are asked at the roll.
 format: 5
 module: { id: sorcerer, title: Sorcerer }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 requires: [core, equipment, combat, magic, characters]
 
 enums:

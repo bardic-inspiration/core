@@ -2,7 +2,7 @@
 # modules/spells-plain-b.yaml. Rules from SRD 5.2.1.
 format: 5
 content: { id: spells-plain-b, version: 0.1.0, title: "Spells, Geas to Vitriolic Sphere" }
-ruleset: { id: dnd-5e-2024, version: 0.22.0 }
+ruleset: { id: dnd-5e-2024, version: 0.22.1 }
 entries:
   geas:
     kind: spell
