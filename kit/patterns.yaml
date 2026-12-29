@@ -111,25 +111,6 @@ patterns:
               do:
                 - destroy: expired
 
-  slots:
-    doc: >-
-      A relation with limited capacity, such as hands that wield or sockets
-      that hold parts. Emits the relation and a check on the holder.
-    params:
-      relation: { doc: The relation's name. }
-      holder: { doc: The kind that has the slots. }
-      item: { doc: The kind that fills them. }
-      inverse: { doc: Name under which an item reads its holders. }
-      capacity: { doc: Expression over `self` for how many fit. }
-    emits:
-      relations:
-        ${relation}: { from: "${holder}", to: "${item}", inverse: "${inverse}" }
-      kinds:
-        ${holder}:
-          checks:
-            - that: "self.${relation}.size() <= ${capacity}"
-              message: "${relation} holds at most ${capacity}"
-
   stacking:
     doc: >-
       How several modifiers to one value combine: summed, or only the highest

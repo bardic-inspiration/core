@@ -113,7 +113,7 @@ describe('the request', () => {
     const match = play();
     match.advance();
     const request = match.request();
-    expect(Object.keys(request).sort()).toEqual(['entities', 'map', 'options', 'pick', 'recall', 'reports']);
+    expect(Object.keys(request).sort()).toEqual(['entities', 'game', 'map', 'options', 'pick', 'recall', 'reports']);
     expect(request.reports).toEqual({ tip: [], fleeting: [], here: [] });
     expect(request.recall).toEqual({ tip: [], here: [] });
     expect(request.options.map((o) => o.intent)).toEqual(['look', 'wait']);
@@ -346,7 +346,7 @@ describe('the drivers', () => {
       for (let i = 0; i < 12; i++) match.step({ a: seat, b: seat });
       expect(match.log.filter((e) => e.t === 'intent')).toHaveLength(12);
     }
-    expect([...new Set(seen)].sort()).toEqual(['actor,entities,map,options,pick,recall,reports', 'entities,map,options,pick,recall,reports']);
+    expect([...new Set(seen)].sort()).toEqual(['actor,entities,game,map,options,pick,recall,reports', 'entities,game,map,options,pick,recall,reports']);
   });
 
   it('scores on the request alone, as the engine does on the pending evidence', () => {

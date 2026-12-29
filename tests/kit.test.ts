@@ -19,6 +19,11 @@ describe('standardKit (kit entry)', () => {
     expect(standardKit).toEqual(parsed);
   });
 
+  it('uses slots as a witness parameter only', () => {
+    expect(standardKit.patterns).not.toHaveProperty('slots');
+    expect(standardKit.patterns!.witness.params).toHaveProperty('slots');
+  });
+
   it('compiles a ruleset using kit patterns identically to kit/patterns.yaml', () => {
     const ruleset = parse(readFileSync(fileURLToPath(new URL('../rulesets/dnd-5e-2024/ruleset.yaml', import.meta.url)), 'utf8'));
     const modules = Object.values(readProject(fileURLToPath(new URL('../rulesets/dnd-5e-2024', import.meta.url))).modules);

@@ -4,26 +4,6 @@ What core changes now that a document, log or snapshot of the last release need 
 
 Line numbers are of `af177c6`.
 
-## Leftovers
-
-Plan: #464, task #479.
-
-**What.** Three things that exist only because something older did.
-
-**Shape.**
-
-- **An explanation has no `hidden`.** `GateResult.result` is `'pass' | 'fail' | 'error'`, and `DomainTrace` has no `hidden`. No offer that compiles reads what its agent was not told, so nothing gave either. If one ever did, the explanation reports `error` with the message.
-- **`SeatRequest.game` is always there:** `{}` when the ruleset has no public global.
-- **The kit has no `slots` pattern.** No shipped ruleset uses it. `src/kit.ts` is regenerated.
-
-**Not changing.** The guard that refuses a hidden read, in play and in an agent's view. Why: it is what holds `INV-6` if the compiler lets one through; only its unreachable result leaves the types. The call was the spec author's. The kit's `check` and `duration`, each of which has one user.
-
-**Makes false.**
-
-- [`docs/api.md`](../docs/api.md): "The types also allow `hidden`, which no offer that compiles gives."
-- [`docs/format.md`](../docs/format.md): `game` — "the key is absent when the ruleset declares no public global."
-- [`docs/format.md`](../docs/format.md#patterns): the `slots` row. The `repetition` row also leaves out checkers, which uses it.
-
 ## The ground by row
 
 Plan: #464, task #480.

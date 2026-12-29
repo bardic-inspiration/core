@@ -143,7 +143,8 @@ describe('INV-6: a shot at a square that holds a ship, and one that holds none',
     expect(squares).toEqual(Array.from({ length: 36 }, (_, i) => ({ x: i % 6, y: Math.floor(i / 6) })));
     expect(firstDifference([hit.seen[0], hit.seen[1]], [miss.seen[0], miss.seen[1]])).toBeNull();
     expect(hit.refused.slice(0, 2)).toEqual(miss.refused.slice(0, 2));
-    expect(Object.keys(first.request).sort()).toEqual(['actor', 'entities', 'map', 'options', 'recall', 'reports']);
+    expect(Object.keys(first.request).sort()).toEqual(['actor', 'entities', 'game', 'map', 'options', 'recall', 'reports']);
+    expect(first.request.game).toEqual({});
     expect(JSON.stringify(first.request)).not.toMatch(/ship|hits/);
   });
 
